@@ -10,11 +10,12 @@ interface ResponsiveImageProps extends ImgHTMLAttributes<HTMLImageElement> {
 }
 
 export function ResponsiveImage({ src, alt, widthHint = 1280, quality = 82, sizes = "100vw", onError, ...props }: ResponsiveImageProps) {
-  const [useOriginal, setUseOriginal] = useState(false);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
+  const useOriginal = failedSource === src;
   const handleError = (event: SyntheticEvent<HTMLImageElement>) => {
     // If Vercel Image Optimization is unavailable for a legacy/external URL,
     // fall back to the original source rather than leaving a broken image.
-    if (!useOriginal) setUseOriginal(true);
+    if (!useOriginal) setFailedSource(src);
     onError?.(event);
   };
 

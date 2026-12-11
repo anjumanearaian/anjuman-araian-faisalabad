@@ -69,19 +69,33 @@ export async function optimizeImageFile(
   }
 }
 
-function canUseVercelOptimizer() {
-  if (typeof window === "undefined") return false;
-  const host = window.location.hostname;
-  return host !== "localhost" && host !== "127.0.0.1";
+// Keep these settings aligned with vercel.json. Unsupported sources use their original URL.
+const OPTIMIZER_WIDTHS = [320, 480, 520, 560, 640, 720, 900, 960, 1280, 1600];
+const OPTIMIZER_QUALITIES = [80, 82];
+function optimizerSource(src: string): string | null {
+  if (!src || typeof window === "undefined" || ["localhost", "127.0.0.1"].includes(window.location.hostname)) return null;
+  try {
+    const url = new URL(src, window.location.origin);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || /\.svg$/i.test(url.pathname)) return null;
+    if (url.origin === window.location.origin && /^\/(?:api\/files\/|uploads\/|assets\/)/.test(url.pathname)) return url.pathname;
+    if (/\.blob\.vercel-storage\.com$/i.test(url.hostname)) return url.href;
+    return null;
+  } catch { return null; }
 }
-
+function supportedWidth(width: number) {
+  const target = Number.isFinite(width) ? Math.max(1, width) : 1280;
+  return OPTIMIZER_WIDTHS.find(w => w >= target) ?? OPTIMIZER_WIDTHS[OPTIMIZER_WIDTHS.length - 1];
+}
+function supportedQuality(quality: number) {
+  return OPTIMIZER_QUALITIES.reduce((best, q) => Math.abs(q-quality) < Math.abs(best-quality) ? q : best, 80);
+}
 export function optimizedImageUrl(src: string, width: number, quality = 80): string {
-  if (!src || !canUseVercelOptimizer()) return src;
-  if (src.startsWith("data:") || src.startsWith("blob:")) return src;
-  return `/_vercel/image?url=${encodeURIComponent(src)}&w=${Math.max(64, Math.round(width))}&q=${Math.min(95, Math.max(40, Math.round(quality)))}`;
+  const source = optimizerSource(src);
+  if (!source) return src;
+  return `/_vercel/image?url=${encodeURIComponent(source)}&w=${supportedWidth(width)}&q=${supportedQuality(quality)}`;
 }
-
 export function responsiveSrcSet(src: string, widths = [320, 640, 960, 1280, 1600], quality = 80): string | undefined {
-  if (!src || !canUseVercelOptimizer() || src.startsWith("data:") || src.startsWith("blob:")) return undefined;
-  return widths.map((w) => `${optimizedImageUrl(src, w, quality)} ${w}w`).join(", ");
+  if (!optimizerSource(src)) return undefined;
+  const unique = [...new Set(widths.map(supportedWidth))].sort((a,b)=>a-b);
+  return unique.map(w => `${optimizedImageUrl(src, w, quality)} ${w}w`).join(", ");
 }
