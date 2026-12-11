@@ -72,3 +72,10 @@ assert.ok(js.includes('g.fillText(l,395,y,745)'));
 const fixture=html.replace('<link rel="stylesheet" href="/member-executive-card.css">','<style>'+css+'</style>').replace('<script src="/member-executive-card.js" defer></script>','').replace('</body>', '<script>window.addEventListener("load",()=>{const el=s=>document.querySelector(s), rect=s=>el(s).getBoundingClientRect();const left=(a,b)=>rect(a).right<=rect(b).left+1;const aligned=s=>getComputedStyle(el(s)).direction==="ltr"&&getComputedStyle(el(s)).textAlign==="left";const pass=left("#association-logo","header>div")&&left(".placeholder",".identity-info")&&left("dt","dd")&&left("#verification-qr",".verification>div")&&["#executive-card","h1","h2","dt","dd","footer"].every(aligned);document.body.setAttribute("data-ltr-test",pass?"PASS":"FAIL");});</script></body>');
 fs.mkdirSync("dist/card-test",{recursive:true});
 fs.writeFileSync("dist/card-test/ltr.html",fixture);
+
+assert.match(css,/object-fit:contain;object-position:center center/);
+assert.match(js,/Math\.min\(\(w-2\*pad\)\/img\.naturalWidth/);
+assert.ok(js.includes('g.drawImage(qr,55,y+20,225,225)'));
+assert.ok(html.includes('Approved Member Record'));
+assert.ok(html.includes('Scan Now to Verify Membership'));
+console.log("PASS: non-destructive centered portrait, expanded spacing and exact-module QR export.");
