@@ -16,6 +16,10 @@
   ],
   "rewrites": [
     {
+      "source": "/members/verify/:code",
+      "destination": "/api/__proxy__member-card?code=:code"
+    },
+    {
       "source": "/api/auth/admin",
       "destination": "/api/__proxy__auth__admin"
     },
@@ -145,6 +149,15 @@
     }
   ],
   "headers": [
+    {
+      "source": "/members/verify/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
+    },
     {
       "source": "/admin",
       "headers": [

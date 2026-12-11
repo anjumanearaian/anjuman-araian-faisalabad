@@ -1,6 +1,7 @@
 import { Router, Request } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
+import { cardAllowed } from "../serverless/memberCard";
 
 const router = Router();
 
@@ -112,6 +113,9 @@ router.get("/member-directory", async (req: Request, res, next) => {
         select: {
           id: true,
           memberNo: true,
+          dob: true,
+          showOnWeb: true,
+          visibility: true,
           fullName: true,
           fatherName: true,
           city: true,
@@ -149,9 +153,10 @@ router.get("/member-directory", async (req: Request, res, next) => {
 
     const directoryMembers = members.map((member: any) => {
       const cabinetAssignment = member.organizationAssignments?.[0] || null;
-      const { organizationAssignments, ...safeMember } = member;
+      const { organizationAssignments, dob, showOnWeb, visibility, ...safeMember } = member;
       return {
         ...safeMember,
+        canShareProfile: cardAllowed({ memberNo: member.memberNo, dob, showOnWeb, visibility }),
         leadershipRole: cabinetAssignment?.role || null,
         leadershipRank: cabinetAssignment?.rank ?? null,
         leadershipTier: null,

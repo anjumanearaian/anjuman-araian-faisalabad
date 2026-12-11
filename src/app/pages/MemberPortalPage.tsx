@@ -220,6 +220,7 @@ export function MemberPortalPage() {
               </div>
             </div>
           </div>
+          {isApproved && member.memberNo && <a href={"/members/verify/"+encodeURIComponent(member.memberNo)} style={{background:GOLD,color:GREEN,padding:"10px 16px",borderRadius:8,fontSize:13,fontWeight:800,textDecoration:"none"}}>My Executive Card / Verify</a>}
           <button onClick={handleLogout} style={{ display: "flex", alignItems: "center", gap: 8, backgroundColor: "rgba(255,255,255,0.1)", color: "white", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, padding: "9px 16px", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
             <LogOut size={14} /> Logout
           </button>
