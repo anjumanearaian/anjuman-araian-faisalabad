@@ -1,0 +1,56 @@
+name: Remaining dependency security candidates
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/remaining-dependency-security.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [react-router, react-router-and-nested-zod]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Capture baseline audit
+        run: |
+          mkdir -p candidate-report
+          npm audit --omit=dev --json > candidate-report/baseline.json || true
+      - name: Resolve latest compatible React Router 7 and test narrow override
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          npm install react-router@7 --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund
+          if [ "$CANDIDATE" = "react-router-and-nested-zod" ]; then
+            npm pkg set 'overrides.@vercel/cli-config.zod=4.6.7'
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          cp package.json package-lock.json candidate-report/
+          git diff -- package.json package-lock.json > candidate-report/changes.patch
+          npm audit --omit=dev --json > candidate-report/candidate.json || true
+          node -e 'const fs=require("fs"); for(const n of ["baseline","candidate"]){const a=JSON.parse(fs.readFileSync("candidate-report/"+n+".json"));if(!a.metadata?.vulnerabilities)throw new Error("Audit unavailable");console.log(n,a.metadata.vulnerabilities);console.log(Object.keys(a.vulnerabilities||{}));}'
+      - name: Install exact candidate
+        run: npm ci --no-audit --no-fund
+      - name: Check security and existing behavior
+        run: |
+          npm run verify:locked
+          node tests/technical-seo-regression.mjs
+          npm audit --omit=dev --audit-level=critical
+      - name: Save candidate and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-candidate-${{ matrix.candidate }}
+          path: candidate-report/
+          retention-days: 7
