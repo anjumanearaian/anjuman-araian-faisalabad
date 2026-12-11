@@ -173,6 +173,14 @@ export function ContentDetailPage() {
     };
   }, [item, body]);
 
+  useEffect(() => {
+    if (loading || (item && !error)) return;
+    document.title = "Update unavailable | Anjuman-e-Araian Faisalabad";
+    upsertMeta('meta[name="robots"]', { name: "robots", content: "noindex, nofollow" });
+    upsertMeta('meta[name="googlebot"]', { name: "googlebot", content: "noindex, nofollow" });
+    document.head.querySelector('link[rel="canonical"]')?.remove();
+  }, [loading, item, error]);
+
   if (loading) return <div><PageHeader title="Loading Update" subtitle="Please wait" breadcrumb={["Home", "Updates & Events"]} /><div style={{ padding: 70, textAlign: "center", color: "#707870" }}>Loading post…</div></div>;
 
   if (!item || error) {

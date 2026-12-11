@@ -52,6 +52,10 @@
       "destination": "/api/__proxy__social-update?id=:id"
     },
     {
+      "source": "/sitemap-updates.xml",
+      "destination": "/api/__proxy__public-updates-sitemap"
+    },
+    {
       "source": "/((?!api/|uploads/).*)",
       "destination": "/index.html"
     }
