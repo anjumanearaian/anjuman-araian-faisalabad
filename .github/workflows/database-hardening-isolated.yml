@@ -1,0 +1,35 @@
+name: Isolated database hardening regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/prisma/migrations/20261211_database_security_hardening/**'
+      - 'tests/database-hardening-isolated.sql'
+      - '.github/workflows/database-hardening-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test migration and trigger behavior against synthetic records
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/database-hardening-isolated.sql
