@@ -33,3 +33,4 @@ jobs:
             grep -q 'data-ltr-test="PASS"' /tmp/card-layout.html
             echo "PASS: English LTR layout at $size"
           done
+      - run: node tests/member-export-lazy.mjs
