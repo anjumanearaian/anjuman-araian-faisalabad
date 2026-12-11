@@ -1,0 +1,25 @@
+name: Member card discovery and readiness
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/app/components/MemberDirectory.tsx'
+      - 'src/app/pages/AdminMemberCenterPage.tsx'
+      - 'src/app/lib/memberCardReadiness.ts'
+      - 'tests/member-card-readiness.mjs'
+      - '.github/workflows/member-card-readiness.yml'
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/member-card-readiness.mjs
