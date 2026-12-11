@@ -1,4 +1,3 @@
-import * as XLSX from "xlsx";
 import { Member, blankFamily } from "./memberStore";
 import { normalizeMemberDisplay } from "./displayFormat";
 
@@ -62,8 +61,9 @@ function memberRow(member: Member) {
   };
 }
 
-export function exportMemberRecords(members: Member[], format: MemberExportFormat) {
+export async function exportMemberRecords(members: Member[], format: MemberExportFormat) {
   if (!members.length) throw new Error("No member records are selected for export.");
+  const XLSX = await import("xlsx");
   const rows = members.map(memberRow);
   const sheet = XLSX.utils.json_to_sheet(rows);
   const stamp = new Date().toISOString().slice(0, 10);

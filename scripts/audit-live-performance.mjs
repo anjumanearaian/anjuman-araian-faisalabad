@@ -43,6 +43,18 @@ for(const route of ['/member/login','/member/register','/member/portal','/admin/
     if(!noindex && r.status===200) report.errors.push(route+': noindex response header missing');
   }catch(e){report.errors.push(route+': HEAD failed');}
 }
+// Read-only member card routing smoke checks; no real member numbers or private data.
+for(const route of ['/member-executive-card.css','/member-executive-card.js','/members/verify/QA-NOT-A-REAL-MEMBER']){
+  try {
+    const {r,body,ttfbApproxMs}=await fetchPage(route);
+    const isCard=route.includes('/verify/');
+    const valid=isCard
+      ? r.status===404 && /noindex/i.test(r.headers.get('x-robots-tag')||'') && body.includes('Public membership verification is unavailable.')
+      : r.status===200 && (route.endsWith('.css')?(r.headers.get('content-type')||'').includes('text/css'):/javascript/i.test(r.headers.get('content-type')||'')) && body.includes('executive-card');
+    report.endpoints.push({route,status:r.status,ttfbApproxMs,valid});
+    if(!valid)report.errors.push(route+': invalid member card response');
+  }catch(e){report.errors.push(route+': request failed');}
+}
 function scan(dir){
   for(const name of fs.readdirSync(dir)){
     const p=path.join(dir,name);
