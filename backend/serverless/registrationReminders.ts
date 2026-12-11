@@ -1,16 +1,17 @@
 import prisma from "../lib/prisma";
 import { emailConfigured, emailFrame, sendEmail } from "../lib/email";
+import { registrationGuidePdf } from "../lib/registrationGuidePdf";
 
 const TEN_DAYS = 10 * 24 * 60 * 60 * 1000;
 const BATCH_SIZE = 8;
 const SUBJECT = "Reminder: complete your Anjuman-e-Araian membership application";
-const BODY = emailFrame("Complete Your Membership Application",
-  '<p>Dear Applicant,</p><p>You started your membership registration with Anjuman-e-Araian Faisalabad, but your application has not yet been submitted.</p><p>Please sign in using the same email address and complete your saved form.</p><p><a href="https://anjumanearaian.org/member/register" style="display:inline-block;background:#1a4d2e;color:white;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold">Continue Your Registration</a></p><p>If you have already completed your application, please disregard this message. If you no longer wish to receive these reminders, reply to this email and ask our office to stop them.</p><p>Thank you for your interest in joining Anjuman-e-Araian Faisalabad.</p>');
+const BODY = (withGuide:boolean)=>emailFrame("Complete Your Membership Application",
+  '<p>Dear Applicant,</p><p>You started your membership registration with Anjuman-e-Araian Faisalabad, but your application has not yet been submitted.</p><p>Please sign in using the same email address and complete your saved form.</p><p><a href="https://anjumanearaian.org/member/register" style="display:inline-block;background:#1a4d2e;color:white;padding:12px 20px;text-decoration:none;border-radius:6px;font-weight:bold">Continue Your Registration</a></p><p>If you have already completed your application, please disregard this message. If you no longer wish to receive these reminders, reply to this email and ask our office to stop them.</p><p>Thank you for your interest in joining Anjuman-e-Araian Faisalabad.</p>' + (withGuide ? '<p>Attached is a registration guide for your reference. Your saved personal information remains available only after signing in.</p>' : ""));
 type Candidate={authUserId:string;email:string};
 type Outcome="sent"|"failed"|"skipped";
 
 export async function runRegistrationReminders(startedAt=Date.now(),now=new Date()){
- const stats={status:"disabled",due:0,claimed:0,sent:0,failed:0,skipped:0};
+ const stats={status:"disabled",due:0,claimed:0,sent:0,failed:0,skipped:0,guideAttached:0};
  // An absent ledger is a deliberate fail-closed release gate. Never send without durable deduplication.
  if(!emailConfigured())return {...stats,status:"smtp_not_configured"};
  const ledger=await prisma.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public."RegistrationReminderLedger"') IS NOT NULL AS ready`;
@@ -63,7 +64,18 @@ export async function runRegistrationReminders(startedAt=Date.now(),now=new Date
          AND NOT EXISTS (SELECT 1 FROM public."Member" m WHERE m."authUserId"=u.id OR lower(m.email)=lower(u.email))) AS eligible`;
      let outcome:Outcome="skipped";
      if(current[0]?.eligible){
-       try{outcome=(await sendEmail(claim[0].email,SUBJECT,BODY)).sent?"sent":"failed";}catch{outcome="failed";}
+       try{
+         // Claim attachment once, even when SMTP outcome is ambiguous.
+         const guide=await prisma.$queryRaw<Array<{authUserId:string}>>`
+           UPDATE public."RegistrationReminderLedger" SET "guideAttemptedAt"=${now}
+           WHERE "authUserId"=${candidate.authUserId} AND "lastAttemptAt"=${now}
+             AND "guideAttemptedAt" IS NULL AND NOT "optedOut"
+           RETURNING "authUserId"`;
+         const withGuide=guide.length===1;
+         const attachments=withGuide?[{filename:"Anjuman-Membership-Registration-Guide.pdf",content:registrationGuidePdf(),contentType:"application/pdf"}]:[];
+         outcome=(await sendEmail(claim[0].email,SUBJECT,BODY(withGuide),attachments)).sent?"sent":"failed";
+         if(withGuide&&outcome==="sent")stats.guideAttached++;
+       }catch{outcome="failed";}
      }
      stats[outcome]++;
      // Retain the attempt even on ambiguous SMTP failure, so retries cannot create duplicates.

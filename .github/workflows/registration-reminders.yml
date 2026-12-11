@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'backend/serverless/registrationReminders.ts'
+      - 'backend/lib/registrationGuidePdf.ts'
       - 'backend/serverless/memberAutomation.ts'
       - 'backend/sql/install-registration-reminder-ledger.sql'
       - 'tests/registration-reminders.mjs'
@@ -23,3 +24,10 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: node tests/registration-reminders.mjs
+
+      - name: Validate PDF rendering and text
+        run: |
+          pdfinfo registration-guide-test.pdf
+          pdftotext registration-guide-test.pdf registration-guide-test.txt
+          grep -q 'Membership Registration Guide' registration-guide-test.txt
+          pdftoppm -f 1 -l 1 -r 100 -png registration-guide-test.pdf registration-guide-test
