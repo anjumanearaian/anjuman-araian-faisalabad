@@ -1,0 +1,21 @@
+name: Member directory image performance
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/app/components/MemberDirectory.tsx'
+      - 'tests/member-directory-image-loading.mjs'
+      - '.github/workflows/member-directory-image-loading.yml'
+permissions:
+  contents: read
+jobs:
+  image-loading:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node tests/member-directory-image-loading.mjs
