@@ -1,0 +1,44 @@
+name: Dependency security candidate (isolated)
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/dependency-security-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'fix/dependency-security-candidate-2026-12-11'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate compatible candidate without forced upgrades
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/dependency-candidate"
+          out="$RUNNER_TEMP/dependency-candidate"
+          npm audit --omit=dev --json > "$out/baseline-audit.json" || true
+          npm audit fix --package-lock-only --ignore-scripts --omit=dev > "$out/remediation.log" 2>&1 || true
+          cp package.json package-lock.json "$out/"
+          git diff -- package.json package-lock.json > "$out/dependency.patch"
+          npm audit --omit=dev --json > "$out/candidate-audit.json" || true
+      - name: Publish candidate files for review only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-security-candidate
+          path: ${{ runner.temp }}/dependency-candidate/
+          retention-days: 7
+      - name: Install candidate
+        run: npm ci
+      - name: Verify existing behavior and production build
+        run: |
+          npm run verify:locked
+          npm run build
+      - name: Enforce unchanged critical security threshold
+        run: npm audit --omit=dev --audit-level=critical
