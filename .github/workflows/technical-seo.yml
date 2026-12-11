@@ -24,3 +24,12 @@ jobs:
       - run: node tests/technical-seo-regression.mjs
       - run: node tests/updates-sitemap-routing.mjs
       - run: node tests/executive-member-card.mjs
+      - name: Verify English card layout in desktop and mobile Chromium
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$browser"
+          for size in 1280,900 390,844; do
+            "$browser" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --window-size="$size" --dump-dom "file://$PWD/dist/card-test/ltr.html" > /tmp/card-layout.html
+            grep -q 'data-ltr-test="PASS"' /tmp/card-layout.html
+            echo "PASS: English LTR layout at $size"
+          done

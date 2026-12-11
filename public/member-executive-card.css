@@ -17,3 +17,17 @@ html[lang="en"]{direction:ltr}#executive-card{direction:ltr;text-align:left}
 #executive-card .verification strong,#executive-card footer{font-weight:800}
 @media(max-width:500px){#executive-card header{grid-template-columns:54px minmax(0,1fr);gap:12px}#executive-card .identity{grid-template-columns:84px minmax(0,1fr);gap:12px;padding-bottom:16px}#executive-card .identity img,#executive-card .placeholder{width:84px;height:84px}#executive-card h2{font-size:clamp(19px,5vw,26px)}#executive-card dl div{grid-template-columns:minmax(85px,36%) minmax(0,1fr);gap:8px}#executive-card dt{font-size:10px}#executive-card dd{font-size:13px}#executive-card .verification{align-items:flex-start}#executive-card .verification img{width:96px;height:96px}}
 @media print{#executive-card .identity{grid-template-columns:128px minmax(0,1fr)}#executive-card dl div{break-inside:avoid}}
+
+/* Physical left alignment for the English card, independent of browser or embedding locale. */
+html[lang="en"][dir="ltr"],html[lang="en"][dir="ltr"] body,main,#executive-card,#executive-card header,#executive-card .identity,#executive-card .professional-fields,#executive-card .verification,#executive-card footer,.actions{direction:ltr;text-align:left}
+#executive-card header>img,#executive-card .identity>img,#executive-card .identity>.placeholder{grid-column:1;grid-row:1;justify-self:start}
+#executive-card header>div,#executive-card .identity>.identity-info{grid-column:2;grid-row:1;justify-self:stretch}
+#executive-card h1,#executive-card h2,#executive-card p,#executive-card dt,#executive-card dd,#executive-card .identity-info,#executive-card .verification div{direction:ltr;text-align:left;unicode-bidi:isolate}
+#executive-card dl div>dt{grid-column:1;grid-row:1;justify-self:start}
+#executive-card dl div>dd{grid-column:2;grid-row:1;justify-self:stretch}
+#executive-card dl div>dd,#executive-card h2{overflow-wrap:anywhere}
+#executive-card .verification{display:grid;grid-template-columns:144px minmax(0,1fr);align-items:center}
+#executive-card .verification>img{grid-column:1;grid-row:1;justify-self:start}
+#executive-card .verification>div{grid-column:2;grid-row:1}
+.actions{justify-content:flex-start}
+@media(max-width:500px){#executive-card .verification{grid-template-columns:96px minmax(0,1fr);gap:9px}}

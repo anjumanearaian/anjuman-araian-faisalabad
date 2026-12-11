@@ -63,3 +63,12 @@ assert.equal(await findPublicCard("AAF-00001"),null);
 row={...row,showOnWeb:true,dob:"2010-01-01"};
 assert.equal(await findPublicCard("AAF-00001"),null);
 console.log("PASS: independent QR fixture, English LTR layout, mocked public lookup, archive and age gates, private field exclusion and escaped text.");
+
+// The synthetic browser fixture uses the actual rendered card with the actual stylesheet.
+const css=fs.readFileSync("public/member-executive-card.css","utf8");
+const js=fs.readFileSync("public/member-executive-card.js","utf8");
+assert.ok(js.includes('g.direction="ltr";g.textAlign="left"'));
+assert.ok(js.includes('g.fillText(l,395,y,745)'));
+const fixture=html.replace('<link rel="stylesheet" href="/member-executive-card.css">','<style>'+css+'</style>').replace('<script src="/member-executive-card.js" defer></script>','').replace('</body>', '<script>window.addEventListener("load",()=>{const el=s=>document.querySelector(s), rect=s=>el(s).getBoundingClientRect();const left=(a,b)=>rect(a).right<=rect(b).left+1;const aligned=s=>getComputedStyle(el(s)).direction==="ltr"&&getComputedStyle(el(s)).textAlign==="left";const pass=left("#association-logo","header>div")&&left(".placeholder",".identity-info")&&left("dt","dd")&&left("#verification-qr",".verification>div")&&["#executive-card","h1","h2","dt","dd","footer"].every(aligned);document.body.setAttribute("data-ltr-test",pass?"PASS":"FAIL");});</script></body>');
+fs.mkdirSync("dist/card-test",{recursive:true});
+fs.writeFileSync("dist/card-test/ltr.html",fixture);
