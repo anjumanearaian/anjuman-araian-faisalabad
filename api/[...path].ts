@@ -13,6 +13,7 @@ const memberAutomation = memberAutomationModule.memberAutomation;
 const createMatrimonialManagerAdmin = managerRoleModule.createMatrimonialManagerAdmin;
 const assignMatrimonialManagerRole = managerRoleModule.assignMatrimonialManagerRole;
 const jwt = require("jsonwebtoken");
+const { handleMemberCard } = require("../backend/dist/serverless/memberCard.js");
 
 function bodyOf(req: any) {
   if (!req.body) return {};
@@ -444,6 +445,8 @@ async function renderSocialUpdate(req: any, res: any) {
 
 export default async function handler(req: any, res: any) {
   const originalPathname = String(req.url || "").split("?")[0];
+  const cardRoute = originalPathname.match(/^\/members\/verify\/([A-Za-z0-9_-]+)\/?$/);
+  if (cardRoute && String(req.method || "").toUpperCase() === "GET") return handleMemberCard(req,res,cardRoute[1]);
   const updateRoute = originalPathname.match(/^\/updates\/([^/]+)(?:\/([^/]+))?\/?$/);
   if (updateRoute && String(req.method || "").toUpperCase() === "GET") {
     req.query = {
@@ -463,6 +466,7 @@ export default async function handler(req: any, res: any) {
   normalizeSameOriginRequest(req);
   const pathname = String(req.url || "").split("?")[0];
   const method = String(req.method || "").toUpperCase();
+  if (pathname === "/api/member-card" && method === "GET") return handleMemberCard(req,res,String(req.query?.code||""));
   const requestBody = bodyOf(req);
 
   if (pathname === "/api/automation/daily-membership" && (method === "GET" || method === "POST")) {

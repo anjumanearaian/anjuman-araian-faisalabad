@@ -14,6 +14,7 @@ export interface DirectoryMember extends Pick<Member,
   "occupation" | "education" | "designation" | "institutionName" | "businessName" | "memberCell" |
   "membershipType" | "photoUrl" | "isFeatured" | "isFeaturedPortal" | "approvedAt" | "createdAt"
 > {
+  canShareProfile?: boolean;
   phone?: string;
   whatsapp?: string;
   email?: string;
