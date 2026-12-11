@@ -1,0 +1,33 @@
+name: Live SEO and performance baseline
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/audit-live-performance.mjs'
+      - '.github/workflows/live-performance-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Read-only live website and bundle audit
+        run: node scripts/audit-live-performance.mjs
+      - name: Upload audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-seo-performance-baseline
+          path: performance-report/
+          retention-days: 7
