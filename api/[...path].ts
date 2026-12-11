@@ -469,7 +469,8 @@ export default async function handler(req: any, res: any) {
     return memberAutomation(req, res);
   }
 
-  if (pathname === "/api/public-updates-sitemap" && method === "GET") {
+  // Vercel rewrites may preserve the incoming public URL in req.url.
+  if ((originalPathname === "/sitemap-updates.xml" || pathname === "/api/public-updates-sitemap") && method === "GET") {
     try {
       return await renderPublicUpdatesSitemap(res);
     } catch (error) {
