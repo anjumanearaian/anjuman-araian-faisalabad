@@ -52,7 +52,8 @@ export async function sendEmail(
     return { sent: false, reason: "SMTP credentials are not configured" };
   }
 
-  await mailer.sendMail({
+  const startedAt = Date.now();
+  const info = await mailer.sendMail({
     from: `Anjuman-e-Araian Faisalabad <${OFFICIAL_EMAIL}>`,
     to,
     replyTo: OFFICIAL_EMAIL,
@@ -65,6 +66,13 @@ export async function sendEmail(
     })),
   });
 
+  // SMTP acceptance is not proof of inbox delivery. Never log recipient addresses, OTPs or message content.
+  const accepted = Array.isArray(info.accepted) ? info.accepted.length : 0;
+  const rejected = Array.isArray(info.rejected) ? info.rejected.length : 0;
+  console.info("[SMTP_RESULT]", { accepted, rejected, durationMs: Date.now() - startedAt });
+  if (accepted === 0 || rejected > 0) {
+    throw Object.assign(new Error("SMTP did not accept the recipient"), { code: "SMTP_RECIPIENT_REJECTED" });
+  }
   return { sent: true };
 }
 
