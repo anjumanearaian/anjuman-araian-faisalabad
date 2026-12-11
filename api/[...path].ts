@@ -354,6 +354,28 @@ function removeExistingSocialSeo(html: string) {
     .replace(/<link\s+rel=["']canonical["'][^>]*>/gi, "");
 }
 
+function publicUpdateSlug(title: string) {
+  return title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ").trim().replace(/\s+/g, "-").replace(/-+/g, "-") || "update";
+}
+
+async function renderPublicUpdatesSitemap(res: any) {
+  // Never select personal data or unpublished content. The XML contains public URLs and dates only.
+  const rows = await prisma.content.findMany({
+    where: { status: "published" },
+    select: { id: true, title: true, updatedAt: true },
+    orderBy: { id: "asc" },
+    take: 50000,
+  });
+  const urls = rows.map((item: { id: string; title: string; updatedAt: Date }) => {
+    const loc = "https://anjumanearaian.org/updates/" + encodeURIComponent(item.id) + "/" + publicUpdateSlug(item.title);
+    const lastmod = new Date(item.updatedAt).toISOString();
+    return "<url><loc>" + socialEscapeHtml(loc) + "</loc><lastmod>" + lastmod + "</lastmod></url>";
+  }).join("\n");
+  res.setHeader("Content-Type", "application/xml; charset=utf-8");
+  res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
+  return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "\n</urlset>");
+}
+
 async function renderSocialUpdate(req: any, res: any) {
   const id = text(req.query?.id);
   if (!id) return res.redirect(302, "/updates");
@@ -375,7 +397,8 @@ async function renderSocialUpdate(req: any, res: any) {
   if (!item) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-    return res.status(200).send(html);
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    return res.status(404).send(html);
   }
 
   let images: string[] = [];
@@ -390,8 +413,8 @@ async function renderSocialUpdate(req: any, res: any) {
   const description = socialTruncate(socialPlainText(item.body) || `${title} - Anjuman-e-Araian Faisalabad`, 180);
   const firstImage = String(images[0] || "").trim();
   const imageUrl = firstImage ? new URL(firstImage, origin).href : "";
-  const slug = text(req.query?.slug);
-  const canonical = `${origin}/updates/${encodeURIComponent(id)}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
+  const slug = publicUpdateSlug(title);
+  const canonical = `https://anjumanearaian.org/updates/${encodeURIComponent(id)}/${slug}`;
 
   const tags = [
     `<title>${socialEscapeHtml(title)} | Anjuman-e-Araian Faisalabad</title>`,
@@ -444,6 +467,16 @@ export default async function handler(req: any, res: any) {
 
   if (pathname === "/api/automation/daily-membership" && (method === "GET" || method === "POST")) {
     return memberAutomation(req, res);
+  }
+
+  if (pathname === "/api/public-updates-sitemap" && method === "GET") {
+    try {
+      return await renderPublicUpdatesSitemap(res);
+    } catch (error) {
+      console.error("Public updates sitemap unavailable", error);
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(503).send("Sitemap temporarily unavailable");
+    }
   }
 
   if (pathname === "/api/social-update" && method === "GET") {

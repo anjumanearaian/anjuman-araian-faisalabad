@@ -4,6 +4,7 @@ import { Navbar } from "./Navbar";
 import Footer from "./Footer";
 import { WhatsAppButton } from "./WhatsAppButton";
 import { fetchSiteSettings } from "../lib/settingsStore";
+import publicPageSeo from "../lib/publicPageSeo.json";
 
 const DEFAULT_TITLE = "Anjuman-e-Araian Faisalabad | Official Community Platform";
 const DEFAULT_DESCRIPTION = "Official platform of Anjuman-e-Araian Faisalabad for membership, community welfare, news, events, leadership, business directory and community services.";
@@ -18,7 +19,11 @@ function setMeta(selector: string, attr: "name" | "property", key: string, conte
   node.content = content;
 }
 
+const SITE_ORIGIN = "https://anjumanearaian.org";
+const PUBLIC_PAGE_SEO: Record<string, string[]> = publicPageSeo;
+
 function applySeo(pathname: string) {
+  pathname = pathname.replace(/\/+$/, "") || "/";
   // Update detail pages set their own post-specific metadata after loading.
   // Do not overwrite those tags with the site-wide defaults.
   if (/^\/updates\/[^/]+/.test(pathname)) return;
@@ -28,28 +33,12 @@ function applySeo(pathname: string) {
   const isMatrimonialLanding = pathname === "/matrimonial";
   const isPrivateMatrimonial = pathname.startsWith("/matrimonial/");
 
-  const title = isBusinessDirectory
-    ? "Araian Business Directory Faisalabad | Anjuman-e-Araian"
-    : isBusinessForm
-      ? "Register Your Business | Anjuman-e-Araian Faisalabad"
-      : isMatrimonialLanding
-        ? "Private Matrimonial Matching Service | Anjuman-e-Araian Faisalabad"
-        : isPrivateMatrimonial
-          ? "Secure Matrimonial Portal | Anjuman-e-Araian Faisalabad"
-          : DEFAULT_TITLE;
+  const title = PUBLIC_PAGE_SEO[pathname]?.[0] || (isBusinessForm ? "Register Your Business | Anjuman-e-Araian Faisalabad" : isPrivateMatrimonial ? "Secure Matrimonial Portal | Anjuman-e-Araian Faisalabad" : DEFAULT_TITLE);
+  const description = PUBLIC_PAGE_SEO[pathname]?.[1] || DEFAULT_DESCRIPTION;
 
-  const description = isBusinessDirectory
-    ? "Explore verified Araian-owned and community businesses in Faisalabad and beyond. Search by business name, category and city through the official Anjuman-e-Araian Faisalabad directory."
-    : isBusinessForm
-      ? "Submit a business profile for review and inclusion in the official Anjuman-e-Araian Faisalabad Business Directory."
-      : isMatrimonialLanding
-        ? "Privacy-controlled matrimonial matching for Pakistan-based and overseas applicants, with verified profiles, structured preferences, consent-based introductions and protected personal details."
-        : isPrivateMatrimonial
-          ? "Private matrimonial profile, matching and consent portal. Personal candidate information is not intended for public search indexing."
-          : DEFAULT_DESCRIPTION;
-
-  const robots = isBusinessForm || isPrivateMatrimonial ? "noindex, nofollow, noarchive, nosnippet" : "index, follow";
-  const canonicalUrl = `${window.location.origin}${pathname}`;
+  const publicPage = Boolean(PUBLIC_PAGE_SEO[pathname]) || isBusinessDirectory || isMatrimonialLanding;
+  const robots = publicPage ? "index, follow" : "noindex, nofollow, noarchive, nosnippet";
+  const canonicalUrl = `${SITE_ORIGIN}${pathname}`;
 
   document.title = title;
   setMeta('meta[name="description"]', "name", "description", description);
@@ -68,10 +57,18 @@ function applySeo(pathname: string) {
     canonical.rel = "canonical";
     document.head.appendChild(canonical);
   }
-  canonical.href = canonicalUrl;
+  if (publicPage) canonical.href = canonicalUrl;
+  else canonical.remove();
 
+  for (const selector of ['meta[property="og:image"]', 'meta[property="og:image:width"]', 'meta[property="og:image:height"]', 'meta[property="og:image:secure_url"]', 'meta[property="og:image:alt"]', 'meta[name="twitter:image"]']) document.head.querySelector(selector)?.remove();
   document.getElementById("araian-route-jsonld")?.remove();
-  if (isBusinessDirectory || isMatrimonialLanding) {
+  if (pathname === "/") {
+    const script = document.createElement("script");
+    script.id = "araian-route-jsonld";
+    script.type = "application/ld+json";
+    script.text = JSON.stringify({ "@context": "https://schema.org", "@type": "Organization", name: "Anjuman-e-Araian Faisalabad", url: SITE_ORIGIN });
+    document.head.appendChild(script);
+  } else if (isBusinessDirectory || isMatrimonialLanding) {
     const script = document.createElement("script");
     script.id = "araian-route-jsonld";
     script.type = "application/ld+json";
@@ -81,7 +78,7 @@ function applySeo(pathname: string) {
       name: isBusinessDirectory ? "Anjuman-e-Araian Faisalabad Business Directory" : "Anjuman-e-Araian Faisalabad Private Matrimonial Matching Service",
       description,
       url: canonicalUrl,
-      provider: { "@type": "Organization", name: "Anjuman-e-Araian Faisalabad", url: window.location.origin },
+      provider: { "@type": "Organization", name: "Anjuman-e-Araian Faisalabad", url: SITE_ORIGIN },
       areaServed: isMatrimonialLanding ? ["Pakistan", "Worldwide"] : "Pakistan",
     });
     document.head.appendChild(script);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, ArrowUpRight, CalendarDays, Clock3, Images, MapPin, Play, Tag } from "lucide-react";
 import { EventItem, NewsItem, fetchPublishedContentHub } from "../lib/contentStore";
-import { excerptFromHtml, stripHtml } from "../lib/contentSeo";
+import { contentDetailPath, excerptFromHtml, stripHtml } from "../lib/contentSeo";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
 import { LightboxGallery } from "../components/ui/LightboxGallery";
 import { PageHeader } from "../components/PageHeader";
@@ -71,6 +71,8 @@ export function ContentDetailPage() {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setItem(null);
+    setError("");
     fetchPublishedContentHub()
       .then((items) => {
         if (!active) return;
@@ -109,12 +111,14 @@ export function ContentDetailPage() {
   useEffect(() => {
     if (!item) return;
     const description = excerptFromHtml(body, 155) || `${item.title} - Anjuman-e-Araian Faisalabad`;
-    const canonical = window.location.href.split("?")[0].split("#")[0];
+    const canonical = `https://anjumanearaian.org${contentDetailPath(item)}`;
     const image = item.images?.[0];
     const absoluteImage = image ? new URL(image, window.location.origin).href : "";
     const oldTitle = document.title;
 
     document.title = `${item.title} | Anjuman-e-Araian Faisalabad`;
+    upsertMeta('meta[name="robots"]', { name: "robots", content: "index, follow" });
+    upsertMeta('meta[name="googlebot"]', { name: "googlebot", content: "index, follow" });
     upsertMeta('meta[name="description"]', { name: "description", content: description });
     upsertMeta('meta[property="og:title"]', { property: "og:title", content: item.title });
     upsertMeta('meta[property="og:description"]', { property: "og:description", content: description });
@@ -168,6 +172,14 @@ export function ContentDetailPage() {
       schema.remove();
     };
   }, [item, body]);
+
+  useEffect(() => {
+    if (loading || (item && !error)) return;
+    document.title = "Update unavailable | Anjuman-e-Araian Faisalabad";
+    upsertMeta('meta[name="robots"]', { name: "robots", content: "noindex, nofollow" });
+    upsertMeta('meta[name="googlebot"]', { name: "googlebot", content: "noindex, nofollow" });
+    document.head.querySelector('link[rel="canonical"]')?.remove();
+  }, [loading, item, error]);
 
   if (loading) return <div><PageHeader title="Loading Update" subtitle="Please wait" breadcrumb={["Home", "Updates & Events"]} /><div style={{ padding: 70, textAlign: "center", color: "#707870" }}>Loading post…</div></div>;
 

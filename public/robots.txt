@@ -4,9 +4,11 @@ Disallow: /admin
 Disallow: /member/portal
 Disallow: /member/login
 Disallow: /member/register
+Disallow: /member/forgot-password
 Disallow: /business/submit
 Disallow: /matrimonial/new
 Disallow: /matrimonial/matches
 Disallow: /matrimonial/requests
 
 Sitemap: https://anjumanearaian.org/sitemap.xml
+Sitemap: https://anjumanearaian.org/sitemap-updates.xml
