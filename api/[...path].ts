@@ -375,7 +375,8 @@ async function renderSocialUpdate(req: any, res: any) {
   if (!item) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=300");
-    return res.status(200).send(html);
+    res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    return res.status(404).send(html);
   }
 
   let images: string[] = [];
@@ -390,8 +391,8 @@ async function renderSocialUpdate(req: any, res: any) {
   const description = socialTruncate(socialPlainText(item.body) || `${title} - Anjuman-e-Araian Faisalabad`, 180);
   const firstImage = String(images[0] || "").trim();
   const imageUrl = firstImage ? new URL(firstImage, origin).href : "";
-  const slug = text(req.query?.slug);
-  const canonical = `${origin}/updates/${encodeURIComponent(id)}${slug ? `/${encodeURIComponent(slug)}` : ""}`;
+  const slug = title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ").trim().replace(/\s+/g, "-").replace(/-+/g, "-") || "update";
+  const canonical = `https://anjumanearaian.org/updates/${encodeURIComponent(id)}/${slug}`;
 
   const tags = [
     `<title>${socialEscapeHtml(title)} | Anjuman-e-Araian Faisalabad</title>`,
