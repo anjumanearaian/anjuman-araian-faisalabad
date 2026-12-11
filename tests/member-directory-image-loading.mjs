@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const dir=fs.readFileSync("src/app/components/MemberDirectory.tsx","utf8");
+const cards=dir.match(/<img src=\{m\.photoUrl\}[^>]*>/)?.[0];
+const details=dir.match(/<img src=\{selectedMember\.photoUrl\}[^>]*>/)?.[0];
+assert.ok(cards&&details);
+assert.match(cards,/loading="lazy"/);
+assert.match(cards,/decoding="async"/);
+assert.match(cards,/width=\{70\} height=\{70\}/);
+assert.match(details,/loading="eager"/);
+assert.match(details,/width=\{78\} height=\{78\}/);
+assert.match(dir,/canShareProfile/);
+assert.match(dir,/contactsVisible/);
+console.log("PASS: original member photos retained, lazy directory images, eager detail portrait, fixed dimensions, existing sharing and contact controls.");
