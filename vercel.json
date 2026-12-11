@@ -56,6 +56,90 @@
       "destination": "/api/__proxy__public-updates-sitemap"
     },
     {
+      "source": "/about",
+      "destination": "/seo-pages/about.html"
+    },
+    {
+      "source": "/history",
+      "destination": "/seo-pages/history.html"
+    },
+    {
+      "source": "/vision-mission",
+      "destination": "/seo-pages/vision-mission.html"
+    },
+    {
+      "source": "/constitution",
+      "destination": "/seo-pages/constitution.html"
+    },
+    {
+      "source": "/leadership-messages",
+      "destination": "/seo-pages/leadership-messages.html"
+    },
+    {
+      "source": "/founders",
+      "destination": "/seo-pages/founders.html"
+    },
+    {
+      "source": "/ex-presidents",
+      "destination": "/seo-pages/ex-presidents.html"
+    },
+    {
+      "source": "/members",
+      "destination": "/seo-pages/members.html"
+    },
+    {
+      "source": "/cabinet",
+      "destination": "/seo-pages/cabinet.html"
+    },
+    {
+      "source": "/advisory-board",
+      "destination": "/seo-pages/advisory-board.html"
+    },
+    {
+      "source": "/updates",
+      "destination": "/seo-pages/updates.html"
+    },
+    {
+      "source": "/media",
+      "destination": "/seo-pages/media.html"
+    },
+    {
+      "source": "/overseas",
+      "destination": "/seo-pages/overseas.html"
+    },
+    {
+      "source": "/contact",
+      "destination": "/seo-pages/contact.html"
+    },
+    {
+      "source": "/privacy-policy",
+      "destination": "/seo-pages/privacy-policy.html"
+    },
+    {
+      "source": "/terms",
+      "destination": "/seo-pages/terms.html"
+    },
+    {
+      "source": "/cookie-policy",
+      "destination": "/seo-pages/cookie-policy.html"
+    },
+    {
+      "source": "/payment-refund-policy",
+      "destination": "/seo-pages/payment-refund-policy.html"
+    },
+    {
+      "source": "/disclaimer",
+      "destination": "/seo-pages/disclaimer.html"
+    },
+    {
+      "source": "/business",
+      "destination": "/seo-pages/business.html"
+    },
+    {
+      "source": "/matrimonial",
+      "destination": "/seo-pages/matrimonial.html"
+    },
+    {
       "source": "/((?!api/|uploads/).*)",
       "destination": "/index.html"
     }
