@@ -15,20 +15,20 @@ function secret() {
 }
 const digest = (email: string, code: string) => createHmac("sha256", secret()).update(`${email}:${code}`).digest("hex");
 
-async function session(email: string, name?: string) {
-  const user = await prisma.authUser.upsert({
+async function session(email: string, name?: string, db: Pick<typeof prisma, "authUser" | "member"> = prisma) {
+  const user = await db.authUser.upsert({
     where: { email }, update: { verifiedAt: new Date(), ...(name ? { name } : {}) },
     create: { email, name, verifiedAt: new Date() },
   });
 
-  let member = await prisma.member.findUnique({ where: { authUserId: user.id } });
+  let member = await db.member.findUnique({ where: { authUserId: user.id } });
 
   // Older/imported members may already exist under the same verified email but
   // pre-date AuthUser linking. Attach that record once instead of forcing the
   // person to re-enter an email or create a second profile for business or
   // matrimonial services.
   if (!member) {
-    const matchingMember = await prisma.member.findFirst({
+    const matchingMember = await db.member.findFirst({
       where: {
         email: { equals: email, mode: "insensitive" },
         OR: [{ authUserId: null }, { authUserId: user.id }],
@@ -37,7 +37,7 @@ async function session(email: string, name?: string) {
     if (matchingMember) {
       member = matchingMember.authUserId
         ? matchingMember
-        : await prisma.member.update({ where: { id: matchingMember.id }, data: { authUserId: user.id } });
+        : await db.member.update({ where: { id: matchingMember.id }, data: { authUserId: user.id } });
     }
   }
 
@@ -92,8 +92,14 @@ router.post("/email/verify-otp", loginLimiter, async (req, res, next) => {
       const expected = Buffer.from(record.codeHash, "hex");
       const actual = Buffer.from(digest(email, code), "hex");
       const matches = expected.length === actual.length && timingSafeEqual(expected, actual);
-      await tx.emailOtp.update({ where: { id: record.id }, data: { attempts: { increment: 1 }, ...(matches ? { consumedAt: new Date() } : {}) } });
-      return matches ? { ok: true, reason: "ok" } as const : { ok: false, reason: "wrong" } as const;
+      if (!matches) {
+        await tx.emailOtp.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
+        return { ok: false, reason: "wrong" } as const;
+      }
+      // Session creation and one-time consumption commit together. On a DB failure the code remains usable until expiry.
+      const loginSession = await session(email, undefined, tx);
+      await tx.emailOtp.update({ where: { id: record.id }, data: { attempts: { increment: 1 }, consumedAt: new Date() } });
+      return { ok: true, loginSession } as const;
     });
     if (!result.ok) {
       const message = result.reason === "expired" ? "This login code has expired. Request a new code."
@@ -103,7 +109,7 @@ router.post("/email/verify-otp", loginLimiter, async (req, res, next) => {
         : "The login code is incorrect. Please check the latest email or request a new code.";
       return void res.status(400).json({ error: message });
     }
-    res.json(await session(email));
+    res.json(result.loginSession);
   } catch (error) { next(error); }
 });
 
