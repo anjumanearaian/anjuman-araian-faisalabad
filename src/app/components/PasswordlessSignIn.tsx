@@ -5,6 +5,17 @@ import { apiClient } from "../lib/apiClient";
 const GREEN = "#1a4d2e";
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
+async function authRequest<T>(endpoint: string, body: object): Promise<T> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 30000);
+  try {
+    return await apiClient<T>(endpoint, { method: "POST", body: JSON.stringify(body), signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error("The server is taking too long. Check your inbox before requesting another code, or try again shortly.");
+    throw error;
+  } finally { window.clearTimeout(timer); }
+}
+
 type Session = {
   token: string;
   user: { id: string; email: string; name?: string };
@@ -22,6 +33,7 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
   const googleRef = useRef<HTMLDivElement>(null);
 
   const finish = (session: Session) => {
+    if (!session || typeof session.token !== "string" || !session.token || !session.user?.email) throw new Error("The server returned an incomplete login session. Please try again.");
     localStorage.setItem("araian_member_token", session.token);
     localStorage.setItem("araian_verified_email", session.user.email);
     window.dispatchEvent(new CustomEvent("araian-member-session", { detail: session }));
@@ -43,7 +55,7 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
         callback: async ({ credential }: { credential: string }) => {
           try {
             setBusy(true); setError("");
-            finish(await apiClient<Session>("/auth/google", { method: "POST", body: JSON.stringify({ credential }) }));
+            finish(await authRequest<Session>("/auth/google", { credential }));
           } catch (e: any) { setError(e.message || "Google sign-in failed"); }
           finally { setBusy(false); }
         },
@@ -53,8 +65,9 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
     if (window.google?.accounts?.id) { render(); return; }
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client"; script.async = true; script.defer = true; script.onload = render;
+    script.onerror = () => setError("Google sign-in could not load. You can use email verification instead.");
     document.head.appendChild(script);
-    return () => { script.onload = null; };
+    return () => { script.onload = null; script.onerror = null; };
   }, [compact]);
 
   const requestCode = async () => {
@@ -62,9 +75,9 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
     if (!normalizedEmail) { setError("Please enter your email address."); return; }
     setBusy(true); setError(""); setNotice("");
     try {
-      const data = await apiClient<{ message: string; devOtp?: string }>("/auth/email/request-otp", { method: "POST", body: JSON.stringify({ email: normalizedEmail }) });
+      await authRequest<{ message: string }>("/auth/email/request-otp", { email: normalizedEmail });
       setSent(true); setCode(""); setResendIn(60);
-      setNotice(data.devOtp ? `Development code: ${data.devOtp}` : "A new 6-digit code has been sent. Use the latest email; the code expires in 10 minutes.");
+      setNotice("Your email was accepted for sending. Check your inbox and spam folder. Use the latest code within 10 minutes.");
     } catch (e: any) { setError(e.message || "Could not send code"); }
     finally { setBusy(false); }
   };
@@ -75,7 +88,7 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
     if (code.length !== 6) { setError("Please enter the 6-digit verification code."); return; }
     setBusy(true); setError("");
     try {
-      finish(await apiClient<Session>("/auth/email/verify-otp", { method: "POST", body: JSON.stringify({ email: normalizedEmail, code }) }));
+      finish(await authRequest<Session>("/auth/email/verify-otp", { email: normalizedEmail, code }));
     } catch (e: any) { setError(e.message || "Code verification failed"); }
     finally { setBusy(false); }
   };
