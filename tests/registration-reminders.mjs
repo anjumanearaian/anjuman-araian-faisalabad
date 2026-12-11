@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+const source=fs.readFileSync("backend/serverless/registrationReminders.ts","utf8");
+let ready=false,configured=true,claimed=false,eligible=true,sends=0,updates=[],fail=false,queries=[];
+const fake={async $queryRaw(strings,...params){
+ const sql=strings.join("?");queries.push({sql,params});
+ if(sql.includes("to_regclass"))return [{ready}];
+ if(sql.includes("WITH eligible"))return claimed?[]:(claimed=true,[{authUserId:"synthetic",email:"applicant@example.test"}]);
+ if(sql.includes("SELECT EXISTS"))return [{eligible}];
+ return [{authUserId:"synthetic",email:"applicant@example.test"}];
+},async $executeRaw(strings,...params){updates.push({sql:strings.join("?"),params});}};
+const ctx={exports:{},Date,require(name){
+ if(name==="../lib/prisma")return {__esModule:true,default:fake};
+ if(name==="../lib/email")return {emailConfigured:()=>configured,emailFrame:(_t,b)=>b,sendEmail:async(to,subject,body)=>{assert.equal(to,"applicant@example.test");assert.match(subject,/complete/);assert.match(body,/https:\/\/anjumanearaian.org\/member\/register/);sends++;if(fail)throw Error("synthetic smtp failure");return {sent:true};}};
+ throw Error(name);
+}};
+vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,ctx);
+const run=ctx.exports.runRegistrationReminders;
+assert.equal((await run()).status,"awaiting_ledger_install");assert.equal(sends,0);
+configured=false;assert.equal((await run()).status,"smtp_not_configured");configured=true;ready=true;
+const now=new Date("2026-12-11T12:00:00Z");
+assert.equal((await run(Date.now(),now)).sent,1);assert.equal(sends,1);
+assert.equal(queries.find(q=>q.sql.includes("LIMIT")).params[0].toISOString(),"2026-12-01T12:00:00.000Z");
+assert.equal((await run(Date.now(),now)).claimed,0);assert.equal(sends,1);
+claimed=false;eligible=false;assert.equal((await run(Date.now(),now)).skipped,1);assert.equal(sends,1);
+claimed=false;eligible=true;fail=true;assert.equal((await run(Date.now(),now)).failed,1);assert.equal(sends,2);
+assert.equal((await run(Date.now(),now)).claimed,0);assert.equal(sends,2);
+assert.equal((await run(Date.now()-19000,now)).status,"deferred_time_budget");
+assert.match(source,/ON CONFLICT/);assert.match(source,/"submittedAt" IS NULL/);assert.match(source,/NOT EXISTS/);assert.match(source,/"optedOut"/);
+const sql=fs.readFileSync("backend/sql/install-registration-reminder-ledger.sql","utf8");
+assert.match(sql,/ENABLE ROW LEVEL SECURITY/);assert.match(sql,/REVOKE ALL/);
+console.log("PASS: ten-day eligibility, fail-closed ledger and SMTP gates, concurrent-claim behavior with stub, submitted/opt-out recheck, no duplicate on failed SMTP, resume URL.");
