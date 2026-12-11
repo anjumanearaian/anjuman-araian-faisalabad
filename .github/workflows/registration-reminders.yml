@@ -25,6 +25,10 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node tests/registration-reminders.mjs
 
+      - name: Install PDF validation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
       - name: Validate PDF rendering and text
         run: |
           pdfinfo registration-guide-test.pdf
