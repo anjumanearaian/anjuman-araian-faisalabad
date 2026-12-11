@@ -1,0 +1,71 @@
+name: XLSX patched release candidate
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/xlsx-patched-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Record baseline and spreadsheet use sites
+        run: |
+          mkdir -p candidate-report
+          npm audit --omit=dev --json > candidate-report/baseline.json || true
+          git grep -n -E '(from ["\x27]xlsx|import\(["\x27]xlsx|XLSX\.)' -- src backend api > candidate-report/usage.txt || true
+      - name: Resolve exact upstream patched release
+        run: |
+          npm install --save-exact https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz --package-lock-only --ignore-scripts --no-audit --no-fund
+          cp package.json package-lock.json candidate-report/
+          git diff -- package.json package-lock.json > candidate-report/changes.patch
+          node -e 'const assert=require("node:assert/strict");const x=require("./package-lock.json").packages["node_modules/xlsx"];assert.equal(x.version,"0.20.3");assert.equal(x.resolved,"https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz");assert.match(x.integrity,/^sha512-/);console.log("Pinned release with SHA512 integrity");'
+          npm audit --omit=dev --json > candidate-report/candidate.json || true
+          node -e 'const fs=require("fs");for(const n of ["baseline","candidate"]){const a=JSON.parse(fs.readFileSync("candidate-report/"+n+".json"));if(!a.metadata?.vulnerabilities)throw new Error("Audit unavailable");console.log(n,a.metadata.vulnerabilities,Object.keys(a.vulnerabilities||{}));}'
+      - name: Install exact candidate
+        run: npm ci --no-audit --no-fund
+      - name: Verify Excel and CSV export on synthetic fixtures
+        run: |
+          node <<'NODE'
+          const assert = require('node:assert/strict');
+          const XLSX = require('xlsx');
+          assert.equal(XLSX.version,'0.20.3');
+          const rows = [
+            {'Registration / Member No.':'00042','Full Name':'Synthetic, Member','City':'فیصل آباد','Mobile':'03000000000','Children Count':2,'Admin Note':'Line 1\nLine 2'},
+            {'Registration / Member No.':'00043','Full Name':'Sample Member','City':'Faisalabad','Mobile':'','Children Count':0,'Admin Note':'=literal text'}
+          ];
+          const sheet = XLSX.utils.json_to_sheet(rows);
+          const book = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(book,sheet,'Members');
+          const buffer = XLSX.write(book,{type:'buffer',bookType:'xlsx'});
+          const restored = XLSX.read(buffer,{type:'buffer'});
+          assert.deepEqual(XLSX.utils.sheet_to_json(restored.Sheets.Members,{defval:''}),rows);
+          const csv = XLSX.utils.sheet_to_csv(sheet);
+          assert.ok(csv.includes('"Synthetic, Member"'));
+          assert.ok(csv.includes('فیصل آباد'));
+          assert.ok(csv.includes('00042'));
+          assert.ok(csv.includes('"Line 1\nLine 2"'));
+          console.log('PASS: workbook round trip, member identifiers, phone strings, Unicode, commas and multiline CSV fields');
+          NODE
+      - name: Preserve existing checks
+        run: |
+          npm run verify:locked
+          node tests/technical-seo-regression.mjs
+          npm audit --omit=dev --audit-level=critical
+      - name: Export exact candidate and audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xlsx-patched-release-candidate
+          path: candidate-report/
+          retention-days: 7
