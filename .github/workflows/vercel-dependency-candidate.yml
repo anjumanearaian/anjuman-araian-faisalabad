@@ -1,0 +1,68 @@
+name: Vercel dependency security candidates
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/vercel-dependency-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        candidate: [compatible-blob, latest-stable-blob]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Record baseline and registry metadata
+        run: |
+          mkdir -p candidate-report
+          npm audit --omit=dev --json > candidate-report/baseline.json || true
+          npm view @vercel/blob@latest version dependencies engines --json > candidate-report/blob-registry.json
+          npm view @vercel/oidc@latest version dependencies engines --json > candidate-report/oidc-registry.json
+          npm view @vercel/cli-config@latest version dependencies engines --json > candidate-report/config-registry.json
+          git grep -n '@vercel/blob' -- src backend api > candidate-report/usage.txt || true
+      - name: Resolve candidate without force overrides
+        env:
+          CANDIDATE: ${{ matrix.candidate }}
+        run: |
+          if [ "$CANDIDATE" = "compatible-blob" ]; then
+            npm install @vercel/blob@2 --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund
+          else
+            npm install @vercel/blob@latest --save-exact --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          cp package.json package-lock.json candidate-report/
+          git diff -- package.json package-lock.json > candidate-report/changes.patch
+          npm audit --omit=dev --json > candidate-report/candidate.json || true
+          node -e 'const fs=require("fs");for(const n of ["baseline","candidate"]){const a=JSON.parse(fs.readFileSync("candidate-report/"+n+".json"));if(!a.metadata?.vulnerabilities)throw new Error("Audit unavailable");console.log(n,a.metadata.vulnerabilities,Object.keys(a.vulnerabilities||{}));}const l=require("./package-lock.json");for(const [k,v] of Object.entries(l.packages))if(/node_modules\/(@vercel\/(blob|oidc|cli-config)|zod)$/.test(k))console.log(k,v.version);'
+      - name: Install exact candidate
+        run: npm ci --no-audit --no-fund
+      - name: Check Blob API compatibility without real storage access
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import * as blob from '@vercel/blob';
+          for (const name of ['put','del','list','head']) assert.equal(typeof blob[name],'function',name);
+          console.log('PASS: Blob SDK exports available; no uploads or deletions executed');
+          NODE
+      - name: Run existing security and build regression
+        run: |
+          npm run verify:locked
+          node tests/technical-seo-regression.mjs
+          npm audit --omit=dev --audit-level=critical
+      - name: Save exact candidate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vercel-dependency-${{ matrix.candidate }}
+          path: candidate-report/
+          retention-days: 7
