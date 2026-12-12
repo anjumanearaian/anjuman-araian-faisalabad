@@ -1,3 +1,4 @@
+import { missingMembershipFields, type MembershipBasics } from "../lib/membershipCompleteness";
 import prisma from "../lib/prisma";
 import { ANJUMAN_LOGO_PNG_BASE64 } from "../assets/anjumanLogo";
 import { verificationQrSvg } from "./memberCardQr";
@@ -13,8 +14,8 @@ export function adultDob(dob:unknown,now=new Date()):boolean {
   const cutoff=new Date(Date.UTC(now.getUTCFullYear()-18,now.getUTCMonth(),now.getUTCDate()));
   return date<=cutoff;
 }
-export function cardAllowed(m:{memberNo?:unknown;dob?:unknown;showOnWeb?:boolean;visibility?:string|null}):boolean {
-  return validMemberCode(m.memberNo)&&adultDob(m.dob)&&(m.showOnWeb===true||m.visibility==="public");
+export function cardAllowed(m:MembershipBasics & {memberNo?:unknown;status?:string;isArchived?:boolean;showOnWeb?:boolean;visibility?:string|null}):boolean {
+  return m.status==="approved"&&!m.isArchived&&missingMembershipFields(m).length===0&&validMemberCode(m.memberNo)&&adultDob(m.dob)&&(m.showOnWeb===true||m.visibility==="public");
 }
 const escape=(v:unknown)=>String(v??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
 const clean=(v:unknown,max=180)=>String(v??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
@@ -35,7 +36,7 @@ export async function findPublicCard(code:string){
   const archived=await prisma.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Member" WHERE "memberNo" = ${code} AND COALESCE("isArchived", false) = true`;
   if(archived.length)return null;
   const m=await prisma.member.findFirst({where:{memberNo:code,status:"approved",OR:[{showOnWeb:true},{visibility:"public"}]},select:{
-    memberNo:true,fullName:true,dob:true,showOnWeb:true,visibility:true,photoUrl:true,membershipType:true,occupation:true,designation:true,education:true,businessName:true,institutionName:true,
+    status:true,address:true,phone:true,email:true,cnic:true,cnicFrontUrl:true,cnicBackUrl:true,paymentStatus:true,memberNo:true,fullName:true,dob:true,showOnWeb:true,visibility:true,photoUrl:true,membershipType:true,occupation:true,designation:true,education:true,businessName:true,institutionName:true,
     organizationAssignments:{where:{isActive:true,organization:{type:"cabinet",isActive:true}},orderBy:{rank:"asc"},take:1,select:{role:true}}
   }});
   if(!m||!cardAllowed(m))return null;

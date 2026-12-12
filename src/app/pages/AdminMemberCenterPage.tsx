@@ -1,3 +1,4 @@
+import { MembershipNotificationStatus } from "../components/admin/MembershipNotificationStatus";
 import { memberCardReadiness } from "../lib/memberCardReadiness";
 import { registryMatchesSavedMember } from "../lib/memberReconciliation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -350,6 +351,7 @@ export function AdminMemberCenterPage() {
   }
 
   return <div style={{ minHeight: "100vh", background: "#f8f5ef", fontFamily: "'Lato', sans-serif" }}>
+    <div style={{padding:16}}><MembershipNotificationStatus /></div>
     <header style={{ background: GREEN, color: "white", borderBottom: `4px solid ${GOLD}` }}><div style={{ maxWidth: 1240, margin: "0 auto", padding: "18px 22px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}><div style={{ display: "flex", alignItems: "center", gap: 14 }}><img src={logo} alt="Anjuman e Araian" style={{ width: 52, height: 52, objectFit: "contain", background: "white", borderRadius: 50, padding: 3 }} /><div><h1 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 23 }}>Member & Approval Center</h1><p style={{ margin: "4px 0 0", color: "rgba(255,255,255,.72)", fontSize: 12 }}>Anjuman-e-Araian Faisalabad</p></div></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Link to="/admin/operations" style={{ color: "white", textDecoration: "none", border: `1px solid ${GOLD}`, padding: "8px 12px", borderRadius: 7, fontWeight: 700, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><Crown size={14} /> Governance & Operations</Link><Link to="/admin" style={{ color: "white", textDecoration: "none", border: "1px solid rgba(255,255,255,.25)", padding: "8px 12px", borderRadius: 7, fontWeight: 700, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14} /> Main Admin Panel</Link></div></div></header>
     <main style={{ maxWidth: 1240, margin: "0 auto", padding: "26px 22px 60px" }}>
       <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}><button onClick={() => { setView("members"); setSearch(""); }} style={tabButton(view === "members")}><Users size={15} /> Members & Approvals</button>{isSuperAdmin&&<button onClick={() => { setView("archived"); setSearch(""); }} style={tabButton(view === "archived")}><Archive size={15} /> Archived Members</button>}<button onClick={() => { setView("matches"); setSearch(""); }} style={tabButton(view === "matches")}><Heart size={15} /> Matrimonial Match Requests</button></div>

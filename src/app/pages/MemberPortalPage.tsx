@@ -272,6 +272,7 @@ export function MemberPortalPage() {
 
           {tab === "profile" && (
             <div>
+              {!!member.missingMembershipFields?.length && <div role="status" style={{background:"#fff8e7",padding:16,borderRadius:8,marginBottom:16}}><strong>Membership profile needs attention</strong><ul>{member.missingMembershipFields.map(label => <li key={label}>{label}</li>)}</ul><button type="button" onClick={startEdit}>Update private profile</button><p>Payment verification requires the finance office. Your private details remain protected.</p></div>}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24, paddingBottom: 14, borderBottom: "2px solid #f5f5f5" }}>
                 <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>My Profile</h3>
                 <button onClick={startEdit} style={{ display: "flex", alignItems: "center", gap: 6, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}><Edit2 size={14} /> Edit</button>

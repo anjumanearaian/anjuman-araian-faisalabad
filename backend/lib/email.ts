@@ -52,7 +52,7 @@ export async function sendEmail(
     return { sent: false, reason: "SMTP credentials are not configured" };
   }
 
-  await mailer.sendMail({
+  const result = await mailer.sendMail({
     from: `Anjuman-e-Araian Faisalabad <${OFFICIAL_EMAIL}>`,
     to,
     replyTo: OFFICIAL_EMAIL,
@@ -65,7 +65,13 @@ export async function sendEmail(
     })),
   });
 
-  return { sent: true };
+  // GOV-05/12: SMTP acceptance is evidence of submission, not inbox delivery.
+  const recipients = (result.accepted || []).map((value: string | { address?: string }) =>
+    String(typeof value === "string" ? value : value.address || "").toLowerCase());
+  const accepted = recipients.includes(to.trim().toLowerCase());
+  return { sent: accepted, status: accepted ? "smtp_accepted" : "smtp_rejected",
+    messageId: accepted ? result.messageId : undefined,
+    reason: accepted ? undefined : "SMTP did not accept the recipient" };
 }
 
 export function emailFrame(title: string, body: string) {

@@ -14,7 +14,7 @@ const fake={async $queryRaw(strings,...params){
 },async $executeRaw(strings,...params){updates.push({sql:strings.join("?"),params});}};
 const ctx={exports:{},Date,require(name){
  if(name==="../lib/prisma")return {__esModule:true,default:fake};
- if(name==="../lib/email")return {emailConfigured:()=>configured,emailFrame:(_t,b)=>b,sendEmail:async(to,subject,body,attachments)=>{assert.equal(to,"applicant@example.test");assert.match(subject,/complete/);assert.match(body,/https:\/\/anjumanearaian.org\/member\/register/);attachmentsSeen.push(attachments);sends++;if(fail)throw Error("synthetic smtp failure");return {sent:true};}};
+ if(name==="../lib/email")return {emailConfigured:()=>configured,emailFrame:(_t,b)=>b,sendEmail:async(to,subject,body,attachments)=>{assert.equal(to,"applicant@example.test");assert.match(subject,/complete/);assert.match(body,/Send Login Code/);assert.match(body,/OTP/);assert.match(body,/https:\/\/anjumanearaian.org\/member\/register/);attachmentsSeen.push(attachments);sends++;if(fail)throw Error("synthetic smtp failure");return {sent:true};}};
  if(name==="../lib/registrationGuidePdf")return {registrationGuidePdf:()=>Buffer.from("%PDF-1.4 synthetic")};
  throw Error(name);
 }};
@@ -56,6 +56,7 @@ const auditDb={async $queryRaw(strings,...params){
 const birthdayCtx={exports:{},Date,require(name){
  if(name==="../lib/prisma")return {__esModule:true,default:auditDb};
  if(name==="./registrationReminders")return {runRegistrationReminders:async()=>({})};
+ if(name==="./profileCompletionReminders")return {runProfileCompletionReminders:async()=>({status:"disabled"})};
  if(name==="../lib/email")return {MASTER_EMAIL:"admin@example.test",emailConfigured:()=>smtpConfigured,emailFrame:(_t,b)=>b,sendEmail:async()=>{birthdaySends++;if(birthdayFail)throw Error("synthetic error");return {sent:true};}};
  throw Error(name);
 }};
@@ -88,3 +89,30 @@ assert.match(registryPage,/member-registry-table td:nth-child\(3\)/);
 assert.match(registryPage,/registryScroll.current\?\.scrollBy/);
 assert.match(registryPage,/View all/);
 console.log("PASS: birthday validation, synthetic send and claim suppression, archived/SMTP guards, registry scrolling wiring. Real database, concurrency and browser tests remain separate.");
+
+// GOV-10/11: no-draft reminders use the same scheduler and claim ledger.
+ctx.process={env:{}};
+const interest=ctx.exports.runInterestReminders;
+assert.equal((await interest(Date.now(),now)).status,"disabled");
+ctx.process.env.MEMBERSHIP_INTEREST_ENABLED="true";
+let due=true, stillEligible=true;
+fake.$queryRaw=async strings=>{
+ const query=strings.join("?");
+ if(query.includes("WITH due")) {
+   assert.match(query,/SKIP LOCKED/);
+   if(!due)return [];
+   due=false;
+ } else if(!stillEligible)return [];
+ return [{authUserId:"synthetic",email:"applicant@example.test"}];
+};
+fail=false;
+const before=sends;
+assert.equal((await interest(Date.now(),now)).sent,1);
+assert.equal((await interest(Date.now(),now)).sent,0);
+due=true;stillEligible=false;
+assert.equal((await interest(Date.now(),now)).skipped,1);
+assert.equal(sends,before+1);
+due=true;stillEligible=true;fail=true;
+assert.equal((await interest(Date.now(),now)).failed,1);
+assert.equal((await interest(Date.now(),now)).failed,0);
+console.log("PASS: opt-in job gate, synthetic send, suppression, failure and repeat-run checks.");

@@ -176,4 +176,23 @@ router.put("/:formType", requireMember, async (req: Request, res: Response, next
   } catch (error) { next(error); }
 });
 
+// GOV-03/09. Only the signed-in owner may request or stop registration mail.
+router.post("/membership", requireMember, async (req, res, next) => {
+  try {
+    const id = await draftOwner(req);
+    if (!id) return res.sendStatus(403);
+    const enabled = req.body?.registrationReminder;
+    if (typeof enabled !== "boolean") return res.sendStatus(400);
+    if (enabled && process.env.MEMBERSHIP_INTEREST_ENABLED !== "true") return res.sendStatus(503);
+    const count = await prisma.$executeRaw`INSERT INTO public."RegistrationReminderLedger" ("authUserId","interestAt","optedOut")
+      SELECT u.id, CASE WHEN ${enabled} THEN now() ELSE NULL END, NOT ${enabled}
+      FROM public."AuthUser" u WHERE u.id=${id} AND (NOT ${enabled} OR (u."verifiedAt" IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM public."Member" m WHERE m."authUserId"=u.id OR lower(m.email)=lower(u.email))
+        AND NOT EXISTS (SELECT 1 FROM public."FormDraft" f WHERE f."authUserId"=u.id AND f."formType"='membership')))
+      ON CONFLICT ("authUserId") DO UPDATE SET "interestAt"=EXCLUDED."interestAt","optedOut"=EXCLUDED."optedOut"`;
+    if (!count) return res.sendStatus(409);
+    return res.json({ enabled });
+  } catch (error) { next(error); }
+});
+
 export default router;

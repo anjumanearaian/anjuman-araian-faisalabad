@@ -104,6 +104,15 @@ export function MemberRegisterPage() {
     paymentSenderName: "", paymentMethod: "Bank Transfer", paymentReference: "",
     photoUrl: "", cnicFrontUrl: "", cnicBackUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[]
   });
+  const [reminder, setReminder] = useState("");
+  const [noDraft, setNoDraft] = useState(false);
+  async function changeReminder(enabled: boolean) {
+    setReminder("Saving…");
+    try {
+      await apiClient("/forms/membership", { method: "POST", body: JSON.stringify({ registrationReminder: enabled }) });
+      setReminder(enabled ? "Reminder requested." : "Registration reminders stopped.");
+    } catch { setReminder("Could not change reminders. Please check your registration status or contact the office."); }
+  }
   const [family, setFamily] = useState<FamilyInfo>(blankFamily());
   const [children, setChildren] = useState<MemberChild[]>([]);
   const [referralQuery, setReferralQuery] = useState("");
@@ -118,6 +127,7 @@ export function MemberRegisterPage() {
         setDone(true);
         return;
       }
+      setNoDraft(!draft?.data);
       if (draft?.data) {
         if (draft.data.form) setForm((old) => ({ ...old, ...draft.data.form }));
         if (draft.data.family) setFamily((old) => ({ ...old, ...draft.data.family }));
@@ -149,7 +159,7 @@ export function MemberRegisterPage() {
           completion: Math.min(95, Math.round((meaningful / 41) * 100)),
           status: "incomplete"
         })
-      }).then(() => setSaveState("saved")).catch(() => setSaveState("error"));
+      }).then(() => { setNoDraft(false); setSaveState("saved"); }).catch(() => setSaveState("error"));
     }, 800);
     return () => window.clearTimeout(timer);
   }, [form, family, children, selectedReferrer, step, authenticated, done]);
@@ -317,6 +327,11 @@ export function MemberRegisterPage() {
       <PageHeader title="Member Registration" subtitle="Join the Anjuman-e-Araian family" breadcrumb={["Home", "Member Portal", "Register"]} />
       <section style={{ maxWidth: 820, margin: "0 auto", padding: "42px 24px" }}>
         <div aria-live="polite" style={{ textAlign: "right", color: saveState === "error" ? "#b91c1c" : "#64748b", fontSize: 12, marginBottom: 10 }}>{saveState === "saving" ? "Saving changes…" : saveState === "saved" ? "✓ All changes saved" : saveState === "error" ? "Could not save — check connection" : "Restoring saved form…"}</div>
+        {<div style={{marginBottom:20}}>
+          {noDraft && import.meta.env.VITE_MEMBERSHIP_INTEREST_ENABLED === "true" && <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(true)}>Send up to two reminders, 10 days apart, while my application is incomplete</button>}
+          <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(false)}>Stop registration reminders</button>
+          <div role="status">{reminder}</div>
+        </div>}
         <StepIndicator current={step} />
         <div style={{ backgroundColor: "white", borderRadius: 14, padding: "34px 38px", boxShadow: "0 4px 24px rgba(0,0,0,0.07)", border: "1px solid rgba(26,77,46,0.08)" }}>
 

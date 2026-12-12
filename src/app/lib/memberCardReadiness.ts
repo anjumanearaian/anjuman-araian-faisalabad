@@ -1,6 +1,7 @@
 // Admin-only presentation of the existing server publication gates; no authorization granted here.
-export function memberCardReadiness(m:{memberNo?:string;status?:string;isArchived?:boolean;dob?:string;showOnWeb?:boolean;visibility?:string},now=new Date()){
+export function memberCardReadiness(m:{missingMembershipFields?:string[];memberNo?:string;status?:string;isArchived?:boolean;dob?:string;showOnWeb?:boolean;visibility?:string},now=new Date()){
  if(m.isArchived || m.status!=="approved")return "Membership approval required";
+ if(m.missingMembershipFields?.length)return "Required: "+m.missingMembershipFields.join(", ");
  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,55}$/.test(m.memberNo||""))return "Valid member code required";
  const match=String(m.dob||"").match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);
  if(!match)return "Verified adult date of birth required";

@@ -1,0 +1,63 @@
+name: Issue 68 membership completion
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'docs/ISSUE_68_COMPLETION_EVIDENCE.md'
+      - 'src/app/**'
+      - 'tests/issue68-completion.cjs'
+      - 'tests/issue68-card-browser.cjs'
+      - 'tests/profile-reminder-ledger-isolated.sql'
+      - 'tests/executive-member-card.mjs'
+      - '.github/workflows/issue68-completion.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-completion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: node tests/issue68-completion.cjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run verify:locked
+      - run: node tests/executive-member-card.mjs
+      - name: Verify synthetic mobile/desktop card layout and actual PNG export
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$browser"
+          BROWSER_PATH="$browser" node tests/issue68-card-browser.cjs
+      - run: node tests/member-card-readiness.mjs
+      - run: node tests/registration-reminders.mjs
+  isolated-profile-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify additive ledger, FK, deduplication, cooldown, opt-out and role restrictions
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/profile-reminder-ledger-isolated.sql

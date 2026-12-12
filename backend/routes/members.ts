@@ -1,3 +1,4 @@
+import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
@@ -171,6 +172,43 @@ async function adminActor(req: Request) {
 async function appendMemberAudit(memberId: string, action: string, actorInfo: { id: string | null; name: string; role: string }, reason?: string, db: Pick<typeof prisma, "$executeRaw"> = prisma) {
   await db.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId", "action", "actorAdminId", "actorName", "actorRole", "reason") VALUES (${memberId}, ${action}, ${actorInfo.id}, ${actorInfo.name}, ${actorInfo.role}, ${reason || null})`;
 }
+
+// GOV-03/05/09/12: aggregate operational evidence only; never expose recipients or draft contents.
+router.get("/notification-status", requireWelfareAdmin, async (_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    const ready = await prisma.$queryRaw<Array<{ registration: boolean; profile: boolean }>>`
+      SELECT to_regclass('public."RegistrationReminderLedger"') IS NOT NULL AS registration,
+             to_regclass('public."ProfileCompletionReminderLedger"') IS NOT NULL AS profile`;
+    const registration = ready[0]?.registration ? await prisma.$queryRaw<Array<{ outcome: string; count: number }>>`
+      SELECT "lastOutcome" AS outcome,count(*)::int AS count FROM public."RegistrationReminderLedger" GROUP BY "lastOutcome"` : null;
+    const profile = ready[0]?.profile ? await prisma.$queryRaw<Array<{ outcome: string; count: number }>>`
+      SELECT "lastOutcome" AS outcome,count(*)::int AS count FROM public."ProfileCompletionReminderLedger" GROUP BY "lastOutcome"` : null;
+    const completion = await prisma.$queryRaw<Array<{ status: string; count: number }>>`
+      SELECT status,count(*)::int AS count FROM public."FormDraft" WHERE "formType"='membership' GROUP BY status`;
+    res.json({ registration, profile, completion,
+      profileRemindersEnabled: process.env.PROFILE_COMPLETION_REMINDERS_ENABLED === "true",
+      evidence: "sent means SMTP accepted, not confirmed inbox delivery; counts describe latest outcomes, not historical attempts" });
+  } catch (error) { next(error); }
+});
+
+router.patch("/:id/profile-reminder-preference", requireWelfareAdmin, async (req, res, next) => {
+  if (typeof req.body?.optedOut !== "boolean") return void res.status(400).json({ error: "optedOut must be a boolean" });
+  try {
+    const id = String(req.params.id);
+    const member = await prisma.member.findUnique({ where: { id }, select: { id: true } });
+    if (!member) return void res.status(404).json({ error: "Member not found" });
+    const who = await adminActor(req);
+    await prisma.$transaction(async tx => {
+      await tx.$executeRaw`INSERT INTO public."ProfileCompletionReminderLedger" ("memberId","optedOut")
+        VALUES (${id},${req.body.optedOut}) ON CONFLICT ("memberId")
+        DO UPDATE SET "optedOut"=EXCLUDED."optedOut"`;
+      await appendMemberAudit(id, "profile_reminder_preference", who, req.body.optedOut ? "Reminders stopped" : "Reminders enabled", tx);
+    });
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ optedOut: req.body.optedOut });
+  } catch (error) { next(error); }
+});
 
 router.post("/login", loginLimiter, validate(LoginSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -420,7 +458,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
     const metaById = new Map(archiveMeta.map((x) => [x.id, x]));
 
     const parsedMembers = members.map((m: any) => {
-      if (isAdmin) return { ...m, additionalPhotos: parsePhotos(m.additionalPhotos), ...(metaById.get(m.id) || {}) };
+      if (isAdmin) return { ...m, missingMembershipFields: missingMembershipFields(m), additionalPhotos: parsePhotos(m.additionalPhotos), ...(metaById.get(m.id) || {}) };
       return { id: m.id, memberNo: m.memberNo, fullName: m.fullName, city: m.city, district: m.district, province: m.province, occupation: m.occupation, education: m.education, designation: m.designation, institutionName: m.institutionName, businessName: m.businessName, memberCell: m.memberCell, membershipType: m.membershipType, photoUrl: m.photoUrl, isFeatured: m.isFeatured, isFeaturedPortal: m.isFeaturedPortal, whatsappPublic: m.whatsappPublic, whatsapp: m.whatsappPublic ? m.whatsapp : "", createdAt: m.createdAt, approvedAt: m.approvedAt };
     });
     res.json({ members: parsedMembers, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
@@ -730,7 +768,8 @@ router.get("/me", async (req: Request, res: Response, next: NextFunction) => {
     const member = await prisma.member.findFirst({ where, include: { familyInfo: true, children: { orderBy: { createdAt: "asc" } }, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } } });
     if (!member) return void res.status(404).json({ error: "No submitted membership profile yet" });
     if ((await archiveState(member.id))?.isArchived) return void res.status(404).json({ error: "This membership record is archived." });
-    res.json({ ...stripPassword(member), family: member.familyInfo, additionalPhotos: parsePhotos(member.additionalPhotos) });
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ ...stripPassword(member), missingMembershipFields: missingMembershipFields(member), family: member.familyInfo, additionalPhotos: parsePhotos(member.additionalPhotos) });
   } catch (err: any) {
     if (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError") return void res.status(401).json({ error: "Invalid or expired token" });
     next(err);
