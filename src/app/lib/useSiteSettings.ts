@@ -10,10 +10,12 @@ export function useSiteSettings() {
   useEffect(() => {
     let active = true;
     let refreshing = false;
+    let lastCheck = 0;
     setStatus("loading");
     const refresh = async () => {
       if (refreshing) return;
       refreshing = true;
+      lastCheck = Date.now();
       try {
         await fetchSiteSettings({ throwOnError: true });
         if (active) setStatus("ready");
@@ -22,10 +24,10 @@ export function useSiteSettings() {
       } finally { refreshing = false; }
     };
     const refreshWhenVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible" && Date.now() - lastCheck >= 30_000) void refresh();
     };
     void refresh();
-    const timer = window.setInterval(refreshWhenVisible, 30_000);
+    const timer = window.setInterval(refreshWhenVisible, 5 * 60_000);
     window.addEventListener("focus", refreshWhenVisible);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {

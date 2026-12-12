@@ -20,6 +20,7 @@ type Outcome="sent"|"failed"|"skipped";
 
 export async function runRegistrationReminders(startedAt=Date.now(),now=new Date()){
  const stats={status:"disabled",due:0,claimed:0,sent:0,failed:0,skipped:0,guideAttached:0};
+ if(process.env.REGISTRATION_REMINDERS_ENABLED !== "true")return stats;
  // An absent ledger is a deliberate fail-closed release gate. Never send without durable deduplication.
  if(!emailConfigured())return {...stats,status:"smtp_not_configured"};
  const ledger=await prisma.$queryRaw<Array<{ready:boolean}>>`SELECT to_regclass('public."RegistrationReminderLedger"') IS NOT NULL AS ready`;

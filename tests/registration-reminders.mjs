@@ -12,7 +12,7 @@ const fake={async $queryRaw(strings,...params){
  if(sql.includes('SET "guideAttemptedAt"'))return guideClaimed?[]:(guideClaimed=true,[{authUserId:"synthetic"}]);
  return [{authUserId:"synthetic",email:"applicant@example.test"}];
 },async $executeRaw(strings,...params){updates.push({sql:strings.join("?"),params});}};
-const ctx={exports:{},Date,require(name){
+const ctx={process:{env:{}},exports:{},Date,require(name){
  if(name==="../lib/prisma")return {__esModule:true,default:fake};
  if(name==="../lib/email")return {emailConfigured:()=>configured,emailFrame:(_t,b)=>b,sendEmail:async(to,subject,body,attachments)=>{assert.equal(to,"applicant@example.test");assert.match(subject,/complete/);assert.match(body,/Send Login Code/);assert.match(body,/OTP/);assert.match(body,/https:\/\/anjumanearaian.org\/member\/register/);attachmentsSeen.push(attachments);sends++;if(fail)throw Error("synthetic smtp failure");return {sent:true};}};
  if(name==="../lib/registrationGuidePdf")return {registrationGuidePdf:()=>Buffer.from("%PDF-1.4 synthetic")};
@@ -20,6 +20,9 @@ const ctx={exports:{},Date,require(name){
 }};
 vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,ctx);
 const run=ctx.exports.runRegistrationReminders;
+assert.equal((await run()).status,"disabled");
+assert.equal(queries.length,0);
+ctx.process.env.REGISTRATION_REMINDERS_ENABLED="true";
 assert.equal((await run()).status,"awaiting_ledger_install");assert.equal(sends,0);
 configured=false;assert.equal((await run()).status,"smtp_not_configured");configured=true;ready=true;
 const now=new Date("2026-12-11T12:00:00Z");
