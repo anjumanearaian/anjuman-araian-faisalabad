@@ -170,10 +170,12 @@ export function AdminMemberCenterPage() {
     const md = now.toISOString().slice(5, 10);
     const monthDay = (value?: string | null) => {
       const raw = String(value || "").trim();
-      const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-      if (iso) return `${iso[2]}-${iso[3]}`;
-      const dmy = raw.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
-      return dmy ? `${dmy[2]}-${dmy[1]}` : "";
+      const match = raw.match(/(?:^|\D)(\d{4})-(\d{2})-(\d{2})(?:\D|$)/) || raw.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
+      if (!match) return "";
+      const [year, month, day] = match[1].length === 4 ? [Number(match[1]), Number(match[2]), Number(match[3])] : [Number(match[3]), Number(match[2]), Number(match[1])];
+      const date = new Date(Date.UTC(year, month - 1, day));
+      if (year < 1900 || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || date > new Date()) return "";
+      return date.toISOString().slice(5, 10);
     };
     return members.flatMap((m) => {
       if (m.status !== "approved") return [];
