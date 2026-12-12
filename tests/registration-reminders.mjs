@@ -89,3 +89,30 @@ assert.match(registryPage,/member-registry-table td:nth-child\(3\)/);
 assert.match(registryPage,/registryScroll.current\?\.scrollBy/);
 assert.match(registryPage,/View all/);
 console.log("PASS: birthday validation, synthetic send and claim suppression, archived/SMTP guards, registry scrolling wiring. Real database, concurrency and browser tests remain separate.");
+
+// GOV-10/11: no-draft reminders use the same scheduler and claim ledger.
+ctx.process={env:{}};
+const interest=ctx.exports.runInterestReminders;
+assert.equal((await interest(Date.now(),now)).status,"disabled");
+ctx.process.env.MEMBERSHIP_INTEREST_ENABLED="true";
+let due=true, stillEligible=true;
+fake.$queryRaw=async strings=>{
+ const query=strings.join("?");
+ if(query.includes("WITH due")) {
+   assert.match(query,/SKIP LOCKED/);
+   if(!due)return [];
+   due=false;
+ } else if(!stillEligible)return [];
+ return [{authUserId:"synthetic",email:"applicant@example.test"}];
+};
+fail=false;
+const before=sends;
+assert.equal((await interest(Date.now(),now)).sent,1);
+assert.equal((await interest(Date.now(),now)).sent,0);
+due=true;stillEligible=false;
+assert.equal((await interest(Date.now(),now)).skipped,1);
+assert.equal(sends,before+1);
+due=true;stillEligible=true;fail=true;
+assert.equal((await interest(Date.now(),now)).failed,1);
+assert.equal((await interest(Date.now(),now)).failed,0);
+console.log("PASS: opt-in job gate, synthetic send, suppression, failure and repeat-run checks.");

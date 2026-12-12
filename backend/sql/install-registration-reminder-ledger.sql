@@ -12,4 +12,15 @@ CREATE TABLE IF NOT EXISTS public."RegistrationReminderLedger" (
 ALTER TABLE public."RegistrationReminderLedger" ADD COLUMN IF NOT EXISTS "guideAttemptedAt" timestamptz;
 ALTER TABLE public."RegistrationReminderLedger" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public."RegistrationReminderLedger" FROM PUBLIC, anon, authenticated;
+-- GOV-03/05/09/10. No historical sign-in is implicit consent.
+ALTER TABLE public."RegistrationReminderLedger" ADD COLUMN IF NOT EXISTS "interestAt" timestamptz;
+CREATE OR REPLACE VIEW public."PendingMembershipInterest" WITH (security_invoker=true) AS
+SELECT r."authUserId", r."interestAt", u.email
+FROM public."RegistrationReminderLedger" r JOIN public."AuthUser" u ON u.id=r."authUserId"
+WHERE NOT r."optedOut" AND r."interestAt" IS NOT NULL
+  AND u."verifiedAt" IS NOT NULL AND u."verifiedAt" <= r."interestAt"
+  AND u.email ~ '^[^[:space:]@,;<>]+@[^[:space:]@,;<>]+[.][^[:space:]@,;<>]+$'
+  AND NOT EXISTS (SELECT 1 FROM public."FormDraft" f WHERE f."authUserId"=u.id AND f."formType"='membership')
+  AND NOT EXISTS (SELECT 1 FROM public."Member" m WHERE m."authUserId"=u.id OR lower(m.email)=lower(u.email));
+REVOKE ALL ON public."PendingMembershipInterest" FROM PUBLIC, anon, authenticated;
 COMMIT;

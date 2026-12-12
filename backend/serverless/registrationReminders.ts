@@ -86,3 +86,39 @@ export async function runRegistrationReminders(startedAt=Date.now(),now=new Date
  }));
  return stats;
 }
+
+// GOV-03/09/10. One attempt per explicit request. A saved draft takes precedence.
+export async function runInterestReminders(startedAt:number, now:Date) {
+  const counts = {sent:0, failed:0, skipped:0};
+  if (process.env.MEMBERSHIP_INTEREST_ENABLED !== "true") return {...counts,status:"disabled"};
+  if (!emailConfigured()) return {...counts,status:"smtp_not_configured"};
+  if (Date.now()-startedAt>18000) return {...counts,status:"deferred_time_budget"};
+  const cutoff = new Date(now.getTime()-TEN_DAYS);
+  const claimed = await prisma.$queryRaw<Candidate[]>`WITH due AS (
+    SELECT p."authUserId",p.email,p."interestAt" FROM public."PendingMembershipInterest" p
+    JOIN public."RegistrationReminderLedger" l USING ("authUserId")
+    WHERE p."interestAt"<=${cutoff} AND (l."lastAttemptAt" IS NULL OR l."lastAttemptAt"<p."interestAt")
+    ORDER BY p."interestAt" LIMIT ${BATCH_SIZE} FOR UPDATE OF l SKIP LOCKED
+  ) UPDATE public."RegistrationReminderLedger" r SET "lastAttemptAt"=${now},"lastOutcome"='claimed'
+    FROM due WHERE r."authUserId"=due."authUserId" AND NOT r."optedOut" AND r."interestAt"=due."interestAt"
+    AND (r."lastAttemptAt" IS NULL OR r."lastAttemptAt"<due."interestAt")
+    RETURNING r."authUserId",due.email`;
+  await Promise.all(claimed.map(async ({authUserId,email})=>{
+    let outcome:Outcome="skipped";
+    try {
+      const current = await prisma.$queryRaw<Candidate[]>`SELECT p."authUserId",p.email
+        FROM public."PendingMembershipInterest" p JOIN public."RegistrationReminderLedger" l USING ("authUserId")
+        WHERE p."authUserId"=${authUserId} AND p.email=${email} AND p."interestAt"<=${cutoff}
+        AND l."lastAttemptAt"=${now} AND l."lastOutcome"='claimed'`;
+      if (current.length) {
+        const html=emailFrame("Membership registration",'<p>You requested a reminder to start your membership application.</p><p><a href="https://anjumanearaian.org/member/register">Sign in to register or stop reminders</a></p>');
+        outcome=(await sendEmail(email,SUBJECT,html)).sent?"sent":"failed";
+      }
+    } catch { outcome="failed"; }
+    counts[outcome]++;
+    await prisma.$executeRaw`UPDATE public."RegistrationReminderLedger" SET "lastOutcome"=${outcome},
+      "lastSentAt"=CASE WHEN ${outcome}='sent' THEN ${now} ELSE "lastSentAt" END
+      WHERE "authUserId"=${authUserId} AND "lastAttemptAt"=${now}`;
+  }));
+  return {...counts,status:"checked"};
+}
