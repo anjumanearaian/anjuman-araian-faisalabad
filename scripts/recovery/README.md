@@ -46,3 +46,8 @@ GOV-01/02/03/04/05/09/10/11/12/13 • 2026-12-12 • Proposed for review
 Evidence status PARTIALLY COMPLETE. Local synthetic tests only. Windows, provider credentials, permissions, production SHA metadata, end-to-end staging restore, independent review and release remain gates.
 
 AEA-BK-02 • GOV-01/05/09/11: [Optional local Docker rehearsal](../../recovery-local/README.md). No paid service required.
+
+## Windows setup | AEA-BK-03 GOV-01/05/09/10/11
+The distributed Windows package includes Offline and Start-Here.cmd in the same folder. Extract first. The launcher checks both source hashes, asks before copying to E: and checks prerequisites. It never certifies a live backup. The source snapshots are packaged separately and are not committed to Git. If script execution is restricted, leave policy intact and have your administrator review and sign the scripts. Manual fallback: copy the Offline directory to a private drive.
+
+After setting up protected settings, drive marker, key escrow and the libpq role as documented above, copy only the recovery scripts, package.json and lockfile to %USERPROFILE%\.aea-recovery\kit. On a clean approved Windows account run .\Install-Weekly.ps1 from that permanent directory using Windows PowerShell 5.1. This adds dependency and synthetic tests before a confirmed first export. Check the receipt and complete the authorized isolated restore outside the installer before confirming RESTORED. Cancelling leaves the task unregistered. The confirmation records operator judgment only. Verify Task Scheduler and the first actual scheduled receipt. Never run unreviewed source on a credential-bearing workstation.
