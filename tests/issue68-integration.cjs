@@ -146,6 +146,19 @@ async function run() {
   await request("/matrimonial/" + unpaid.id + "/status", roles.matrimonial_manager, 409,
     { status: "approved", paymentStatus: "verified" }, "PATCH");
   assert.equal((await db.matrimonial.findUnique({ where: { id: unpaid.id } })).paymentStatus, "submitted");
+  const matches = "/matrimonial/matches?profileId=" + encodeURIComponent(own.id);
+  for (const [consent, payment] of [[false, "verified"], [true, "submitted"]]) {
+    await db.$executeRaw`UPDATE "Matrimonial" SET "candidateConsent"=${consent},
+      "paymentStatus"=${payment}, "lastMatchedAt"=NULL WHERE id=${own.id}`;
+    for (const user of [applicant, portal]) await request(matches, user, 409);
+    const [row] = await db.$queryRaw`SELECT "lastMatchedAt" FROM "Matrimonial" WHERE id=${own.id}`;
+    assert.equal(row.lastMatchedAt, null);
+  }
+  for (const payment of ["received", "verified"]) {
+    await db.$executeRaw`UPDATE "Matrimonial" SET "candidateConsent"=true,
+      "paymentStatus"=${payment} WHERE id=${own.id}`;
+    assert.ok((await request(matches, applicant, 200)).matches.some(p => p.id === target.id));
+  }
   const match = "/matrimonial/match-requests";
   const payload = { requesterProfileId: own.id, targetProfileId: target.id };
   await request(match, portal, 403, { ...payload, targetProfileId: hidden.id }, "POST");
