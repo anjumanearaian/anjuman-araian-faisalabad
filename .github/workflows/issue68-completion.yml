@@ -29,4 +29,27 @@ jobs:
       - run: node tests/executive-member-card.mjs
       - run: node tests/member-card-readiness.mjs
       - run: node tests/registration-reminders.mjs
-      - run: node tests/issue68-integration.cjs
+  isolated-profile-ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify additive ledger, FK, deduplication, cooldown, opt-out and role restrictions
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/profile-reminder-ledger-isolated.sql
