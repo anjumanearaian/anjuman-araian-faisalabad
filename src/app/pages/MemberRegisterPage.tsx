@@ -327,8 +327,8 @@ export function MemberRegisterPage() {
       <PageHeader title="Member Registration" subtitle="Join the Anjuman-e-Araian family" breadcrumb={["Home", "Member Portal", "Register"]} />
       <section style={{ maxWidth: 820, margin: "0 auto", padding: "42px 24px" }}>
         <div aria-live="polite" style={{ textAlign: "right", color: saveState === "error" ? "#b91c1c" : "#64748b", fontSize: 12, marginBottom: 10 }}>{saveState === "saving" ? "Saving changes…" : saveState === "saved" ? "✓ All changes saved" : saveState === "error" ? "Could not save — check connection" : "Restoring saved form…"}</div>
-        {import.meta.env.VITE_MEMBERSHIP_INTEREST_ENABLED === "true" && <div style={{marginBottom:20}}>
-          {noDraft && <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(true)}>Email me once after 10 days if I haven’t started</button>}
+        {<div style={{marginBottom:20}}>
+          {noDraft && import.meta.env.VITE_MEMBERSHIP_INTEREST_ENABLED === "true" && <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(true)}>Send up to two reminders, 10 days apart, while my application is incomplete</button>}
           <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(false)}>Stop registration reminders</button>
           <div role="status">{reminder}</div>
         </div>}

@@ -12,6 +12,10 @@ CREATE TABLE IF NOT EXISTS public."RegistrationReminderLedger" (
 ALTER TABLE public."RegistrationReminderLedger" ADD COLUMN IF NOT EXISTS "guideAttemptedAt" timestamptz;
 ALTER TABLE public."RegistrationReminderLedger" ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public."RegistrationReminderLedger" FROM PUBLIC, anon, authenticated;
+-- GOV-10. Older ledgers did not count sends. Suppress ambiguous histories.
+ALTER TABLE public."RegistrationReminderLedger" ADD COLUMN IF NOT EXISTS "noticeCount" smallint CHECK ("noticeCount" BETWEEN 0 AND 2);
+UPDATE public."RegistrationReminderLedger" SET "noticeCount"=CASE WHEN "lastAttemptAt" IS NULL AND "lastSentAt" IS NULL THEN 0 ELSE 2 END WHERE "noticeCount" IS NULL;
+ALTER TABLE public."RegistrationReminderLedger" ALTER COLUMN "noticeCount" SET DEFAULT 0, ALTER COLUMN "noticeCount" SET NOT NULL;
 -- GOV-03/05/09/10. No historical sign-in is implicit consent.
 ALTER TABLE public."RegistrationReminderLedger" ADD COLUMN IF NOT EXISTS "interestAt" timestamptz;
 CREATE OR REPLACE VIEW public."PendingMembershipInterest" WITH (security_invoker=true) AS
