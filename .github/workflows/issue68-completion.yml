@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'docs/ISSUE_68_COMPLETION_EVIDENCE.md'
       - 'src/app/**'
       - 'tests/issue68-completion.cjs'
       - 'tests/executive-member-card.mjs'
