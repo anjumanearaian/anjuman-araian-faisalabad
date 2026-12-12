@@ -27,4 +27,30 @@ WHERE NOT r."optedOut" AND r."interestAt" IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM public."FormDraft" f WHERE f."authUserId"=u.id AND f."formType"='membership')
   AND NOT EXISTS (SELECT 1 FROM public."Member" m WHERE m."authUserId"=u.id OR lower(m.email)=lower(u.email));
 REVOKE ALL ON public."PendingMembershipInterest" FROM PUBLIC, anon, authenticated;
+-- GOV-05/10: reject stale writers that try to claim without consuming a slot.
+CREATE OR REPLACE FUNCTION public.guard_membership_notice_budget() RETURNS trigger
+LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN
+  IF TG_OP='INSERT' THEN
+    IF NEW."noticeCount" <> (CASE WHEN NEW."lastAttemptAt" IS NULL THEN 0 ELSE 1 END) THEN
+      RAISE EXCEPTION 'Invalid initial reminder budget';
+    END IF;
+  ELSIF NEW."lastAttemptAt" IS DISTINCT FROM OLD."lastAttemptAt" THEN
+    IF NEW."lastAttemptAt" IS NULL OR NEW."noticeCount"<>OLD."noticeCount"+1
+       OR NEW."lastAttemptAt"<OLD."lastAttemptAt"+interval '240 hours' THEN
+      RAISE EXCEPTION 'Invalid reminder interval or count';
+    END IF;
+  ELSIF NEW."noticeCount"<>OLD."noticeCount" THEN
+    RAISE EXCEPTION 'Cannot reset reminder budget';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER guard_membership_notice_budget BEFORE INSERT OR UPDATE
+ON public."RegistrationReminderLedger" FOR EACH ROW EXECUTE FUNCTION public.guard_membership_notice_budget();
+-- GOV-05/10: index only the unsuppressed interest queue and pending drafts.
+CREATE INDEX IF NOT EXISTS registration_interest_due_idx ON public."RegistrationReminderLedger" ("interestAt","authUserId")
+  WHERE "interestAt" IS NOT NULL AND NOT "optedOut" AND "noticeCount"<2;
+CREATE INDEX IF NOT EXISTS membership_draft_due_idx ON public."FormDraft" ("updatedAt","authUserId")
+  WHERE "formType"='membership' AND status='incomplete' AND completion<100 AND "submittedAt" IS NULL AND "paymentStatus"='pending';
+CREATE INDEX IF NOT EXISTS reminder_member_email_idx ON public."Member" (lower(email));
 COMMIT;

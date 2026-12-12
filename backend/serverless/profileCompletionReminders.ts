@@ -8,16 +8,19 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
   const stats = { status: "disabled", claimed: 0, sent: 0, failed: 0, skipped: 0 };
   if (process.env.PROFILE_COMPLETION_REMINDERS_ENABLED !== "true") return stats;
   if (!emailConfigured()) return { ...stats, status: "smtp_not_configured" };
-  const ledger = await prisma.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public."ProfileCompletionReminderLedger"') IS NOT NULL AS ready`;
+  const ledger = await prisma.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public."ProfileCompletionReminderLedger"') IS NOT NULL AND to_regclass('public."RegistrationReminderLedger"') IS NOT NULL AS ready`;
   if (!ledger[0]?.ready) return { ...stats, status: "awaiting_ledger_install" };
   if (Date.now() - startedAt > 18000) return { ...stats, status: "deferred_time_budget" };
   const cutoff = new Date(now.getTime() - TEN_DAYS);
   // Bounded scan ordered by last check prevents complete records starving older incomplete profiles.
   const candidates = await prisma.$queryRaw<Candidate[]>`
-    SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus"
+    SELECT m.id
     FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
     LEFT JOIN public."ProfileCompletionReminderLedger" r ON r."memberId"=m.id
-    WHERE m.status='approved' AND NOT coalesce(m."isArchived",false)
+    LEFT JOIN public."RegistrationReminderLedger" budget ON budget."authUserId"=u.id
+    WHERE coalesce(budget."noticeCount",0)<2 AND NOT coalesce(budget."optedOut",false)
+      AND (budget."lastAttemptAt" IS NULL OR budget."lastAttemptAt"<=${cutoff})
+      AND m.status='approved' AND NOT coalesce(m."isArchived",false)
       AND u."verifiedAt" IS NOT NULL AND lower(u.email)=lower(m.email)
       AND NOT coalesce(r."optedOut",false)
       AND (r."lastAttemptAt" IS NULL OR r."lastAttemptAt"<=${cutoff})
@@ -41,7 +44,21 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
           WHERE NOT "ProfileCompletionReminderLedger"."optedOut"
             AND ("ProfileCompletionReminderLedger"."lastAttemptAt" IS NULL OR "ProfileCompletionReminderLedger"."lastAttemptAt"<=${cutoff})
           RETURNING "memberId"`;
-        return claimed.length ? rows[0] : null;
+        if (!claimed.length) return null;
+        // GOV-05/10: reserve from the same account budget as drafts and interest.
+        // Checking an already complete profile costs no email allowance.
+        if (missingMembershipFields(rows[0]).length) {
+          const reserved = await tx.$queryRaw<Array<{authUserId:string}>>`INSERT INTO public."RegistrationReminderLedger"
+            ("authUserId","noticeCount","lastAttemptAt")
+            SELECT m."authUserId",1,${now} FROM public."Member" m WHERE m.id=${candidate.id}
+            ON CONFLICT ("authUserId") DO UPDATE SET
+              "noticeCount"="RegistrationReminderLedger"."noticeCount"+1,"lastAttemptAt"=EXCLUDED."lastAttemptAt"
+            WHERE NOT "RegistrationReminderLedger"."optedOut" AND "RegistrationReminderLedger"."noticeCount"<2
+              AND ("RegistrationReminderLedger"."lastAttemptAt" IS NULL OR "RegistrationReminderLedger"."lastAttemptAt"<=${cutoff})
+            RETURNING "authUserId"`;
+          if (!reserved.length) return null;
+        }
+        return rows[0];
       });
       if (!current) { stats.skipped++; return; }
       stats.claimed++;
@@ -53,7 +70,8 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
           SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus"
           FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
           JOIN public."ProfileCompletionReminderLedger" r ON r."memberId"=m.id
-          WHERE m.id=${current.id} AND m.status='approved' AND NOT coalesce(m."isArchived",false)
+          JOIN public."RegistrationReminderLedger" budget ON budget."authUserId"=u.id
+          WHERE NOT budget."optedOut" AND budget."lastAttemptAt"=${now} AND m.id=${current.id} AND m.status='approved' AND NOT coalesce(m."isArchived",false)
             AND NOT r."optedOut" AND u."verifiedAt" IS NOT NULL
             AND lower(u.email)=lower(m.email) AND m.email=${current.email}`;
         const labels = fresh[0] ? missingMembershipFields(fresh[0]) : [];
