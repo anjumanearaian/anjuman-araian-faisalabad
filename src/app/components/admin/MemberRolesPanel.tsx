@@ -6,7 +6,7 @@ import {
   fetchLeadershipProfiles,
   updateLeadershipProfile,
   type LeadershipProfile,
-} from "../../lib/leadershipStore";
+} from "../../lib/legacy/leadershipStore";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";

@@ -110,7 +110,13 @@ export function AdminMatrimonialProfilePage() {
     if (form.status === "approved" && !form.candidateConsent) { setError("Record candidate/guardian consent before approval."); return; }
     if (form.status === "approved" && !form.paymentProofUrl) { setError("An approved profile needs a payment receipt/proof so Accounts can verify the fee."); return; }
     if (form.showOnPortal && form.status !== "approved") { setError("Approve the profile before enabling matching visibility."); return; }
-    const paymentStatus = form.status === "approved" ? (form.paymentStatus === "verified" ? "verified" : "received") : form.paymentProofUrl ? (form.paymentStatus === "verified" ? "verified" : "submitted") : "pending";
+    const cleared = ["received", "verified"].includes(form.paymentStatus);
+    if (form.status === "approved" && !cleared) {
+      setError("Save the profile as pending. Finance must verify payment before approval.");
+      return;
+    }
+    const paymentStatus = !cleared && form.paymentProofUrl && form.paymentStatus === "pending"
+      ? "submitted" : form.paymentStatus;
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
       familySetup:form.familySetup, sect:form.sect, languages:split(form.languages), hobbies:form.hobbies, familyNotes:form.familyNotes, relocation:form.relocation,

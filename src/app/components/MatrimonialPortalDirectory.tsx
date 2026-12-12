@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router";
 import { Search, Heart, MapPin, BookOpen, Briefcase, Star, ShieldCheck, ChevronLeft, ChevronRight, Send, Inbox, LockKeyhole } from "lucide-react";
-import { fetchAllMatrimonials, MatrimonialProfile, requestMatrimonialMatch } from "../lib/matrimonialStore";
+import { fetchMemberDirectoryProfiles, MatrimonialProfile, requestMatrimonialMatch } from "../lib/matrimonialStore";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -21,15 +21,17 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
   const [actionId, setActionId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [hasOwnProfile, setHasOwnProfile] = useState(false);
+  const [requesterId, setRequesterId] = useState<string | null>(null);
+  const [multiple, setMultiple] = useState(false);
 
   useEffect(() => {
     if (!approvedMember) { setLoading(false); return; }
     setLoading(true);
-    fetchAllMatrimonials(1, 100)
+    fetchMemberDirectoryProfiles()
       .then((res) => {
-        setAllProfiles(res.data);
-        setHasOwnProfile(Boolean((res as any).viewer?.hasApprovedMatrimonialProfile));
+        setAllProfiles(res.profiles);
+        setRequesterId(res.viewer.requesterProfileId);
+        setMultiple(res.viewer.multipleProfiles);
       })
       .catch((e) => setError(e?.message || "Could not load matrimonial profiles."))
       .finally(() => setLoading(false));
@@ -63,7 +65,7 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
   const paginatedStandard = standard.slice((page - 1) * limit, page * limit);
 
   const handleRequest = async (p: MatrimonialProfile) => {
-    if (!hasOwnProfile) {
+    if (!requesterId) {
       setError("To send a match request, your own matrimonial profile must first be payment-verified, approved and enabled by the administrator.");
       return;
     }
@@ -72,7 +74,7 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
     setError("");
     setMessage("");
     try {
-      await requestMatrimonialMatch(p.id);
+      await requestMatrimonialMatch(requesterId, p.id);
       setMessage(`Match request sent for ${p.profileCode || "the selected profile"}. It is now awaiting admin review.`);
     } catch (e: any) {
       setError(e?.message || "Could not send match request.");
@@ -100,10 +102,11 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
 
       <div style={{ backgroundColor: "#fefcbf", border: "1px solid #ecc94b", borderRadius: 8, padding: "14px 16px", marginBottom: 18, display: "flex", gap: 10, alignItems: "flex-start" }}>
         <ShieldCheck size={18} color="#b7791f" style={{ flexShrink: 0, marginTop: 1 }} />
-        <p style={{ color: "#8a6118", fontSize: 13, margin: 0, lineHeight: 1.7 }}><strong>Privacy Guard Active:</strong> Only profiles explicitly enabled by the administrator are listed. A small candidate photo may appear when that profile is enabled, but the name, contact number and private family details remain hidden. Contact is released only after admin review and the other profile owner's consent.</p>
+        <p style={{ color: "#8a6118", fontSize: 13, margin: 0, lineHeight: 1.7 }}>Only approved profiles appear here. Photos, names and contact details stay private.</p>
       </div>
 
-      {!hasOwnProfile && <div style={{ background: "#eef6ff", color: "#1e4f85", border: "1px solid #cfe4fb", borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 16 }}>You can browse the directory as an approved member. To send a request, first submit your own matrimonial profile and have it approved and enabled.</div>}
+      {multiple && <p><Link to="/matrimonial/matches">Choose your candidate profile to request a match</Link></p>}
+      {!multiple && !requesterId && <div style={{ background: "#eef6ff", color: "#1e4f85", border: "1px solid #cfe4fb", borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 16 }}>To see matches and send requests, first submit your own matrimonial profile and have it approved and enabled.</div>}
       {message && <div style={{ background: "#dcfce7", color: "#166534", border: "1px solid #86efac", borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 16 }}>{message}</div>}
       {error && <div style={{ background: "#fee2e2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 8, padding: "11px 14px", fontSize: 13, marginBottom: 16 }}>{error}</div>}
 
@@ -117,11 +120,11 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
         <select value={sortMode} onChange={(e) => setSortMode(e.target.value as any)} style={selectStyle}><option value="best">Best Match</option><option value="newest">Newest</option></select>
       </div>
 
-      {featured.length > 0 && <div style={{ marginBottom: 32 }}><h4 style={{ color: GOLD, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}><Star size={14} fill={GOLD} /> Featured Proposals</h4><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="profiles-grid">{featured.map((p) => <ProfileCard key={p.id} p={p} busy={actionId === p.id} onRequest={() => handleRequest(p)} isFeatured />)}</div></div>}
+      {featured.length > 0 && <div style={{ marginBottom: 32 }}><h4 style={{ color: GOLD, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12, display: "flex", alignItems: "center", gap: 6 }}><Star size={14} fill={GOLD} /> Featured Proposals</h4><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="profiles-grid">{featured.map((p) => <ProfileCard key={p.id} p={p} busy={actionId === p.id} onRequest={requesterId ? () => handleRequest(p) : undefined} isFeatured />)}</div></div>}
 
       <div>
         <h4 style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 12 }}>All Proposals ({standard.length})</h4>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="profiles-grid">{paginatedStandard.map((p) => <ProfileCard key={p.id} p={p} busy={actionId === p.id} onRequest={() => handleRequest(p)} />)}</div>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="profiles-grid">{paginatedStandard.map((p) => <ProfileCard key={p.id} p={p} busy={actionId === p.id} onRequest={requesterId ? () => handleRequest(p) : undefined} />)}</div>
         {totalPages > 1 && <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 16, marginTop: 32 }}><button disabled={page === 1} onClick={() => setPage((v) => Math.max(v - 1, 1))} style={pageButton(page === 1)}><ChevronLeft size={14} /> Previous</button><span style={{ fontSize: 13, color: "#666", fontWeight: 600 }}>Page {page} of {totalPages}</span><button disabled={page === totalPages} onClick={() => setPage((v) => Math.min(v + 1, totalPages))} style={pageButton(page === totalPages)}>Next <ChevronRight size={14} /></button></div>}
         {filtered.length === 0 && <div style={{ textAlign: "center", padding: "40px 0", color: "#aaa" }}><Heart size={40} style={{ margin: "0 auto 12px", display: "block" }} /><p>No approved, payment-verified profiles match your filters.</p></div>}
       </div>
@@ -131,7 +134,7 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
   );
 }
 
-function ProfileCard({ p, onRequest, busy, isFeatured = false }: { p: MatrimonialProfile; onRequest: () => void; busy: boolean; isFeatured?: boolean }) {
+function ProfileCard({ p, onRequest, busy, isFeatured = false }: { p: MatrimonialProfile; onRequest?: () => void; busy: boolean; isFeatured?: boolean }) {
   const code = p.profileCode || `Profile ${p.id.slice(0, 8)}`;
   return <div style={{ backgroundColor: "white", border: isFeatured ? `2px solid ${GOLD}` : "1px solid #e5e7eb", borderRadius: 12, padding: 20, boxShadow: isFeatured ? "0 4px 20px rgba(200,160,74,0.12)" : "0 2px 8px rgba(0,0,0,0.03)", position: "relative", display: "flex", flexDirection: "column", justifyContent: "space-between", minHeight: 245 }}>
     {isFeatured && <span style={{ position: "absolute", top: 12, right: 12, backgroundColor: GOLD, color: "white", fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 20, display: "flex", alignItems: "center", gap: 4 }}><Star size={10} fill="white" /> Featured</span>}
@@ -139,7 +142,7 @@ function ProfileCard({ p, onRequest, busy, isFeatured = false }: { p: Matrimonia
       <div style={{ width: 58, height: 58, borderRadius: "50%", overflow: "hidden", backgroundColor: "#f0f7f3", border: `2px solid ${isFeatured ? GOLD : GREEN}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>{p.photoUrl ? <img src={p.photoUrl} alt="Candidate thumbnail" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <ShieldCheck size={22} color={GREEN} />}</div>
       <div><h5 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 16, fontWeight: 700, margin: 0 }}>{code}</h5><p style={{ color: "#666", fontSize: 12, margin: "3px 0 0", textTransform: "capitalize" }}>{p.gender} · {p.age} Years</p>{typeof p.matchScore === "number" && <span style={{ display: "inline-block", marginTop: 5, background: p.matchScore >= 60 ? "#dcfce7" : "#f3f4f6", color: p.matchScore >= 60 ? "#166534" : "#555", borderRadius: 20, padding: "2px 8px", fontSize: 10, fontWeight: 800 }}>Match {p.matchScore}%</span>}</div>
     </div><div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 18 }}><Row icon={<MapPin size={14} color={GOLD} />} text={p.city} /><Row icon={<BookOpen size={14} color={GOLD} />} text={p.education} /><Row icon={<Briefcase size={14} color={GOLD} />} text={p.profession} /></div></div>
-    <button disabled={busy} onClick={onRequest} style={{ width: "100%", backgroundColor: busy ? "#7a9483" : isFeatured ? GOLD : GREEN, color: "white", border: "none", borderRadius: 8, padding: "10px 0", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Send size={15} /> {busy ? "Sending..." : "Request Private Match"}</button>
+    <button disabled={busy || !onRequest} onClick={onRequest} style={{ width: "100%", backgroundColor: busy ? "#7a9483" : isFeatured ? GOLD : GREEN, color: "white", border: "none", borderRadius: 8, padding: "10px 0", fontSize: 13, fontWeight: 700, cursor: busy ? "wait" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}><Send size={15} /> {busy ? "Sending..." : "Request Private Match"}</button>
   </div>;
 }
 

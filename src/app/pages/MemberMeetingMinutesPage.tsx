@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { CalendarDays, FileText, Printer } from "lucide-react";
-import { fetchPublishedMeetingMinutes, type GovernanceMeeting } from "../lib/governanceStore";
+import { fetchPublishedMeetingMinutes, type GovernanceMeeting } from "../lib/legacy/governanceStore";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";

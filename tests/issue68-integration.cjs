@@ -122,6 +122,37 @@ async function run() {
   assert.ok(approved.receipt.receiptNo);
   const history = await request(memberPath + "/audit", roles.super_admin, 200);
   assert.ok(history.some(r => r.action === "status_approved" && r.actorAdminId === roles.welfare_manager.id));
+  // GOV-03/06: member and applicant sessions resolve to the same candidate account.
+  const portal = { role: "member", id: member.id };
+  const directory = "/matrimonial/published";
+  await request(directory, null, 401);
+  await request(directory, roles.content_manager, 403);
+  const candidate = { name: "Private", age: "30", gender: "female", city: "Private City",
+    profession: "Teaching", education: "University", familyBackground: "Private", requirements: "",
+    contact: "Private", photoUrl: "/private", status: "approved", paymentStatus: "verified", showOnPortal: true };
+  const own = await db.matrimonial.create({ data: { ...candidate, gender: "male", authUserId: applicant.id } });
+  const target = await db.matrimonial.create({ data: candidate });
+  const hidden = await db.matrimonial.create({ data: candidate });
+  await db.$executeRaw`UPDATE "Matrimonial" SET "candidateConsent"=true,
+    "privacyData"='{"broadLocation":false}'::jsonb WHERE id IN (${own.id}, ${target.id})`;
+  for (const user of [applicant, portal]) {
+    const listing = await request(directory, user, 200);
+    assert.equal(listing.viewer.requesterProfileId, own.id);
+    assert.deepEqual(listing.profiles.map(p => p.id), [target.id]);
+    assert.equal(listing.profiles[0].city, "");
+    for (const key of ["name", "contact", "photoUrl", "requirements", "authUserId"]) assert.ok(!(key in listing.profiles[0]));
+  }
+  const unpaid = await db.matrimonial.create({ data: { ...candidate, status: "pending", paymentStatus: "submitted" } });
+  await request("/matrimonial/" + unpaid.id + "/status", roles.matrimonial_manager, 409,
+    { status: "approved", paymentStatus: "verified" }, "PATCH");
+  assert.equal((await db.matrimonial.findUnique({ where: { id: unpaid.id } })).paymentStatus, "submitted");
+  const match = "/matrimonial/match-requests";
+  const payload = { requesterProfileId: own.id, targetProfileId: target.id };
+  await request(match, portal, 403, { ...payload, targetProfileId: hidden.id }, "POST");
+  await request(match, { ...applicant, id: "other" }, 403, payload, "POST");
+  assert.equal((await request(match, portal, 201, payload, "POST")).status, "pending_admin");
+  await request(match, applicant, 409, payload, "POST");
+  assert.equal((await request(match + "/mine", portal, 200)).requests.length, 1);
   await db.formDraft.createMany({ data: Array.from({ length: 501 }, (_, i) => ({
     authUserId: applicant.id, formType: "matrimonial:" + i, data: {},
   })) });

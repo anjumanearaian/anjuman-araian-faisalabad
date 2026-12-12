@@ -16,7 +16,7 @@ import {
   type GovernanceMeeting,
   type MeetingAttendance,
   type MeetingStatus,
-} from "../lib/governanceStore";
+} from "../lib/legacy/governanceStore";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";

@@ -24,6 +24,7 @@ export interface MatrimonialReference {
 export interface MatrimonialProfile {
   id: string;
   profileCode?: string;
+  matchScore?: number | null;
   name?: string;
   email?: string;
   gender: string;
@@ -136,8 +137,17 @@ export const matrimonialStatusColors: Record<MatrimonialStatus, { bg: string; te
 };
 
 export async function fetchAllMatrimonials(page: number = 1, limit: number = 10) {
-  const res = (await apiClient(`/matrimonial?page=${page}&limit=${limit}`)) as any;
+  const res = await apiClient<{ profiles: MatrimonialProfile[]; pagination?: { total: number; totalPages: number } }>(
+    `/matrimonial?page=${page}&limit=${limit}`
+  );
   return { data: (res.profiles || []).map((profile: MatrimonialProfile) => normalizeProfile(profile)), total: res.pagination?.total || 0, totalPages: res.pagination?.totalPages || 0 };
+}
+
+export async function fetchMemberDirectoryProfiles() {
+  return apiClient<{
+    profiles: MatrimonialProfile[];
+    viewer: { requesterProfileId: string | null; multipleProfiles: boolean };
+  }>("/matrimonial/published?page=1&limit=100");
 }
 
 export async function fetchPublicMatrimonialStats() {
