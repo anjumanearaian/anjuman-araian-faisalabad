@@ -114,6 +114,10 @@ export function MemberRegisterPage() {
   useEffect(() => {
     if (!authenticated) return;
     apiClient<any>("/forms/membership").then((draft) => {
+      if (draft?.status === "submitted" || draft?.submittedAt) {
+        setDone(true);
+        return;
+      }
       if (draft?.data) {
         if (draft.data.form) setForm((old) => ({ ...old, ...draft.data.form }));
         if (draft.data.family) setFamily((old) => ({ ...old, ...draft.data.family }));
@@ -282,6 +286,9 @@ export function MemberRegisterPage() {
           cnicFrontUrl: form.cnicFrontUrl,
           cnicBackUrl: form.cnicBackUrl,
           paymentProofUrl: form.paymentProofUrl,
+          paymentSenderName: form.paymentSenderName,
+          paymentMethod: form.paymentMethod,
+          paymentReference: form.paymentReference,
           additionalPhotos: form.additionalPhotos,
           familyInfo: { ...family, childrenCount: String(children.length), childrenDetails: "" },
           children: children.map(({ fullName, dob, education }) => ({ fullName, dob, education })),
@@ -302,7 +309,7 @@ export function MemberRegisterPage() {
   }
 
   if (done) {
-    return <div><PageHeader title="Registration Submitted" breadcrumb={["Home", "Member Portal", "Register"]} /><div style={{ maxWidth: 560, margin: "70px auto", padding: "0 24px", textAlign: "center" }}><div style={{ width: 78, height: 78, borderRadius: "50%", background: "#dcfce7", display: "grid", placeItems: "center", margin: "0 auto 22px" }}><CheckCircle size={38} color="#15803d" /></div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif" }}>Application Received</h2><p style={{ color: "#555", lineHeight: 1.8 }}>Your form and payment proof have been received. The payment remains pending until Finance/Accounts verifies the uploaded receipt. It is not counted in the ledger before verification. After payment verification, the administration can complete membership approval.</p><Link to="/member/login" style={{ display: "inline-block", marginTop: 18, background: GREEN, color: "white", padding: "11px 24px", borderRadius: 8, textDecoration: "none", fontWeight: 700 }}>Member Login</Link></div></div>;
+    return <div><PageHeader title="Registration Submitted" breadcrumb={["Home", "Member Portal", "Register"]} /><div style={{ maxWidth: 560, margin: "70px auto", padding: "0 24px", textAlign: "center" }}><div style={{ width: 78, height: 78, borderRadius: "50%", background: "#dcfce7", display: "grid", placeItems: "center", margin: "0 auto 22px" }}><CheckCircle size={38} color="#15803d" /></div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif" }}>Application Received</h2><p style={{ color: "#555", lineHeight: 1.8 }}>Your application is on file. Finance verifies payment before membership approval. Sign in to check your current status.</p><Link to="/member/login" style={{ display: "inline-block", marginTop: 18, background: GREEN, color: "white", padding: "11px 24px", borderRadius: 8, textDecoration: "none", fontWeight: 700 }}>Member Login</Link></div></div>;
   }
 
   return (

@@ -3,6 +3,34 @@ import prisma from "../lib/prisma";
 import { requireWelfareAdmin, requireMember } from "../middleware/auth";
 
 const router = Router();
+router.use((_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
+// GOV-03/09: never send opaque uploads, credentials or identity documents to the review list.
+const reviewFields = new Set([
+  "name", "fullName", "ownerName", "contactPerson", "phone", "mobile", "whatsapp",
+  "contact", "contactNumber", "email", "city", "businessCity", "district", "province",
+  "membershipType", "occupation", "education", "profession", "designation", "businessName",
+  "category", "productsServices", "sponsorshipPackage", "relationToCandidate",
+  "submissionReference", "expiryDate", "expiresAt", "validUntil",
+]);
+function reviewData(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const raw = value as Record<string, unknown>;
+  const fields = raw.form && typeof raw.form === "object" ? { ...raw, ...raw.form } : raw;
+  return Object.fromEntries(Object.entries(fields).filter(([key, field]) =>
+    reviewFields.has(key) && (typeof field === "number" ||
+      (typeof field === "string" && !field.trim().toLowerCase().startsWith("data:")))));
+}
+
+
+async function draftOwner(req: Request) {
+  const user = (req as any).user;
+  return user.role === "applicant" ? user.id : user.role === "member"
+    ? (await prisma.member.findUnique({ where: { id: user.id }, select: { authUserId: true } }))?.authUserId : null;
+}
 
 function allowedType(formType: string) {
   return formType === "membership" || formType === "business" || formType === "matrimonial" || formType.startsWith("matrimonial:");
@@ -11,11 +39,18 @@ function allowedType(formType: string) {
 router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const status = req.query.status ? String(req.query.status) : undefined;
+    const paged = req.query.page === "1";
+    const cursor = String(req.query.cursor || "");
     const drafts = await prisma.formDraft.findMany({
-      where: status ? { status } : undefined,
+      where: { status },
       include: { authUser: { select: { email: true, name: true } } },
-      orderBy: { updatedAt: "desc" }, take: 500,
+      orderBy: paged ? [{ createdAt: "desc" }, { id: "desc" }] : { updatedAt: "desc" },
+      ...(paged && cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      take: paged ? 51 : 500,
     });
+
+    const more = paged && drafts.length > 50;
+    if (more) drafts.pop();
 
     // Saved Forms is a read-only administrative view. Enrich membership drafts
     // from the authoritative Member record so completed approvals/payments remain
@@ -28,7 +63,7 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
       ? await prisma.member.findMany({
           where: { authUserId: { in: membershipUserIds } },
           select: {
-            authUserId: true,
+            id: true, authUserId: true,
             memberNo: true,
             membershipType: true,
             status: true,
@@ -39,33 +74,44 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
       : [];
 
     const memberByUserId = new Map(linkedMembers.map((member) => [member.authUserId, member]));
-    const clearedPaymentStates = new Set(["submitted", "received", "verified", "recorded"]);
+    const memberIds = linkedMembers.map(member => member.id);
+    const payments = memberIds.length ? await prisma.$queryRaw<Array<{
+      sourceRecordId: string; submittedAt: Date; reviewedAt: Date | null; status: string;
+    }>>`
+      SELECT DISTINCT ON ("sourceRecordId") "sourceRecordId", "submittedAt", "reviewedAt", status
+      FROM "PaymentSubmission" WHERE "sourceType" = 'membership'
+      AND "sourceRecordId" = ANY(${memberIds}::text[])
+      ORDER BY "sourceRecordId", "submittedAt" DESC, id DESC
+    `.catch((error) => {
+      // Historical installations may predate the finance queue.
+      if (error?.meta?.code === "42P01") return [];
+      throw error;
+    }) : [];
+    const paymentByMember = new Map(payments.map(row => [row.sourceRecordId, row]));
     const annualMembershipTypes = new Set(["ordinary", "annual", "overseas"]);
 
-    const response = drafts.map((draft) => {
+    const response = drafts.map((row) => {
+      const draft = { ...row, data: reviewData(row.data) };
       if (draft.formType !== "membership") return draft;
       const member = memberByUserId.get(draft.authUserId);
       if (!member) return draft;
 
       const approvedAt = member.approvedAt || null;
-      const paymentKnown = clearedPaymentStates.has(String(member.paymentStatus || "").toLowerCase());
+      const payment = paymentByMember.get(member.id);
       let expiryDate: Date | null = null;
       if (approvedAt && annualMembershipTypes.has(String(member.membershipType || "").toLowerCase())) {
         expiryDate = new Date(approvedAt);
         expiryDate.setFullYear(expiryDate.getFullYear() + 1);
       }
 
-      const rawData = draft.data && typeof draft.data === "object" && !Array.isArray(draft.data)
-        ? draft.data as Record<string, unknown>
-        : {};
+      const rawData = draft.data;
 
       return {
         ...draft,
         paymentStatus: member.paymentStatus || draft.paymentStatus,
-        // The historical schema has no separate payment-verification timestamp.
-        // For completed membership records, show the known payment submission time
-        // rather than inventing an approval/payment date.
-        paymentSubmittedAt: paymentKnown ? draft.submittedAt : null,
+        paymentSubmittedAt: payment?.submittedAt ?? null,
+        paymentApprovedAt: payment?.status === "approved" ? payment.reviewedAt : null,
+        paymentReviewStatus: payment?.status ?? null,
         approvedAt,
         data: expiryDate ? { ...rawData, expiryDate } : rawData,
         finalRecord: {
@@ -79,15 +125,17 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
       };
     });
 
-    res.json(response);
+    res.json(paged ? { items: response, nextCursor: more ? drafts[drafts.length - 1].id : null } : response);
   } catch (error) { next(error); }
 });
 
 router.get("/:formType", requireMember, async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = await draftOwner(req);
+    if (!userId) return void res.status(403).json({ error: "Verified account required" });
     const formType = String(req.params.formType);
     if (!allowedType(formType)) return void res.status(400).json({ error: "Unknown form type" });
-    const draft = await prisma.formDraft.findUnique({ where: { authUserId_formType: { authUserId: (req as any).user.id, formType } } });
+    const draft = await prisma.formDraft.findUnique({ where: { authUserId_formType: { authUserId: userId, formType } } });
     if (formType === "business" && draft?.status === "submitted") return void res.json(null);
     res.json(draft || null);
   } catch (error) { next(error); }
@@ -95,36 +143,35 @@ router.get("/:formType", requireMember, async (req: Request, res: Response, next
 
 router.put("/:formType", requireMember, async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = await draftOwner(req);
+    if (!userId) return void res.status(403).json({ error: "Verified account required" });
     const formType = String(req.params.formType);
     if (!allowedType(formType)) return void res.status(400).json({ error: "Unknown form type" });
     const { data, currentStep = 0, completion = 0, status = "incomplete", paymentStatus = "pending" } = req.body || {};
-    const userId = (req as any).user.id;
-    const existing = await prisma.formDraft.findUnique({
-      where: { authUserId_formType: { authUserId: userId, formType } },
-      select: { submittedAt: true },
+    if (!data || typeof data !== "object" || Array.isArray(data) ||
+        !Number.isInteger(currentStep) || currentStep < 0 || !Number.isFinite(completion) ||
+        !["pending", "submitted"].includes(paymentStatus) ||
+        !(status === "incomplete" || (status === "submitted" && formType === "business"))) {
+      return void res.status(400).json({ error: "Invalid draft state" });
+    }
+    const key = { authUserId: userId, formType };
+    const values = { data, currentStep, completion: Math.min(100, Math.max(0, Math.round(completion))),
+      status, paymentStatus, submittedAt: status === "submitted" ? new Date() : null };
+    // Conditional writes prevent late autosaves from reopening finalized membership records.
+    const draft = await prisma.$transaction(async tx => {
+      const existing = await tx.formDraft.findUnique({ where: { authUserId_formType: key } });
+      if (!existing) return tx.formDraft.create({ data: { ...key, ...values } });
+      if (formType === "membership" && (existing.submittedAt || existing.status === "submitted")) return null;
+      return tx.formDraft.update({
+        where: { id: existing.id, updatedAt: existing.updatedAt },
+        data: { ...values, paymentStatus: ["pending", "submitted"].includes(existing.paymentStatus)
+          || formType === "business" ? paymentStatus : existing.paymentStatus },
+      });
+    }).catch(error => {
+      if (["P2002", "P2025"].includes(error.code)) return null;
+      throw error;
     });
-    const now = new Date();
-    const draft = await prisma.formDraft.upsert({
-      where: { authUserId_formType: { authUserId: userId, formType } },
-      update: {
-        data,
-        currentStep,
-        completion: Math.min(100, Math.max(0, Number(completion))),
-        status,
-        paymentStatus,
-        submittedAt: status === "submitted" && !existing?.submittedAt ? now : undefined,
-      },
-      create: {
-        authUserId: userId,
-        formType,
-        data,
-        currentStep,
-        completion,
-        status,
-        paymentStatus,
-        submittedAt: status === "submitted" ? now : undefined,
-      },
-    });
+    if (!draft) return void res.status(409).json({ error: "Form changed or submitted. Reload before editing." });
     res.json(draft);
   } catch (error) { next(error); }
 });

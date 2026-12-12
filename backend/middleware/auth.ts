@@ -1,3 +1,4 @@
+import prisma from "../lib/prisma";
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 
@@ -7,8 +8,16 @@ function getJwtSecret(): string {
   return secret;
 }
 
+// GOV-03/09: a signed token must not outlive its administrative grant.
+export async function hasCurrentRole(user: { id?: string; role?: string }) {
+  if (!user.id || !user.role) return false;
+  if (["applicant", "member"].includes(user.role)) return true;
+  const account = await prisma.admin.findUnique({ where: { id: user.id }, select: { role: true } });
+  return account?.role === user.role;
+}
+
 function requireRoles(allowedRoles: string[], errorMessage: string) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
       res.status(401).json({ error: "Authentication required" });
@@ -23,7 +32,7 @@ function requireRoles(allowedRoles: string[], errorMessage: string) {
 
     try {
       const decoded = jwt.verify(token, getJwtSecret()) as any;
-      if (!allowedRoles.includes(String(decoded.role || ""))) {
+      if (!allowedRoles.includes(String(decoded.role || "")) || !(await hasCurrentRole(decoded))) {
         res.status(403).json({ error: errorMessage });
         return;
       }
@@ -44,7 +53,7 @@ export const requireFinanceAdmin = requireRoles(["admin", "super_admin", "financ
 
 // Any signed-in applicant/member token. Ownership checks remain the
 // responsibility of the route that consumes this middleware.
-export const requireMember = (req: Request, res: Response, next: NextFunction): void => {
+export const requireMember = async (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res.status(401).json({ error: "Authentication required" });
@@ -53,6 +62,7 @@ export const requireMember = (req: Request, res: Response, next: NextFunction): 
 
   try {
     const decoded = jwt.verify(authHeader.slice(7).trim(), getJwtSecret()) as any;
+    if (!(await hasCurrentRole(decoded))) return void res.status(403).json({ error: "Access denied" });
     (req as any).user = decoded;
     next();
   } catch {

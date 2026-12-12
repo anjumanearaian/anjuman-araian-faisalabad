@@ -7,11 +7,8 @@ const prismaModule = require("../backend/dist/lib/prisma.js");
 const prisma = prismaModule.default ?? prismaModule.prisma;
 const manualFlowModule = require("../backend/dist/serverless/manualMatrimonialFlow.js");
 const manualMatrimonialFlow = manualFlowModule.manualMatrimonialFlow;
-const managerRoleModule = require("../backend/dist/serverless/matrimonialManagerRole.js");
 const memberAutomationModule = require("../backend/dist/serverless/memberAutomation.js");
 const memberAutomation = memberAutomationModule.memberAutomation;
-const createMatrimonialManagerAdmin = managerRoleModule.createMatrimonialManagerAdmin;
-const assignMatrimonialManagerRole = managerRoleModule.assignMatrimonialManagerRole;
 const jwt = require("jsonwebtoken");
 const { handleMemberCard } = require("../backend/dist/serverless/memberCard.js");
 
@@ -222,6 +219,9 @@ async function createAdminMember(req: any, res: any) {
   const validPayments = ["pending", "submitted", "received", "verified", "recorded", "rejected"];
   const status = validStatuses.includes(text(b.status)) ? text(b.status) : "pending";
   const paymentStatus = validPayments.includes(text(b.paymentStatus)) ? text(b.paymentStatus) : "pending";
+  const cleared = ["received", "verified", "recorded"].includes(paymentStatus);
+  if (cleared && user.role === "welfare_manager") return res.status(403).json({ error: "Finance review required" });
+  if (status === "approved" && !cleared) return res.status(400).json({ error: "Payment verification required" });
 
   try {
     const created = await prisma.$transaction(async (tx: any) => {
@@ -277,48 +277,6 @@ async function createAdminMember(req: any, res: any) {
     throw error;
   }
 }
-
-async function saveAdminRelations(req: any, res: any, memberId: string) {
-  const user = welfareAdminUser(req);
-  if (!user) return false;
-  const original = bodyOf(req);
-  const hasFamily = Object.prototype.hasOwnProperty.call(original, "familyInfo");
-  const hasChildren = Object.prototype.hasOwnProperty.call(original, "children");
-  const hasEmail = Object.prototype.hasOwnProperty.call(original, "email");
-  if (!hasFamily && !hasChildren && !hasEmail) return false;
-
-  const family = original.familyInfo && typeof original.familyInfo === "object" ? original.familyInfo : null;
-  const children = Array.isArray(original.children) ? original.children.filter((c: any) => text(c?.fullName)).slice(0, 20) : [];
-  const email = text(original.email);
-
-  if (hasEmail && email) {
-    const duplicate = await prisma.member.findFirst({ where: { id: { not: memberId }, email: { equals: email, mode: "insensitive" } }, select: { id: true } });
-    if (duplicate) { res.status(409).json({ error: "Another member already uses this email address." }); return true; }
-  }
-
-  await prisma.$transaction(async (tx: any) => {
-    if (hasEmail) await tx.member.update({ where: { id: memberId }, data: { email } });
-    if (hasFamily) {
-      if (family) {
-        const allowed = ["fatherName","familyBranch","caste","religiousSect","spouseName","childrenCount","childrenDetails","familyContactName","familyContactNumber","familyCity","emergencyContactName","emergencyContactNumber","emergencyRelationship"];
-        const data = Object.fromEntries(allowed.map((key) => [key, family[key] == null ? null : String(family[key]) ]));
-        data.childrenCount = String(children.length);
-        data.childrenDetails = "";
-        await tx.familyInfo.upsert({ where: { memberId }, update: data, create: { memberId, ...data } });
-      } else await tx.familyInfo.deleteMany({ where: { memberId } });
-    }
-    if (hasChildren) {
-      await tx.memberChild.deleteMany({ where: { memberId } });
-      if (children.length) await tx.memberChild.createMany({ data: children.map((c: any) => ({ memberId, fullName: text(c.fullName), dob: text(c.dob), education: text(c.education) })) });
-    }
-  });
-
-  const nextBody = { ...original };
-  delete nextBody.familyInfo; delete nextBody.children; delete nextBody.email;
-  req.body = nextBody;
-  return false;
-}
-
 
 function socialEscapeHtml(value: unknown) {
   return String(value ?? "")
@@ -467,7 +425,14 @@ export default async function handler(req: any, res: any) {
   const pathname = String(req.url || "").split("?")[0];
   const method = String(req.method || "").toUpperCase();
   if (pathname === "/api/member-card" && method === "GET") return handleMemberCard(req,res,String(req.query?.code||""));
-  const requestBody = bodyOf(req);
+  // GOV-03/09: these serverless handlers run before Express authorization.
+  if (["/api/matrimonial/manual-flow", "/api/members/admin-create"].includes(pathname)) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const actor = tokenUser(req);
+    if (!actor) return res.status(401).json({ error: "Authentication required" });
+    const { hasCurrentRole } = require("../backend/dist/middleware/auth.js");
+    if (!await hasCurrentRole(actor)) return res.status(403).json({ error: "Access denied" });
+  }
 
   if (pathname === "/api/automation/daily-membership" && (method === "GET" || method === "POST")) {
     return memberAutomation(req, res);
@@ -497,14 +462,6 @@ export default async function handler(req: any, res: any) {
     return manualMatrimonialFlow(req, res);
   }
 
-  if (pathname === "/api/auth/admin" && method === "POST" && String(requestBody?.role || "") === "matrimonial_manager") {
-    return createMatrimonialManagerAdmin(req, res);
-  }
-  const adminRoleMatch = pathname.match(/^\/api\/auth\/admin\/([^/]+)\/role\/?$/);
-  if (adminRoleMatch && method === "PATCH" && String(requestBody?.role || "") === "matrimonial_manager") {
-    return assignMatrimonialManagerRole(req, res, decodeURIComponent(adminRoleMatch[1]));
-  }
-
   if (pathname === "/api/matrimonial/published" && method === "GET") {
     try {
       return await secureMatrimonialPublished(req, res);
@@ -520,17 +477,6 @@ export default async function handler(req: any, res: any) {
     } catch (error) {
       console.error("Admin member create failed", error);
       return res.status(500).json({ error: "Could not create member. Please review the entered data and try again." });
-    }
-  }
-
-  const memberEdit = pathname.match(/^\/api\/members\/([^/]+)$/);
-  if (memberEdit && method === "PATCH") {
-    try {
-      const handled = await saveAdminRelations(req, res, decodeURIComponent(memberEdit[1]));
-      if (handled) return;
-    } catch (error: any) {
-      if (error?.code === "P2025") return res.status(404).json({ error: "Member not found" });
-      return res.status(500).json({ error: "Member family/contact changes could not be saved." });
     }
   }
 

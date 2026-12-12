@@ -4,11 +4,10 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 
 import prisma from "../lib/prisma";
-import { requireWelfareAdmin, requireMember, requireSuperAdmin } from "../middleware/auth";
+import { hasCurrentRole, requireAdmin, requireWelfareAdmin, requireMember, requireSuperAdmin } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { loginLimiter, registerLimiter } from "../middleware/rateLimiter";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
-import { cleanupRemovedFiles } from "../lib/fileCleanup";
 import { createReceiptPdf } from "../lib/receiptPdf";
 import { createApplicationPacketPdf, rowsFromRecord } from "../lib/applicationPacketPdf";
 
@@ -30,6 +29,14 @@ const ChildSchema = z.object({
   dob: z.string().max(30).optional().default(""),
   education: z.string().max(150).optional().default(""),
 });
+
+function membershipPayment(type: string) {
+  const key = String(type || "ordinary").toLowerCase();
+  if (["life", "lifetime"].includes(key)) return { category: "Life Membership Fee", amount: 3000, currency: "PKR" };
+  if (key === "patron") return { category: "Patron Membership Fee", amount: 25000, currency: "PKR" };
+  if (key === "overseas") return { category: "Overseas Membership Fee", amount: 100, currency: "USD" };
+  return { category: "Annual Membership Fee", amount: 1000, currency: "PKR" };
+}
 
 const RegisterSchema = z.object({
   fullName: z.string().min(2).max(100),
@@ -60,6 +67,9 @@ const RegisterSchema = z.object({
   cnicFrontUrl: urlOrBase64,
   cnicBackUrl: urlOrBase64,
   paymentProofUrl: urlOrBase64,
+  paymentSenderName: z.string().trim().max(150).optional(),
+  paymentMethod: z.string().trim().max(100).optional(),
+  paymentReference: z.string().trim().max(200).optional(),
   additionalPhotos: z.array(urlOrBase64).optional().default([]),
   children: z.array(ChildSchema).max(20).optional().default([]),
   familyInfo: z.object({
@@ -148,7 +158,7 @@ async function archiveState(id: string) {
 
 async function adminActor(req: Request) {
   const user: any = (req as any).user || {};
-  let name = "Super Admin";
+  let name = "Administrator";
   if (user.id) {
     try {
       const admin = await prisma.admin.findUnique({ where: { id: String(user.id) }, select: { username: true } });
@@ -158,8 +168,8 @@ async function adminActor(req: Request) {
   return { id: user.id ? String(user.id) : null, role: String(user.role || "super_admin"), name };
 }
 
-async function appendMemberAudit(memberId: string, action: string, actorInfo: { id: string | null; name: string; role: string }, reason?: string) {
-  await prisma.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId", "action", "actorAdminId", "actorName", "actorRole", "reason") VALUES (${memberId}, ${action}, ${actorInfo.id}, ${actorInfo.name}, ${actorInfo.role}, ${reason || null})`;
+async function appendMemberAudit(memberId: string, action: string, actorInfo: { id: string | null; name: string; role: string }, reason?: string, db: Pick<typeof prisma, "$executeRaw"> = prisma) {
+  await db.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId", "action", "actorAdminId", "actorName", "actorRole", "reason") VALUES (${memberId}, ${action}, ${actorInfo.id}, ${actorInfo.name}, ${actorInfo.role}, ${reason || null})`;
 }
 
 router.post("/login", loginLimiter, validate(LoginSchema), async (req: Request, res: Response, next: NextFunction) => {
@@ -193,7 +203,7 @@ router.get("/referral-search", requireMember, async (req: Request, res: Response
 
 router.post("/register", registerLimiter, requireMember, validate(RegisterSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { familyInfo, children = [], additionalPhotos, referrerMemberId, ...memberData } = req.body;
+    const { familyInfo, children = [], additionalPhotos, referrerMemberId, paymentSenderName, paymentMethod, paymentReference, ...memberData } = req.body;
     const authUser = (req as any).user;
     if (authUser.role !== "applicant" || String(authUser.email).toLowerCase() !== String(memberData.email).toLowerCase()) return void res.status(403).json({ error: "Please verify this email before submitting" });
 
@@ -218,7 +228,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
       const lastSeq = latest ? Number(latest.memberNo.split("-").pop() || 0) : 0;
       const memberNo = `${prefix}${String(lastSeq + 1).padStart(5, "0")}`;
       const familyData = familyInfo ? { ...familyInfo, childrenCount: String(cleanChildren.length), childrenDetails: "" } : undefined;
-      return tx.member.create({
+      const created = await tx.member.create({
         data: {
           ...memberData, localArea: memberData.localArea || null, additionalPhotos: additionalPhotosJson, password: null,
           authUserId: authUser.id, paymentStatus: "submitted", memberNo, referrerMemberId: referrer?.id || null,
@@ -227,13 +237,48 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
         },
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, fullName: true, memberNo: true, city: true } } },
       });
-    }, { maxWait: 15000, timeout: 30000 });
 
-    await prisma.formDraft.upsert({
-      where: { authUserId_formType: { authUserId: authUser.id, formType: "membership" } },
-      update: { data: req.body, currentStep: 5, status: "submitted", completion: 100, paymentStatus: "submitted", submittedAt: new Date() },
-      create: { authUserId: authUser.id, formType: "membership", data: req.body, currentStep: 5, completion: 100, status: "submitted", paymentStatus: "submitted", submittedAt: new Date() },
-    });
+      const { familyInfo: family, ...form } = req.body;
+      const submission = {
+        data: { form, family: family || {} }, currentStep: 5, completion: 100,
+        status: "submitted", paymentStatus: "submitted", submittedAt: created.createdAt,
+      };
+      await tx.formDraft.upsert({
+        where: { authUserId_formType: { authUserId: authUser.id, formType: "membership" } },
+        update: submission,
+        create: { authUserId: authUser.id, formType: "membership", ...submission },
+      });
+
+      // GOV-03/04/05: installations with the finance trigger already have this
+      // source key. Only enrich pending evidence, never post a ledger entry.
+      const [queue] = await tx.$queryRaw<Array<{ available: boolean }>>`
+        SELECT to_regclass('"PaymentSubmission"') IS NOT NULL AS available
+      `;
+      if (queue.available && created.paymentProofUrl) {
+        const payment = membershipPayment(created.membershipType);
+        const senderName = paymentSenderName || created.fullName;
+        const documents = created.additionalPhotos || "[]";
+        const sourceKey = `membership-registration:${created.id}`;
+        await tx.$executeRaw`
+            INSERT INTO "PaymentSubmission" (
+              "sourceType", "sourceRecordId", "sourceKey", "memberId", "payerName", "senderName", "category", "amount", "currency",
+              "paymentMethod", "transactionReference", "proofUrl", "supportingDocuments", "description", "status"
+            ) VALUES (
+              'membership', ${created.id}, ${sourceKey}, ${created.id}, ${created.fullName}, ${senderName}, ${payment.category}, ${payment.amount}, ${payment.currency},
+              ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, 'Submitted with membership registration; finance verification required before ledger posting.', 'pending'
+            )
+            ON CONFLICT ("sourceKey") DO UPDATE SET
+              "senderName" = EXCLUDED."senderName",
+              "paymentMethod" = EXCLUDED."paymentMethod",
+              "transactionReference" = EXCLUDED."transactionReference",
+              "proofUrl" = EXCLUDED."proofUrl",
+              "supportingDocuments" = EXCLUDED."supportingDocuments",
+              "updatedAt" = CURRENT_TIMESTAMP
+            WHERE "PaymentSubmission"."status" = 'pending'
+          `;
+      }
+      return created;
+    }, { maxWait: 15000, timeout: 30000 });
 
     const membershipSubmissionPdf = createApplicationPacketPdf({
       title: "MEMBERSHIP APPLICATION",
@@ -263,7 +308,30 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
   }
 });
 
-router.post("/import", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
+// GOV-03/06/09: authorize each batch against current membership and role state.
+router.post("/export", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = z.array(z.string().min(1).max(128)).min(1).max(200).safeParse(req.body?.ids);
+    if (!parsed.success) return void res.status(400).json({ error: "Invalid export selection" });
+    const rows = await prisma.member.findMany({
+      where: { id: { in: parsed.data, notIn: await archivedIds() } },
+      select: {
+        id: true, formNo: true, memberNo: true, fullName: true, fatherName: true, cnic: true, dob: true,
+        gender: true, bloodGroup: true, email: true, phone: true, whatsapp: true, address: true, localArea: true,
+        city: true, district: true, province: true, education: true, occupation: true, designation: true,
+        institutionName: true, businessName: true, membershipType: true, paymentStatus: true, status: true,
+        referralStatus: true, referrerMember: { select: { fullName: true, memberNo: true } },
+        familyInfo: true, children: { select: { fullName: true, education: true, dob: true } },
+        showOnPortal: true, showOnWeb: true, createdAt: true, approvedAt: true, updatedAt: true, adminNote: true,
+      },
+    });
+    if (rows.length !== parsed.data.length) return void res.status(409).json({ error: "Export selection changed. Refresh members." });
+    const byId = new Map(rows.map(row => [row.id, row]));
+    res.json(parsed.data.map(id => byId.get(id)));
+  } catch (error) { next(error); }
+});
+
+router.post("/import", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = Array.isArray(req.body?.rows) ? req.body.rows.slice(0, 2000) : [];
     if (!rows.length) return void res.status(400).json({ error: "The spreadsheet has no data rows" });
@@ -313,7 +381,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
     if (authHeader?.startsWith("Bearer ")) {
       try {
         const decoded = jwt.verify(authHeader.split(" ")[1], getJwtSecret()) as { role: string };
-        isAdmin = ["admin", "super_admin", "welfare_manager"].includes(decoded.role); isMember = decoded.role === "member"; isSuperAdmin = decoded.role === "super_admin";
+        isAdmin = ["admin", "super_admin", "welfare_manager"].includes(decoded.role) && await hasCurrentRole(decoded); isMember = decoded.role === "member"; isSuperAdmin = isAdmin && decoded.role === "super_admin";
       } catch { /* public request */ }
     }
     const page = Math.max(1, parseInt(String(req.query.page || "1")) || 1);
@@ -377,6 +445,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const reference = isRenewal ? `membership:${current.id}:renewal:${renewalStamp}` : `membership:${current.id}`;
     const receiptNo = isRenewal ? `AAF-RCP-${current.memberNo}-R${renewalStamp}` : `AAF-RCP-${current.memberNo}`;
 
+    const who = await adminActor(req);
     const result = await prisma.$transaction(async (tx) => {
       const member = await tx.member.update({
         where: { id }, data: { status, adminNote, rejectionReason, approvedAt: status === "approved" ? new Date() : null },
@@ -390,6 +459,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           create: { customerName: current.fullName, itemType: "membership", itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), reference, receiptNo },
         });
       }
+      await appendMemberAudit(id, "status_" + status, who, undefined, tx);
       return { member, receipt };
     });
 
@@ -489,7 +559,7 @@ router.get("/:id/receipt", requireMember, async (req: Request, res: Response, ne
 
 router.get("/:id/audit", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const rows = await prisma.$queryRaw<any[]>`SELECT "id", "memberId", "action", "actorAdminId", "actorName", "actorRole", "reason", "beforeData", "afterData", "createdAt" FROM "MemberAuditLog" WHERE "memberId" = ${String(req.params.id)} ORDER BY "createdAt" ASC`;
+    const rows = await prisma.$queryRaw<any[]>`SELECT "id", "memberId", "action", "actorAdminId", "actorName", "actorRole", "reason", "beforeData" - 'password' AS "beforeData", "afterData" - 'password' AS "afterData", "createdAt" FROM "MemberAuditLog" WHERE "memberId" = ${String(req.params.id)} ORDER BY "createdAt" ASC`;
     res.json(rows);
   } catch (err) { next(err); }
 });
@@ -529,15 +599,35 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       passwordHash = await bcrypt.hash(rawUpdates.password.trim(), 12);
     }
     const memberEditableFields = new Set(["fullName", "fatherName", "dob", "gender", "bloodGroup", "phone", "whatsapp", "whatsappPublic", "address", "localArea", "city", "district", "province", "occupation", "education", "designation", "institutionName", "businessName", "familyInfoPublic", "photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos"]);
-    let updates: any = rawUpdates;
-    if (user.role === "member" || user.role === "applicant") updates = Object.fromEntries(Object.entries(rawUpdates).filter(([key]) => memberEditableFields.has(key)));
-    else { delete updates.id; delete updates.createdAt; delete updates.updatedAt; }
-    delete updates.email; delete updates.authUserId; delete updates.familyInfo; delete updates.children; delete updates.password;
+    const identityFields = ["fullName", "fatherName", "cnic", "dob", "gender", "bloodGroup"];
+    if (current.status === "pending") memberEditableFields.add("cnic");
+    else for (const key of identityFields) memberEditableFields.delete(key);
+    const adminEditableFields = new Set([...memberEditableFields, ...identityFields, "email", "adminNote", "membershipType", "memberCell", "memberNo",
+      "formNo", "paymentStatus", "referrerMemberId", "referralStatus", "showOnWeb", "showOnPortal",
+      "visibility", "isFeatured", "isFeaturedPortal"]);
+    const updates: Record<string, any> = Object.fromEntries(Object.entries(rawUpdates)
+      .filter(([key]) => (adminLike ? adminEditableFields : memberEditableFields).has(key)));
     if (passwordHash) updates.password = passwordHash;
-    delete updates.status; delete updates.approvedAt; delete updates.adminNote; delete updates.rejectionReason;
-    delete updates.isArchived; delete updates.archivedAt; delete updates.archivedByAdminId; delete updates.archivedByName; delete updates.archiveReason;
-    if (!adminLike) {
-      delete updates.memberNo; delete updates.formNo; delete updates.paymentStatus; delete updates.referrerMemberId; delete updates.referralStatus; delete updates.showOnWeb; delete updates.showOnPortal; delete updates.visibility;
+    for (const field of ["memberNo", "formNo", "cnic", "email"]) {
+      if (!(field in updates)) continue;
+      const value = String(updates[field] ?? "").trim();
+      if (!value) { delete updates[field]; continue; }
+      const duplicate = await prisma.member.findFirst({
+        where: { id: { not: id }, [field]: field === "email" ? { equals: value, mode: "insensitive" } : value },
+        select: { id: true },
+      });
+      if (duplicate) return void res.status(409).json({ error: "Member identity already in use" });
+      updates[field] = value;
+    }
+    const familyInput = rawUpdates.familyInfo;
+    const family = RegisterSchema.shape.familyInfo.safeParse(familyInput && typeof familyInput === "object"
+      ? Object.fromEntries(Object.entries(familyInput).filter(([, value]) => value !== null)) : undefined);
+    const children = z.array(ChildSchema.extend({ id: z.string().optional() })).max(20).optional().safeParse(rawUpdates.children);
+    if (!family.success || !children.success) return void res.status(400).json({ error: "Invalid family information" });
+    if ("paymentStatus" in updates && !["super_admin", "admin"].includes(user.role)) {
+      const payment = await prisma.member.findUnique({ where: { id }, select: { paymentStatus: true } });
+      if (updates.paymentStatus !== payment?.paymentStatus) return void res.status(403).json({ error: "Finance review required" });
+      delete updates.paymentStatus;
     }
     if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
     if (typeof updates.district === "string") updates.district = canonicalLocation(updates.district);
@@ -548,13 +638,33 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       && Object.prototype.hasOwnProperty.call(updates, "paymentProofUrl")
       && Boolean(updates.paymentProofUrl)
       && updates.paymentProofUrl !== current.paymentProofUrl;
-    const before = [current.photoUrl, current.cnicFrontUrl, current.cnicBackUrl, current.paymentProofUrl, ...parsePhotos(current.additionalPhotos)];
-    const updated = await prisma.member.update({
-      where: { id }, data: updates,
-      select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
+
+    const who = adminLike ? await adminActor(req) : null;
+    const updated = await prisma.$transaction(async (tx) => {
+      const record = await tx.member.update({
+        where: { id }, data: updates,
+        select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
+      });
+      if (family.data) {
+        const details = { ...family.data, ...(children.data ? { childrenCount: String(children.data.length) } : {}) };
+        await tx.familyInfo.upsert({ where: { memberId: id }, update: details, create: { memberId: id, ...details } });
+      }
+      if (children.data) {
+        const previous = await tx.memberChild.findMany({ where: { memberId: id }, select: { id: true } });
+        const remaining = new Set(previous.map(row => row.id));
+        for (const { id: childId, ...child } of children.data) {
+          if (!childId) await tx.memberChild.create({ data: { memberId: id, ...child } });
+          else {
+            if (!remaining.delete(childId)) throw new Error("CHILD_REMOVAL_REQUIRES_REVIEW");
+            await tx.memberChild.update({ where: { id: childId, memberId: id }, data: child });
+          }
+        }
+        if (remaining.size) throw new Error("CHILD_REMOVAL_REQUIRES_REVIEW");
+      }
+      if (who) await appendMemberAudit(id, "admin_correction", who, undefined, tx);
+      return record;
     });
-    const after = [updated.photoUrl, updated.cnicFrontUrl, updated.cnicBackUrl, updated.paymentProofUrl, ...parsePhotos(updated.additionalPhotos)];
-    await cleanupRemovedFiles(before, after);
+    // GOV-01: historical submissions and audit snapshots may still reference replaced files.
     if (paymentProofChangedByApplicant) {
       try {
         await sendEmail(
@@ -568,6 +678,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     }
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
+    if (err.message === "CHILD_REMOVAL_REQUIRES_REVIEW") return void res.status(409).json({ error: "Removing family records requires review." });
     if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
     next(err);
   }
