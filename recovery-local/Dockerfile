@@ -12,6 +12,7 @@ FROM postgres:17-bookworm AS db
 COPY --from=build /tmp/schema.sql /docker-entrypoint-initdb.d/01-schema.sql
 COPY recovery-local/drill.sh /opt/drill.sh
 FROM base AS preview
+COPY package.json ./
 ENV NODE_ENV=production
 COPY --from=build /site/node_modules ./node_modules
 COPY --from=build /site/dist ./dist

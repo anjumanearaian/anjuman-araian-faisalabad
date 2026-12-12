@@ -27,3 +27,9 @@ Use a clean, reviewed source archive only. Use a trusted local Linux engine with
 - No direct upgrade, real restore, full Vercel routing, email delivery, payment, login or production failover is provided. Platform-specific SQL, triggers, roles, storage, custom migrations and grants require separate review. For real disaster recovery follow scripts/recovery/README.md with an approved isolated environment. Keep encrypted archives and offline keys separate from the source. No live launch until separate restore, data reconciliation, role tests, independent signoff and owner approval.
 - Weekly backups remain independent of Docker. Run this rehearsal manually before release and after dependency changes. Record source revision, time, operator, build outcome and restore result. For repeat drills on the same machine with the same reviewed revision, preserve Docker's local build cache. Stop after each drill. No paid infrastructure was provisioned.
 - QA evidence: clean app build and host smoke with ephemeral PostgreSQL 17 over loopback using test host substitution. Docker build, Compose networking and in-container pg_dump restore require a local engine. Status PARTIALLY COMPLETE.
+
+## Windows test launcher (GOV-01/05/09/11)
+
+Windows پر صرف مقامی Linux Engine استعمال کریں۔ Node.js 22، Docker CLI، Linux Engine 28+ اور Compose 2.24+ درکار ہیں۔ پہلے Check-Docker-Test.cmd کھولیں۔ اگر چیک کامیاب ہو تو Start-Docker-Test.cmd میں START لکھیں۔ پہلی مرتبہ ڈاؤن لوڈ کے لیے انٹرنیٹ درکار ہے۔ کامیاب ٹیسٹ کے بعد http://127.0.0.1:8787 کھولیں۔ آخر میں Stop-Docker-Test.cmd چلائیں۔ یہ مشق عارضی ہے۔ اصل ڈیٹابیس، پاس ورڈ یا بیک اپ اس فولڈر میں نہ رکھیں۔
+
+Use the local default or desktop-linux Windows named pipe and default local builder only. No remote builders. The alternative Ubuntu launcher remains available. Command routing tested with a stub CLI only. Actual Windows and Docker runtime tests remain pending.
