@@ -1,0 +1,37 @@
+name: Registration reminder regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/serverless/registrationReminders.ts'
+      - 'backend/lib/registrationGuidePdf.ts'
+      - 'backend/serverless/memberAutomation.ts'
+      - 'backend/sql/install-registration-reminder-ledger.sql'
+      - 'tests/registration-reminders.mjs'
+      - '.github/workflows/registration-reminders.yml'
+permissions:
+  contents: read
+jobs:
+  reminder-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node tests/registration-reminders.mjs
+
+      - name: Install PDF validation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Validate PDF rendering and text
+        run: |
+          pdfinfo registration-guide-test.pdf
+          pdftotext registration-guide-test.pdf registration-guide-test.txt
+          grep -q 'Membership Registration Guide' registration-guide-test.txt
+          pdftoppm -f 1 -l 1 -r 100 -png registration-guide-test.pdf registration-guide-test
