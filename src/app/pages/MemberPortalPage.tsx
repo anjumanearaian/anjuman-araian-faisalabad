@@ -1,3 +1,4 @@
+import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useMember } from "../context/MemberContext";
@@ -375,7 +376,7 @@ export function MemberPortalPage() {
                     <div key={key}>
                       <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 8 }}>{label}</p>
                       <div style={{ border: `2px dashed ${val ? GOLD : "#e5e7eb"}`, borderRadius: 10, overflow: "hidden", backgroundColor: "#fafaf8" }}>
-                        {val ? <img src={val} alt={label} style={{ width: "100%", height: 120, objectFit: "cover", display: "block" }} /> : <div style={{ height: 120, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}><Upload size={22} color="#d1d5db" /><p style={{ color: "#d1d5db", fontSize: 12, marginTop: 8 }}>Not uploaded</p></div>}
+                        {val && isStoredDocument(val) ? <button type="button" onClick={() => void openDocument(val)}>View {label}</button> : val ? <img src={val} alt={label} style={{ width: "100%", height: 120, objectFit: "cover", display: "block" }} /> : <div style={{ height: 120, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}><Upload size={22} color="#d1d5db" /><p style={{ color: "#d1d5db", fontSize: 12, marginTop: 8 }}>Not uploaded</p></div>}
                       </div>
                       <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, cursor: "pointer", color: GREEN, fontSize: 12, fontWeight: 700 }}><Upload size={13} /> {val ? "Replace" : "Upload"}<input type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={handleDocUpload(key)} /></label>
                     </div>

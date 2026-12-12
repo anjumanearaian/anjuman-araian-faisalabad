@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { Router, Request, Response, NextFunction } from "express";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -446,7 +447,7 @@ async function updateSourcePaymentStatus(sourceType: string, sourceRecordId: str
   } else if (sourceType === "matrimonial") {
     const profile = await prisma.matrimonial.update({ where: { id: sourceRecordId }, data: { paymentStatus: status }, select: { authUserId: true } });
     if (profile.authUserId) await prisma.formDraft.updateMany({
-      where: { authUserId: profile.authUserId, formType: { startsWith: "matrimonial" } },
+      where: { authUserId: profile.authUserId, formType: `matrimonial:${sourceRecordId}` },
       data: { paymentStatus: status },
     });
   }
@@ -508,21 +509,41 @@ router.patch("/heads/:id", requireFinanceAdmin, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.get("/summary", requireFinanceAdmin, async (_req, res, next) => {
+// GOV-04: stored dates are UTC. Report inclusive calendar days in Pakistan.
+function reportDay(value: unknown) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(value + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
+  return new Date(value + "T00:00:00+05:00");
+}
+
+router.get("/summary", requireFinanceAdmin, async (req, res, next) => {
   try {
-    const rows = await prisma.financeTransaction.findMany({ where: { status: "posted" }, select: { direction: true, amount: true } });
-    const credits = rows.filter((x) => x.direction === "credit").reduce((sum, x) => sum + Number(x.amount || 0), 0);
-    const debits = rows.filter((x) => x.direction === "debit").reduce((sum, x) => sum + Number(x.amount || 0), 0);
+    const from = reportDay(req.query.from);
+    const to = reportDay(req.query.to);
+    if ((req.query.from !== undefined && !from) || (req.query.to !== undefined && !to) || (from && to && from > to)) {
+      return void res.status(400).json({ error: "Invalid ledger date range" });
+    }
+    const rows = await prisma.financeTransaction.findMany({
+      where: { status: "posted", transactionDate: {
+        gte: from ?? undefined, lt: to ? new Date(to.getTime() + 86400000) : undefined,
+      } },
+      select: { direction: true, amount: true },
+    });
+    const total = (direction: string) => rows.reduce((sum, row) =>
+      row.direction === direction ? sum.plus(row.amount) : sum, new Prisma.Decimal(0));
+    const credits = total("credit");
+    const debits = total("debit");
+    const totals = { credits: credits.toNumber(), debits: debits.toNumber(),
+      balance: credits.minus(debits).toNumber(), count: rows.length };
+    if (from || to) return void res.json(totals);
     const [pendingResult, legacyResult, transferResult] = await Promise.all([
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "PaymentSubmission" WHERE "status" = 'pending'`,
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "RevenueRecord"`,
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "FinanceInternalTransfer" WHERE "status" = 'pending'`,
     ]);
     res.json({
-      credits,
-      debits,
-      balance: credits - debits,
-      count: rows.length,
+      ...totals,
       legacyCount: Number(legacyResult[0]?.count || 0),
       pendingPayments: Number(pendingResult[0]?.count || 0),
       pendingTransfers: Number(transferResult[0]?.count || 0),

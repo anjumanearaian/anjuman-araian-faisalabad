@@ -1,3 +1,4 @@
+import { privateDocument, mayRead, mayUpload, storageCategory } from "./lib/documentAccess";
 import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
@@ -18,7 +19,7 @@ import matrimonialRouter from "./routes/matrimonial";
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
 import { loginLimiter, apiLimiter, uploadLimiter } from "./middleware/rateLimiter";
-import { requireSuperAdmin, requireAdmin } from "./middleware/auth";
+import { requireSuperAdmin, requireAdmin, requireMember } from "./middleware/auth";
 
 
 const app = express();
@@ -64,6 +65,12 @@ app.use(
 // ─── Body Parsing ────────────────────────────────────────────────────────────
 app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+
+// GOV-09: authenticated results must never be reused across sessions.
+app.use("/api", (req, res, next) => {
+  if (req.headers.authorization) res.set("Cache-Control", "private, no-store");
+  next();
+});
 
 // Authentication responses must never be cached by browsers or intermediaries.
 app.use("/api/auth", (_req, res, next) => {
@@ -411,6 +418,16 @@ app.post(
   "/api/upload",
   uploadLimiter,
   upload.single("file"),
+  (req: Request, res: Response, next: NextFunction) => {
+    const category = String(req.body?.category || "document").slice(0, 40);
+    if (category.includes(":") || category.startsWith("matrimonial-")) return void res.status(400).json({ error: "Use private upload" });
+    // Public business applications may submit proof without having an account.
+    if (!privateDocument(category) || category === "business-payment-proof") return next();
+    return requireMember(req, res, () => {
+      if (!mayUpload(category, (req as any).user)) return void res.status(403).json({ error: "Access denied" });
+      next();
+    });
+  },
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       if (!req.file) {
@@ -435,7 +452,11 @@ app.post(
 
       // Production: persistent object storage. Vercel injects BLOB_READ_WRITE_TOKEN
       // when a Blob store is connected to the project.
-      if (process.env.BLOB_READ_WRITE_TOKEN) {
+      const category = String(req.body?.category || "document").slice(0, 40);
+      if (privateDocument(category) && !process.env.DATABASE_URL) {
+        return void res.status(503).json({ error: "Private storage unavailable" });
+      }
+      if (process.env.BLOB_READ_WRITE_TOKEN && !privateDocument(category)) {
         const blob = await put(fileName, req.file.buffer, {
           access: "public",
           addRandomSuffix: true,
@@ -453,7 +474,7 @@ app.post(
             originalName: req.file.originalname,
             mimeType: req.file.mimetype,
             size: req.file.size,
-            category: String(req.body?.category || "document").slice(0, 40),
+            category: await storageCategory(category, (req as any).user),
             data: req.file.buffer,
           },
         });
@@ -473,7 +494,16 @@ app.post(
 
 app.get("/api/files/:id", async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const file = await prisma.storedFile.findUnique({ where: { id: String(req.params.id) } });
+    const id = String(req.params.id);
+    res.setHeader("Cache-Control", "private, no-store");
+    const meta = await prisma.storedFile.findUnique({ where: { id }, select: { category: true } });
+    if (!meta || meta.category.startsWith("matrimonial-")) return void res.status(404).json({ error: "File not found" });
+    if (privateDocument(meta.category)) {
+      await requireMember(req, res, () => {});
+      if (res.headersSent) return;
+      if (!await mayRead(meta.category, (req as any).user)) return void res.status(403).json({ error: "Access denied" });
+    }
+    const file = await prisma.storedFile.findUnique({ where: { id, category: meta.category } });
     if (!file) return void res.status(404).json({ error: "File not found" });
     res.setHeader("Content-Type", file.mimeType);
     res.setHeader("Content-Length", String(file.size));

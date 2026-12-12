@@ -1,3 +1,4 @@
+import { hasCurrentRole } from "../middleware/auth";
 import { Router, Request } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
@@ -5,13 +6,13 @@ import { cardAllowed } from "../serverless/memberCard";
 
 const router = Router();
 
-function requestRole(req: Request) {
+async function requestRole(req: Request) {
   const header = req.headers.authorization;
   const secret = process.env.JWT_SECRET;
   if (!secret || !header?.startsWith("Bearer ")) return "public";
   try {
     const decoded = jwt.verify(header.slice(7), secret) as { role?: string };
-    return String(decoded.role || "public");
+    return await hasCurrentRole(decoded) ? String(decoded.role) : "public";
   } catch {
     return "public";
   }
@@ -93,7 +94,8 @@ router.get("/", async (_req, res, next) => {
 // Active Governance assignments are the single source of truth for public leadership roles.
 router.get("/member-directory", async (req: Request, res, next) => {
   try {
-    const role = requestRole(req);
+    res.set("Cache-Control", "private, no-store");
+    const role = await requestRole(req);
     const canSeeContacts = ["member", "admin", "super_admin", "welfare_manager", "finance_secretary", "assistant_finance_secretary"].includes(role);
     const page = Math.max(1, Number(req.query.page || 1) || 1);
     const limit = Math.min(500, Math.max(1, Number(req.query.limit || 250) || 250));

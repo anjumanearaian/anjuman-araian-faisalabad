@@ -58,7 +58,7 @@ export function MatrimonialExistingProfilePage({ profile, onSaved }: Props) {
     setUploading((prev) => ({ ...prev, [key]: true }));
     setError("");
     try {
-      const url = await uploadFile(file, key === "photoUrl" ? "matrimonial-photo" : "payment-proof");
+      const url = await uploadFile(file, key === "photoUrl" ? "matrimonial-photo" : "matrimonial-payment-proof");
       set(key, url);
     } catch (e: any) {
       setError(e?.message || "Upload failed.");

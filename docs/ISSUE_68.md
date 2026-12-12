@@ -1,0 +1,38 @@
+# AEA-IMPLEMENT-001 · [Issue 68](https://github.com/anjumanearaian/anjuman-araian-faisalabad/issues/68)
+
+2026-12-12 03:51 UTC · Local Cloud build · PARTIALLY COMPLETE · NOT READY
+
+## GOV-01–03, GOV-05–06, GOV-09 · Source inventory and decisions
+
+Base 8bf4a93 includes #62 (exports), #64 (browser/image work), #66 (reminders) and #67 (governance). No open PRs or additional issue comments appeared in the initial GitHub searches. No production records, credentials or external payment services were used.
+
+| Surface | Source contract and review path | Remaining evidence |
+|---|---|---|
+| Registration and profile | /member/register → forms/membership and members/register → AuthUser.id → FormDraft(authUserId, formType) and Member.authUserId (unique). Member.id stays separate. /member/portal and /admin/members use member corrections. | Historical rows and production schema unverified. No identity merges or backfills. |
+| Renewal | Existing expired-member approval in members.ts and Finance verification. | No standalone renewal draft route found. Confirm desired applicant flow. |
+| Business | /business/submit uses local fallback and account draft business. Business submissions have their own IDs. | A new submission can reuse the account draft slot. Do not infer ownership from a name or email. |
+| Matrimonial | /matrimonial/new and editing use matrimonial:new and matrimonial:profileId. Final records and consent live in the matrimonial module. | Legacy unkeyed records require owner review. Verify resubmission and multi-profile history on staging. |
+| Contact, events, overseas, committees | /contact and messages API, /events, /overseas, governance assignments and /admin/operations. | Distinct from FormDraft. No approved committee-to-form grants provided. |
+| Education/scholarship, medical/welfare, donations, employment | No dedicated draft types found in formDrafts.ts. services.ts links welfare to news. | Product owner must confirm missing workflows and fields before new modules per GOV-03. |
+| Admin | /admin/forms → /forms/admin/all?page=1 with optional cursor. 50 rows plus continuation, legacy array without page. Review fields are allowlisted. /admin/members → PATCH, status, audit. | Approvals require cleared payment. MemberAuditLog and archive columns must exist. Removing dependents needs separate review. Historical missing timestamps are not backfilled. |
+
+Server authorization uses the existing role names. Admin and super_admin handle bulk imports/exports. welfare_manager retains review, member correction and payment-gated approval. Super admin retains archive, member history and role administration. Finance secretaries and assistants can read finance reports. Content and matrimonial managers have no general draft or export grant. No new committee rights. Confirm this least-privilege interpretation with the owner before merge.
+
+New private document categories use StoredFile and authenticated reads. Member uploads carry an account suffix in category. Legacy files lacking owner metadata and staff-uploaded private files are restricted to the applicable staff. Verify legacy owner access before release. Existing external Blob URLs and ambiguous historic member-document categories need a separate storage audit. No files were relocated. The API omits credentials and upload fields from form review. Existing immutable audit snapshots stay in place. Confirm access to historic snapshots at the database layer.
+
+## GOV-04 · Finance
+
+Member.id links membership PaymentSubmission.sourceRecordId to the latest queue submission. Review dates are distinct from form submission. Payment proof review and posting remain separate from charts. The date range on /admin/finance applies only to the posted ledger chart, inclusive in Pakistan time. The existing custody comparison and all-time summary remain separate. Decimal accumulation cannot recover precision already lost in legacy Float columns. No statement, opening balance, or reconciliation sign-off was available.
+
+## GOV-07–08, GOV-10–13 · Verification and release register
+
+Evidence at this change set. Implementer ran local Node 24, Prisma 5.22, PostgreSQL 19 beta and headless Chromium. CI uses Node 22. No job, crawler, policy or deployment settings changed.
+
+- VERIFIED PASS locally before and after changes — npm run verify:locked (24 invariants, 19 auth assertions, payment settings, backend types, Vite and SEO generation). Build warns about large chunks.
+- VERIFIED PASS — node tests/technical-seo-regression.mjs (22 public routes), node tests/member-export-lazy.mjs.
+- VERIFIED PASS — tests/issue68-integration.cjs uses real Express HTTP, mocked email and disposable PostgreSQL. Includes role denials and revocation, upload isolation, 502 records, immutable submitted membership, family rollback, audit attribution, payment timestamps, posted totals and calendar boundaries. Reproduce after compilation with an empty local fixture cluster, Prisma schema from migrate diff --from-empty, then the 20260913 immutable audit guards and payment verification queue SQL in that order. Set ISSUE68_FIXTURE_URL to postgresql://fixture@localhost:56681/postgres?host=/tmp/pg68. Never point at shared data.
+- VERIFIED PASS — python tests/issue68-browser.py after build, Playwright Chromium at 375 and 1366 CSS pixels with synthetic API responses. Checks read-only review, date filter empty state and reduced-motion carousel. Existing settings and imagery retained. No new approved image originals supplied.
+- VERIFIED FAIL — npm run check. Frontend tsc reports the same 91 diagnostics as an isolated source copy of 8bf4a93 after normalizing line offsets. Includes missing legacy governance exports. npm audit --omit=dev reported four high findings in the Vercel Blob/Zod dependency chain and zero critical. Dependency owner to review compatible fixes.
+- UNVERIFIED — independent review, deployed Vercel adapters, production schema and legacy file compatibility, full keyboard/navigation and multilingual search checks, delivery jobs, financial reconciliation, live SEO, backup/restore and production smoke tests. QA, database/security, finance and release owners must verify applicable gates. No authorization to release.
+
+Rollback before release by leaving main unchanged. After an authorized rollout, disable affected writes, preserve new rows and private files, and review a revert against 8bf4a93. Retain the private file access guard even during rollback because older code can serve new private categories publicly. Validate archived records, role denials, draft reads, audit rows and finance totals on a restored staging copy before resuming. No reverse migration is needed. Keep #68 open.

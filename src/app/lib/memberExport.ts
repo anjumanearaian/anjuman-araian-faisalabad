@@ -1,3 +1,4 @@
+import { apiClient } from "./apiClient";
 import { Member, blankFamily } from "./memberStore";
 import { normalizeMemberDisplay } from "./displayFormat";
 
@@ -64,7 +65,14 @@ function memberRow(member: Member) {
 export async function exportMemberRecords(members: Member[], format: MemberExportFormat) {
   if (!members.length) throw new Error("No member records are selected for export.");
   const XLSX = await import("xlsx");
-  const rows = members.map(memberRow);
+  const authorized: Member[] = [];
+  for (let offset = 0; offset < members.length; offset += 200) {
+    const ids = members.slice(offset, offset + 200).map(member => member.id);
+    const batch = await apiClient<Member[]>("/members/export", { method: "POST", body: JSON.stringify({ ids }) });
+    authorized.push(...batch);
+  }
+  const rows = authorized.map(memberRow).map(row => Object.fromEntries(Object.entries(row).map(([key, value]) =>
+    [key, format === "csv" && typeof value === "string" && /^\s*[=+@-]/.test(value) ? "'" + value : value])));
   const sheet = XLSX.utils.json_to_sheet(rows);
   const stamp = new Date().toISOString().slice(0, 10);
   const base = `Anjuman-Members-${stamp}`;

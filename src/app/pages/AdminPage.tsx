@@ -1,3 +1,4 @@
+import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useAdmin } from "../context/AdminContext";
@@ -133,7 +134,48 @@ function Dashboard() {
   const [formSortMode, setFormSortMode] = useState<"priority" | "latest">("priority");
   const [importMessage, setImportMessage] = useState("");
 
-  useEffect(() => { if (tab === "forms") apiClient<any[]>("/forms/admin/all").then(setFormDrafts).catch(() => setFormDrafts([])); }, [tab]);
+  const [formCursor, setFormCursor] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [formLoad, setFormLoad] = useState<"loading" | "ready" | "error">("loading");
+  const [retry, setRetry] = useState(0);
+  const canReviewForms = ["admin", "super_admin", "welfare_manager"].includes(role || "");
+  useEffect(() => {
+    if (tab !== "forms" || !canReviewForms) {
+      setFormDrafts([]);
+      setFormCursor(null);
+      setNextCursor(null);
+      return;
+    }
+    const controller = new AbortController();
+    setFormLoad("loading");
+    const query = new URLSearchParams({ page: "1" });
+    if (formCursor) query.set("cursor", formCursor);
+    apiClient<{ items: any[]; nextCursor: string | null }>(`/forms/admin/all?${query}`, { signal: controller.signal })
+      .then(page => {
+        if (controller.signal.aborted) return;
+        if (!Array.isArray(page.items)) throw new Error("Invalid forms response");
+        setFormDrafts(old => formCursor ? [...old, ...page.items] : page.items);
+        setNextCursor(page.nextCursor);
+        setFormLoad("ready");
+      }).catch(() => {
+        if (!controller.signal.aborted) setFormLoad("error");
+      });
+    return () => controller.abort();
+  }, [tab, canReviewForms, formCursor, retry]);
+
+  const reviewForm = (draft: any) => (
+    <details style={{ marginTop: 8, maxWidth: 320, overflowWrap: "anywhere", whiteSpace: "normal" }}>
+      <summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700 }}>View form</summary>
+      <p>Read only · {draft.status}</p>
+      <div>Updated {shownFormDate(draft.updatedAt)}</div>
+      {draft.finalRecord && <div>Member {draft.finalRecord.memberNo} · {draft.finalRecord.status}</div>}
+      <div>Payment status · {draft.finalRecord?.paymentStatus || "Unconfirmed"}</div>
+      {draft.paymentReviewStatus && <div>Latest review · {draft.paymentReviewStatus}</div>}
+      <dl>{Object.entries(draft.data || {}).map(([key, value]) =>
+        <div key={key}><dt style={{ textTransform: "capitalize", fontWeight: 700 }}>{key.replace(/([A-Z])/g, " $1")}</dt>
+          <dd style={{ margin: "0 0 5px" }}>{String(value || "—")}</dd></div>)}</dl>
+    </details>
+  );
 
   const formApplicantDetails = (draft: any) => {
     const data = draft?.data && typeof draft.data === "object" ? draft.data : {};
@@ -1016,7 +1058,7 @@ return (
               Member Registrations <span style={{ color: "#aaa", fontSize: 16, fontWeight: 400 }}>({members.length})</span>
             </h2>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <label style={{ ...actionBtn(GREEN), padding: "7px 13px" }}><Upload size={14} /> Import Excel / CSV<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={e => { void importMembers(e.target.files?.[0]); e.target.value = ""; }} /></label>
+              {(role === "admin" || role === "super_admin") && <label style={{ ...actionBtn(GREEN), padding: "7px 13px" }}><Upload size={14} /> Import Excel / CSV<input type="file" accept=".xlsx,.xls,.csv" style={{ display: "none" }} onChange={e => { void importMembers(e.target.files?.[0]); e.target.value = ""; }} /></label>}
               {(["all", "pending", "approved", "rejected", "inactive"] as const).map((s) => {
                 const count = s === "all" ? members.length : members.filter((m) => m.status === s).length;
                 const sc = s !== "all" ? mStatusColors[s] : null;
@@ -1139,7 +1181,12 @@ return (
         </div>
       )}
 
-      {tab === "forms" && <div>
+      {tab === "forms" && !canReviewForms && <p role="alert">Form review access required.</p>}
+      {tab === "forms" && canReviewForms && <div>
+        {formLoad === "loading" && <p role="status">Loading forms…</p>}
+        {formLoad === "error" && <p role="alert">Could not load forms. <button onClick={() => setRetry(n => n + 1)}>Retry</button></p>}
+        {nextCursor && formLoad === "ready" && <p>Filters and counts cover {formDrafts.length} loaded records. <button onClick={() => setFormCursor(nextCursor)}>Load older forms</button></p>}
+        {formLoad === "ready" && !visibleFormDrafts.length && <p role="status">No loaded forms match this filter.</p>}
         <div style={{ marginBottom: 14 }}>
           <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
             <div>
@@ -1188,6 +1235,7 @@ return (
                   <td style={{ padding: "10px 9px", minWidth: 180 }}>
                     <strong style={{ color: GREEN, fontSize: 12 }}>{details.name || "Applicant"}</strong>
                     <div style={{ fontSize: 10.5, color: "#777", marginTop: 2 }}>{details.email || "Email not entered yet"}</div>
+                    {reviewForm(d)}
                   </td>
                   <td style={{ padding: "10px 9px", fontSize: 11, minWidth: 120 }}>
                     <div style={{ color: details.phone ? "#444" : "#aaa", whiteSpace: "nowrap" }}>{details.phone || "Not entered"}</div>
@@ -1202,7 +1250,7 @@ return (
                   </td>
                   <td style={{ padding: "10px 9px" }}>
                     <span style={{ background: submitted ? "#dcfce7" : details.interestShown ? "#fef3c7" : "#f3f4f6", color: submitted ? "#166534" : details.interestShown ? "#92400e" : "#6b7280", borderRadius: 20, padding: "4px 8px", fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap" }}>
-                      {submitted ? "Submitted" : details.interestShown ? "Interest Shown" : "Not Started"}
+                      {submitted ? "Submitted" : "Saved draft"}
                     </span>
                     {expirySoon && <div style={{ marginTop: 5, color: "#9a6700", fontSize: 10, fontWeight: 800 }}>Expiring soon</div>}
                   </td>
@@ -1218,7 +1266,6 @@ return (
               })}
             </tbody>
           </table>
-          {!visibleFormDrafts.length && <div style={{ padding: 34, textAlign: "center", color: "#999" }}>No forms match this filter.</div>}
         </div>
 
         <div className="forms-mobile-cards">
@@ -1230,6 +1277,7 @@ return (
                 <div><strong style={{ color: GREEN }}>{formSerialById.get(d.id) || "—"}. {details.name || "Applicant"}</strong><div style={{ fontSize: 11, color: "#777" }}>{details.email || "Email not entered"}</div></div>
                 <span style={{ fontSize: 10, fontWeight: 800, textTransform: "capitalize", color: d.status === "submitted" ? "#166534" : "#92400e" }}>{d.status === "submitted" ? "Submitted" : "In progress"}</span>
               </div>
+              {reviewForm(d)}
               <div className="forms-mobile-grid">
                 <span><b>Mobile</b>{details.phone || "—"}</span>
                 <span><b>City</b>{details.city || "—"}</span>
@@ -1553,9 +1601,9 @@ return (
                       ["Payment Proof", viewingMember.paymentProofUrl]
                     ].filter(([, v]) => v).map(([label, src]) => (
                       <div key={label} style={{ textAlign: "center" }}>
-                        <a onClick={(e) => { e.preventDefault(); setZoomImage(src as string); }} href="#" style={{ cursor: "pointer", display: "block" }}>
+                        {isStoredDocument(String(src)) ? <button type="button" onClick={() => void openDocument(String(src))}>Open document</button> : <a onClick={(e) => { e.preventDefault(); setZoomImage(src as string); }} href="#" style={{ cursor: "pointer", display: "block" }}>
                           <img src={src as string} alt={label as string} style={{ width: 100, height: 80, objectFit: "cover", borderRadius: 8, display: "block", border: "1px solid #e5e7eb" }} />
-                        </a>
+                        </a>}
                         <p style={{ color: "#888", fontSize: 11, marginTop: 4 }}>{label}</p>
                       </div>
                     ))}
@@ -1568,7 +1616,7 @@ return (
                 <div style={{ marginTop: 20, marginBottom: 20 }}>
                   <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 12 }}>Additional Photos</p>
                   <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8 }}>
-                    {viewingMember.additionalPhotos.map((src, i) => (
+                    {viewingMember.additionalPhotos.map((src, i) => isStoredDocument(src) ? <button key={i} onClick={() => void openDocument(src)}>Open document</button> : (
                       <a key={i} onClick={(e) => { e.preventDefault(); setZoomImage(src as string); }} href="#" style={{ cursor: "pointer", flexShrink: 0 }}>
                         <img src={src} alt="" style={{ width: 120, height: 90, objectFit: "cover", borderRadius: 8, border: "1px solid #e5e7eb" }} />
                       </a>
@@ -1706,9 +1754,7 @@ return (
                   {viewingBusiness.paymentProofUrl && (
                     <div>
                       <p style={{ fontSize: 12, color: "#666", margin: "0 0 4px 0" }}>Receipt / Transfer Proof</p>
-                      <a onClick={(e) => { e.preventDefault(); setZoomImage(viewingBusiness.paymentProofUrl || null); }} href="#" style={{ cursor: "pointer", display: "inline-block" }}>
-                        <img src={viewingBusiness.paymentProofUrl} alt="Receipt Proof" style={{ height: 60, borderRadius: 6, border: "1px solid #ddd", display: "block" }} />
-                      </a>
+                      <button type="button" onClick={() => void openDocument(viewingBusiness.paymentProofUrl!)}>View payment proof</button>
                     </div>
                   )}
                 </div>
@@ -1840,9 +1886,7 @@ return (
                   {viewingMatrimonial.paymentProofUrl && (
                     <div>
                       <p style={{ fontSize: 12, color: "#666", margin: "0 0 4px 0" }}>Receipt / Transfer Proof</p>
-                      <a onClick={(e) => { e.preventDefault(); setZoomImage(viewingMatrimonial.paymentProofUrl || null); }} href="#" style={{ cursor: "pointer", display: "inline-block" }}>
-                        <img src={viewingMatrimonial.paymentProofUrl} alt="Receipt Proof" style={{ height: 60, borderRadius: 6, border: "1px solid #ddd", display: "block" }} />
-                      </a>
+                      <button type="button" onClick={() => void openDocument(viewingMatrimonial.paymentProofUrl!)}>View payment proof</button>
                     </div>
                   )}
                 </div>
