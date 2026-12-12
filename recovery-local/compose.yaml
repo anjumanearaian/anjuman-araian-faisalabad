@@ -1,0 +1,40 @@
+# AEA-BK-02 GOV-01/05/09/11. Disposable drill only.
+name: aea-drill
+services:
+  db:
+    build: {context: .., dockerfile: recovery-local/Dockerfile, target: db}
+    environment:
+      POSTGRES_USER: drill
+      POSTGRES_DB: drill
+      POSTGRES_PASSWORD: ${AEA_DRILL_PASSWORD:?Use local.sh}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "drill", "-d", "drill"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    networks: [drill]
+  web:
+    build: {context: .., dockerfile: recovery-local/Dockerfile, target: preview}
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      AEA_DRILL_PASSWORD: ${AEA_DRILL_PASSWORD:?Use local.sh}
+    ports:
+      - "127.0.0.1:8787:8787"
+    networks: [drill]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "node", "recovery-local/check.mjs"]
+      interval: 30s
+      start_interval: 3s
+      start_period: 20s
+      timeout: 10s
+      retries: 3
+networks:
+  drill:
+    internal: true
