@@ -44,3 +44,5 @@ GOV-01/02/03/04/05/09/10/11/12/13 • 2026-12-12 • Proposed for review
 4. Incident response. Freeze writes, preserve current state, select last known good receipt, restore separately, reconcile missing days with approved records, obtain explicit cutover approval, monitor and keep previous deployment available for rollback. Never roll back finance data just to undo a code release. Remove temporary copies under policy.
 
 Evidence status PARTIALLY COMPLETE. Local synthetic tests only. Windows, provider credentials, permissions, production SHA metadata, end-to-end staging restore, independent review and release remain gates.
+
+AEA-BK-02 • GOV-01/05/09/11: [Optional local Docker rehearsal](../../recovery-local/README.md). No paid service required.
