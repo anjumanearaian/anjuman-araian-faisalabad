@@ -34,3 +34,4 @@ jobs:
             echo "PASS: English LTR layout at $size"
           done
       - run: node tests/member-export-lazy.mjs
+      - run: node tests/image-optimizer-regression.mjs

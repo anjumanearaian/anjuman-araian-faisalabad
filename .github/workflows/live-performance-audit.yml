@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - 'scripts/audit-live-performance.mjs'
+      - 'scripts/audit-browser-performance.mjs'
+      - 'src/app/lib/imageOptimization.ts'
+      - 'src/app/components/ui/ResponsiveImage.tsx'
+      - 'tests/executive-member-card.mjs'
       - '.github/workflows/live-performance-audit.yml'
   workflow_dispatch:
 permissions:
@@ -24,6 +28,13 @@ jobs:
       - run: npm run build
       - name: Read-only live website and bundle audit
         run: node scripts/audit-live-performance.mjs
+      - name: Browser lab performance and synthetic PNG download
+        if: always()
+        run: |
+          node tests/executive-member-card.mjs
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$browser"
+          node scripts/audit-browser-performance.mjs "$browser"
       - name: Upload audit evidence
         if: always()
         uses: actions/upload-artifact@v4

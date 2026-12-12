@@ -79,3 +79,10 @@ assert.ok(js.includes('g.drawImage(qr,55,y+20,225,225)'));
 assert.ok(html.includes('Approved Member Record'));
 assert.ok(html.includes('Scan Now to Verify Membership'));
 console.log("PASS: non-destructive centered portrait, expanded spacing and exact-module QR export.");
+
+// Actual PNG export fixture: synthetic profile and existing public logo as a non-person sample image.
+const samplePhoto=html.match(/id="association-logo" src="([^"]+)"/)[1];
+const exportHtml=renderExecutiveCard({code:"AAF-00001",name:"Synthetic Member",photo:samplePhoto,membership:"Corporate Member",role:"President",designation:"Director",profession:"Consultant",education:"MBA",organization:"Synthetic Company"});
+const capture='<script>const originalCreate=URL.createObjectURL.bind(URL);URL.createObjectURL=function(blob){if(blob.type==="image/png"){(async()=>{try{const bytes=new Uint8Array(await blob.arrayBuffer());const image=await createImageBitmap(blob);document.body.dataset.pngTest=bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71&&image.width===1200&&image.height>500?"PASS":"FAIL";image.close();}catch{document.body.dataset.pngTest="FAIL";}})();}return originalCreate(blob);};HTMLAnchorElement.prototype.click=function(){};</script>';
+const exportFixture=exportHtml.replace('<link rel="stylesheet" href="/member-executive-card.css">','<style>'+css+'</style>').replace('<script src="/member-executive-card.js" defer></script>','').replace('</body>',capture+'<script>'+js+'</script><script>window.addEventListener("load",()=>document.getElementById("download-card").click());</script></body>');
+fs.writeFileSync("dist/card-test/export.html",exportFixture);
