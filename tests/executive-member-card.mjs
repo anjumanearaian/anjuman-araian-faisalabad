@@ -27,6 +27,7 @@ const moduleExports={};
 const compiled=fs.readFileSync("backend/dist/serverless/memberCard.js","utf8");
 vm.runInNewContext(compiled,{exports:moduleExports,Buffer,URL,Date,require(name){
   if(name==="../lib/prisma")return {__esModule:true,default:fakePrisma};
+  if(name==="../lib/membershipCompleteness")return require("../backend/dist/lib/membershipCompleteness.js");
   if(name==="../assets/anjumanLogo")return require("../backend/dist/assets/anjumanLogo.js");
   if(name==="./memberCardQr")return {verificationQrSvg};
   throw Error("Unexpected import: "+name);

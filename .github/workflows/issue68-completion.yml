@@ -27,6 +27,17 @@ jobs:
       - run: npm run check
       - run: npm run verify:locked
       - run: node tests/executive-member-card.mjs
+      - name: Verify synthetic mobile/desktop card layout and actual PNG export
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$browser"
+          for size in 1366,900 390,844; do
+            "$browser" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --window-size="$size" --virtual-time-budget=5000 --dump-dom "file://$PWD/dist/card-test/ltr.html" > /tmp/issue68-layout.html
+            grep -q 'data-ltr-test="PASS"' /tmp/issue68-layout.html
+            "$browser" --headless --no-sandbox --disable-dev-shm-usage --disable-gpu --window-size="$size" --virtual-time-budget=5000 --dump-dom "file://$PWD/dist/card-test/export.html" > /tmp/issue68-export.html
+            grep -q 'data-png-test="PASS"' /tmp/issue68-export.html
+            echo "PASS: card layout and PNG export at $size"
+          done
       - run: node tests/member-card-readiness.mjs
       - run: node tests/registration-reminders.mjs
   isolated-profile-ledger:
