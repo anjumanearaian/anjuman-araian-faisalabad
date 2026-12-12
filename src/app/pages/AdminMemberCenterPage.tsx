@@ -1,5 +1,5 @@
 import { memberCardReadiness } from "../lib/memberCardReadiness";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAdmin } from "../context/AdminContext";
 import {
@@ -105,12 +105,25 @@ export function AdminMemberCenterPage() {
   const [auditRows, setAuditRows] = useState<MemberAuditRow[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
 
-  const loadMembers = async () => {
-    if (!isAdmin) return;
+  const registryReadVersion = useRef(0);
+  const loadMembers = async (afterWrite = false): Promise<Member[] | null> => {
+    if (!isAdmin) return null;
+    const version = ++registryReadVersion.current;
     setLoading(true); setError("");
-    try { setMembers(await fetchAdminMembers()); }
-    catch (e: any) { setError(e?.message || "Could not load members."); }
-    finally { setLoading(false); }
+    try {
+      const rows = await fetchAdminMembers();
+      if (version !== registryReadVersion.current) return null;
+      setMembers(rows);
+      return rows;
+    } catch (e: any) {
+      if (version === registryReadVersion.current) {
+        setMessage("");
+        setError(afterWrite ? "Change submitted, but the registry could not be refreshed. Use Refresh before editing again. " + (e?.message || "") : (e?.message || "Could not load members."));
+      }
+      return null;
+    } finally {
+      if (version === registryReadVersion.current) setLoading(false);
+    }
   };
 
   const loadArchived = async () => {
@@ -217,18 +230,37 @@ export function AdminMemberCenterPage() {
       children: (form.children || []).filter((c: any) => String(c.fullName || "").trim()).map((c: any) => ({ id: c.id, fullName: c.fullName, dob: c.dob || "", education: c.education || "" })),
     };
     delete payload.educationDetail; delete payload.occupationDetail; delete payload.status;
+    let savedId: string | undefined;
+    let correctionSaved = false;
     try {
       if (selected) {
         await updateMember(selected.id, payload as any);
+        savedId = selected.id;
+        correctionSaved = true;
         if (form.status && form.status !== selected.status) await updateMemberStatus(selected.id, form.status, undefined, form.adminNote);
-        setMessage("Member record and uploaded documents updated successfully. Changes are retained in the member audit trail.");
       } else {
-        await createAdminMember({ ...payload, status: form.status });
-        setMessage("Member added successfully with the same document structure used by the online registration form.");
+        const created = await createAdminMember({ ...payload, status: form.status });
+        savedId = created.id;
+        correctionSaved = true;
       }
-      setShowForm(false); setSelected(null); await loadMembers();
-    } catch (e: any) { setError(e?.message || "Could not save member."); }
-    finally { setSaving(false); }
+      setShowForm(false); setSelected(null);
+      const rows = await loadMembers(true);
+      if (!rows) return;
+      const record = rows.find((m) => m.id === savedId);
+      if (!record || record.membershipType !== form.membershipType || record.status !== form.status || Boolean(record.showOnPortal) !== Boolean(form.showOnPortal) || Boolean(record.showOnWeb) !== Boolean(form.showOnWeb)) {
+        setError("The saved member could not be reconciled with the refreshed registry. Review the record before making another change.");
+        return;
+      }
+      setMessage(selected ? "Member record saved and registry refreshed." : "Member added and registry refreshed.");
+    } catch (e: any) {
+      if (correctionSaved) {
+        setShowForm(false); setSelected(null);
+        await loadMembers(true);
+        setError("Member details were saved, but the remaining action could not be confirmed. Review the refreshed record before retrying. " + (e?.message || ""));
+      } else {
+        setError(e?.message || "Could not save member.");
+      }
+    } finally { setSaving(false); }
   };
 
   const approve = async (m: Member) => {
@@ -269,7 +301,7 @@ export function AdminMemberCenterPage() {
   };
 
   const quickUpdate = async (m: Member, partial: Record<string, any>) => {
-    try { await updateMember(m.id, partial as any); await loadMembers(); }
+    try { await updateMember(m.id, partial as any); await loadMembers(true); }
     catch (e: any) { setError(e?.message || "Update failed."); }
   };
 
