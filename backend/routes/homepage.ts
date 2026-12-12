@@ -116,6 +116,8 @@ router.get("/member-directory", async (req: Request, res, next) => {
           id: true,
           memberNo: true,
           dob: true,
+          status: true, address: true, cnic: true, cnicFrontUrl: true, cnicBackUrl: true, paymentStatus: true,
+          phone: true, email: true,
           showOnWeb: true,
           visibility: true,
           fullName: true,
@@ -155,10 +157,11 @@ router.get("/member-directory", async (req: Request, res, next) => {
 
     const directoryMembers = members.map((member: any) => {
       const cabinetAssignment = member.organizationAssignments?.[0] || null;
-      const { organizationAssignments, dob, showOnWeb, visibility, ...safeMember } = member;
+      const { organizationAssignments, dob, showOnWeb, visibility, status, address, cnic, cnicFrontUrl, cnicBackUrl, paymentStatus, phone, email, ...safeMember } = member;
       return {
         ...safeMember,
-        canShareProfile: cardAllowed({ memberNo: member.memberNo, dob, showOnWeb, visibility }),
+        ...(canSeeContacts ? { phone, email } : {}),
+        canShareProfile: cardAllowed(member),
         leadershipRole: cabinetAssignment?.role || null,
         leadershipRank: cabinetAssignment?.rank ?? null,
         leadershipTier: null,

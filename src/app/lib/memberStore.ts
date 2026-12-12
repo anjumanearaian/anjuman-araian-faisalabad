@@ -12,6 +12,7 @@ export interface FamilyInfo {
 }
 export interface ReferralCandidate { id: string; memberNo: string; fullName: string; city: string; }
 export interface Member {
+  missingMembershipFields?: string[];
   id: string; formNo?: string; memberNo: string; fullName: string; fatherName: string; cnic: string; dob: string; gender: string; bloodGroup: string;
   email: string; phone: string; whatsapp: string; whatsappPublic: boolean; address: string; localArea?: string; city: string; district: string; province: string;
   occupation: string; education: string; membershipType: MembershipType; password?: string; designation?: string; institutionName?: string; businessName?: string;

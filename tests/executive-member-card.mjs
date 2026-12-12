@@ -19,7 +19,7 @@ const fakePrisma={
     readCalls++;
     assert.equal(query.where.status,"approved");
     assert.equal(query.where.memberNo,"AAF-00001");
-    assert.deepEqual(Object.keys(query.select).sort(),["memberNo","fullName","dob","showOnWeb","visibility","photoUrl","membershipType","occupation","designation","education","businessName","institutionName","organizationAssignments"].sort());
+    assert.deepEqual(Object.keys(query.select).sort(),["status","address","phone","email","cnic","cnicFrontUrl","cnicBackUrl","paymentStatus","memberNo","fullName","dob","showOnWeb","visibility","photoUrl","membershipType","occupation","designation","education","businessName","institutionName","organizationAssignments"].sort());
     return row;
   }}
 };
@@ -34,9 +34,10 @@ vm.runInNewContext(compiled,{exports:moduleExports,Buffer,URL,Date,require(name)
 const {cardAllowed,adultDob,renderExecutiveCard,findPublicCard}=moduleExports;
 assert.equal(adultDob("2010-01-01",new Date("2026-12-11")),false);
 assert.equal(adultDob("2000-02-31"),false);
-assert.equal(cardAllowed({memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:false,visibility:"private"}),false);
-assert.equal(cardAllowed({memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:true}),true);
-assert.equal(cardAllowed({memberNo:"AAF-00001",dob:"",showOnWeb:true}),false);
+const requiredBasics={status:"approved",fullName:"Synthetic Member",address:"Synthetic street",phone:"03001234567",email:"synthetic@example.test",cnic:"12345-1234567-1",cnicFrontUrl:"/api/files/front",cnicBackUrl:"/api/files/back",paymentStatus:"verified"};
+assert.equal(cardAllowed({...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:false,visibility:"private"}),false);
+assert.equal(cardAllowed({...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:true}),true);
+assert.equal(cardAllowed({...requiredBasics,memberNo:"AAF-00001",dob:"",showOnWeb:true}),false);
 const html=renderExecutiveCard({code:"AAF-00001",name:"Synthetic <script>alert(1)</script>",photo:"",membership:"Corporate Member",role:"President",designation:"Director",profession:"Consultant",education:"MBA",organization:"Synthetic Company",phone:"PRIVATE-SENTINEL",email:"PRIVATE-SENTINEL",cnic:"PRIVATE-SENTINEL",address:"PRIVATE-SENTINEL"});
 assert.ok(html.includes("&lt;script&gt;"));
 assert.ok(!html.includes("PRIVATE-SENTINEL"));
@@ -51,7 +52,7 @@ archived=true;
 assert.equal(await findPublicCard("AAF-00001"),null);
 assert.equal(readCalls,0);
 archived=false;
-row={memberNo:"AAF-00001",dob:"1990-01-01",fullName:"Synthetic Member",showOnWeb:true,visibility:"public",membershipType:"corporate",occupation:"Consultant",designation:"Director",education:"MBA",businessName:"Synthetic Company",organizationAssignments:[{role:"President"}],phone:"PRIVATE-SENTINEL",email:"PRIVATE-SENTINEL",address:"PRIVATE-SENTINEL",cnic:"PRIVATE-SENTINEL"};
+row={...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",fullName:"Synthetic Member",showOnWeb:true,visibility:"public",membershipType:"corporate",occupation:"Consultant",designation:"Director",education:"MBA",businessName:"Synthetic Company",organizationAssignments:[{role:"President"}],phone:"03001234567",email:"synthetic@example.test",address:"PRIVATE-SENTINEL",cnic:"12345-1234567-1"};
 const result=await findPublicCard("AAF-00001");
 assert.ok(result);
 assert.equal(result.role,"President");

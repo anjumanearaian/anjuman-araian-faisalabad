@@ -1,0 +1,32 @@
+name: Issue 68 membership completion
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - 'src/app/**'
+      - 'tests/issue68-completion.cjs'
+      - 'tests/executive-member-card.mjs'
+      - '.github/workflows/issue68-completion.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-completion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: node tests/issue68-completion.cjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - run: npm run verify:locked
+      - run: node tests/executive-member-card.mjs
+      - run: node tests/member-card-readiness.mjs
+      - run: node tests/registration-reminders.mjs
+      - run: node tests/issue68-integration.cjs

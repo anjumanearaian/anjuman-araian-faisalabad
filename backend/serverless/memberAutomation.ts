@@ -1,3 +1,4 @@
+import { runProfileCompletionReminders } from "./profileCompletionReminders";
 import prisma from "../lib/prisma";
 import { runRegistrationReminders } from "./registrationReminders";
 import { MASTER_EMAIL, emailConfigured, emailFrame, sendEmail } from "../lib/email";
@@ -228,10 +229,13 @@ export async function memberAutomation(req: any, res: any) {
       stats.adminSummary = Boolean(result.sent);
     }
 
+    let profileCompletionReminders;
+    try { profileCompletionReminders = await runProfileCompletionReminders(startedAt, now); }
+    catch { profileCompletionReminders = { status: "failed", sent: 0 }; }
     let registrationReminders;
     try { registrationReminders = await runRegistrationReminders(startedAt,now); }
     catch { registrationReminders = { status: "failed", sent: 0 }; }
-    return res.status(200).json({ ok: true, date: today.iso, ...stats, registrationReminders });
+    return res.status(200).json({ ok: true, date: today.iso, ...stats, registrationReminders, profileCompletionReminders });
   } catch (error: any) {
     console.error("member automation failed", error);
     return res.status(500).json({ error: "Member automation failed", detail: process.env.NODE_ENV === "production" ? undefined : error?.message });
