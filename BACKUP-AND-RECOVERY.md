@@ -8,3 +8,4 @@ Before launch:
 Recovery:
 - Restore database backup
 - Redeploy stable commit
+Weekly and pre-update procedure (AEA-BK-01, GOV-05/09/10/11): [Windows custodian guide](scripts/recovery/README.md).
