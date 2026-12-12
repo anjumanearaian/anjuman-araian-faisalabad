@@ -45,3 +45,37 @@ test('encrypted archive round trip and corruption detection',async t=>{
   await writeFile(file,'broken');
   assert.notEqual(await digest(file),sha);
 });
+
+test('encrypted isolated embedded Postgres recovery preserves records and binary attachments',async t=>{
+  // GOV-05/11. No production URLs or credentials. Not a pg_restore certification.
+  const {PGlite}=await import('@electric-sql/pglite');
+  const age=await import('age-encryption');
+  const dir=await fixture(t);
+  const source=new PGlite();
+  await source.exec(`CREATE TABLE member_fixture(id int PRIMARY KEY, name text);
+    CREATE TABLE receipt_fixture(id int PRIMARY KEY, owner_id int REFERENCES member_fixture(id), amount numeric(12,2), attachment bytea);
+    INSERT INTO member_fixture VALUES (1,'آزمائشی رکن');
+    INSERT INTO receipt_fixture VALUES (11,1,2500.25,decode('000aff','hex'));`);
+  const image=await source.dumpDataDir();
+  await source.close();
+  await mkdir(join(dir,'data'));
+  await writeFile(join(dir,'data','fixture.pg'),new Uint8Array(await image.arrayBuffer()));
+  const key=await age.generateIdentity();
+  const archive=join(dir,'drill.age');
+  const hash=await protect(dir,archive,await age.identityToRecipient(key));
+  assert.equal(await digest(archive),hash);
+  const encrypted=await readFile(archive);
+  const bad=new age.Decrypter();
+  bad.addIdentity(await age.generateIdentity());
+  await assert.rejects(bad.decrypt(encrypted));
+  const decrypt=new age.Decrypter();
+  decrypt.addIdentity(key);
+  const tar=await decrypt.decrypt(encrypted);
+  const bytes=execFileSync('tar',['-xOf','-','./fixture.pg'],{input:tar,maxBuffer:128*1024*1024});
+  const restored=new PGlite({loadDataDir:new Blob([bytes])});
+  try {
+    const result=await restored.query("SELECT name,amount::text,encode(attachment,'hex') AS bytes FROM member_fixture JOIN receipt_fixture ON member_fixture.id=owner_id");
+    assert.deepEqual(result.rows,[{name:'آزمائشی رکن',amount:'2500.25',bytes:'000aff'}]);
+    await assert.rejects(restored.exec('INSERT INTO receipt_fixture(id,owner_id) VALUES (12,999)'),/foreign key/i);
+  } finally {await restored.close();}
+});
