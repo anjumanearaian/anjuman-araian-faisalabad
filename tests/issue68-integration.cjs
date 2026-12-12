@@ -105,13 +105,23 @@ async function run() {
   const audit = await request(memberPath + "/audit", roles.super_admin, 200);
   assert.ok(audit.some(r => r.action === "admin_correction" && r.actorAdminId === roles.welfare_manager.id));
   assert.ok(audit.every(r => !Object.hasOwn(r.afterData || {}, "password")));
-  await db.$executeRaw`INSERT INTO "PaymentSubmission"
-    ("sourceType","sourceRecordId","payerName","senderName",category,amount,"proofUrl","submittedAt")
-    VALUES ('membership',${member.id},'Fixture','Fixture','Test',1,'/fixture','2026-01-02')`;
+  const payments = await db.$queryRaw`SELECT status, "submittedAt", "memberId" FROM "PaymentSubmission"
+    WHERE "sourceRecordId" = ${member.id} AND "sourceType" = 'membership'`;
+  assert.equal(payments.length, 1);
+  assert.equal(payments[0].status, "pending");
+  assert.equal(payments[0].memberId, member.id);
+  assert.equal(await db.financeTransaction.count(), 0);
   const row = (await request("/forms/admin/all", roles.admin, 200))[0];
   assert.equal(row.finalRecord.memberNo, member.memberNo);
-  assert.equal(row.paymentSubmittedAt, "2026-01-02T00:00:00.000Z");
+  assert.equal(row.paymentSubmittedAt, payments[0].submittedAt.toISOString());
   assert.equal(row.paymentApprovedAt, null);
+  // Simulate an already-cleared fixture without calling an external provider.
+  await db.member.update({ where: { id: member.id }, data: { paymentStatus: "verified" } });
+  const approved = await request(memberPath + "/status", roles.welfare_manager, 200, { status: "approved" }, "PATCH");
+  assert.equal(approved.status, "approved");
+  assert.ok(approved.receipt.receiptNo);
+  const history = await request(memberPath + "/audit", roles.super_admin, 200);
+  assert.ok(history.some(r => r.action === "status_approved" && r.actorAdminId === roles.welfare_manager.id));
   await db.formDraft.createMany({ data: Array.from({ length: 501 }, (_, i) => ({
     authUserId: applicant.id, formType: "matrimonial:" + i, data: {},
   })) });

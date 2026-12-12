@@ -30,6 +30,14 @@ const ChildSchema = z.object({
   education: z.string().max(150).optional().default(""),
 });
 
+function membershipPayment(type: string) {
+  const key = String(type || "ordinary").toLowerCase();
+  if (["life", "lifetime"].includes(key)) return { category: "Life Membership Fee", amount: 3000, currency: "PKR" };
+  if (key === "patron") return { category: "Patron Membership Fee", amount: 25000, currency: "PKR" };
+  if (key === "overseas") return { category: "Overseas Membership Fee", amount: 100, currency: "USD" };
+  return { category: "Annual Membership Fee", amount: 1000, currency: "PKR" };
+}
+
 const RegisterSchema = z.object({
   fullName: z.string().min(2).max(100),
   fatherName: z.string().min(2).max(100),
@@ -59,6 +67,9 @@ const RegisterSchema = z.object({
   cnicFrontUrl: urlOrBase64,
   cnicBackUrl: urlOrBase64,
   paymentProofUrl: urlOrBase64,
+  paymentSenderName: z.string().trim().max(150).optional(),
+  paymentMethod: z.string().trim().max(100).optional(),
+  paymentReference: z.string().trim().max(200).optional(),
   additionalPhotos: z.array(urlOrBase64).optional().default([]),
   children: z.array(ChildSchema).max(20).optional().default([]),
   familyInfo: z.object({
@@ -192,7 +203,7 @@ router.get("/referral-search", requireMember, async (req: Request, res: Response
 
 router.post("/register", registerLimiter, requireMember, validate(RegisterSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { familyInfo, children = [], additionalPhotos, referrerMemberId, ...memberData } = req.body;
+    const { familyInfo, children = [], additionalPhotos, referrerMemberId, paymentSenderName, paymentMethod, paymentReference, ...memberData } = req.body;
     const authUser = (req as any).user;
     if (authUser.role !== "applicant" || String(authUser.email).toLowerCase() !== String(memberData.email).toLowerCase()) return void res.status(403).json({ error: "Please verify this email before submitting" });
 
@@ -227,11 +238,45 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, fullName: true, memberNo: true, city: true } } },
       });
 
+      const { familyInfo: family, ...form } = req.body;
+      const submission = {
+        data: { form, family: family || {} }, currentStep: 5, completion: 100,
+        status: "submitted", paymentStatus: "submitted", submittedAt: created.createdAt,
+      };
       await tx.formDraft.upsert({
         where: { authUserId_formType: { authUserId: authUser.id, formType: "membership" } },
-        update: { data: req.body, currentStep: 5, status: "submitted", completion: 100, paymentStatus: "submitted", submittedAt: new Date() },
-        create: { authUserId: authUser.id, formType: "membership", data: req.body, currentStep: 5, completion: 100, status: "submitted", paymentStatus: "submitted", submittedAt: new Date() },
+        update: submission,
+        create: { authUserId: authUser.id, formType: "membership", ...submission },
       });
+
+      // GOV-03/04/05: installations with the finance trigger already have this
+      // source key. Only enrich pending evidence, never post a ledger entry.
+      const [queue] = await tx.$queryRaw<Array<{ available: boolean }>>`
+        SELECT to_regclass('"PaymentSubmission"') IS NOT NULL AS available
+      `;
+      if (queue.available && created.paymentProofUrl) {
+        const payment = membershipPayment(created.membershipType);
+        const senderName = paymentSenderName || created.fullName;
+        const documents = created.additionalPhotos || "[]";
+        const sourceKey = `membership-registration:${created.id}`;
+        await tx.$executeRaw`
+            INSERT INTO "PaymentSubmission" (
+              "sourceType", "sourceRecordId", "sourceKey", "memberId", "payerName", "senderName", "category", "amount", "currency",
+              "paymentMethod", "transactionReference", "proofUrl", "supportingDocuments", "description", "status"
+            ) VALUES (
+              'membership', ${created.id}, ${sourceKey}, ${created.id}, ${created.fullName}, ${senderName}, ${payment.category}, ${payment.amount}, ${payment.currency},
+              ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, 'Submitted with membership registration; finance verification required before ledger posting.', 'pending'
+            )
+            ON CONFLICT ("sourceKey") DO UPDATE SET
+              "senderName" = EXCLUDED."senderName",
+              "paymentMethod" = EXCLUDED."paymentMethod",
+              "transactionReference" = EXCLUDED."transactionReference",
+              "proofUrl" = EXCLUDED."proofUrl",
+              "supportingDocuments" = EXCLUDED."supportingDocuments",
+              "updatedAt" = CURRENT_TIMESTAMP
+            WHERE "PaymentSubmission"."status" = 'pending'
+          `;
+      }
       return created;
     }, { maxWait: 15000, timeout: 30000 });
 
