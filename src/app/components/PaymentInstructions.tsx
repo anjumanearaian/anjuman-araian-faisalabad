@@ -37,6 +37,7 @@ export function PaymentInstructions({ settings, status, onRetry, selectedMethod,
         <OfficeContact settings={settings}/>
       </div>
       : <>
+        <button type="button" onClick={onRetry} style={actionStyle}><RefreshCw size={14} aria-hidden="true"/>Refresh payment details</button>
         <p style={{ fontSize: 13, color: "#59645b", lineHeight: 1.65, margin: "0 0 14px" }}>Deposit the applicable fee into one of the accounts below. Check the account title and number before confirming the transfer, then upload your payment slip / receipt.</p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 12 }}>
           {methods.map((method) => <div key={method.id} style={{ minWidth: 0, background: "white", border: `1px solid ${selectedMethod === method.bankName ? "#1a4d2e" : "#e4ded1"}`, borderRadius: 8, padding: 14 }}>
