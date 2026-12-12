@@ -1,6 +1,6 @@
 import prisma from "../lib/prisma";
 import { runRegistrationReminders } from "./registrationReminders";
-import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
+import { MASTER_EMAIL, emailConfigured, emailFrame, sendEmail } from "../lib/email";
 
 const PKT_OFFSET_MS = 5 * 60 * 60 * 1000;
 
@@ -33,8 +33,12 @@ function dobMonthDay(value?: string | null) {
   const raw = String(value || "").trim();
   const match = raw.match(/(?:^|\D)(\d{4})-(\d{2})-(\d{2})(?:\D|$)/) || raw.match(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/);
   if (!match) return "";
-  if (match[1]?.length === 4) return `${match[2]}-${match[3]}`;
-  return `${match[2]}-${match[1]}`;
+  const [year, month, day] = match[1]?.length === 4
+    ? [Number(match[1]), Number(match[2]), Number(match[3])]
+    : [Number(match[3]), Number(match[2]), Number(match[1])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (year < 1900 || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day || date > new Date()) return "";
+  return date.toISOString().slice(5, 10);
 }
 
 function isAnnualMembership(value?: string | null) {
@@ -66,6 +70,42 @@ async function sendOnce(memberId: string, action: string, to: string, subject: s
   return Boolean(result.sent);
 }
 
+// A durable claim prevents duplicate birthday mail during concurrent invocations.
+function validBirthdayAddress(email: string) {
+  return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) && !/\.local$/i.test(email);
+}
+function escapeBirthdayHtml(value: string) {
+  const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  return value.replace(/[&<>"']/g, character => entities[character] || character);
+}
+async function birthdaySendOnce(memberId: string, action: string, to: string, subject: string, html: string, reason: string): Promise<"sent" | "already_sent" | "failed" | "skipped"> {
+  if (!emailConfigured() || !validBirthdayAddress(to)) return "skipped";
+  const claim = await prisma.$transaction(async tx => {
+    const rows = await tx.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Member" WHERE "id"=${memberId} AND "status"='approved' AND NOT "isArchived" FOR UPDATE`;
+    if (!rows.length) return "skipped" as const;
+    const logs = await tx.$queryRaw<Array<{action:string}>>`SELECT "action" FROM "MemberAuditLog" WHERE "memberId"=${memberId} AND "action" IN (${action}, ${action + "_claimed"})`;
+    if (logs.some(row => row.action === action)) return "already_sent" as const;
+    if (logs.length) return "skipped" as const;
+    await tx.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId","action","actorAdminId","actorName","actorRole","reason") VALUES (${memberId},${action + "_claimed"},NULL,'System Automation','system','Birthday email attempt claimed')`;
+    return "claimed" as const;
+  });
+  if (claim !== "claimed") return claim;
+  try {
+    const result = await sendEmail(to, subject, html);
+    if (result.sent) {
+      await logAutomation(memberId, action, reason);
+      return "sent";
+    }
+  } catch { /* Ambiguous SMTP outcomes require review rather than automatic resend. */ }
+  await logAutomation(memberId, action + "_failed", "Birthday email outcome not confirmed; review before retrying");
+  return "failed";
+}
+async function birthdayAdminReport(member: {id:string;memberNo:string;fullName:string}, action: string, date: string, child: boolean) {
+  return birthdaySendOnce(member.id, action + "_admin_report", MASTER_EMAIL,
+    "Birthday greeting confirmation - " + date,
+    emailFrame("Birthday Email Confirmation", "<p>A " + (child ? "family" : "member") + " birthday greeting was accepted by the outgoing mail service.</p><p>Member: " + escapeBirthdayHtml(member.fullName) + "<br>Registration: " + escapeBirthdayHtml(member.memberNo) + "<br>Date: " + date + " (Pakistan time)</p><p>Inbox delivery or reading is not confirmed. See the member audit trail.</p>"),
+    "Birthday confirmation email submitted to admin for " + date);
+}
 function authorized(req: any) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return process.env.NODE_ENV !== "production";
@@ -80,11 +120,12 @@ export async function memberAutomation(req: any, res: any) {
   const now = new Date();
   const startedAt = Date.now();
   const today = pktDateParts(now);
-  const stats = { birthdayEmails: 0, childBirthdayEmails: 0, expiryReminders: 0, expiredToday: 0, adminSummary: false };
+  const stats = { birthdayEmails: 0, childBirthdayEmails: 0, birthdayAdminEmails: 0, birthdayUnconfirmed: 0, birthdaySkipped: 0, expiryReminders: 0, expiredToday: 0, adminSummary: false };
 
   try {
+    const archived = await prisma.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Member" WHERE "isArchived"=true`;
     const members = await prisma.member.findMany({
-      where: { status: { in: ["approved", "expired"] } },
+      where: { status: { in: ["approved", "expired"] }, id: { notIn: archived.map(row=>row.id) } },
       select: {
         id: true, memberNo: true, fullName: true, email: true, dob: true,
         membershipType: true, status: true, approvedAt: true,
@@ -98,30 +139,44 @@ export async function memberAutomation(req: any, res: any) {
     for (const member of members) {
       if (member.status === "approved" && dobMonthDay(member.dob) === today.md) {
         const action = `birthday_member_${today.year}`;
-        const sent = await sendOnce(
+        const sent = await birthdaySendOnce(
           member.id,
           action,
           member.email,
           "Happy Birthday from Anjuman-e-Araian Faisalabad",
-          emailFrame("Happy Birthday!", `<p>Dear ${member.fullName},</p><p>Anjuman-e-Araian Faisalabad wishes you a very happy birthday and a year filled with health, happiness and success.</p><p>Member No: <strong>${member.memberNo}</strong></p>`),
+          emailFrame("Happy Birthday!", `<p>Dear ${escapeBirthdayHtml(member.fullName)},</p><p>Anjuman-e-Araian Faisalabad wishes you a very happy birthday and a year filled with health, happiness and success.</p><p>Member No: <strong>${escapeBirthdayHtml(member.memberNo)}</strong></p>`),
           `Birthday greeting sent for ${today.iso}`,
         );
-        if (sent) stats.birthdayEmails++;
+        if (sent === "sent") stats.birthdayEmails++;
+        if (sent === "failed") stats.birthdayUnconfirmed++;
+        if (sent === "skipped") stats.birthdaySkipped++;
+        if (sent === "sent" || sent === "already_sent") {
+          const report = await birthdayAdminReport(member, action, today.iso, false);
+          if (report === "sent") stats.birthdayAdminEmails++;
+          if (report === "failed") stats.birthdayUnconfirmed++;
+        }
       }
 
       if (member.status === "approved") {
         for (const child of member.children || []) {
           if (!child.dob || dobMonthDay(child.dob) !== today.md) continue;
           const action = `birthday_child_${child.id}_${today.year}`;
-          const sent = await sendOnce(
+          const sent = await birthdaySendOnce(
             member.id,
             action,
             member.email,
-            `Birthday wishes for ${child.fullName}`,
-            emailFrame("Family Birthday Greetings", `<p>Dear ${member.fullName},</p><p>Anjuman-e-Araian Faisalabad warmly wishes <strong>${child.fullName}</strong> a very happy birthday. May the year ahead bring health, happiness and success to your family.</p>`),
-            `Birthday greeting sent for child ${child.fullName} on ${today.iso}`,
+            "Family birthday wishes from Anjuman-e-Araian Faisalabad",
+            emailFrame("Family Birthday Greetings", `<p>Dear ${escapeBirthdayHtml(member.fullName)},</p><p>Anjuman-e-Araian Faisalabad warmly wishes <strong>${escapeBirthdayHtml(child.fullName)}</strong> a very happy birthday. May the year ahead bring health, happiness and success to your family.</p>`),
+            `Family birthday greeting sent on ${today.iso}`,
           );
-          if (sent) stats.childBirthdayEmails++;
+          if (sent === "sent") stats.childBirthdayEmails++;
+          if (sent === "failed") stats.birthdayUnconfirmed++;
+          if (sent === "skipped") stats.birthdaySkipped++;
+          if (sent === "sent" || sent === "already_sent") {
+            const report = await birthdayAdminReport(member, action, today.iso, true);
+            if (report === "sent") stats.birthdayAdminEmails++;
+            if (report === "failed") stats.birthdayUnconfirmed++;
+          }
         }
       }
 
