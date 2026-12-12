@@ -46,3 +46,13 @@ assert.ok(adminPage.includes("await loadMembers(true)"));
 const store=fs.readFileSync("src/app/lib/memberStore.ts","utf8");
 assert.ok(store.includes('cache: "no-store"'));
 console.log("PASS: synthetic registry readback mismatch and duplicate detection; refresh integration guards.");
+
+assert.match(adminPage,/className="member-registry-top-scroll"/);
+assert.match(adminPage,/aria-label="Scroll member registry horizontally"/);
+assert.match(adminPage,/onScroll=\{syncRegistryHorizontal\}/);
+assert.match(adminPage,/el\.scrollWidth - el\.clientWidth/);
+assert.match(adminPage,/new ResizeObserver\(syncRegistryHorizontal\)/);
+assert.match(adminPage,/el\.scrollLeft=Number\(event\.target\.value\)/);
+assert.match(adminPage,/@media\(max-width:700px\)/);
+assert.match(adminPage,/touch-action:pan-x pan-y/);
+console.log("PASS: synchronized top scrollbar wiring, resize measurement and mobile styling guards.");
