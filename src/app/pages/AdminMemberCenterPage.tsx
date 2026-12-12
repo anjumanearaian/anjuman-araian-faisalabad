@@ -1,4 +1,5 @@
 import { memberCardReadiness } from "../lib/memberCardReadiness";
+import { registryMatchesSavedMember } from "../lib/memberReconciliation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAdmin } from "../context/AdminContext";
@@ -246,8 +247,7 @@ export function AdminMemberCenterPage() {
       setShowForm(false); setSelected(null);
       const rows = await loadMembers(true);
       if (!rows) return;
-      const record = rows.find((m) => m.id === savedId);
-      if (!record || record.membershipType !== form.membershipType || record.status !== form.status || Boolean(record.showOnPortal) !== Boolean(form.showOnPortal) || Boolean(record.showOnWeb) !== Boolean(form.showOnWeb)) {
+      if (!registryMatchesSavedMember(rows, savedId, form)) {
         setError("The saved member could not be reconciled with the refreshed registry. Review the record before making another change.");
         return;
       }
