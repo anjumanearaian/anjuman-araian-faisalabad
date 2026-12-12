@@ -4,12 +4,23 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright, expect
 import shutil
 
+target = dict(id="fixture-target", profileCode="Fixture target", gender="female", age="30",
+              city="", education="University", profession="Teaching", createdAt="2026-01-01")
+
+
 def fixture(route):
     url = urlsplit(route.request.url)
     if url.hostname != 'fixture.invalid':
         return route.abort()
     if url.path.startswith('/api/'):
         data = []
+        if "members__me" in url.path:
+            data = dict(id="member", fullName="Fixture Member", memberNo="TEST", status="approved",
+                        membershipType="ordinary", createdAt="2026-01-01")
+        if "matrimonial__published" in url.path:
+            data = dict(profiles=[target], viewer=dict(requesterProfileId="fixture-own", multipleProfiles=False))
+        if "matrimonial__match-requests" in url.path:
+            data = dict(id="request", status="pending_admin", target=target)
         if url.path == "/api/homepage":
             data = dict(statistics=dict(approvedMembers=0, menMembers=0, womenMembers=0, lifeMembers=0))
         if "businesses" in url.path:
@@ -48,7 +59,16 @@ with sync_playwright() as pw:
         page.wait_for_load_state("networkidle")
         page.get_by_role('button', name='Play slides').click(timeout=5000)
         expect(page.get_by_role('button', name='Pause slides')).to_be_visible()
+        page.add_init_script("sessionStorage.clear(); localStorage.araian_member_token='fixture-member'")
+        page.goto("https://fixture.invalid/member/portal")
+        page.get_by_role("button", name="Matrimonial Directory").click(timeout=5000)
+        page.once("dialog", lambda dialog: dialog.accept())
+        with page.expect_request("**/api/__proxy__matrimonial__match-requests", timeout=5000) as sent:
+            page.get_by_role("button", name="Request Private Match").click(timeout=5000)
+        assert sent.value.post_data_json == dict(requesterProfileId="fixture-own", targetProfileId=target["id"])
+        assert sent.value.headers["authorization"] == "Bearer fixture-member"
+        expect(page.get_by_text("awaiting admin review", exact=False)).to_be_visible()
         assert not errors, errors
-        print('PASS', width, 'forms, finance, carousel')
+        print('PASS', width, 'forms, finance, carousel, member match request')
         page.close()
     browser.close()

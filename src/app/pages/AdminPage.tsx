@@ -6,7 +6,7 @@ import { Shield, Eye, EyeOff, LogOut, Newspaper, FileText, CalendarDays, CheckCi
 import { fetchAllContent, createContent, updateContent, deleteContent, NewsItem, EventItem, statusColors, ContentStatus, paginateData } from "../lib/contentStore";
 import { fetchAllMembers, updateMemberStatus, updateMember, deleteMember, statusColors as mStatusColors, Member, MemberStatus, MemberVisibility } from "../lib/memberStore";
 import { fetchAllBusinesses, updateBusinessStatus, updateBusiness, deleteBusiness, businessStatusColors, paymentStatusColors, Business, BusinessStatus, PaymentStatus, sponsorshipPackages } from "../lib/businessStore";
-import { fetchAllMatrimonials, updateMatrimonialStatus, updateMatrimonial, deleteMatrimonial, matrimonialStatusColors, MatrimonialProfile, MatrimonialStatus, MatrimonialPaymentStatus } from "../lib/matrimonialStore";
+import { fetchAllMatrimonials, updateMatrimonialStatus, updateMatrimonial, deleteMatrimonial, matrimonialStatusColors, MatrimonialProfile, MatrimonialStatus } from "../lib/matrimonialStore";
 import { RichTextEditor } from "../components/ui/RichTextEditor";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { ImageModal } from "../components/ui/ImageModal";
@@ -365,7 +365,7 @@ function Dashboard() {
         fetchAllBusinesses(1, 100, true)
           .then((res: any) => setBusinesses(res.data))
           .catch((error) => console.error("Failed to fetch businesses", error)),
-        fetchAllMatrimonials(1, 100, true)
+        fetchAllMatrimonials(1, 100)
           .then((res: any) => setMatrimonials(res.data))
           .catch((error) => console.error("Failed to fetch matrimonial profiles", error)),
       );
@@ -683,11 +683,8 @@ function Dashboard() {
 
   const approveMatrimonial = async (id: string) => {
     try {
-      await updateMatrimonialStatus(id, "approved", "verified");
-      const m = matrimonials.find((x) => x.id === id);
-      if (m) {
-        await logRevenueRecord({ customerName: m.name, itemType: "matrimonial_featured", itemName: "Profile Submission", feeString: "Rs. 2,000" });
-      }
+      // GOV-04: approval must not verify a payment or create a second revenue entry.
+      await updateMatrimonialStatus(id, "approved");
       loadContent();
     } catch (e) {
       console.error("Failed to approve matrimonial", e);
@@ -702,11 +699,6 @@ function Dashboard() {
     } catch (e) {
       console.error("Failed to reject matrimonial", e);
     }
-  };
-
-  const setMatrimonialPaymentStatus = async (id: string, paymentStatus: MatrimonialPaymentStatus) => {
-    await updateMatrimonialStatus(id, matrimonials.find(m => m.id === id)?.status || "pending", paymentStatus);
-    loadContent();
   };
 
 // Pagination configuration
@@ -1428,7 +1420,7 @@ return (
               </thead>
               <tbody>
                 {paginatedMatrimonials.data.map((m, i) => {
-                  const sc = matrimonialStatusColors[m.status];
+                  const sc = m.status ? matrimonialStatusColors[m.status] : { bg: "#eee", text: "#555", label: "Unknown" };
                   return (
                     <tr key={m.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
                       <td style={{ padding: "12px 14px" }}>
@@ -1842,7 +1834,7 @@ return (
 
             <div style={{ padding: "28px 28px" }}>
               <DetailSection title="Candidate Details" items={[
-                ["Full Name", viewingMatrimonial.name], ["Gender", viewingMatrimonial.gender],
+                ["Full Name", viewingMatrimonial.name || "—"], ["Gender", viewingMatrimonial.gender],
                 ["Age", viewingMatrimonial.age], ["City", viewingMatrimonial.city],
                 ["Education", viewingMatrimonial.education], ["Profession", viewingMatrimonial.profession],
               ]} />
@@ -1850,7 +1842,7 @@ return (
               <DetailSection title="Proposal and Requirements" items={[
                 ["Family Background", viewingMatrimonial.familyBackground || "—"],
                 ["Partner Requirements", viewingMatrimonial.requirements || "—"],
-                ["Contact No / WhatsApp", viewingMatrimonial.contact],
+                ["Contact No / WhatsApp", viewingMatrimonial.contact || "—"],
               ]} />
 
               {/* WhatsApp direct-action */}
@@ -1871,17 +1863,8 @@ return (
                 <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 12px 0" }}>Payment Verification</p>
                 <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
                   <div>
-                    <label style={{ display: "block", fontSize: 12, color: "#666", marginBottom: 4 }}>Verify Payment Status</label>
-                    <select
-                      value={viewingMatrimonial.paymentStatus}
-                      onChange={(e) => setMatrimonialPaymentStatus(viewingMatrimonial.id, e.target.value as MatrimonialPaymentStatus)}
-                      style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid #ddd", fontSize: 13, fontFamily: "'Poppins', sans-serif" }}
-                    >
-                      <option value="pending">Pending</option>
-                      <option value="received">Received</option>
-                      <option value="verified">Verified</option>
-                      <option value="rejected">Rejected</option>
-                    </select>
+                    <strong>Finance payment status</strong>
+                    <p>{viewingMatrimonial.paymentStatus || "Pending"}</p>
                   </div>
                   {viewingMatrimonial.paymentProofUrl && (
                     <div>

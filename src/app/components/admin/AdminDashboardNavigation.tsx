@@ -34,7 +34,8 @@ function enhanceCards() {
     card.style.transition = "transform .18s ease, box-shadow .18s ease, border-color .18s ease";
     const open = () => {
       clickByText(target.sidebar);
-      if (target.filter) window.setTimeout(() => clickByText(target.filter), 120);
+      const filter = target.filter;
+      if (filter) window.setTimeout(() => clickByText(filter), 120);
     };
     card.addEventListener("click", open);
     card.addEventListener("keydown", (event) => {

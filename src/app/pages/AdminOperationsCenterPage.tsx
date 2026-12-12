@@ -121,7 +121,7 @@ export function AdminOperationsCenterPage() {
         const [financeMembers, fSummary, fRows] = await Promise.all([
           fetchFinanceMembers(), fetchFinanceSummary(), fetchFinanceLedger(financeQuery, financeType),
         ]);
-        setMembers(financeMembers);
+        setMembers(financeMembers.map(m => ({ ...m, email: m.email ?? "" })));
         setFinanceSummary(fSummary);
         setLedger(fRows);
         setDatabaseReady(true);
@@ -130,7 +130,7 @@ export function AdminOperationsCenterPage() {
       }
 
       const memberResult = await fetchAllMembers(1, 1000);
-      setMembers(memberResult.data.map((m) => ({ id: m.id, memberNo: m.memberNo, fullName: m.fullName, status: m.status, email: m.email })));
+      setMembers(memberResult.data.map((m: Member) => ({ id: m.id, memberNo: m.memberNo, fullName: m.fullName, status: m.status, email: m.email })));
       const [govSummary, unitRows, assignmentRows, meetingRows, chapterRows] = await Promise.all([
         fetchGovernanceSummary(), fetchOrganizationUnits(), fetchOrganizationAssignments(), fetchGovernanceMeetings(), fetchOverseasChapters(),
       ]);
