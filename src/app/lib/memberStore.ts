@@ -67,7 +67,7 @@ function showActionError(error: any, fallback: string) {
 }
 
 async function fetchMembersPage(page: number, limit: number, archived: "active" | "only" | "all" = "active") {
-  const response = await apiClient<any>(`/members?page=${page}&limit=${limit}&archived=${archived}`);
+  const response = await apiClient<any>(`/members?page=${page}&limit=${limit}&archived=${archived}`, { cache: "no-store" });
   return { ...response, members: (response.members || []).map((member: Member) => normalizeMemberDisplay(member)) };
 }
 

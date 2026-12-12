@@ -375,6 +375,9 @@ router.post("/import", requireAdmin, async (req: Request, res: Response, next: N
 });
 
 router.get("/", async (req: Request, res: Response, next: NextFunction) => {
+  // This endpoint varies by authenticated role and contains confidential admin records.
+  res.setHeader("Cache-Control", "private, no-store");
+  res.vary("Authorization");
   try {
     const authHeader = req.headers.authorization;
     let isAdmin = false; let isMember = false; let isSuperAdmin = false;
@@ -400,7 +403,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
 
     const [members, total] = await Promise.all([
       prisma.member.findMany({
-        where, skip: (page - 1) * limit, take: limit, orderBy: { createdAt: "desc" },
+        where, skip: (page - 1) * limit, take: limit, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         select: {
           id: true, memberNo: true, formNo: true, fullName: true, fatherName: true, email: true, phone: true, whatsapp: true, whatsappPublic: true,
           city: true, district: true, province: true, localArea: true, occupation: true, education: true, designation: true, institutionName: true, businessName: true,
