@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict");
+const {validMatrimonialRates,canApproveMatrimonialRate}=require("../backend/dist/lib/matrimonialBaselinePolicy.js");
+assert.ok(validMatrimonialRates(5000,15000));
+assert.ok(validMatrimonialRates(6000,14000));
+for(const [a,b] of [[0,15000],[-1,1000],[1.5,15000],["5000",15000],[5000,1000000001],[NaN,15000]])assert.ok(!validMatrimonialRates(a,b));
+assert.ok(canApproveMatrimonialRate("b","finance_secretary","a","v1","v1"));
+assert.ok(canApproveMatrimonialRate("b","super_admin","a","v1","v1"));
+assert.ok(!canApproveMatrimonialRate("a","super_admin","a","v1","v1"));
+assert.ok(!canApproveMatrimonialRate("b","assistant_finance_secretary","a","v1","v1"));
+assert.ok(!canApproveMatrimonialRate("b","finance_secretary","a","v1","v2"));
+assert.ok(!canApproveMatrimonialRate("","super_admin","a","v1","v1"));
+console.log("14 rate policy assertions passed");

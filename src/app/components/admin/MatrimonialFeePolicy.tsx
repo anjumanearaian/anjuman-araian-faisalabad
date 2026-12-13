@@ -1,0 +1,28 @@
+import {useState} from "react";
+import {apiClient} from "../../lib/apiClient";
+type Rates={version:string;member:number;nonMember:number};
+type State={available:boolean;active:Rates;pending:null|{id:string;member:number;nonMember:number;reason:string;baseVersion:string}};
+const endpoint="/finance/payment-submissions";
+export function MatrimonialFeePolicy(){
+ const [state,setState]=useState<State|null>(null),[member,setMember]=useState(""),[nonMember,setNonMember]=useState(""),[reason,setReason]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+ function accept(s:State){setState(s);setMember(String(s.active.member));setNonMember(String(s.active.nonMember));setReason("");}
+ async function read(){setBusy(true);setError("");try{accept(await apiClient<State>(endpoint+"?view=matrimonial_fee_policy",{cache:"no-store"}));}catch(e:any){setError(e?.message||"Fee policy unavailable.");}finally{setBusy(false);}}
+ async function send(payload:Record<string,unknown>){setBusy(true);setError("");try{accept(await apiClient<State>(endpoint,{method:"POST",body:JSON.stringify(payload)}));}catch(e:any){setError(e?.message||"Policy request failed. Reload.");}finally{setBusy(false);}}
+ return <section style={{border:"1px solid #d8e5dc",padding:14,borderRadius:9,marginBottom:14}}>
+ <h3 style={{color:"#174a35",marginTop:0}}>New case fee schedule / نئی فیس کی منظوری</h3>
+ <p>Changes apply to future quotes only, never existing cases or receipts. Initial registration remains available without a receipt; payment clearance rules are unchanged. Discounts, installments and waivers require a separate workflow.</p>
+ <button type="button" disabled={busy} onClick={()=>void read()} style={button}>{state?"Refresh approved rates":"Load approved rates"}</button>
+ {error&&<p role="alert" style={{color:"#b91c1c"}}>{error}</p>}
+ {state&&<><p>Current member: PKR {state.active.member.toLocaleString("en-PK")} · non-member: PKR {state.active.nonMember.toLocaleString("en-PK")}</p>
+ {!state.available?<p role="alert">Fee policy store unavailable. Baseline rates remain active; configuration is disabled.</p>:<>
+ <form onSubmit={e=>{e.preventDefault();void send({action:"matrimonial_fee_propose",member:Number(member),nonMember:Number(nonMember),reason,baseVersion:state.active.version})}} style={{display:"grid",gap:10,maxWidth:600}}>
+ <label>Member rate (PKR)<input required type="number" min={1} max={1000000000} step={1} value={member} onChange={e=>setMember(e.target.value)} style={input}/></label>
+ <label>Non-member rate (PKR)<input required type="number" min={1} max={1000000000} step={1} value={nonMember} onChange={e=>setNonMember(e.target.value)} style={input}/></label>
+ <label>Official reason<textarea required minLength={5} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} style={input}/></label>
+ <button disabled={busy} type="submit" style={button}>Submit rate proposal</button></form>
+ {state.pending&&<div style={{background:"#fff9e8",padding:12,marginTop:12}}><strong>Pending approval</strong><p>PKR {state.pending.member} / {state.pending.nonMember}</p><p>{state.pending.reason}</p><p>A different authorized finance secretary or Super Admin must approve.</p><button type="button" disabled={busy} style={button} onClick={()=>{if(window.confirm("Approve these prospective rates? Existing fees and receipts remain unchanged."))void send({action:"matrimonial_fee_approve",proposalId:state.pending!.id,baseVersion:state.active.version})}}>Approve prospective rates</button></div>}
+ </>}</>}
+ </section>
+}
+const input={display:"block",width:"100%",boxSizing:"border-box" as const,padding:9,minHeight:44,border:"1px solid #ccd8cf",borderRadius:6,fontSize:16};
+const button={background:"#174a35",color:"white",border:0,borderRadius:6,padding:"10px 14px",minHeight:44};

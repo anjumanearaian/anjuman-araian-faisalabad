@@ -25,6 +25,7 @@ const RELATIONS = ["Self","Son","Daughter","Brother","Sister","Other family memb
 
 type Layer = { primary:string; secondary:string; acceptable:string; importance:string };
 type State = {
+  approvedMemberNo?:string;
   legalAssistanceRequested?:boolean;
   legalAssistanceExisting?:boolean;
   name:string; relationToCandidate:string; candidateConsent:boolean; gender:"male"|"female"; age:string; dateOfBirth:string; heightCm:string; maritalStatus:string;
@@ -145,7 +146,7 @@ export function AdminMatrimonialProfilePage() {
     setSaving(true); setError("");
     try {
       if (editing && id) { await updateMatrimonial(id,payload); setSuccess("Candidate profile updated and audit trail recorded."); }
-      else { const created = await createMatrimonialAdmin(payload); setSuccess(`Candidate profile created: ${created.profileCode}`); }
+      else { const created = await createMatrimonialAdmin({...payload,approvedMemberNo:form.approvedMemberNo?.trim()||undefined}); setSuccess(`Candidate profile created: ${created.profileCode}`); }
       sessionStorage.removeItem("araian_admin_matrimonial_draft");
       window.scrollTo({top:0,behavior:"smooth"});
     } catch (x:any) { setError(x?.message||"Candidate profile could not be saved."); window.scrollTo({top:0,behavior:"smooth"}); }
@@ -161,6 +162,7 @@ export function AdminMatrimonialProfilePage() {
     <ReadinessPanel readiness={readiness} title="Candidate Profile & Match Readiness"/>
     {error&&<div style={errorBox}>{error}</div>}{success&&<div style={successBox}><CheckCircle size={14} style={{verticalAlign:"-2px",marginRight:5}}/>{success}<div style={{marginTop:8}}><button onClick={()=>navigate("/admin/matrimonial")} style={secondary}>Return to Registry</button></div></div>}
     <form className="admin-mat-form" onSubmit={save} style={card}>
+      {!editing&&<F label="Approved member number (optional, office-confirmed)"><input style={input} value={form.approvedMemberNo||""} maxLength={100} onChange={e=>set("approvedMemberNo",e.target.value)}/><p>Leave blank for the current non-member rate. The server validates approved membership before applying member pricing. The saved quote is retained on later edits.</p></F>}
       <Section title="Candidate & Consent"/><div className="admin-mat-grid" style={grid}>
         <F label="Managed For"><select style={input} value={form.relationToCandidate} onChange={e=>set("relationToCandidate",e.target.value)}>{RELATIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Candidate Name *"><input style={input} value={form.name} onChange={e=>set("name",e.target.value)}/></F>

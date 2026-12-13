@@ -8,6 +8,7 @@ import { createFinanceDocumentPdf } from "../lib/financeDocumentPdf";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
 import { paymentApprovedEmail, paymentRejectedEmail } from "../lib/paymentNotificationEmail";
 import { exactMatrimonialFeePayment } from "../lib/matrimonialReleaseGuards";
+import {feePolicyState,writeFeePolicy} from "../lib/matrimonialFeePolicy";
 
 const router = Router();
 
@@ -757,6 +758,7 @@ router.patch("/internal-transfers/:id/cancel", requireSuperAdmin, async (req, re
 // revenue, balance or receipts until a finance-authorized reviewer approves them.
 router.get("/payment-submissions", requireFinanceAdmin, async (req, res, next) => {
   try {
+    if(req.query.view==="matrimonial_fee_policy"){const state=await feePolicyState(prisma);return void res.set("Cache-Control","private, no-store").json(state);}
     const requested = String(req.query.status || "pending").toLowerCase();
     const status = ["pending", "approved", "rejected", "all"].includes(requested) ? requested : "pending";
     const q = String(req.query.q || "").trim();
@@ -795,6 +797,17 @@ router.get("/payment-submissions/:id/audit", requireFinanceAdmin, async (req, re
 
 router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
+    if(["matrimonial_fee_propose","matrimonial_fee_approve"].includes(req.body?.action)){
+      const schema=z.discriminatedUnion("action",[
+        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().positive().max(1000000000),nonMember:z.number().int().positive().max(1000000000),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
+        z.object({action:z.literal("matrimonial_fee_approve"),proposalId:z.string().uuid(),baseVersion:z.string().max(100)}).strict()
+      ]);
+      const parsed=schema.safeParse(req.body);
+      if(!parsed.success)return void res.status(400).json({error:"Invalid fee policy request."});
+      const who=await actor(req);
+      const state=await prisma.$transaction(tx=>writeFeePolicy(tx,who,parsed.data));
+      return void res.set("Cache-Control","private, no-store").json(state);
+    }
     if(req.body?.action==="matrimonial_cash_intake"){
       const parsed=z.object({action:z.literal("matrimonial_cash_intake"),profileId:z.string().uuid(),amount:z.number().int().positive().max(1000000000),senderName:z.string().trim().min(2).max(180),proofUrl:StoredFileUrl,remarks:z.string().trim().min(5).max(500)}).strict().safeParse(req.body);
       if(!parsed.success)return void res.status(400).json({error:"Provide the case ID, actual cash amount, payer and supporting evidence."});
