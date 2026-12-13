@@ -3,7 +3,7 @@ const {officePdfHtml,escapePdfText}=require("../backend/dist/lib/officePdfHtml.j
 const sample="آزمائشی دستاویز";
 const html=officePdfHtml("Synthetic",sample,[{kind:"row",label:"Synthetic",value:sample+" <img src=x> &"}],"Office only");
 assert.ok(html.includes(sample));
-assert.ok(html.includes("dir=\"auto\""));
+assert.ok(html.includes('dir="rtl">'+sample));
 assert.ok(html.includes("&lt;img src=x&gt; &amp;"));
 assert.ok(!html.includes("<img src=x>"));
 assert.ok(html.includes("default-src 'none'"));

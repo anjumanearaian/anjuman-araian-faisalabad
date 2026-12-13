@@ -258,7 +258,7 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
     if(["lawyer_propose","lawyer_approve","lawyer_suspend"].includes(req.body?.action)){
       if(req.params.id!=="lawyer-directory")return void res.sendStatus(400);
       const schema=z.union([
-        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),evidenceRef:z.string().trim().min(3).max(100),credentialChecked:z.literal(true),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
+        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),evidenceRef:z.string().trim().min(3).max(100).regex(/^[A-Za-z0-9 _/-]+$/),credentialChecked:z.literal(true),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
         z.object({action:z.enum(["lawyer_approve","lawyer_suspend"]),version:z.string().max(100),entryId:z.string().uuid(),entryVersion:z.string().max(100),reason:z.string().trim().min(5).max(500)}).strict()
       ]);
       const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid credential record."});
