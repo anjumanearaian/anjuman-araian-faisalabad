@@ -131,7 +131,14 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --prefix scripts/recovery --ignore-scripts --no-audit --no-fund
+      - name: Install pinned upstream native age for synthetic PQ recovery
+        run: |
+          go install filippo.io/age/cmd/age@v1.4.0
+          go install filippo.io/age/cmd/age-keygen@v1.4.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - run: node --test scripts/recovery/test.mjs scripts/recovery/status.test.mjs
+        env:
+          AEA_REQUIRE_NATIVE_AGE_TEST: '1'
       - run: |
           ln -s scripts/recovery/node_modules node_modules
           node tests/registration-reminder-limit.mjs

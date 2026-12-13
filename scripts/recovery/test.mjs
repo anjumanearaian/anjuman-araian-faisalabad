@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, readFile, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {blobs,digest,protect,validate,validateDatabaseScope,databaseDumpArgs,publicScopeQuery,managedScopeQuery} from './backup.mjs';
+import {blobs,digest,protect,validate,validateDatabaseScope,databaseDumpArgs,publicScopeQuery,managedScopeQuery,recipientKind} from './backup.mjs';
 async function fixture(t){
   const d=await mkdtemp(join(tmpdir(),'aea-'));
   t.after(()=>rm(d,{force:true,recursive:true}));
@@ -98,4 +98,28 @@ test('restricted database scope fails closed and dump supports SELECT-only RLS p
   assert.match(publicScopeQuery,/row_security_active/);
   assert.match(managedScopeQuery,/aea_recovery\.managed_scope/);
   assert.doesNotMatch(managedScopeQuery,/auth\.users|storage\.objects/);
+});
+
+test('native age PQ format and real encrypted round trip',async t=>{
+  assert.equal(recipientKind('age1'+'a'.repeat(58)),'classic');
+  assert.throws(()=>recipientKind('age1pq1short'));
+  assert.throws(()=>recipientKind('age1pq1'+'a'.repeat(2000)+'\nother'));
+  if(process.env.AEA_REQUIRE_NATIVE_AGE_TEST!=='1') {t.skip('Native PQ drill requires explicitly provisioned age 1.4+');return;}
+  const d=await fixture(t);
+  const key=join(d,'fixture.key'),wrong=join(d,'wrong.key');
+  const native=(cmd,args)=>execFileSync(cmd,args,{encoding:'utf8',stdio:['ignore','pipe','pipe'],windowsHide:true}).trim();
+  assert.match(native('age',['--version']),/^v?1\.(?:[4-9]|[1-9][0-9]+)\./);
+  native('age-keygen',['-o',key]);native('age-keygen',['-o',wrong]);
+  const recipient=native('age-keygen',['-y',key]);
+  assert.equal(recipientKind(recipient),'pq');
+  validate({recipient,project:'prj_test',team:'team_test',vercelToken:'fake',pgService:'test',blobAbsentVerified:true});
+  await mkdir(join(d,'data'));
+  await writeFile(join(d,'data','fixture.txt'),'synthetic only');
+  const archive=join(d,'test.age'),tar=join(d,'read.tar');
+  const hash=await protect(d,archive,recipient);
+  assert.equal(await digest(archive),hash);
+  assert.throws(()=>native('age',['-d','-i',wrong,'-o',join(d,'wrong.tar'),archive]));
+  native('age',['-d','-i',key,'-o',tar,archive]);
+  assert.equal(native('tar',['-xOf',tar,'./fixture.txt']),'synthetic only');
+  await assert.rejects(protect(d,join(d,'invalid.age'),'age1pq1'+'a'.repeat(2000)));
 });

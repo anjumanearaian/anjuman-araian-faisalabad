@@ -5,12 +5,13 @@ $private=Join-Path $HOME '.aea-recovery'
 if (!(Test-Path -LiteralPath "$private\settings.json")) {throw 'Private settings required first. See README.md.'}
 if ($PSScriptRoot -ne (Join-Path $private 'kit')) {throw 'Use the protected folder %USERPROFILE%\.aea-recovery\kit.'}
 if ((Get-TimeZone).Id -ne 'Pakistan Standard Time') {throw 'Check Pakistan time zone.'}
-foreach ($cmd in 'node.exe','npm.cmd','git.exe','tar.exe','psql.exe','pg_dump.exe','pg_restore.exe') {
-  Get-Command $cmd -CommandType Application | Out-Null
-}
+. "$PSScriptRoot\Tools.ps1"
+Initialize-AeaRecoveryTools
 if (([version](& node.exe -p 'process.versions.node')) -lt [version]'22.18.0') { throw 'Node 22.18+ required' }
-foreach ($cmd in 'pg_dump.exe','pg_restore.exe','psql.exe') {
-  if ((& $cmd --version) -notmatch ' 17\.') {throw 'Use PostgreSQL 17 tools first on PATH.'}
+$settings=Get-Content -LiteralPath "$private\settings.json" -Raw | ConvertFrom-Json
+if ($settings.recipient -cmatch '^age1pq1') {
+  Get-Command age-keygen.exe -CommandType Application -ErrorAction Stop | Out-Null
+  $env:AEA_REQUIRE_NATIVE_AGE_TEST='1'
 }
 if ((Test-Path 'HKCU:\Software\Classes\aeabackup') -or (Get-ScheduledTask -TaskName 'AEA-Weekly-Backup' -ErrorAction SilentlyContinue)) {throw 'Review existing task or handler first.'}
 Push-Location -LiteralPath $PSScriptRoot

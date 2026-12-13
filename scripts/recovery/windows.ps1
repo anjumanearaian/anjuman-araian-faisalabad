@@ -13,7 +13,8 @@ if ($Mode -eq 'Install') {
   if ((Get-TimeZone).Id -ne 'Pakistan Standard Time') { throw 'Set Pakistan timezone first' }
   if ((Test-Path $key) -or (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) { throw 'Already registered' }
   if (!(Test-Path "$homeDir\settings.json")) { throw 'Configure private settings first' }
-  foreach ($cmd in 'git','node','tar','pg_dump','pg_restore','psql') { Get-Command $cmd -CommandType Application | Out-Null }
+  . "$PSScriptRoot\Tools.ps1"
+  Initialize-AeaRecoveryTools
   $exe="$PSHOME\powershell.exe"
   if (!(Test-Path $exe)) { throw 'Install using Windows PowerShell 5.1' }
   $params='-NoProfile -File "'+$PSCommandPath+'" -Mode '
@@ -30,6 +31,12 @@ if ($Mode -eq 'Install') {
 }
 if ($Mode -eq 'Confirm') {
   if ((Read-Host 'Only if YOU requested an Anjuman backup, type BACKUP') -cne 'BACKUP') { exit 2 }
+}
+. "$PSScriptRoot\Tools.ps1"
+try { Initialize-AeaRecoveryTools } catch {
+  Add-Content -LiteralPath "$homeDir\runs.log" -Value ("{0:o} {1} exit=1 tool-preflight" -f (Get-Date),$Mode)
+  Write-Error 'Backup tool preflight failed. Check the private installation.' -ErrorAction Continue
+  exit 1
 }
 Set-Location -LiteralPath $homeDir
 & node "$PSScriptRoot\backup.mjs" $Mode.ToLowerInvariant()
