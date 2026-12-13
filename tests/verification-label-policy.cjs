@@ -1,0 +1,15 @@
+const assert=require("node:assert/strict");
+const {defaultVerificationLabels,validRegistryLabel,labelMayDescribe}=require("../backend/dist/lib/verificationLabelPolicy.js");
+const label={...defaultVerificationLabels[0]};
+assert.equal(defaultVerificationLabels.length,6);
+assert.ok(validRegistryLabel(label));
+assert.ok(validRegistryLabel({...label,en:"Office review outstanding",ur:"دفتری جانچ باقی"},label));
+assert.ok(!validRegistryLabel({...label,canonical:"committee_verified"},label));
+assert.ok(!validRegistryLabel({...label,canonical:"invented"}));
+assert.ok(!validRegistryLabel({...label,id:"different"},label));
+assert.ok(!validRegistryLabel({...label,order:-1}));
+assert.ok(!validRegistryLabel({...label,ur:""}));
+assert.ok(labelMayDescribe(label,"unverified"));
+assert.ok(!labelMayDescribe(label,"committee_verified"));
+assert.ok(!labelMayDescribe({...label,active:false},"unverified"));
+console.log("11 verification label guard assertions passed");

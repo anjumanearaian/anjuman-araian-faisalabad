@@ -3,6 +3,7 @@ import {legalReviewStates,legalReviewAllowed} from "../lib/legalServiceReview";
 import {isAdultCandidateAge} from "../lib/matrimonialBaselinePolicy";
 import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview} from "../lib/advanceFeeControl";
+import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
 import {randomUUID} from "node:crypto";
 import {binding,ready,summarize,validChange,EventRow} from "../lib/familyIntro";
@@ -201,16 +202,19 @@ router.get("/published", requireMember, async (req, res, next) => {
 
 router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
+    if(req.query.view==="verification_registry"){const registry=await verificationRegistry(prisma);return void res.set("Cache-Control","private, no-store").json({...registry,canEdit:["admin","super_admin"].includes((req as any).user.role)});}
     const report=await prisma.$transaction(async tx=>{
       const profiles=await tx.$queryRaw<any[]>`SELECT id,age,name,gender,education,profession,contact,"maritalStatus",city,"candidateConsent",email,"authUserId","verificationStatus","profileData","paymentStatus",status,"isActive","showOnPortal","profileCompleteness","feeAmount","applicationSource" FROM "Matrimonial" ORDER BY "createdAt" DESC`;
       const reviews=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",outcome,"nextStep",to_char("nextDate",'YYYY-MM-DD') due,"createdAt",id::text AS version FROM "MatrimonialCaseReview" ORDER BY "profileId","MatrimonialCaseReview".id DESC`;
       const latest=new Map(reviews.map(r=>[r.profileId,r]));
       const legalReviews=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",id AS version,details FROM "MatrimonialAuditLog" WHERE action='legal_service_review_v1' AND "profileId" IS NOT NULL ORDER BY "profileId","createdAt" DESC,id DESC`;
       const legalLatest=new Map(legalReviews.map(r=>[r.profileId,r]));
+      const labelRows=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",id AS version,details FROM "MatrimonialAuditLog" WHERE action='verification_label_assigned_v1' AND "profileId" IS NOT NULL ORDER BY "profileId","createdAt" DESC,id DESC`;
+      const labelLatest=new Map(labelRows.map(r=>[r.profileId,r]));
       const cases=profiles.map(p=>{
-        const missing=requirements(p),last=latest.get(p.id),legal=legalLatest.get(p.id);
+        const missing=requirements(p),last=latest.get(p.id),legal=legalLatest.get(p.id),label=labelLatest.get(p.id);
         return {id:p.id,code:profileCode(p.id),source:p.applicationSource,active:p.isActive,approved:p.status==="approved",enabled:p.showOnPortal,
-          pct:p.profileCompleteness,fee:p.feeAmount,payment:p.paymentStatus,legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true,legalReview:legal?{version:legal.version,state:legal.details?.state}:null,missing,ready:p.isActive&&p.showOnPortal&&!missing.length,last};
+          pct:p.profileCompleteness,fee:p.feeAmount,payment:p.paymentStatus,verificationStatus:p.verificationStatus,verificationLabel:label?{version:label.version,label:label.details?.label}:null,legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true,legalReview:legal?{version:legal.version,state:legal.details?.state}:null,missing,ready:p.isActive&&p.showOnPortal&&!missing.length,last};
       });
       const pairs=await tx.$queryRaw<any[]>`SELECT r.id,r."requesterProfileId" a,r."targetProfileId" b,r.status,r."mutualScore" score,c.status AS connection,
         (SELECT action FROM "FamilyIntroEvent" e WHERE e."requestId"=r.id AND action IN ('propose','cancel','confirm','withdraw','close','finish') ORDER BY e.id DESC LIMIT 1) AS event,
@@ -227,6 +231,19 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
 const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),version:z.string().max(25),authorised:z.literal(true)}).strict();
 router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
+    if(req.body?.action==="verification_registry_save"){
+      if(req.params.id!=="verification-registry")return void res.status(400).json({error:"Invalid registry scope."});
+      const schema=z.object({action:z.literal("verification_registry_save"),version:z.string().max(100),labelId:z.string().max(100).optional(),canonical:z.string().max(80),en:z.string().trim().min(2).max(80),ur:z.string().trim().min(2).max(80),order:z.number().int().min(0).max(9999),active:z.boolean(),reason:z.string().trim().min(5).max(500)}).strict();
+      const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid registry label."});
+      const who=(req as any).user;const registry=await prisma.$transaction(tx=>saveVerificationLabel(tx,who,input.data));
+      return void res.set("Cache-Control","private, no-store").json({...registry,canEdit:true});
+    }
+    if(req.body?.action==="verification_label_assign"){
+      const schema=z.object({action:z.literal("verification_label_assign"),labelId:z.string().max(100),registryVersion:z.string().max(100),caseVersion:z.string().max(100),reason:z.string().trim().min(5).max(500)}).strict();
+      const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid office label assignment."});
+      const saved=await prisma.$transaction(tx=>assignVerificationLabel(tx,(req as any).user,String(req.params.id),input.data));
+      return void res.set("Cache-Control","private, no-store").json(saved);
+    }
     if(req.body?.action==="legal_service_review"){
       const schema=z.object({action:z.literal("legal_service_review"),state:z.enum(legalReviewStates),version:z.string().max(100),officeReference:z.string().trim().min(3).max(60).regex(/^[A-Za-z0-9 _/-]+$/),independentlyConfirmed:z.boolean()}).strict();
       const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid legal-service review."});

@@ -58,3 +58,4 @@ jobs:
           node tests/private-draft-revision.cjs
           node tests/legal-service-review.cjs
           node tests/advance-fee-control.cjs
+          node tests/verification-label-policy.cjs
