@@ -16,3 +16,10 @@ assert.ok(!ok("closed","closed"));
 assert.ok(!ok("closed","in_progress"));
 assert.ok(!ok("requested","assigned"));
 console.log("14 legal-service tracking policy assertions passed");
+
+const fs=require("node:fs");
+const route=fs.readFileSync("backend/routes/matrimonial.ts","utf8");
+assert.ok(route.includes("disclosureAuthorized:false"));
+assert.ok(route.includes("legalReviewAllowed(previous,input.data.state"));
+assert.ok(route.includes('action=\'legal_service_review_v1\''));
+assert.ok(fs.readFileSync("src/app/pages/CaseReport.tsx","utf8").includes("Request withdrawn"));
