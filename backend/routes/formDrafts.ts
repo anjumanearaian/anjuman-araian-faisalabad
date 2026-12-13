@@ -1,4 +1,5 @@
 import { draftProgress } from "../lib/registrationSchema";
+import {validDraftRevision,draftRevisionMatches,privateDraftProfileId} from "../lib/privateDraftRevision";
 import { Router, Request, Response, NextFunction } from "express";
 import prisma from "../lib/prisma";
 import { requireWelfareAdmin, requireMember } from "../middleware/auth";
@@ -34,7 +35,7 @@ async function draftOwner(req: Request) {
 }
 
 function allowedType(formType: string) {
-  return formType === "membership" || formType === "business" || formType === "matrimonial" || formType.startsWith("matrimonial:");
+  return formType === "membership" || formType === "business" || formType === "matrimonial" || privateDraftProfileId(formType)!==null;
 }
 
 router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
@@ -130,12 +131,24 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
   } catch (error) { next(error); }
 });
 
+// Do not expose or create profile-specific drafts without verified account ownership.
+async function canAccessPrivateDraft(userId:string,formType:string){
+  if(!formType.startsWith("matrimonial:"))return true;
+  const id=privateDraftProfileId(formType);
+  if(id===null)return false;
+  const account=await prisma.authUser.findUnique({where:{id:userId},select:{verifiedAt:true}});
+  if(!account?.verifiedAt)return false;
+  if(id==="")return true;
+  return Boolean(await prisma.matrimonial.findFirst({where:{id,authUserId:userId},select:{id:true}}));
+}
+
 router.get("/:formType", requireMember, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = await draftOwner(req);
     if (!userId) return void res.status(403).json({ error: "Verified account required" });
     const formType = String(req.params.formType);
     if (!allowedType(formType)) return void res.status(400).json({ error: "Unknown form type" });
+    if(!(await canAccessPrivateDraft(userId,formType)))return void res.status(404).json({error:"Private draft is unavailable for this account."});
     const draft = await prisma.formDraft.findUnique({ where: { authUserId_formType: { authUserId: userId, formType } } });
     if (formType === "business" && draft?.status === "submitted") return void res.json(null);
     res.json(draft || null);
@@ -148,6 +161,7 @@ router.put("/:formType", requireMember, async (req: Request, res: Response, next
     if (!userId) return void res.status(403).json({ error: "Verified account required" });
     const formType = String(req.params.formType);
     if (!allowedType(formType)) return void res.status(400).json({ error: "Unknown form type" });
+    if(!(await canAccessPrivateDraft(userId,formType)))return void res.status(404).json({error:"Private draft is unavailable for this account."});
     const { data, currentStep = 0, completion = 0, status = "incomplete", paymentStatus = "pending" } = req.body || {};
     if (!data || typeof data !== "object" || Array.isArray(data) ||
         !Number.isInteger(currentStep) || currentStep < 0 || !Number.isFinite(completion) ||
@@ -155,12 +169,16 @@ router.put("/:formType", requireMember, async (req: Request, res: Response, next
         !(status === "incomplete" || (status === "submitted" && formType === "business"))) {
       return void res.status(400).json({ error: "Invalid draft state" });
     }
+    const versioned=formType.startsWith("matrimonial:");
+    const expectedRevision=req.body?.expectedRevision;
+    if(versioned&&(!validDraftRevision(expectedRevision)||String(data.profileId||"")!==privateDraftProfileId(formType)))return void res.status(409).json({error:"Reload the private form before saving. Draft identity or revision is missing."});
     const key = { authUserId: userId, formType };
     const values = { data, currentStep, completion: formType === "membership" ? draftProgress(data) : Math.min(100, Math.max(0, Math.round(completion))),
       status, paymentStatus, submittedAt: status === "submitted" ? new Date() : null };
     // Conditional writes prevent late autosaves from reopening finalized membership records.
     const draft = await prisma.$transaction(async tx => {
       const existing = await tx.formDraft.findUnique({ where: { authUserId_formType: key } });
+      if(versioned&&!draftRevisionMatches(expectedRevision,existing?.updatedAt??null))return null;
       if (!existing) return tx.formDraft.create({ data: { ...key, ...values } });
       if (formType === "membership" && (existing.submittedAt || existing.status === "submitted")) return null;
       return tx.formDraft.update({

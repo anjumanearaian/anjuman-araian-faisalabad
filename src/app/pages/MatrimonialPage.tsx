@@ -100,6 +100,13 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const [submitted, setSubmitted] = useState<MatrimonialProfile | null>(null);
   const hydrated = useRef(false);
   const loadedForm = useRef<FormState | null>(null);
+  const draftRevision = useRef<string|null>(null);
+  const draftBusy = useRef(false);
+  const draftFailed = useRef(false);
+  const submitting = useRef(false);
+  const [draftInFlight,setDraftInFlight]=useState(false);
+  const [draftError,setDraftError]=useState("");
+  const [draftRetry,setDraftRetry]=useState(0);
 
   const pakistanCities = useMemo(() => form.country === "Pakistan" ? citiesForProvince(form.province) : [], [form.country, form.province]);
   const readiness = useMemo(() => calculateMatrimonialReadiness(form as any), [form]);
@@ -108,6 +115,9 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   useEffect(() => {
     hydrated.current = false;
     loadedForm.current = null;
+    draftRevision.current = null;
+    draftFailed.current = false;
+    setDraftError("");
     if (!authenticated) { setInitializing(false); return; }
     setInitializing(true);
     setErrors({});
@@ -122,6 +132,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         const draftType = `matrimonial:${requestedId || "new"}`;
         const draft = await apiClient<any>(`/forms/${encodeURIComponent(draftType)}`);
         if (cancelled) return;
+        if(draft&&typeof draft.updatedAt!=="string")throw new Error("Draft revision unavailable. Reload before editing.");
+        draftRevision.current=draft?.updatedAt??null;
         const draftData = draft?.data && draft.status !== "submitted" ? draft.data : null;
         if (draftData?.profileId && draftData.profileId !== requestedId) throw new Error("Saved draft does not belong to the requested candidate. Contact the office before editing.");
         const restored: FormState = draftData ? { ...next, ...draftData, behaviorAnswers:{...next.behaviorAnswers,...(draftData.behaviorAnswers||{})}, profileId: requestedId } : next;
@@ -140,15 +152,19 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
 
   useEffect(() => {
     if (!authenticated || !hydrated.current || initializing || saving || submitted || loadedForm.current === form) return;
+    if(draftInFlight||draftBusy.current||draftFailed.current||submitting.current)return;
     setSaveState("Saving draft...");
     const timer = window.setTimeout(() => {
-      const draftType = `matrimonial:${form.profileId || "new"}`;
-      apiClient(`/forms/${encodeURIComponent(draftType)}`, { method: "PUT", body: JSON.stringify({ data: form, completion, currentStep: completion < 55 ? 1 : 2, status: "incomplete", paymentStatus: form.paymentProofUrl ? "submitted" : "pending" }) })
-        .then(() => setSaveState("Draft saved securely"))
-        .catch(() => setSaveState("Draft could not be saved"));
+      if(draftBusy.current||draftFailed.current||submitting.current)return;
+      draftBusy.current=true;setDraftInFlight(true);
+      const draftType = `matrimonial:${requestedId || "new"}`;
+      apiClient<{updatedAt:string}>(`/forms/${encodeURIComponent(draftType)}`, { method: "PUT", body: JSON.stringify({ data: form, expectedRevision:draftRevision.current, completion, currentStep: completion < 55 ? 1 : 2, status: "incomplete", paymentStatus: form.paymentProofUrl ? "submitted" : "pending" }) })
+        .then(result=>{if(typeof result.updatedAt!=="string")throw Error("Save revision missing");draftRevision.current=result.updatedAt;loadedForm.current=form;setSaveState("Draft saved securely");})
+        .catch((e:any)=>{draftFailed.current=true;setDraftError(e?.status===409?"Draft changed in another session. Reload before editing or submitting.":"Draft save could not be confirmed. Retry safely before submitting.");setSaveState("Draft save paused");})
+        .finally(()=>{draftBusy.current=false;setDraftInFlight(false);});
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [form, authenticated, initializing, saving, submitted, completion]);
+  }, [form, authenticated, initializing, saving, submitted, completion, requestedId, draftInFlight,draftRetry]);
 
   const set = (key: keyof FormState, value: any) => { setForm((old) => ({ ...old, [key]: value })); setErrors((old) => ({ ...old, [key]: "" })); };
   const setLayer = (key: keyof Pick<FormState, "educationPref" | "professionPref" | "countryPref" | "cityPref" | "maritalPref" | "residencePref" | "familyPref" | "sectPref" | "relocationPref">, child: keyof Layer, value: string) => setForm((old) => ({ ...old, [key]: { ...(old[key] as Layer), [child]: value } }));
@@ -184,6 +200,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault(); if (!hydrated.current || initializing || saving || !validate()) return;
+    if(draftBusy.current||draftFailed.current||submitting.current)return;
+    submitting.current=true;
     setSaving(true); setErrors({});
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
@@ -217,7 +235,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
       setSaveState("Submitted for review");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e: any) { setErrors({ form: e?.message || "The profile could not be submitted." }); window.scrollTo({ top: 250, behavior: "smooth" }); }
-    finally { setSaving(false); }
+    finally { submitting.current=false;setSaving(false); }
   };
 
   if (!authenticated) return <div><PageHeader title="Matrimonial Candidate Profile" subtitle="Private verified registration" breadcrumb={["Home", "Matrimonial", "Profile"]}/><section style={{ maxWidth: 520, margin: "46px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={32} color={GOLD}/><h2 style={title}>Verify your account</h2><p style={muted}>Sign in with a verified email before entering private matrimonial information.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
@@ -228,7 +246,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   return <div>
     <PageHeader title={form.profileId ? "Edit Candidate Profile" : "Create Candidate Profile"} subtitle="Structured profile, layered preferences and privacy-first matching" breadcrumb={["Home", "Matrimonial", form.profileId ? "Edit Profile" : "New Profile"]}/>
     <section style={{ maxWidth: 1000, margin: "0 auto", padding: "30px 20px 72px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}><Link to="/matrimonial" style={{ color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14}/> Dashboard</Link><span style={{ color: "#778078", fontSize: 11 }}>{saveState}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}><Link to="/matrimonial" style={{ color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14}/> Dashboard</Link><span role="status" style={{ color: "#778078", fontSize: 11 }}>{saveState}</span></div>
+      {draftError&&<div role="alert" style={errorBox}>{draftError}<div><button type="button" style={primaryButton} onClick={()=>{draftFailed.current=false;setDraftError("");setDraftRetry(v=>v+1);}}>Retry save</button> <button type="button" style={primaryButton} onClick={()=>{if(window.confirm("Reload saved data? Unsaved changes on this screen may be lost."))window.location.reload()}}>Reload saved draft</button></div></div>}
       <ReadinessPanel readiness={readiness} title="Your Profile & Match Readiness"/>
       <div style={{ background: "#f0f7f3", border: "1px solid #d7e7dc", borderRadius: 11, padding: 13, marginBottom: 16, display: "flex", gap: 9 }}><ShieldCheck size={18} color={GREEN}/><div style={{ color: "#526159", fontSize: 12, lineHeight: 1.65 }}><strong>Privacy rule:</strong> candidate photographs, names and contacts are not public. The matching engine initially uses anonymized profile codes. Photo/contact release follows the privacy setting and mutual-consent workflow.</div></div>
       {errors.form && <div style={errorBox}>{errors.form}</div>}
@@ -300,7 +319,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
 
 
         <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 11, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Compatibility scores are decision support, not a guarantee of suitability. Timeline and behavior answers are soft matching signals. Unknown information lowers confidence rather than automatically counting as a mismatch.</div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22, flexWrap: "wrap" }}><Link to="/matrimonial" style={secondaryLink}>Cancel</Link><button type="submit" disabled={saving || Object.values(uploading).some(Boolean)} style={{ ...primaryButton, opacity: saving ? .6 : 1 }}>{saving ? <><Loader2 size={14} className="spin"/> Saving...</> : <><Heart size={14}/> Save & Submit for Review</>}</button></div>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22, flexWrap: "wrap" }}><Link to="/matrimonial" style={secondaryLink}>Cancel</Link><button type="submit" disabled={saving || draftInFlight || Boolean(draftError) || Object.values(uploading).some(Boolean)} style={{ ...primaryButton, opacity: saving ? .6 : 1 }}>{saving ? <><Loader2 size={14} className="spin"/> Saving...</> : <><Heart size={14}/> Save & Submit for Review</>}</button></div>
       </form>
     </section>
     <Responsive/>

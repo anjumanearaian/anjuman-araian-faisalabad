@@ -55,3 +55,4 @@ jobs:
           node tests/family-intro.cjs
           node tests/matrimonial-release-guards.cjs
           node tests/matrimonial-fee-policy.cjs
+          node tests/private-draft-revision.cjs
