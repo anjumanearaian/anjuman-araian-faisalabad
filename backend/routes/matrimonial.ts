@@ -1,4 +1,5 @@
 import {outcomes,steps,validReview,requirements} from "../lib/caseReview";
+import {legalReviewStates,legalReviewAllowed} from "../lib/legalServiceReview";
 import {isAdultCandidateAge} from "../lib/matrimonialBaselinePolicy";
 import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
@@ -203,10 +204,12 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
       const profiles=await tx.$queryRaw<any[]>`SELECT id,age,name,gender,education,profession,contact,"maritalStatus",city,"candidateConsent",email,"authUserId","verificationStatus","profileData","paymentStatus",status,"isActive","showOnPortal","profileCompleteness","feeAmount","applicationSource" FROM "Matrimonial" ORDER BY "createdAt" DESC`;
       const reviews=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",outcome,"nextStep",to_char("nextDate",'YYYY-MM-DD') due,"createdAt",id::text AS version FROM "MatrimonialCaseReview" ORDER BY "profileId","MatrimonialCaseReview".id DESC`;
       const latest=new Map(reviews.map(r=>[r.profileId,r]));
+      const legalReviews=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",id AS version,details FROM "MatrimonialAuditLog" WHERE action='legal_service_review_v1' AND "profileId" IS NOT NULL ORDER BY "profileId","createdAt" DESC,id DESC`;
+      const legalLatest=new Map(legalReviews.map(r=>[r.profileId,r]));
       const cases=profiles.map(p=>{
-        const missing=requirements(p),last=latest.get(p.id);
+        const missing=requirements(p),last=latest.get(p.id),legal=legalLatest.get(p.id);
         return {id:p.id,code:profileCode(p.id),source:p.applicationSource,active:p.isActive,approved:p.status==="approved",enabled:p.showOnPortal,
-          pct:p.profileCompleteness,fee:p.feeAmount,payment:p.paymentStatus,legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true,missing,ready:p.isActive&&p.showOnPortal&&!missing.length,last};
+          pct:p.profileCompleteness,fee:p.feeAmount,payment:p.paymentStatus,legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true,legalReview:legal?{version:legal.version,state:legal.details?.state}:null,missing,ready:p.isActive&&p.showOnPortal&&!missing.length,last};
       });
       const pairs=await tx.$queryRaw<any[]>`SELECT r.id,r."requesterProfileId" a,r."targetProfileId" b,r.status,r."mutualScore" score,c.status AS connection,
         (SELECT action FROM "FamilyIntroEvent" e WHERE e."requestId"=r.id AND action IN ('propose','cancel','confirm','withdraw','close','finish') ORDER BY e.id DESC LIMIT 1) AS event,
@@ -222,6 +225,25 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
 const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),version:z.string().max(25),authorised:z.literal(true)}).strict();
 router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
+    if(req.body?.action==="legal_service_review"){
+      const schema=z.object({action:z.literal("legal_service_review"),state:z.enum(legalReviewStates),version:z.string().max(100),officeReference:z.string().trim().min(3).max(60).regex(/^[A-Za-z0-9 _/-]+$/),independentlyConfirmed:z.boolean()}).strict();
+      const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid legal-service review."});
+      const id=String(req.params.id),who=(req as any).user;
+      const saved=await prisma.$transaction(async tx=>{
+        const [p]=await tx.$queryRaw<any[]>`SELECT id,age,"isActive","candidateConsent","profileData" FROM "Matrimonial" WHERE id=${id} FOR UPDATE`;
+        if(!p)return false;
+        const [last]=await tx.$queryRaw<any[]>`SELECT id,details FROM "MatrimonialAuditLog" WHERE "profileId"=${id} AND action='legal_service_review_v1' ORDER BY "createdAt" DESC,id DESC LIMIT 1`;
+        const requested=jsonValue(p.profileData).legalAssistanceRequested===true;
+        if(!requested&&!last)return false;
+        const previous=String(last?.details?.state||"requested");
+        if((last?.id||"")!==input.data.version||!legalReviewAllowed(previous,input.data.state,requested,p.isActive===true&&p.candidateConsent===true&&isAdultCandidateAge(p.age),input.data.independentlyConfirmed))return false;
+        const details={previous,state:input.data.state,officeReference:input.data.officeReference,independentlyConfirmed:input.data.independentlyConfirmed,disclosureAuthorized:false};
+        await tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" ("profileId",action,"actorId","actorRole",details,"createdAt") VALUES (${id},'legal_service_review_v1',${who.id},${who.role},${JSON.stringify(details)}::jsonb,clock_timestamp())`;
+        return true;
+      });
+      if(!saved)return void res.status(409).json({error:"Legal-service status changed or the requested transition is not authorized."});
+      return void res.set("Cache-Control","private, no-store").json({saved:true});
+    }
     const parsed=reviewSchema.safeParse(req.body),id=String(req.params.id),actor=(req as any).user.id;
     if(!parsed.success||!validReview(parsed.data,new Date(Date.now()+18000000).toISOString().slice(0,10)))return void res.sendStatus(400);
     const {outcome,nextStep,nextDate,evidence,version}=parsed.data;

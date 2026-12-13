@@ -25,3 +25,6 @@ Added a disposable PostgreSQL integration test for compiled prospective rate ser
 
 ## Private draft revision protection
 Modern profile-specific drafts now require verified account ownership, validated candidate key and explicit client revision. Existing conditional database update remains; the UI serializes autosaves and pauses on errors/conflicts. Legacy membership/business draft behavior is unchanged. Older modern-form clients without a revision must reload. No schema change. Actual multi-step redesign, final submission idempotency, browser and API concurrency acceptance remain pending. No claim that this prevents all duplicate submissions.
+
+## Internal legal service status tracking
+Existing case-review API and role-protected register support append-only, version-checked legal request follow-up, consent pending, independently confirmed contact/progress, completion, decline and closure. No provider assignment, external messages or data disclosure. Verified lawyer directory and separate purpose-specific disclosure approval are not implemented; no name/credentials have been assumed. Source/policy tests are not integration acceptance. GOV-03/09/11.
