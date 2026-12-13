@@ -1,3 +1,4 @@
+import {CaseReport} from "./CaseReport";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { ArrowLeft, BadgeCheck, CheckCircle, Eye, EyeOff, FileText, HeartHandshake, History, Plus, Printer, RefreshCw, Search, ShieldCheck, Star, X, XCircle } from "lucide-react";
@@ -50,7 +51,8 @@ export function AdminMatrimonialPage(){
     <main style={{maxWidth:1380,margin:"0 auto",padding:"24px 20px 60px"}}>
       {manager&&<div style={{background:"#eef6ff",border:"1px solid #cfe4fb",color:"#315f7d",borderRadius:10,padding:11,marginBottom:14,fontSize:11,lineHeight:1.6}}><ShieldCheck size={14} style={{verticalAlign:"-3px",marginRight:5}}/><strong>Internal Matrimonial Manager:</strong> {manager.name}. Notifications are configured as <strong>{String(manager.notificationMode||"digest")}</strong>; manager contact is not exposed publicly and the system should not rely on repeated direct calls/messages for routine matching.</div>}
       {error&&<Notice bg="#fee2e2" color="#b91c1c">{error}</Notice>}{success&&<Notice bg="#dcfce7" color="#166534">{success}</Notice>}
-      <div className="mat-stats" style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:10,marginBottom:16}}><Stat t="All Profiles" v={counts.all}/><Stat t="Pending Review" v={counts.pending}/><Stat t="Approved" v={counts.approved}/><Stat t="Identity / Committee Checked" v={counts.verified}/><Stat t="Active for Matching" v={counts.active}/></div>
+      <CaseReport/>
+      <div className="mat-stats" style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:10,marginBottom:16}}><Stat t="Loaded profiles" v={counts.all}/><Stat t="Pending Review" v={counts.pending}/><Stat t="Approved" v={counts.approved}/><Stat t="Identity / Committee Checked" v={counts.verified}/><Stat t="Active for Matching" v={counts.active}/></div>
       <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:16}}><div style={{display:"flex",gap:8}}><button onClick={()=>setTab("profiles")} style={tabBtn(tab==="profiles")}>Candidate Registry ({profiles.length})</button><button onClick={()=>setTab("requests")} style={tabBtn(tab==="requests")}>Interests & Consent ({requests.length})</button></div><Link to="/admin/matrimonial/new" style={primaryLink}><Plus size={14}/>Add Client / Candidate</Link></div>
 
       {loading?<div style={{padding:50,textAlign:"center",color:"#777"}}>Loading confidential matrimonial records...</div>:tab==="profiles"?<section style={card}>
