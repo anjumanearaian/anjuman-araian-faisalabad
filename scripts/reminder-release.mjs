@@ -19,6 +19,8 @@ BEGIN
       'public."ProfileCompletionReminderLedger"'::regclass) AND relrowsecurity)<>2
     OR (SELECT count(*) FROM pg_index WHERE indexrelid IN ('public.registration_interest_due_idx'::regclass,
        'public.membership_draft_due_idx'::regclass,'public.reminder_member_email_idx'::regclass) AND indisvalid)<>3
+    OR to_regclass('public.membership_ready_due_idx') IS NULL
+    OR (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='RegistrationReminderLedger' AND column_name IN ('mailboxFull','attemptHistory'))<>2
     OR to_regclass('public."PendingMembershipInterest"') IS NULL THEN
     RAISE EXCEPTION 'Reminder installation incomplete';
   END IF;

@@ -34,7 +34,7 @@ import { printMemberFormV2 } from "../lib/memberPrint";
 import { MemberDataExportPanel } from "../components/admin/MemberDataExportPanel";
 import { MemberDocumentsUpload } from "../components/admin/MemberDocumentsUpload";
 import logo from "../../imports/logo.png";
-import { Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Bell, Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -97,7 +97,7 @@ export function AdminMemberCenterPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | MemberStatus>("all");
   const [membershipFilter, setMembershipFilter] = useState("all");
   const [expiryFilter, setExpiryFilter] = useState<"all" | "active" | "expiring" | "expired">("all");
-  const [view, setView] = useState<"members" | "archived" | "matches">("members");
+  const [view, setView] = useState<"members" | "archived" | "matches" | "notifications">("members");
   const [selected, setSelected] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Record<string, any>>(blankMember());
@@ -351,12 +351,16 @@ export function AdminMemberCenterPage() {
   }
 
   return <div style={{ minHeight: "100vh", background: "#f8f5ef", fontFamily: "'Lato', sans-serif" }}>
-    <div style={{padding:16}}><MembershipNotificationStatus /></div>
     <header style={{ background: GREEN, color: "white", borderBottom: `4px solid ${GOLD}` }}><div style={{ maxWidth: 1240, margin: "0 auto", padding: "18px 22px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}><div style={{ display: "flex", alignItems: "center", gap: 14 }}><img src={logo} alt="Anjuman e Araian" style={{ width: 52, height: 52, objectFit: "contain", background: "white", borderRadius: 50, padding: 3 }} /><div><h1 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 23 }}>Member & Approval Center</h1><p style={{ margin: "4px 0 0", color: "rgba(255,255,255,.72)", fontSize: 12 }}>Anjuman-e-Araian Faisalabad</p></div></div><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><Link to="/admin/operations" style={{ color: "white", textDecoration: "none", border: `1px solid ${GOLD}`, padding: "8px 12px", borderRadius: 7, fontWeight: 700, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><Crown size={14} /> Governance & Operations</Link><Link to="/admin" style={{ color: "white", textDecoration: "none", border: "1px solid rgba(255,255,255,.25)", padding: "8px 12px", borderRadius: 7, fontWeight: 700, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14} /> Main Admin Panel</Link></div></div></header>
     <main style={{ maxWidth: 1240, margin: "0 auto", padding: "26px 22px 60px" }}>
-      <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}><button onClick={() => { setView("members"); setSearch(""); }} style={tabButton(view === "members")}><Users size={15} /> Members & Approvals</button>{isSuperAdmin&&<button onClick={() => { setView("archived"); setSearch(""); }} style={tabButton(view === "archived")}><Archive size={15} /> Archived Members</button>}<button onClick={() => { setView("matches"); setSearch(""); }} style={tabButton(view === "matches")}><Heart size={15} /> Matrimonial Match Requests</button></div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}><button onClick={() => { setView("members"); setSearch(""); }} style={tabButton(view === "members")}><Users size={15} /> Members & Approvals</button>{isSuperAdmin&&<button onClick={() => { setView("archived"); setSearch(""); }} style={tabButton(view === "archived")}><Archive size={15} /> Archived Members</button>}<button onClick={() => { setView("matches"); setSearch(""); }} style={tabButton(view === "matches")}><Heart size={15} /> Matrimonial Match Requests</button>
+        <button type="button" aria-pressed={view === "notifications"} onClick={() => setView("notifications")} style={tabButton(view === "notifications")}>
+          <Bell size={15} aria-hidden="true" /> Notifications & Reminders
+        </button>
+      </div>
       {message && <Notice success text={message} />}{error && <Notice text={error} />}
 
+      {view === "notifications" && <MembershipNotificationStatus />}
       {view === "members" && <>
         <div style={{ padding: "10px 13px", border: "1px solid #d7e2da", background: "#f2f8f4", borderRadius: 8, marginBottom: 14, color: "#526059", fontSize: 12, display: "flex", gap: 8, alignItems: "center" }}><Lock size={15} color={GREEN}/><span><b>Record protection:</b> member records are never physically deleted. Only Super Admin can archive them, and every create/update/archive/restore is retained in the permanent audit trail.</span></div>
         <section style={{ display: "grid", gridTemplateColumns: "repeat(8,minmax(0,1fr))", gap: 12, marginBottom: 12 }} className="stats-grid"><Stat label="Total Members" value={members.length} /><Stat label="Pending" value={members.filter((m) => m.status === "pending").length} /><Stat label="Approved" value={members.filter((m) => m.status === "approved").length} /><Stat label="Expiring ≤30 Days" value={members.filter((m) => annualExpiryState(m) === "expiring").length} /><Stat label="Expired / Renewal Due" value={members.filter((m) => annualExpiryState(m) === "expired").length} /><Stat label="Birthdays Today" value={birthdaysToday.length} /><Stat label="Suspended" value={members.filter((m) => m.status === "suspended").length} /><Stat label="Payment Pending" value={members.filter((m) => !["received", "verified", "recorded"].includes(String(m.paymentStatus || ""))).length} /></section>{birthdaysToday.length > 0 && <div style={{ padding: "9px 12px", background: "#fff8e7", border: "1px solid #ead8a4", borderRadius: 8, marginBottom: 20, color: "#6f5a23", fontSize: 11 }}><details><summary style={{cursor:"pointer",fontWeight:700}}>Today's birthdays ({birthdaysToday.length}) · Pakistan time · View all</summary><ul style={{margin:"8px 0",paddingLeft:20,maxHeight:220,overflowY:"auto"}}>{birthdaysToday.map((x,i)=><li key={x.memberNo+"-"+i}>{x.label} · {x.memberNo}</li>)}</ul><p style={{margin:0}}>Birthdays listed here do not confirm email delivery.</p></details></div>}

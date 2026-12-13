@@ -1,3 +1,4 @@
+import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
@@ -8,7 +9,7 @@ import prisma from "../lib/prisma";
 import { hasCurrentRole, requireAdmin, requireWelfareAdmin, requireMember, requireSuperAdmin } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { loginLimiter, registerLimiter } from "../middleware/rateLimiter";
-import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
+import { MASTER_EMAIL, emailConfigured, emailFrame, sendEmail } from "../lib/email";
 import { createReceiptPdf } from "../lib/receiptPdf";
 import { createApplicationPacketPdf, rowsFromRecord } from "../lib/applicationPacketPdf";
 
@@ -20,17 +21,7 @@ function getJwtSecret(): string {
   return secret;
 }
 
-const urlOrBase64 = z.string().refine(
-  (s) => s.startsWith("http") || s.startsWith("/uploads/") || s.startsWith("/api/files/") || s.startsWith("data:image/"),
-  { message: "Must be a valid uploaded file URL" }
-);
-
-const ChildSchema = z.object({
-  fullName: z.string().min(1).max(120),
-  dob: z.string().max(30).optional().default(""),
-  education: z.string().max(150).optional().default(""),
-});
-
+import { RegisterSchema, ChildSchema } from "../lib/registrationSchema";
 function membershipPayment(type: string) {
   const key = String(type || "ordinary").toLowerCase();
   if (["life", "lifetime"].includes(key)) return { category: "Life Membership Fee", amount: 3000, currency: "PKR" };
@@ -38,57 +29,6 @@ function membershipPayment(type: string) {
   if (key === "overseas") return { category: "Overseas Membership Fee", amount: 100, currency: "USD" };
   return { category: "Annual Membership Fee", amount: 1000, currency: "PKR" };
 }
-
-const RegisterSchema = z.object({
-  fullName: z.string().min(2).max(100),
-  fatherName: z.string().min(2).max(100),
-  cnic: z.string().regex(/^\d{5}-\d{7}-\d{1}$/, "CNIC format: 12345-1234567-1"),
-  dob: z.string().min(1),
-  gender: z.enum(["male", "female", "other"]),
-  bloodGroup: z.string().optional().default(""),
-  email: z.string().email(),
-  phone: z.string().regex(/^\+?[0-9\s-]{10,20}$/, "Invalid phone number"),
-  whatsapp: z.string().optional().default(""),
-  whatsappPublic: z.boolean().optional().default(false),
-  address: z.string().min(5).max(300),
-  localArea: z.string().max(150).optional().default(""),
-  city: z.string().min(2).max(100),
-  district: z.string().max(100).optional().or(z.literal("")),
-  province: z.string().min(2).max(100),
-  occupation: z.string().min(2).max(150),
-  education: z.string().min(2).max(150),
-  designation: z.string().max(150).optional().default(""),
-  institutionName: z.string().max(200).optional().default(""),
-  businessName: z.string().max(200).optional().default(""),
-  memberCell: z.enum(["male", "women"]).optional().default("male"),
-  membershipType: z.string().min(1),
-  familyInfoPublic: z.boolean().optional().default(false),
-  referrerMemberId: z.string().uuid().nullable().optional(),
-  photoUrl: urlOrBase64,
-  cnicFrontUrl: urlOrBase64,
-  cnicBackUrl: urlOrBase64,
-  paymentProofUrl: urlOrBase64,
-  paymentSenderName: z.string().trim().max(150).optional(),
-  paymentMethod: z.string().trim().max(100).optional(),
-  paymentReference: z.string().trim().max(200).optional(),
-  additionalPhotos: z.array(urlOrBase64).optional().default([]),
-  children: z.array(ChildSchema).max(20).optional().default([]),
-  familyInfo: z.object({
-    fatherName: z.string().optional(),
-    familyBranch: z.string().optional(),
-    caste: z.string().max(150).optional(),
-    religiousSect: z.string().max(150).optional(),
-    spouseName: z.string().optional(),
-    childrenCount: z.string().optional(),
-    childrenDetails: z.string().optional(),
-    familyContactName: z.string().optional(),
-    familyContactNumber: z.string().optional(),
-    familyCity: z.string().optional(),
-    emergencyContactName: z.string().optional(),
-    emergencyContactNumber: z.string().optional(),
-    emergencyRelationship: z.string().optional(),
-  }).optional(),
-});
 
 const LoginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
@@ -177,16 +117,38 @@ async function appendMemberAudit(memberId: string, action: string, actorInfo: { 
 router.get("/notification-status", requireWelfareAdmin, async (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   try {
-    const ready = await prisma.$queryRaw<Array<{ registration: boolean; profile: boolean }>>`
+    const ready = await prisma.$queryRaw<Array<{ registration: boolean; profile: boolean; upgraded:boolean; interest:boolean }>>`
       SELECT to_regclass('public."RegistrationReminderLedger"') IS NOT NULL AS registration,
-             to_regclass('public."ProfileCompletionReminderLedger"') IS NOT NULL AS profile`;
+             to_regclass('public."ProfileCompletionReminderLedger"') IS NOT NULL AS profile,
+             to_regclass('public."PendingMembershipInterest"') IS NOT NULL AS interest,
+             (SELECT count(*)=2 FROM information_schema.columns WHERE table_schema='public' AND table_name='RegistrationReminderLedger' AND column_name IN ('mailboxFull','attemptHistory')) AS upgraded`;
     const registration = ready[0]?.registration ? await prisma.$queryRaw<Array<{ outcome: string; count: number }>>`
       SELECT "lastOutcome" AS outcome,count(*)::int AS count FROM public."RegistrationReminderLedger" GROUP BY "lastOutcome"` : null;
     const profile = ready[0]?.profile ? await prisma.$queryRaw<Array<{ outcome: string; count: number }>>`
       SELECT "lastOutcome" AS outcome,count(*)::int AS count FROM public."ProfileCompletionReminderLedger" GROUP BY "lastOutcome"` : null;
     const completion = await prisma.$queryRaw<Array<{ status: string; count: number }>>`
       SELECT status,count(*)::int AS count FROM public."FormDraft" WHERE "formType"='membership' GROUP BY status`;
-    res.json({ registration, profile, completion,
+    const stages = await prisma.$queryRaw`
+      SELECT CASE WHEN "submittedAt" IS NOT NULL OR status='submitted' THEN 'Submitted'
+        WHEN status='incomplete' AND "paymentStatus"='pending' AND completion=100 THEN 'Ready to submit'
+        WHEN status='incomplete' AND "paymentStatus"='pending' THEN 'Incomplete' ELSE 'Review' END AS stage,
+        "paymentStatus" AS payment, count(*)::int AS count
+      FROM public."FormDraft" WHERE "formType"='membership' GROUP BY 1,2 ORDER BY 1,2`;
+    const history = ready[0]?.upgraded ? await prisma.$queryRaw`
+      SELECT entry->>'at' AS attempted, entry->>'outcome' AS outcome, count(*)::int AS count
+      FROM public."RegistrationReminderLedger", LATERAL jsonb_array_elements("attemptHistory") entry
+      GROUP BY 1,2 ORDER BY 1 DESC LIMIT 50` : null;
+    const gates = {
+      "Registration ledger upgraded": !!ready[0]?.upgraded,
+      "Profile ledger": !!ready[0]?.profile,
+      "Interest view": !!ready[0]?.interest,
+      "SMTP configured": emailConfigured(),
+      "Cron secret configured": !!process.env.CRON_SECRET,
+      "Draft reminders enabled": process.env.REGISTRATION_REMINDERS_ENABLED==="true",
+      "Interest reminders enabled": process.env.MEMBERSHIP_INTEREST_ENABLED==="true"
+    };
+    res.json({ registration, profile, completion, stages, gates, history,
+      previews: [undefined,34,100].map(progress=>invitation(null,progress).text),
       profileRemindersEnabled: process.env.PROFILE_COMPLETION_REMINDERS_ENABLED === "true",
       evidence: "sent means SMTP accepted, not confirmed inbox delivery; counts describe latest outcomes, not historical attempts" });
   } catch (error) { next(error); }

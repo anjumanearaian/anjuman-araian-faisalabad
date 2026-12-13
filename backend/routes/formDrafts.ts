@@ -1,3 +1,4 @@
+import { draftProgress } from "../lib/registrationSchema";
 import { Router, Request, Response, NextFunction } from "express";
 import prisma from "../lib/prisma";
 import { requireWelfareAdmin, requireMember } from "../middleware/auth";
@@ -155,7 +156,7 @@ router.put("/:formType", requireMember, async (req: Request, res: Response, next
       return void res.status(400).json({ error: "Invalid draft state" });
     }
     const key = { authUserId: userId, formType };
-    const values = { data, currentStep, completion: Math.min(100, Math.max(0, Math.round(completion))),
+    const values = { data, currentStep, completion: formType === "membership" ? draftProgress(data) : Math.min(100, Math.max(0, Math.round(completion))),
       status, paymentStatus, submittedAt: status === "submitted" ? new Date() : null };
     // Conditional writes prevent late autosaves from reopening finalized membership records.
     const draft = await prisma.$transaction(async tx => {
@@ -188,7 +189,7 @@ router.post("/membership", requireMember, async (req, res, next) => {
       SELECT u.id, CASE WHEN ${enabled} THEN now() ELSE NULL END, NOT ${enabled}
       FROM public."AuthUser" u WHERE u.id=${id} AND (NOT ${enabled} OR (u."verifiedAt" IS NOT NULL
         AND NOT EXISTS (SELECT 1 FROM public."Member" m WHERE m."authUserId"=u.id OR lower(m.email)=lower(u.email))
-        AND NOT EXISTS (SELECT 1 FROM public."FormDraft" f WHERE f."authUserId"=u.id AND f."formType"='membership')))
+        AND NOT EXISTS (SELECT 1 FROM public."FormDraft" f WHERE f."authUserId"=u.id AND f."formType"='membership' AND (f.status<>'incomplete' OR f."submittedAt" IS NOT NULL OR f."paymentStatus"<>'pending'))))
       ON CONFLICT ("authUserId") DO UPDATE SET "interestAt"=EXCLUDED."interestAt","optedOut"=EXCLUDED."optedOut"`;
     if (!count) return res.sendStatus(409);
     return res.json({ enabled });
