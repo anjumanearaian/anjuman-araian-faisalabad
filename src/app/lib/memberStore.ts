@@ -131,6 +131,20 @@ export interface HistoricalPaymentRegisterRow {
   id: string; memberNo: string; fullName: string; paymentStatus: string; membershipType: string;
   emailPresent: boolean; hasProof: boolean; hasOnlinePayment: boolean;
   historicalNote: string | null; recordedAt: string | null; recordedBy: string | null;
+  originalReceiptNo: string | null; acknowledgementState: string | null; notificationState: string | null;
+}
+export async function confirmHistoricalReceipt(id:string,data:{receiptNo:string;paidDate:string;amount:number;evidence:string}) {
+  return apiClient<{saved:boolean}>(`/members/${id}/historical-receipt`,{method:"POST",body:JSON.stringify({...data,confirmed:true})});
+}
+export async function downloadHistoricalReceipt(id:string) {
+  const data=await apiClient<{filename:string;pdfBase64:string}>(`/members/${id}/historical-receipt`);
+  const bytes=Uint8Array.from(atob(data.pdfBase64),c=>c.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));
+  const a=document.createElement("a");a.href=url;a.download=data.filename;a.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+export async function sendHistoricalNotice(id:string) {
+  return apiClient<{state:string}>(`/members/${id}/historical-notice`,{method:"POST",body:JSON.stringify({confirmed:true})});
 }
 export async function fetchHistoricalPaymentRegister() {
   return apiClient<{rows: HistoricalPaymentRegisterRow[]}>("/members/historical-payment-register");

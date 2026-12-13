@@ -17,6 +17,9 @@ import {
   updateMember,
   recordHistoricalMembershipPayment,
   fetchHistoricalPaymentRegister,
+  confirmHistoricalReceipt,
+  downloadHistoricalReceipt,
+  sendHistoricalNotice,
   recordHistoricalMembershipBatch,
   type HistoricalPaymentRegisterRow,
   updateMemberStatus,
@@ -436,6 +439,8 @@ function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
   const [loaded,setLoaded]=useState(false);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
+  const [receiptFor,setReceiptFor]=useState<HistoricalPaymentRegisterRow|null>(null);
+  const [receipt,setReceipt]=useState({receiptNo:"",paidDate:"",amount:"",evidence:""});
   const eligible=(r:HistoricalPaymentRegisterRow)=>r.paymentStatus==="pending"&&!r.hasProof&&!r.hasOnlinePayment;
   async function refresh(){
     setBusy(true);setError("");setLoaded(false);setSelected([]);
@@ -454,6 +459,19 @@ function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
     catch(e:any){setError(e?.message||"Historical batch could not be confirmed. Refresh before retrying.");}
     finally{setBusy(false);}
   }
+  async function saveReceipt(){
+    if(!receiptFor||busy||!window.confirm("Confirm this is the ORIGINAL receipt number, date and amount from the old register. No ledger entry will be created."))return;
+    setBusy(true);setError("");setMessage("");
+    try{await confirmHistoricalReceipt(receiptFor.id,{...receipt,amount:Number(receipt.amount)});setReceiptFor(null);setMessage("Original receipt reference saved.");await refresh();}
+    catch(e:any){setError(e?.message||"Receipt reference could not be saved.");}finally{setBusy(false);}
+  }
+  async function documentAction(r:HistoricalPaymentRegisterRow,send:boolean){
+    if(busy)return;
+    if(send&&!window.confirm("Send acknowledgement to the member's matching verified email?"))return;
+    setBusy(true);setError("");setMessage("");
+    try{if(send){const result=await sendHistoricalNotice(r.id);setMessage(result.state.replace(/_/g," ")+"; inbox delivery is not confirmed.");await refresh();}else await downloadHistoricalReceipt(r.id);}
+    catch(e:any){setError(e?.message||"Document action failed.");}finally{setBusy(false);}
+  }
   return <section style={panelStyle}>
     <h2 style={{color:GREEN}}>Historical Membership Payment Register</h2>
     <p style={{fontSize:12,lineHeight:1.6}}>Super Admin only. Approved membership and financial totals stay unchanged. Select only members whose old payment has been confirmed against the historical register. Submitted and Verified cannot be changed here.</p>
@@ -466,7 +484,8 @@ function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
       <button disabled={busy} onClick={()=>setSelected([])} style={secondaryButton}>Clear selection</button>
     </div>
     {error&&<Notice text={error}/>} {message&&<Notice success text={message}/>}
-    <div style={{overflowX:"auto"}}><table style={{width:"100%",minWidth:700,borderCollapse:"collapse"}}><thead><tr>{["Select","Member","Payment","Email on file","Online evidence","Historical audit"].map(v=><th key={v} style={thStyle}>{v}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}><td style={tdStyle}><input type="checkbox" aria-label={"Select "+r.memberNo} checked={selected.includes(r.id)} disabled={busy||!eligible(r)} onChange={e=>setSelected(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))}/></td><td style={tdStyle}>{r.memberNo}<br/>{r.fullName}</td><td style={tdStyle}>{r.paymentStatus}</td><td style={tdStyle}>{r.emailPresent?"Yes":"No"}</td><td style={tdStyle}>{r.hasProof||r.hasOnlinePayment?"Present":"None linked"}</td><td style={tdStyle}>{r.recordedAt?new Date(r.recordedAt).toLocaleString("en-GB",{timeZone:"Asia/Karachi"}):"No new audit event"}{r.recordedBy&&<><br/>{r.recordedBy}</>}{r.historicalNote&&<><br/>{r.historicalNote}</>}</td></tr>)}</tbody></table></div>
+    <div style={{overflowX:"auto"}}><table style={{width:"100%",minWidth:700,borderCollapse:"collapse"}}><thead><tr>{["Select","Member","Payment","Email on file","Online evidence","Historical audit","Original receipt / notice"].map(v=><th key={v} style={thStyle}>{v}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}><td style={tdStyle}><input type="checkbox" aria-label={"Select "+r.memberNo} checked={selected.includes(r.id)} disabled={busy||!eligible(r)} onChange={e=>setSelected(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))}/></td><td style={tdStyle}>{r.memberNo}<br/>{r.fullName}</td><td style={tdStyle}>{r.paymentStatus}</td><td style={tdStyle}>{r.emailPresent?"Yes":"No"}</td><td style={tdStyle}>{r.hasProof||r.hasOnlinePayment?"Present":"None linked"}</td><td style={tdStyle}>{r.recordedAt?new Date(r.recordedAt).toLocaleString("en-GB",{timeZone:"Asia/Karachi"}):"No new audit event"}{r.recordedBy&&<><br/>{r.recordedBy}</>}{r.historicalNote&&<><br/>{r.historicalNote}</>}</td><td style={tdStyle}>{r.originalReceiptNo||"Not confirmed"}{r.paymentStatus==="recorded"&&<div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{r.originalReceiptNo?<><button disabled={busy} style={tinyButton} onClick={()=>void documentAction(r,false)}>PDF</button><button disabled={busy||!!r.notificationState||!r.emailPresent} style={tinyButton} onClick={()=>void documentAction(r,true)}>Send email</button></>:<button disabled={busy} style={tinyButton} onClick={()=>{setReceiptFor(r);setReceipt({receiptNo:"",paidDate:"",amount:"",evidence:""});}}>Confirm old receipt</button>}</div>}{r.notificationState?.replace(/_/g," ")}</td></tr>)}</tbody></table></div>
+    {receiptFor&&<section style={{...panelStyle,marginTop:12}}><h3>Original receipt · {receiptFor.memberNo}</h3><label>Original receipt number<input value={receipt.receiptNo} onChange={e=>setReceipt(v=>({...v,receiptNo:e.target.value}))} style={fieldStyle}/></label><label>Original payment date<input type="date" value={receipt.paidDate} onChange={e=>setReceipt(v=>({...v,paidDate:e.target.value}))} style={fieldStyle}/></label><label>Original PKR amount<input type="number" min="0.01" step="0.01" value={receipt.amount} onChange={e=>setReceipt(v=>({...v,amount:e.target.value}))} style={fieldStyle}/></label><label>Old register evidence<input value={receipt.evidence} onChange={e=>setReceipt(v=>({...v,evidence:e.target.value}))} style={fieldStyle}/></label><button disabled={busy||!receipt.receiptNo.trim()||!receipt.paidDate||!(Number(receipt.amount)>0)||receipt.evidence.trim().length<5} onClick={()=>void saveReceipt()} style={primaryButton}>Save confirmed original reference</button> <button disabled={busy} onClick={()=>setReceiptFor(null)} style={secondaryButton}>Cancel</button></section>}
     {busy&&<p role="status">Loading or saving…</p>}{loaded&&!visible.length&&<p>No matching records.</p>}
     <label style={{display:"block",marginTop:16}}>Old register reference / confirmation note<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={500} style={{...fieldStyle,width:"100%",minHeight:76}}/></label>
     <button disabled={busy||!loaded||selected.length===0||selected.length>200||note.trim().length<5} onClick={()=>void save()} style={primaryButton}>Record {selected.length} selected historical payments</button>
