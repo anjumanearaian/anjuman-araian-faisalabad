@@ -72,3 +72,33 @@ Before activation retain the encrypted verified backup, independent receipt, sou
 
 ## Updated branch verification
 Implementation commit: 9ce784d279613a93e2d296cceed35fc2b6d00dd6. PR remains Draft, open and unmerged. GitHub confirms mergeable=true; recursive tree comparison preserves every unchanged main file. New-head locked/build, completion, SEO and isolated-ledger checks were in progress when inspected; Vercel Preview Comments succeeded. This report commit does not authorize release. No completed ZIP or durable binary URL is available.
+
+## Latest provider verification, 13 December 2026
+This addendum supersedes the older pending baseline statements below where stated. GOV-01/02/05/09/10/11/12.
+
+- PR #77 now has head 9ce784d279613a93e2d296cceed35fc2b6d00dd6, base feaaffb9ee9220c9e15da531b1a7ae4fc580f23a, is mergeable and remains Draft. Its earlier conflict is resolved in that existing revision. No duplicate conflict-resolution commit was made.
+- Five checks on that exact head completed successfully: locked invariants/auth/build, synthetic-completion, isolated-profile-ledger, SEO and Vercel Preview Comments. See [exact-head checks](https://github.com/anjumanearaian/anjuman-araian-faisalabad/commit/9ce784d279613a93e2d296cceed35fc2b6d00dd6/checks). These checks do not establish Windows installation, Docker execution, a real production restore, mailbox delivery or independent release signoff.
+- Vercel's lookup of the actual custom domain anjumanearaian.org resolves to READY production deployment dpl_7n1LtPePaqr5PwkaNYyxEpnVaESJ at feaaffb9ee9220c9e15da531b1a7ae4fc580f23a. The reported aliases include the apex and www domains. This verifies provider alias metadata, not an authenticated browser acceptance test or actual rollback rehearsal.
+- Current project environment metadata was read with decrypt=false. Production SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD and EMAIL_FROM keys exist. REGISTRATION_REMINDERS_ENABLED, MEMBERSHIP_INTEREST_ENABLED, VITE_MEMBERSHIP_INTEREST_ENABLED, PROFILE_COMPLETION_REMINDERS_ENABLED and CRON_SECRET keys are absent from the returned list (hiddenProductionEnvCount=0). Secret values were not retrieved. Existing deployment environment snapshots and actual runtime status still require separate controlled verification; current project configuration is not proof of a deployment's historical settings.
+- Read-only SQL in connected Supabase project xtbxxqivmzadomabtjzv returned NULL for both public.RegistrationReminderLedger and public.ProfileCompletionReminderLedger and the public.PendingMembershipInterest view. Those objects are absent in this connected database. The live Prisma connection target still needs safe private confirmation; connection precedence remains POSTGRES_PRISMA_URL, POSTGRES_URL, DATABASE_URL. Do not install SQL in a project merely because it is the only connected project.
+- A read-only aggregate FormDraft check found the old chat snapshot is not a reliable current send list. Counts are intentionally withheld from this public report. Never treat draft count as consented eligible recipient count. No names, addresses, private form contents or individual records were retrieved.
+- Public-schema metadata reports zero unvalidated foreign-key constraints. This narrow catalog check does not certify row reconciliation, financial balances, backup integrity, permissions or restoration.
+- Main already imports and renders MembershipNotificationStatus inside AdminMemberCenterPage. Its server endpoint /members/notification-status uses requireWelfareAdmin and private,no-store; it returns aggregate latest outcomes and distinguishes SMTP acceptance from confirmed delivery. The current component exposes only the profile activation flag, not all registration/interest/SMTP/scheduler gates, and has no editable-template/preview/history/manual-follow-up controls. Source presence does not prove authorized browser visibility or full requested acceptance.
+- Existing PR #79 contains the notification-tab layout change. It is separate open work and must be reconciled within the consolidated reviewed release rather than duplicated.
+- The repository Releases endpoint returned an empty list. No published GitHub Release ZIP or permanent asset URL was verified.
+- This turn performed evidence reconciliation only. It did not add feature code, install software, run full app/recovery suites, send mail, change provider configuration or deploy. The next development workstation must implement the remaining source gaps and run the mandatory recovery gates; approval alone cannot substitute for that work.
+
+### Updated acceptance decisions
+| Requirement | Current decision |
+|---|---|
+| PR #77 conflict resolution | VERIFIED PASS for current mergeability metadata; independent diff review still required |
+| Exact-head existing CI | VERIFIED PASS at 9ce784d; evidence linked above |
+| Domain-to-production SHA | VERIFIED PASS for Vercel provider alias metadata |
+| Connected database reminder objects | VERIFIED FAIL: required two ledgers and interest view absent |
+| Current project activation configuration | VERIFIED FAIL: required reminder flags and CRON_SECRET absent |
+| SMTP key presence | VERIFIED PASS for names only; send and delivery UNVERIFIED |
+| Authorized dashboard/full follow-up controls | PARTIALLY COMPLETE at source; production browser acceptance UNVERIFIED |
+| Real encrypted backup and isolated restoration | BLOCKED / UNVERIFIED; no recovery certificate exists |
+| Published full Windows ZIP/permanent asset | BLOCKED; no Release assets verified |
+| Production activation and Issue #68 closure | FAIL / NOT READY |
+
