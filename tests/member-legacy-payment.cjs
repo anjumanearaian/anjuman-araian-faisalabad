@@ -7,8 +7,10 @@ assert.match(action,/requireAdmin/); assert.match(action,/FOR UPDATE/); assert.m
 const sql=read("backend/prisma/migrations/20261214013000_member_legacy_recorded/migration.sql");
 assert.match(sql,/pg_current_xact_id/); assert.match(sql,/adm."role" = a."actorRole"/); assert.match(sql,/Final payment verification requires Finance approval/);
 const ui=read("src/app/pages/AdminMemberCenterPage.tsx"); assert.match(ui,/recordHistoricalMembershipPayment\(selected.id/); assert.match(ui,/recordHistoricalMembershipPayment\(m.id/);
-console.log("Historical payment source contract passed; no runtime verification claimed.");
+assert.match(sql,/\$\$ LANGUAGE plpgsql/);
 
 const batch=routes.split('router.post("/historical-payment-register/record"')[1].split('router.patch("/:id/recorded-payment"')[0]; assert.match(batch,/requireSuperAdmin/); assert.match(batch,/FOR UPDATE OF m/); assert.match(batch,/m\."paymentStatus"='pending'/); assert.doesNotMatch(batch,/financeTransaction|revenueRecord|sendEmail/); assert.match(routes,/router.get\("\/historical-payment-register", requireSuperAdmin/);
 
 const receipt=routes.split('router.post("/:id/historical-receipt"')[1].split('async function historicalAcknowledgement')[0]; assert.match(receipt,/requireSuperAdmin/); assert.match(receipt,/pg_advisory_xact_lock/); assert.match(receipt,/historical_receipt_reference_confirmed/); assert.doesNotMatch(receipt,/financeTransaction\.create|revenueRecord\.create/); assert.match(routes,/router.post\("\/:id\/historical-notice",requireSuperAdmin/);
+
+console.log("Historical payment source contract passed; database test runs separately.");

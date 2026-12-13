@@ -67,4 +67,4 @@ BEGIN
 
   RETURN NEW;
 END;
-$ LANGUAGE plpgsql SET search_path TO public, pg_temp;
+$$ LANGUAGE plpgsql SET search_path TO public, pg_temp;

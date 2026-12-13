@@ -5,3 +5,6 @@ GOV-01/03/04/05/09/11/12. Source candidate, no production changes. Authorized ad
 
 
 Historical acknowledgement candidate: Super Admin confirms original receipt no/date/PKR amount/register evidence. Immutable audit, serialized confirmation, conflict checks against existing ledger and legacy receipts. PDF explicitly acknowledges previous payment, does not allocate any finance serial. Individual explicit email requires matching verified account email and one recorded attempt; uncertain delivery locked for review. Dashboard counts are informational; no direct officer email until a verified official recipient is configured. Old paper register and exact original serials are not present in supplied data. ASCII-only legacy PDF rejects unsupported names instead of corrupting them. No actual receipt or email issued. Full runtime tests and production recovery gate pending.
+
+
+QA follow-up: fixed a malformed SQL dollar-quote terminator missed by generic CI. Added explicit source contract execution and a disposable PostgreSQL fixture that executes the migration and validates authorized and denied transitions, existing finance guard, and unrelated Business/Matrimonial controls. A successful generic build alone does not establish database migration readiness. No production SQL executed.
