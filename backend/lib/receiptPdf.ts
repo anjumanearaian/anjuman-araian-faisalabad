@@ -7,6 +7,7 @@ type ReceiptData = {
   amount: number;
   paymentStatus?: string;
   reference?: string | null;
+  historicalRecordedAt?: Date | string;
 };
 
 const esc = (value: unknown) => String(value ?? "")
@@ -25,7 +26,8 @@ export function createReceiptPdf(data: ReceiptData): Buffer {
   const dateText = Number.isNaN(date.getTime()) ? String(data.date) : date.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
   const lines = [
     ["Receipt No", data.receiptNo],
-    ["Date", dateText],
+    [data.historicalRecordedAt ? "Original payment date" : "Date", dateText],
+    ...(data.historicalRecordedAt ? [["Digital recording date", new Date(data.historicalRecordedAt).toLocaleDateString("en-GB",{timeZone:"Asia/Karachi"})]] : []),
     ["Received From", data.payerName],
     ...(data.memberNo ? [["Member No", data.memberNo]] : []),
     ["For", data.itemName],
@@ -37,7 +39,7 @@ export function createReceiptPdf(data: ReceiptData): Buffer {
   const commands: string[] = [];
   commands.push("0.102 0.302 0.180 rg 0 755 595 87 re f");
   commands.push("1 1 1 rg BT /F2 22 Tf 52 798 Td (ANJUMAN-E-ARAIAN FAISALABAD) Tj ET");
-  commands.push("0.82 0.66 0.29 rg BT /F2 12 Tf 52 777 Td (OFFICIAL PAYMENT RECEIPT) Tj ET");
+  commands.push(data.historicalRecordedAt ? "0.82 0.66 0.29 rg BT /F2 12 Tf 52 777 Td (HISTORICAL PAYMENT ACKNOWLEDGEMENT) Tj ET" : "0.82 0.66 0.29 rg BT /F2 12 Tf 52 777 Td (OFFICIAL PAYMENT RECEIPT) Tj ET");
   commands.push("0.12 0.12 0.12 rg");
   commands.push(`BT /F2 18 Tf 52 720 Td (Payment Receipt) Tj ET`);
   commands.push("0.82 0.66 0.29 RG 1.5 w 52 706 m 543 706 l S");
@@ -51,7 +53,7 @@ export function createReceiptPdf(data: ReceiptData): Buffer {
   }
 
   commands.push("0.95 0.97 0.95 rg 52 165 491 74 re f");
-  commands.push("0.10 0.30 0.18 rg BT /F2 11 Tf 68 213 Td (Payment recorded in the Anjuman accounting system.) Tj ET");
+  commands.push(data.historicalRecordedAt ? "0.10 0.30 0.18 rg BT /F2 11 Tf 68 213 Td (Previously paid. No new payment or ledger credit.) Tj ET" : "0.10 0.30 0.18 rg BT /F2 11 Tf 68 213 Td (Payment recorded in the Anjuman accounting system.) Tj ET");
   commands.push("0.30 0.35 0.31 rg BT /F1 9 Tf 68 191 Td (This computer-generated receipt is valid without a manual signature.) Tj ET");
   commands.push("0.35 0.35 0.35 rg BT /F1 8 Tf 52 70 Td (Anjuman-e-Araian Faisalabad | Official Community Platform) Tj ET");
 

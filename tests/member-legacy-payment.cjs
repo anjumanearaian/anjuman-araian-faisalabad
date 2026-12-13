@@ -1,0 +1,20 @@
+// Source-level contract checks only; run real DB/API tests in isolated staging.
+const fs = require("node:fs"), assert = require("node:assert/strict");
+const read = p => fs.readFileSync(p, "utf8");
+const routes=read("backend/routes/members.ts");
+const action=routes.split('router.patch("/:id/recorded-payment"')[1].split('router.patch("/:id",')[0];
+assert.match(action,/requireAdmin/); assert.match(action,/FOR UPDATE/); assert.match(action,/historical_payment_recorded/); assert.match(action,/PaymentSubmission/); assert.doesNotMatch(action,/financeTransaction|revenueRecord|sendEmail/);
+const sql=read("backend/prisma/migrations/20261214013000_member_legacy_recorded/migration.sql");
+assert.match(sql,/pg_current_xact_id/); assert.match(sql,/adm."role" = a."actorRole"/); assert.match(sql,/Final payment verification requires Finance approval/);
+const ui=read("src/app/pages/AdminMemberCenterPage.tsx"); assert.match(ui,/recordHistoricalMembershipPayment\(selected.id/); assert.match(ui,/recordHistoricalMembershipPayment\(m.id/);
+assert.match(sql,/\$\$ LANGUAGE plpgsql/);
+
+const batch=routes.split('router.post("/historical-payment-register/record"')[1].split('router.patch("/:id/recorded-payment"')[0]; assert.match(batch,/requireSuperAdmin/); assert.match(batch,/FOR UPDATE OF m/); assert.match(batch,/m\."paymentStatus"='pending'/); assert.doesNotMatch(batch,/financeTransaction|revenueRecord|sendEmail/); assert.match(routes,/router.get\("\/historical-payment-register", requireSuperAdmin/);
+
+const receipt=routes.split('router.post("/:id/historical-receipt"')[1].split('async function historicalAcknowledgement')[0]; assert.match(receipt,/requireSuperAdmin/); assert.match(receipt,/pg_advisory_xact_lock/); assert.match(receipt,/historical_receipt_reference_confirmed/); assert.doesNotMatch(receipt,/financeTransaction\.create|revenueRecord\.create/); assert.match(routes,/router.post\("\/:id\/historical-notice",requireSuperAdmin/);
+
+console.log("Historical payment source contract passed; database test runs separately.");
+
+assert.match(routes,/router.get\("\/:id\/historical-receipt-print",requireSuperAdmin/); const store=read("src/app/lib/memberStore.ts"); assert.match(store,/el.textContent=value/); assert.match(read("backend/routes/finance.ts"),/historicalReceiptReferences/); assert.match(read("backend/routes/finance.ts"),/historicalNoticesAccepted/);
+
+const financeNotice=routes.split('router.post("/historical-payment-register/finance-notice"')[1].split("// Bulk confirmation")[0]; assert.match(financeNotice,/requireSuperAdmin/); assert.match(financeNotice,/verifiedAt/); assert.match(financeNotice,/historical_finance_notice_started/); assert.doesNotMatch(financeNotice,/financeTransaction|revenueRecord/);

@@ -444,6 +444,8 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const tier = tiers.find((t: any) => String(t.type) === current.membershipType) || defaultTiers.find((t) => t.type === current.membershipType) || defaultTiers[0];
     const amount = parseAmount(tier?.fee || "0");
     const isRenewal = status === "approved" && current.status === "expired";
+    const historicalPayment = current.paymentStatus === "recorded";
+    if (historicalPayment && isRenewal) return void res.status(409).json({ error: "A historical payment cannot renew an expired membership. Verify the renewal separately." });
     const renewalStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const reference = isRenewal ? `membership:${current.id}:renewal:${renewalStamp}` : `membership:${current.id}`;
     const receiptNo = isRenewal ? `AAF-RCP-${current.memberNo}-R${renewalStamp}` : `AAF-RCP-${current.memberNo}`;
@@ -455,7 +457,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, membershipType: true, paymentStatus: true, createdAt: true, approvedAt: true }
       });
       let receipt: any = null;
-      if (status === "approved") {
+      if (status === "approved" && !historicalPayment) {
         receipt = await tx.revenueRecord.upsert({
           where: { reference },
           update: { customerName: current.fullName, itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), receiptNo },
@@ -506,7 +508,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           result.member.email,
           status === "approved" ? (isRenewal ? "Your membership has been renewed" : "Your membership is approved") : "Membership application update",
           emailFrame(status === "approved" ? (isRenewal ? "Membership renewed" : "Membership approved") : "Application update", status === "approved"
-            ? `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>Your approved membership form and official receipt are attached to this email.</p>`
+            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>Your approved membership form and official receipt are attached to this email.</p>`
             : `<p>Dear ${result.member.fullName},</p><p>Your membership/application status is now <strong>${status}</strong>. ${rejectionReason || "Please contact the office for details."}</p>`),
           approvalAttachments,
         );
@@ -514,7 +516,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           await sendEmail(
             MASTER_EMAIL,
             `Membership approved · ${result.member.memberNo} · ${result.member.fullName}`,
-            emailFrame("Membership approval recorded", `<p><strong>${result.member.fullName}</strong> has been approved.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Payment status: <strong>${result.member.paymentStatus}</strong><br>Approval date: <strong>${new Date(result.member.approvedAt || new Date()).toLocaleString("en-GB")}</strong></p><p>The approved form and receipt are attached for the official record.</p>`),
+            emailFrame("Membership approval recorded", `<p><strong>${result.member.fullName}</strong> has been approved.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Payment status: <strong>${result.member.paymentStatus}</strong><br>Approval date: <strong>${new Date(result.member.approvedAt || new Date()).toLocaleString("en-GB")}</strong></p><p>${historicalPayment ? "The approved form is attached. No new payment receipt was issued." : "The approved form and receipt are attached for the official record."}</p>`),
             approvalAttachments,
           );
         }
@@ -582,6 +584,248 @@ router.patch("/:id/restore", requireSuperAdmin, async (req: Request, res: Respon
   } catch (err) { next(err); }
 });
 
+// GOV-01/03/04/05/09/12: protected classification register; no ledger posting.
+router.get("/historical-payment-register", requireSuperAdmin, async (_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    const rows = await prisma.$queryRaw<Array<{
+      id: string; memberNo: string; fullName: string; paymentStatus: string; membershipType: string;
+      emailPresent: boolean; hasProof: boolean; hasOnlinePayment: boolean;
+      historicalNote: string | null; recordedAt: Date | null; recordedBy: string | null;
+      originalReceiptNo: string | null; acknowledgementState: string | null; notificationState: string | null;
+    }>>`
+      SELECT m.id,m."memberNo",m."fullName",m."paymentStatus",m."membershipType",
+        length(trim(coalesce(m.email,'')))>0 AS "emailPresent",
+        length(trim(coalesce(m."paymentProofUrl",'')))>0 AS "hasProof",
+        EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership'
+          AND p."sourceRecordId"=m.id AND p.status IN ('pending','approved')) AS "hasOnlinePayment",
+        a.reason AS "historicalNote",a."createdAt" AS "recordedAt",a."actorName" AS "recordedBy",
+        doc."afterData"->>'receiptNo' AS "originalReceiptNo", doc.action AS "acknowledgementState", delivery.action AS "notificationState"
+      FROM "Member" m LEFT JOIN LATERAL (
+        SELECT reason,"createdAt","actorName" FROM "MemberAuditLog"
+        WHERE "memberId"=m.id AND action='historical_payment_recorded'
+        ORDER BY "createdAt" DESC,id DESC LIMIT 1
+      ) a ON true
+      LEFT JOIN LATERAL (SELECT action,"afterData" FROM "MemberAuditLog" WHERE "memberId"=m.id AND action='historical_receipt_reference_confirmed' ORDER BY "createdAt" DESC,id DESC LIMIT 1) doc ON true
+      LEFT JOIN LATERAL (SELECT action FROM "MemberAuditLog" WHERE "memberId"=m.id AND action IN ('historical_notice_started','historical_notice_accepted','historical_notice_rejected','historical_notice_uncertain') ORDER BY "createdAt" DESC,id DESC LIMIT 1) delivery ON true
+      WHERE NOT m."isArchived" AND m.status='approved' ORDER BY m."memberNo",m.id
+    `;
+    res.json({ rows });
+  } catch (err) { next(err); }
+});
+
+// GOV-04/05/09/12: immutable evidence of an ORIGINAL receipt, not a new ledger entry.
+// The old paper sequence is not known to this system; no synthetic number is allocated.
+const HistoricalReceiptSchema = z.object({
+  receiptNo: z.string().trim().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/),
+  paidDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  amount: z.number().positive().max(1000000000).refine(n=>Math.abs(n*100-Math.round(n*100))<0.0001),
+  evidence: z.string().trim().min(5).max(500),
+  confirmed: z.literal(true)
+});
+function historicalReceiptDate(value:string) {
+  const date=new Date(value+"T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===value && date<=new Date();
+}
+router.post("/:id/historical-receipt", requireSuperAdmin, async(req,res,next)=>{
+  try {
+    const id=String(req.params.id), parsed=HistoricalReceiptSchema.safeParse(req.body);
+    if(!parsed.success||!historicalReceiptDate(parsed.data.paidDate))return void res.status(400).json({error:"Provide the actual original receipt number, payment date, PKR amount and register evidence."});
+    const who=await adminActor(req), data=parsed.data;
+    if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
+    const ok=await prisma.$transaction(async tx=>{
+      // Serialize original-receipt confirmations; do not touch the live ledger sequence.
+      await tx.$queryRaw`SELECT 1::int AS locked FROM (SELECT pg_advisory_xact_lock(681401)) q`;
+      const [member]=await tx.$queryRaw<Array<{eligible:boolean}>>`SELECT (NOT "isArchived" AND status='approved' AND "paymentStatus"='recorded') AS eligible FROM "Member" WHERE id=${id} FOR UPDATE`;
+      if(!member?.eligible)return false;
+      const [conflict]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT (
+        EXISTS(SELECT 1 FROM "MemberAuditLog" WHERE action='historical_receipt_reference_confirmed' AND ("memberId"=${id} OR lower("afterData"->>'receiptNo')=lower(${data.receiptNo})))
+        OR EXISTS(SELECT 1 FROM "RevenueRecord" WHERE lower("receiptNo")=lower(${data.receiptNo}) AND reference IS DISTINCT FROM ('membership:'||${id}))
+        OR EXISTS(SELECT 1 FROM "FinanceTransaction" WHERE lower("receiptNo")=lower(${data.receiptNo}) AND "memberId" IS DISTINCT FROM ${id})
+      ) AS "exists"`;
+      if(conflict?.exists)return false;
+      // If an existing same-number digital receipt is present, its amount and date must agree.
+      const [mismatch]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT (
+        EXISTS(SELECT 1 FROM "RevenueRecord" WHERE lower("receiptNo")=lower(${data.receiptNo}) AND (amount IS DISTINCT FROM ${data.amount} OR date::date IS DISTINCT FROM ${data.paidDate}::date))
+        OR EXISTS(SELECT 1 FROM "FinanceTransaction" WHERE lower("receiptNo")=lower(${data.receiptNo}) AND (amount IS DISTINCT FROM ${data.amount} OR "transactionDate"::date IS DISTINCT FROM ${data.paidDate}::date OR status<>'posted'))
+      ) AS "exists"`;
+      if(mismatch?.exists)return false;
+      await tx.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorName","actorRole",reason,"afterData") VALUES (${id},'historical_receipt_reference_confirmed',${who.id},${who.name},${who.role},${data.evidence},${JSON.stringify({receiptNo:data.receiptNo,paidDate:data.paidDate,amount:data.amount})}::jsonb)`;
+      return true;
+    });
+    if(!ok)return void res.status(409).json({error:"Record not eligible, original number already confirmed, or existing receipt details conflict. Review; no financial change was made."});
+    res.json({saved:true});
+  }catch(err){next(err);}
+});
+async function historicalAcknowledgementData(id:string){
+  const rows=await prisma.$queryRaw<Array<{memberNo:string;fullName:string;email:string;verifiedEmail:string|null;receiptNo:string;paidDate:string;amount:string;recordedAt:Date}>>`
+    SELECT m."memberNo",m."fullName",m.email,
+      CASE WHEN au."verifiedAt" IS NOT NULL AND lower(trim(au.email))=lower(trim(m.email)) THEN au.email END AS "verifiedEmail",
+      a."afterData"->>'receiptNo' AS "receiptNo",a."afterData"->>'paidDate' AS "paidDate",a."afterData"->>'amount' AS amount,
+      COALESCE((SELECT max(b."createdAt") FROM "MemberAuditLog" b WHERE b."memberId"=m.id AND b.action='historical_payment_recorded'),a."createdAt") AS "recordedAt"
+    FROM "Member" m JOIN "MemberAuditLog" a ON a."memberId"=m.id AND a.action='historical_receipt_reference_confirmed'
+    LEFT JOIN "AuthUser" au ON au.id=m."authUserId"
+    WHERE m.id=${id} AND NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded' LIMIT 1`;
+  return rows[0] || null;
+}
+async function historicalAcknowledgement(id:string){
+  const row=await historicalAcknowledgementData(id);
+  if(!row)return null;
+  // The existing PDF renderer is ASCII-only: reject unsupported names instead of corrupting them.
+  if(!/^[\x20-\x7E]+$/.test(row.fullName)||!/^[\x20-\x7E]+$/.test(row.memberNo))return null;
+  const pdf=createReceiptPdf({receiptNo:row.receiptNo,date:row.paidDate+"T00:00:00Z",payerName:row.fullName,memberNo:row.memberNo,itemName:"Membership fee previously received",amount:Number(row.amount),paymentStatus:"Recorded - previously paid",historicalRecordedAt:row.recordedAt});
+  return {row,pdf};
+}
+// Unicode-capable browser print uses structured data and safe text rendering.
+router.get("/:id/historical-receipt-print",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    res.setHeader("Cache-Control","private, no-store");
+    const row=await historicalAcknowledgementData(String(req.params.id));
+    if(!row)return void res.status(409).json({error:"Original receipt details must be confirmed first."});
+    res.json({memberNo:row.memberNo,fullName:row.fullName,receiptNo:row.receiptNo,paidDate:row.paidDate,amount:row.amount,recordedAt:row.recordedAt});
+  }catch(err){next(err);}
+});
+router.get("/:id/historical-receipt",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    res.setHeader("Cache-Control","private, no-store");
+    const result=await historicalAcknowledgement(String(req.params.id));
+    if(!result)return void res.status(409).json({error:"Original receipt details are missing or the name requires a Unicode-capable PDF renderer."});
+    res.json({filename:"Historical-Payment-Acknowledgement.pdf",pdfBase64:result.pdf.toString("base64")});
+  }catch(err){next(err);}
+});
+// Explicit per-member send, never a side effect of marking Recorded.
+// An uncertain SMTP attempt is locked against repeat sends pending manual review.
+router.post("/:id/historical-notice",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    if(req.body?.confirmed!==true)return void res.status(400).json({error:"Explicit delivery confirmation is required."});
+    const id=String(req.params.id),who=await adminActor(req);
+    if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
+    const result=await historicalAcknowledgement(id);
+    if(!result||!result.row.verifiedEmail)return void res.status(409).json({error:"Original receipt and a matching verified account email are required."});
+    if(!emailConfigured())return void res.status(409).json({error:"Email service is not configured."});
+    const reserved=await prisma.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT id FROM "Member" WHERE id=${id} FOR UPDATE`;
+      const [existing]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "MemberAuditLog" WHERE "memberId"=${id} AND action='historical_notice_started') AS "exists"`;
+      if(existing?.exists)return false;
+      await appendMemberAudit(id,"historical_notice_started",who,"Explicit Super Admin delivery request",tx);
+      return true;
+    });
+    if(!reserved)return void res.status(409).json({error:"A delivery attempt already exists. Review audit before any retry."});
+    let state="historical_notice_uncertain";
+    try{
+      const delivery=await sendEmail(result.row.verifiedEmail,"Confirmation of previously received membership payment",emailFrame("Historical membership payment acknowledgement","<p>Your earlier membership fee has been recorded in the digital register. No new payment is required for that fee. The acknowledgement of the original receipt is attached.</p>"),[{filename:"Historical-Payment-Acknowledgement.pdf",content:result.pdf,contentType:"application/pdf"}]);
+      state=delivery.sent?"historical_notice_accepted":"historical_notice_rejected";
+    }catch{}
+    await appendMemberAudit(id,state,who,"SMTP outcome only; not proof of inbox delivery");
+    res.json({state});
+  }catch(err){next(err);}
+});
+
+// GOV-04/05/09/12: notify the active verified Finance Officer, without sending member details.
+// Explicit Super Admin action; one aggregate notification per historical event set.
+router.post("/historical-payment-register/finance-notice",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    if(req.body?.confirmed!==true)return void res.status(400).json({error:"Confirm the finance notification first."});
+    const who=await adminActor(req);
+    if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
+    if(!emailConfigured())return void res.status(409).json({error:"Email service is not configured."});
+    const reserved=await prisma.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT 1::int AS locked FROM (SELECT pg_advisory_xact_lock(681402)) q`;
+      const officers=await tx.$queryRaw<Array<{id:string;email:string}>>`
+        SELECT DISTINCT m.id,au.email FROM "OrganizationAssignment" a
+        JOIN "Member" m ON m.id=a."memberId" JOIN "AuthUser" au ON au.id=m."authUserId"
+        WHERE a."isActive" AND lower(trim(a.role)) IN ('finance secretary','finance officer','finance_secretary','finance_officer','assistant finance secretary','assistant_finance_secretary')
+          AND m.status='approved' AND NOT m."isArchived" AND au."verifiedAt" IS NOT NULL
+          AND length(trim(au.email))>0 AND lower(trim(au.email))=lower(trim(m.email))`;
+      if(officers.length!==1)return {kind:"officer_unavailable" as const};
+      const rows=await tx.$queryRaw<Array<{id:string}>>`
+        SELECT m.id FROM "Member" m WHERE NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded'
+          AND EXISTS(SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_payment_recorded')
+          AND NOT EXISTS(SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_finance_notice_started')
+        ORDER BY m.id FOR UPDATE OF m`;
+      if(!rows.length)return {kind:"nothing_new" as const};
+      for(const row of rows)await appendMemberAudit(row.id,"historical_finance_notice_started",who,"Aggregate finance intimation reserved",tx);
+      return {kind:"reserved" as const,ids:rows.map(row=>row.id),email:officers[0].email};
+    },{timeout:60000});
+    if(reserved.kind==="officer_unavailable")return void res.status(409).json({error:"Exactly one active Finance Officer with a matching verified email is required. Check governance assignments."});
+    if(reserved.kind==="nothing_new")return void res.json({state:"nothing_new",count:0});
+    let state="historical_finance_notice_uncertain";
+    try{
+      const result=await sendEmail(reserved.email,"Historical membership payment intimation",emailFrame("Historical membership payment intimation",`<p>${reserved.ids.length} previously paid membership record(s) have been marked Recorded. This is an information-only update: no new funds, ledger entries or receipt serials were created.</p><p>Review the protected Finance Dashboard for the updated counts.</p>`));
+      state=result.sent?"historical_finance_notice_accepted":"historical_finance_notice_rejected";
+    }catch{}
+    await prisma.$transaction(async tx=>{
+      for(const id of reserved.ids)await appendMemberAudit(id,state,who,"Aggregate SMTP outcome; inbox delivery not confirmed",tx);
+    },{timeout:60000});
+    res.json({state,count:reserved.ids.length});
+  }catch(err){next(err);}
+});
+
+// Bulk confirmation is explicit, Super Admin only, limited to the selected
+// currently pending approved members. Any conflict rolls back the entire batch.
+router.post("/historical-payment-register/record", requireSuperAdmin, async (req, res, next) => {
+  try {
+    const parsed = z.object({
+      ids: z.array(z.string().uuid()).min(1).max(200),
+      confirmedHistorical: z.literal(true),
+      reason: z.string().trim().min(5).max(500),
+    }).safeParse(req.body);
+    if (!parsed.success || new Set(parsed.data.ids).size !== parsed.data.ids.length)
+      return void res.status(400).json({error:"Select unique member records and confirm the historical payment register."});
+    const who = await adminActor(req);
+    if (!who.id || who.role !== "super_admin") return void res.status(403).json({error:"Super Admin access required."});
+    const ids = [...parsed.data.ids].sort();
+    const result = await prisma.$transaction(async tx => {
+      // Acquire locks in a stable order; no updates until every row passes.
+      for (const id of ids) {
+        const [row] = await tx.$queryRaw<Array<{eligible: boolean}>>`
+          SELECT (NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='pending'
+            AND length(trim(coalesce(m."paymentProofUrl",'')))=0
+            AND NOT EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership'
+              AND p."sourceRecordId"=m.id AND p.status IN ('pending','approved'))) AS eligible
+          FROM "Member" m WHERE m.id=${id} FOR UPDATE OF m
+        `;
+        if (!row?.eligible) return { conflict: true, count: 0 };
+      }
+      for (const id of ids) {
+        await appendMemberAudit(id,"historical_payment_recorded",who,parsed.data.reason,tx);
+        await tx.member.update({where:{id},data:{paymentStatus:"recorded"}});
+      }
+      return {conflict:false,count:ids.length};
+    }, {timeout: 60000});
+    if (result.conflict) return void res.status(409).json({error:"One or more selected records changed or are not eligible. No batch changes were saved. Refresh and review."});
+    res.json({count:result.count});
+  } catch (err) { next(err); }
+});
+
+// GOV-01/03/04/05/09: historical status only; no posting or new receipt.
+router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id);
+    const parsed = z.object({ confirmedHistorical: z.literal(true), reason: z.string().trim().min(5).max(500) }).safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Confirm the fee was paid before the online system and enter a short register reference or note." });
+    const who = await adminActor(req);
+    if (!who.id || !["admin", "super_admin"].includes(who.role)) return void res.status(403).json({ error: "Admin access required." });
+    const result = await prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<Array<{ id: string; paymentStatus: string; isArchived: boolean; status: string }>>`SELECT "id","paymentStatus","isArchived","status" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
+      if (!current) return { code: 404, error: "Member not found." };
+      if (current.isArchived || current.status !== "approved") return { code: 409, error: "Only active approved historical members can be marked Recorded." };
+      if (current.paymentStatus === "recorded") return { code: 200, paymentStatus: "recorded" };
+      if (current.paymentStatus !== "pending") return { code: 409, error: "Only Pending historical records may be marked Recorded. Submitted and Verified remain in the finance workflow." };
+      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT (EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND "status" IN ('pending','approved')) OR EXISTS (SELECT 1 FROM "Member" WHERE id=${id} AND length(trim(coalesce("paymentProofUrl",'')))>0)) AS "exists"`;
+      if (online?.exists) return { code: 409, error: "An online payment is pending or approved. Reconcile that record before marking historical." };
+      await appendMemberAudit(id, "historical_payment_recorded", who, parsed.data.reason, tx);
+      await tx.member.update({ where: { id }, data: { paymentStatus: "recorded" } });
+      return { code: 200, paymentStatus: "recorded" };
+    });
+    if (result.code !== 200) return void res.status(result.code).json({ error: result.error });
+    res.json({ paymentStatus: result.paymentStatus });
+  } catch (err: any) {
+    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Historical payment authorization was not accepted. Contact the administrator." });
+    next(err);
+  }
+});
+
 router.patch("/:id", requireMember, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = String(req.params.id);
@@ -590,7 +834,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied. You can only update your own profile." });
     if (!["admin", "super_admin", "welfare_manager", "member", "applicant"].includes(user.role)) return void res.status(403).json({ error: "Access denied" });
 
-    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
+    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
     if (!current) return void res.status(404).json({ error: "Member not found" });
     if (user.role === "applicant" && current.authUserId !== user.id) return void res.status(403).json({ error: "This application does not belong to your account" });
 
@@ -627,11 +871,12 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       ? Object.fromEntries(Object.entries(familyInput).filter(([, value]) => value !== null)) : undefined);
     const children = z.array(ChildSchema.extend({ id: z.string().optional() })).max(20).optional().safeParse(rawUpdates.children);
     if (!family.success || !children.success) return void res.status(400).json({ error: "Invalid family information" });
-    if ("paymentStatus" in updates && !["super_admin", "admin"].includes(user.role)) {
-      const payment = await prisma.member.findUnique({ where: { id }, select: { paymentStatus: true } });
-      if (updates.paymentStatus !== payment?.paymentStatus) return void res.status(403).json({ error: "Finance review required" });
-      delete updates.paymentStatus;
+    if ("paymentStatus" in updates) {
+      if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus;
+      else if (!["super_admin", "admin"].includes(user.role)) return void res.status(403).json({ error: "Finance review required" });
+      else if (updates.paymentStatus === "recorded") return void res.status(409).json({ error: "Use the authorized Recorded historical payment action." });
     }
+    if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
     if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
     if (typeof updates.district === "string") updates.district = canonicalLocation(updates.district);
     if (typeof updates.designation === "string") updates.designation = canonicalDesignation(updates.designation);

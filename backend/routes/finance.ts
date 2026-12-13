@@ -537,16 +537,25 @@ router.get("/summary", requireFinanceAdmin, async (req, res, next) => {
     const totals = { credits: credits.toNumber(), debits: debits.toNumber(),
       balance: credits.minus(debits).toNumber(), count: rows.length };
     if (from || to) return void res.json(totals);
-    const [pendingResult, legacyResult, transferResult] = await Promise.all([
+    const [pendingResult, legacyResult, transferResult, historicalResult] = await Promise.all([
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "PaymentSubmission" WHERE "status" = 'pending'`,
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "RevenueRecord"`,
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "FinanceInternalTransfer" WHERE "status" = 'pending'`,
+      prisma.$queryRaw<Array<{ count: number; newlyRecorded: number; receipts: number; notices: number }>>`SELECT COUNT(*)::int AS count,
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_payment_recorded'))::int AS "newlyRecorded",
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_receipt_reference_confirmed'))::int AS receipts,
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_notice_accepted'))::int AS notices
+        FROM "Member" m WHERE NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded'`,
     ]);
     res.json({
       ...totals,
       legacyCount: Number(legacyResult[0]?.count || 0),
       pendingPayments: Number(pendingResult[0]?.count || 0),
       pendingTransfers: Number(transferResult[0]?.count || 0),
+      historicalRecordedMembers: Number(historicalResult[0]?.count || 0),
+      newlyRecordedMembers: Number(historicalResult[0]?.newlyRecorded || 0),
+      historicalReceiptReferences: Number(historicalResult[0]?.receipts || 0),
+      historicalNoticesAccepted: Number(historicalResult[0]?.notices || 0),
     });
   } catch (error) { next(error); }
 });
