@@ -58,6 +58,39 @@ export async function protect(dir,dest,recipient) {
   if(!(await stat(dest)).size) throw Error('empty');
   return digest(dest);
 }
+
+// AEA-BK-01 / GOV-05/09/11. Fail closed on missing SELECT or RLS visibility.
+export const publicScopeQuery = `WITH tables AS MATERIALIZED (
+  SELECT c.oid,c.relname,c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname='public' AND c.relkind IN ('r','p')
+), sequences AS MATERIALIZED (
+  SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname='public' AND c.relkind='S'
+)
+SELECT json_build_object(
+  'tables',(SELECT count(*) FROM tables),
+  'member',EXISTS(SELECT 1 FROM tables WHERE relname='Member'),
+  'storedFile',EXISTS(SELECT 1 FROM tables WHERE relname='StoredFile'),
+  'missingTableRead',(SELECT count(*) FROM tables WHERE NOT has_table_privilege(oid,'SELECT')),
+  'missingSequenceRead',(SELECT count(*) FROM sequences WHERE NOT has_sequence_privilege(oid,'SELECT')),
+  'missingRlsAccess',(SELECT count(*) FROM tables t WHERE row_security_active(t.oid)
+    AND (NOT EXISTS(SELECT 1 FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=t.relname
+      AND p.permissive='PERMISSIVE' AND p.cmd IN ('SELECT','ALL')
+      AND current_user::name=ANY(p.roles) AND p.qual='true')
+      OR EXISTS(SELECT 1 FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=t.relname
+      AND p.permissive='RESTRICTIVE' AND p.cmd IN ('SELECT','ALL')))),
+  'restrictedScope',NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication))
+)`;
+export const managedScopeQuery = `SELECT json_build_object('auth',auth_users,'buckets',storage_buckets,'objects',storage_objects) FROM aea_recovery.managed_scope`;
+export function validateDatabaseScope(info,managed) {
+  if(!info.member || !info.storedFile || !Number.isInteger(info.tables) || info.tables<41
+    || info.missingTableRead!==0 || info.missingSequenceRead!==0 || info.missingRlsAccess!==0
+    || info.restrictedScope!==true) throw Error('public scope or backup role changed');
+  if(managed.auth!==0 || managed.buckets!==0 || managed.objects!==0) throw Error('managed scope changed');
+}
+export function databaseDumpArgs(service) {
+  return ['-w','-d','service='+service,'-Fc','--schema=public','--enable-row-security','--inserts','--lock-wait-timeout=30s','-f','database.dump'];
+}
 async function main() {
   let stage='settings',work,locked=false;
   const lock=join(home,'running');
@@ -75,10 +108,13 @@ async function main() {
     await mkdir(dir,{mode:0o700});
     stage='database';
     const pg={PGSERVICE:c.pgService,PGOPTIONS:'-c default_transaction_read_only=on',PGCONNECT_TIMEOUT:'30',PGSSLMODE:'verify-full'};
-    const query="select json_build_object('tables',(select count(*) from pg_tables where schemaname='public'),'buckets',(select count(*) from storage.buckets),'auth',(select count(*) from auth.users),'member',to_regclass('public.\"Member\"') is not null)";
-    const info=JSON.parse(run('psql',['-XAtw','-d','service='+c.pgService,'-v','ON_ERROR_STOP=1','-c',query],dir,pg));
-    if(!info.member || info.tables<41 || info.buckets || info.auth) throw Error('scope changed');
-    run('pg_dump',['-w','-d','service='+c.pgService,'-Fc','--schema=public','--lock-wait-timeout=30s','-f','database.dump'],dir,pg);
+    const publicInfo=JSON.parse(run('psql',['-XAtw','-d','service='+c.pgService,'-v','ON_ERROR_STOP=1','-c',publicScopeQuery],dir,pg));
+    stage='managed scope count-only verification';
+    const managed=JSON.parse(run('psql',['-XAtw','-d','service='+c.pgService,'-v','ON_ERROR_STOP=1','-c',managedScopeQuery],dir,pg));
+    validateDatabaseScope(publicInfo,managed);
+    const info={...publicInfo,...managed};
+    stage='database dump';
+    run('pg_dump',databaseDumpArgs(c.pgService),dir,pg);
     const toc=run('pg_restore',['--list','database.dump'],dir);
     if(!toc.includes('TABLE DATA public Member') || !toc.includes('TABLE DATA public StoredFile')) throw Error('database scope');
     stage='source';
