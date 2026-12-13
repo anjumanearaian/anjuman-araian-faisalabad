@@ -25,6 +25,7 @@ const RELATIONS = ["Self","Son","Daughter","Brother","Sister","Other family memb
 
 type Layer = { primary:string; secondary:string; acceptable:string; importance:string };
 type State = {
+  approvedMemberNo?:string;
   legalAssistanceRequested?:boolean;
   legalAssistanceExisting?:boolean;
   name:string; relationToCandidate:string; candidateConsent:boolean; gender:"male"|"female"; age:string; dateOfBirth:string; heightCm:string; maritalStatus:string;
@@ -145,7 +146,7 @@ export function AdminMatrimonialProfilePage() {
     setSaving(true); setError("");
     try {
       if (editing && id) { await updateMatrimonial(id,payload); setSuccess("Candidate profile updated and audit trail recorded."); }
-      else { const created = await createMatrimonialAdmin(payload); setSuccess(`Candidate profile created: ${created.profileCode}`); }
+      else { const created = await createMatrimonialAdmin({...payload,approvedMemberNo:form.approvedMemberNo?.trim()||undefined}); setSuccess(`Candidate profile created: ${created.profileCode}`); }
       sessionStorage.removeItem("araian_admin_matrimonial_draft");
       window.scrollTo({top:0,behavior:"smooth"});
     } catch (x:any) { setError(x?.message||"Candidate profile could not be saved."); window.scrollTo({top:0,behavior:"smooth"}); }
@@ -161,6 +162,7 @@ export function AdminMatrimonialProfilePage() {
     <ReadinessPanel readiness={readiness} title="Candidate Profile & Match Readiness"/>
     {error&&<div style={errorBox}>{error}</div>}{success&&<div style={successBox}><CheckCircle size={14} style={{verticalAlign:"-2px",marginRight:5}}/>{success}<div style={{marginTop:8}}><button onClick={()=>navigate("/admin/matrimonial")} style={secondary}>Return to Registry</button></div></div>}
     <form className="admin-mat-form" onSubmit={save} style={card}>
+      {!editing&&<F label="Approved member number (optional, office-confirmed)"><input style={input} value={form.approvedMemberNo||""} maxLength={100} onChange={e=>set("approvedMemberNo",e.target.value)}/><p>Leave blank for the current non-member rate. The server validates approved membership before applying member pricing. The saved quote is retained on later edits.</p></F>}
       <Section title="Candidate & Consent"/><div className="admin-mat-grid" style={grid}>
         <F label="Managed For"><select style={input} value={form.relationToCandidate} onChange={e=>set("relationToCandidate",e.target.value)}>{RELATIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Candidate Name *"><input style={input} value={form.name} onChange={e=>set("name",e.target.value)}/></F>
@@ -227,10 +229,10 @@ export function AdminMatrimonialProfilePage() {
         <UploadBox title="Candidate Photo" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} image/>
         <UploadBox title="Payment Receipt / Proof" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
         <F label="Profile Status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></F>
-        <F label="Verification"><select style={input} value={form.verificationStatus} onChange={e=>set("verificationStatus",e.target.value)}><option value="unverified">Unverified</option><option value="identity_checked">Identity Checked</option><option value="committee_verified">Committee Verified</option></select></F>
+        <F label="Verification"><select style={input} value={form.verificationStatus} onChange={e=>set("verificationStatus",e.target.value)}>{!["unverified","pending","identity_checked","committee_verified","unable_to_verify","rejected"].includes(form.verificationStatus)&&<option value={form.verificationStatus}>Historical: {form.verificationStatus}</option>}<option value="unverified">Unverified · غیر تصدیق شدہ</option><option value="pending">Under Verification · زیر تصدیق</option><option value="identity_checked">Identity Checked</option><option value="committee_verified">Committee Verified</option><option value="unable_to_verify">Unable to Verify</option><option value="rejected">Rejected</option></select></F>
         <label style={checkBox}><input type="checkbox" checked={form.showOnPortal} onChange={e=>set("showOnPortal",e.target.checked)}/><span><strong>Enable for private matching</strong><br/><small>Never means public name/photo display.</small></span></label>
         <label style={checkBox}><input type="checkbox" checked={form.isFeatured} onChange={e=>set("isFeatured",e.target.checked)}/><span><strong>Priority / Featured</strong><br/><small>Used only in private ranking.</small></span></label>
-        <div style={{gridColumn:"span 2"}}><F label="Admin / Manager Note"><textarea rows={3} style={input} value={form.adminNote} onChange={e=>set("adminNote",e.target.value)}/></F></div>
+        <div style={{gridColumn:"span 2"}}><F label="Admin / Manager Note (new remarks required for verification changes)"><textarea rows={3} style={input} value={form.adminNote} onChange={e=>set("adminNote",e.target.value)}/></F></div>
       </div>
       <p>شناختی کارڈ صرف پروفائل محفوظ کرنے کے بعد Office File میں جمع کریں۔</p>
       <MultiImageUpload label="Private Supporting Documents / Additional Photos" images={form.additionalPhotos} onChange={imgs=>set("additionalPhotos",imgs)}/>

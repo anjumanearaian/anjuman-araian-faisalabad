@@ -25,3 +25,9 @@ assert.ok(caseReport.includes('filter==="legal_requested"?c.active&&c.legalAssis
 assert.ok(caseReport.includes('filter==="finance_review"?c.active&&!["received","verified"].includes(c.payment)'));
 assert.ok(caseReport.includes("Quoted fee: PKR"));
 assert.ok(caseReport.includes("A legal request is not a referral or permission to share data."));
+
+const draftRoute=fs.readFileSync("backend/routes/formDrafts.ts","utf8");
+assert.ok(draftRoute.includes("draftRevisionMatches(expectedRevision,existing?.updatedAt??null)"));
+assert.ok(draftRoute.includes("canAccessPrivateDraft(userId,formType)"));
+assert.ok(page.includes("expectedRevision:draftRevision.current"));
+assert.ok(page.includes("draftBusy.current||draftFailed.current||submitting.current"));

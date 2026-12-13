@@ -1,15 +1,18 @@
 import {useState} from "react";
 import {Link} from "react-router";
 import {apiClient} from "../lib/apiClient";
-type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;legalAssistanceRequested?:boolean;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
-type Report={cases:Case[];drafts:number;pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
+import {VerificationRegistry} from "../components/admin/VerificationRegistry";
+type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;verificationStatus?:string;verificationLabel?:{version:string;label:{id:string;canonical:string;en:string;ur:string;order:number;active:boolean}}|null;legalAssistanceRequested?:boolean;legalReview?:{version:string;state:string}|null;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
+type Report={cases:Case[];drafts:number;advanceFee?:{mandatory:boolean;stage:string};pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
 const labels=(s:string)=>s.replace(/_/g," ");
 const button={background:"#12492e",color:"white",padding:"8px 12px",borderRadius:6};
 export function CaseReport(){
  const [data,set]=useState<Report>(),[selected,select]=useState<Case>(),[error,msg]=useState(""),[busy,lock]=useState(false);
  const [outcome,choose]=useState("follow_up"),[filter,show]=useState("all");
+ const [legalCase,setLegalCase]=useState<Case>();
+ const [legalState,setLegalState]=useState("");
  async function refresh(){
-   lock(true);msg("");select(undefined);set(undefined);
+   lock(true);msg("");select(undefined);setLegalCase(undefined);set(undefined);
    try{set(await apiClient<Report>("/matrimonial/case-report",{cache:"no-store"}));}catch{msg("Report unavailable. Check access and migrations.");}finally{lock(false);}
  }
  const follow=outcome==="follow_up",today=new Date(Date.now()+18000000).toISOString().slice(0,10);
@@ -21,7 +24,15 @@ export function CaseReport(){
    try{
     await apiClient("/matrimonial/"+selected.id+"/reviews",{method:"POST",body:JSON.stringify({outcome,nextStep:follow?values.get("step"):"closed",nextDate:follow?values.get("date"):"",evidence:values.get("ref"),version:selected.last?.version||"",authorised:true})});
     window.location.reload();
-   }catch{msg("Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
+   }catch(e:any){msg(e?.message||"Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
+ }
+ async function saveLegal(form:HTMLFormElement){
+   if(!legalCase||busy)return;
+   const values=new FormData(form);lock(true);msg("");
+   try{
+     await apiClient("/matrimonial/"+legalCase.id+"/reviews",{method:"POST",body:JSON.stringify({action:"legal_service_review",state:legalState,version:legalCase.legalReview?.version||"",officeReference:String(values.get("officeReference")||""),independentlyConfirmed:values.get("confirmed")==="on"})});
+     await refresh();
+   }catch(e:any){msg(e?.message||"Legal-service review not saved.");}finally{lock(false);}
  }
  const rows=data?.cases||[],due=(c:Case)=>c.active&&c.last?.due&&c.last.due<=today;
  const legalRequests=rows.filter(c=>c.active&&c.legalAssistanceRequested===true).length;
@@ -40,16 +51,26 @@ export function CaseReport(){
    totals.forEach(([k,v])=>add("p",k+" · "+v));
    add("p","All entries including possible tests. Drafts overlap profiles. Counts refer to profiles, not unique households or weddings. No personal details.");w.print();
  }}>Print committee summary</button>
+ {data.advanceFee&&<p>Approved advance collection: <strong>{data.advanceFee.mandatory?"ON":"OFF"}</strong> · {labels(data.advanceFee.stage)}. Intake, payment review, consent and closure are not blocked.</p>}
  <p>Confidential · {today} PKT · All records, including any test entries. Drafts may overlap profiles. A connection is not confirmation of marriage.</p>
  <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{totals.map(([k,v])=><span style={{background:"#f0f6ec",padding:8}} key={k}>{k} <b>{v}</b></span>)}</div>
  <div style={{display:"flex",flexWrap:"wrap",gap:10,margin:"12px 0"}}><button type="button" style={{...button,minHeight:44}} onClick={()=>show("legal_requested")}>Legal assistance requests · {legalRequests}</button><button type="button" style={{...button,minHeight:44}} onClick={()=>show("finance_review")}>Finance review required · {financeReview}</button></div>
+ <VerificationRegistry cases={rows} onSaved={()=>{void refresh()}}/>
  <p style={{fontSize:12}}>Office-only intake counts. A legal request is not a referral or permission to share data. A payment status is not a ledger balance.</p>
  <label>Queue <select value={filter} onChange={e=>show(e.target.value)}>{["all","active","missing","ready","due","inactive","legal_requested","finance_review"].map(f=><option key={f} value={f}>{labels(f)}</option>)}</select></label>
  <div style={{overflowX:"auto",maxHeight:380}}><table style={{width:"100%",textAlign:"left",borderSpacing:10,borderCollapse:"separate"}}><thead><tr>{["Office file","Score","Fee / status","Outstanding checks","Next action or outcome","Review"].map(x=><th key={x}>{x}</th>)}</tr></thead>
  <tbody>{rows.filter(c=>filter==="all"||(filter==="legal_requested"?c.active&&c.legalAssistanceRequested===true:filter==="finance_review"?c.active&&!["received","verified"].includes(c.payment):filter==="due"?due(c):filter==="missing"?c.active&&c.missing.length:filter==="inactive"?!c.active:filter==="active"?c.active:c.ready)).map(c=><tr key={c.id}>
- <td><Link to={"/admin/matrimonial/print/"+c.id}><u>{c.code}</u></Link><br/>{c.source}</td><td>{c.pct??"—"}%</td><td>Quoted fee: PKR {c.fee} · {c.payment}</td><td>{c.missing.join(", ")||"Checklist clear"}{c.active&&!c.enabled?" · Matching off":""}{c.legalAssistanceRequested===true?<><br/><strong>Legal assistance requested</strong></>:null}</td>
+ <td><Link to={"/admin/matrimonial/print/"+c.id}><u>{c.code}</u></Link><br/>{c.source}</td><td>{c.pct??"—"}%</td><td>Quoted fee: PKR {c.fee} · {c.payment}{c.active&&!["received","verified","recorded"].includes(c.payment)&&<div><Link to={"/admin/finance?matrimonialCaseId="+encodeURIComponent(c.id)}>Finance cash intake (authorized roles)</Link></div>}</td><td>{c.verificationStatus&&<div>Canonical verification: {labels(c.verificationStatus)}{c.verificationLabel?.label&&<div>{c.verificationLabel.label.canonical===c.verificationStatus?"Office label":"Historical label"}: {c.verificationLabel.label.en} / <span lang="ur" dir="rtl">{c.verificationLabel.label.ur}</span></div>}</div>}{c.missing.join(", ")||"Checklist clear"}{c.active&&!c.enabled?" · Matching off":""}{(c.legalAssistanceRequested===true||c.legalReview)?<><br/><strong>Legal assistance: {labels(c.legalReview?.state||"requested")}</strong>{!c.legalAssistanceRequested&&" · Request withdrawn"}</>:null}</td>
  <td>{!c.active?labels(c.last?.outcome||"inactive_review_history"):c.last?labels(c.last.nextStep)+" "+c.last.due:c.missing[0]||(!c.enabled?"Review visibility":"Review matches")}</td>
- <td>{c.active&&<><button style={button} onClick={()=>{select(c);choose("follow_up")}}>Review</button>{c.legalAssistanceRequested===true&&<div><Link to={"/admin/matrimonial/edit/"+c.id}>Open private intake</Link></div>}</>}</td></tr>)}</tbody></table></div>
+ <td>{c.active&&<button style={button} onClick={()=>{select(c);setLegalCase(undefined);choose("follow_up")}}>Review</button>}{(c.legalAssistanceRequested===true||c.legalReview)&&<div>{c.active&&<Link to={"/admin/matrimonial/edit/"+c.id}>Open private intake</Link>}<br/><button type="button" style={button} onClick={()=>{setLegalCase(c);setLegalState("");select(undefined)}}>Legal service review</button></div>}</td></tr>)}</tbody></table></div>
+ {legalCase&&<form key={"legal-"+legalCase.id} style={{display:"grid",gap:10,padding:14,border:"1px solid #ddd"}} onSubmit={e=>{e.preventDefault();void saveLegal(e.currentTarget)}}>
+ <b>{legalCase.code} · Legal service administrative tracking</b>
+ <p>Current: {labels(legalCase.legalReview?.state||"requested")}. This records office follow-up only. It does not assign a lawyer, authorize disclosure, or transmit documents.</p>
+ <label>Next status <select required value={legalState} onChange={e=>setLegalState(e.target.value)}><option value="">Choose status</option>{["consent_pending","contact_confirmed","in_progress","completed","declined","closed"].map(s=><option value={s} key={s}>{labels(s)}</option>)}</select></label>
+ <label>Office evidence reference only (no names, phone numbers, CNIC or case details)<input name="officeReference" required minLength={3} maxLength={60}/></label>
+ <label><input type="checkbox" name="confirmed"/> Independent contact or progress confirmed by the adult applicant; no documents shared through this system.</label>
+ <button type="submit" disabled={busy} style={button}>Save legal service review</button><button type="button" style={button} onClick={()=>setLegalCase(undefined)}>Cancel</button>
+ </form>}
  {selected&&<form key={selected.id} style={{display:"grid",gap:10,border:"1px solid #ddd",padding:14}} onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}}>
  <b>{selected.code} · Record a follow-up or close this file</b>
  <select aria-label="Outcome" value={outcome} onChange={e=>choose(e.target.value)}>{["follow_up","withdrawn","no_suitable_match","married_reported","married_confirmed","privacy_request","other","undisclosed"].map(v=><option value={v} key={v}>{labels(v)}</option>)}</select>

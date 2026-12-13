@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+const {advanceFeeStage,advanceFeeBlocksReview}=require("../backend/dist/lib/advanceFeeControl.js");
+assert.equal(advanceFeeStage(undefined),"office_processing");
+assert.equal(advanceFeeStage("document_review"),"document_review");
+assert.throws(()=>advanceFeeStage("other"));
+const blocks=(on,stage,pay,step,outcome="follow_up")=>advanceFeeBlocksReview(on,stage,pay,outcome,step);
+assert.equal(blocks(false,"document_review","pending","check_documents"),false);
+assert.equal(blocks(true,"document_review","pending","check_documents"),true);
+assert.equal(blocks(true,"office_processing","pending","check_documents"),false);
+assert.equal(blocks(true,"office_processing","submitted","review_preferences"),true);
+assert.equal(blocks(true,"document_review","verified","review_preferences"),false);
+assert.equal(blocks(true,"office_processing","received","contact_candidate"),false);
+assert.equal(blocks(true,"document_review","pending","verify_payment"),false);
+assert.equal(blocks(true,"document_review","pending","obtain_consent"),false);
+assert.equal(blocks(true,"document_review","pending","closed","withdrawn"),false);
+console.log("12 advance collection guard assertions passed");

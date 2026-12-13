@@ -8,3 +8,11 @@ export function isAdultCandidateAge(age: unknown): boolean {
   const value = String(age ?? "").trim();
   return /^\d{2,3}$/.test(value) && Number(value) >= 18 && Number(value) <= 110;
 }
+
+export function validMatrimonialRates(member: unknown, nonMember: unknown): boolean {
+  return typeof member==="number" && Number.isSafeInteger(member) && member>0 && member<=1000000000 &&
+    typeof nonMember==="number" && Number.isSafeInteger(nonMember) && nonMember>0 && nonMember<=1000000000;
+}
+export function canApproveMatrimonialRate(actorId: string, role: string, proposerId: string, proposedBase: string, currentBase: string): boolean {
+  return Boolean(actorId && proposerId && actorId!==proposerId && ["super_admin","finance_secretary"].includes(role) && proposedBase===currentBase);
+}

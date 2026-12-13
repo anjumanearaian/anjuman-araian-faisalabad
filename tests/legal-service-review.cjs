@@ -1,0 +1,25 @@
+const assert=require("node:assert/strict");
+const {legalReviewAllowed}=require("../backend/dist/lib/legalServiceReview.js");
+const ok=(a,b,requested=true,adult=true,confirmed=true)=>legalReviewAllowed(a,b,requested,adult,confirmed);
+assert.ok(ok("requested","consent_pending"));
+assert.ok(!ok("requested","contact_confirmed"));
+assert.ok(!ok("consent_pending","contact_confirmed",true,true,false));
+assert.ok(!ok("consent_pending","contact_confirmed",true,false,true));
+assert.ok(!ok("consent_pending","contact_confirmed",false,true,true));
+assert.ok(ok("consent_pending","contact_confirmed"));
+assert.ok(ok("contact_confirmed","in_progress"));
+assert.ok(ok("in_progress","completed"));
+assert.ok(!ok("in_progress","completed",true,true,false));
+assert.ok(ok("requested","declined",false,false,false));
+assert.ok(ok("in_progress","closed",false,false,false));
+assert.ok(!ok("closed","closed"));
+assert.ok(!ok("closed","in_progress"));
+assert.ok(!ok("requested","assigned"));
+console.log("14 legal-service tracking policy assertions passed");
+
+const fs=require("node:fs");
+const route=fs.readFileSync("backend/routes/matrimonial.ts","utf8");
+assert.ok(route.includes("disclosureAuthorized:false"));
+assert.ok(route.includes("legalReviewAllowed(previous,input.data.state"));
+assert.ok(route.includes('action=\'legal_service_review_v1\''));
+assert.ok(fs.readFileSync("src/app/pages/CaseReport.tsx","utf8").includes("Request withdrawn"));

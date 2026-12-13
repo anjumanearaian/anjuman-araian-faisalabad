@@ -1,0 +1,16 @@
+const assert=require("node:assert/strict");
+const {validDraftRevision,draftRevisionMatches,privateDraftProfileId}=require("../backend/dist/lib/privateDraftRevision.js");
+const revision="2026-12-14T00:00:00.000Z";
+assert.ok(validDraftRevision(null));
+assert.ok(validDraftRevision(revision));
+for(const v of [undefined,"",123,"2026-12-14","invalid"])assert.ok(!validDraftRevision(v));
+assert.ok(draftRevisionMatches(null,null));
+assert.ok(draftRevisionMatches(revision,new Date(revision)));
+assert.ok(!draftRevisionMatches(null,new Date(revision)));
+assert.ok(!draftRevisionMatches(revision,null));
+assert.ok(!draftRevisionMatches("2026-12-14T00:00:01.000Z",new Date(revision)));
+assert.equal(privateDraftProfileId("matrimonial:new"),"");
+assert.equal(privateDraftProfileId("matrimonial:12345678-1234-1234-1234-123456789abc"),"12345678-1234-1234-1234-123456789abc");
+assert.equal(privateDraftProfileId("matrimonial:arbitrary"),null);
+assert.equal(privateDraftProfileId("membership"),null);
+console.log("16 private draft revision assertions passed");
