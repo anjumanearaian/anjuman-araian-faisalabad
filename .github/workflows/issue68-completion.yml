@@ -71,7 +71,9 @@ jobs:
       - name: Execute historical payment migration and guard tests in disposable PostgreSQL
         env:
           PGPASSWORD: fixture-only-password
-        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/member-legacy-payment-isolated.sql
+        run: |
+          createdb -h localhost -U postgres historical_fixture
+          psql -h localhost -U postgres -d historical_fixture -v ON_ERROR_STOP=1 -f tests/member-legacy-payment-isolated.sql
 
   # GOV-05/09/11. Public source only, ephemeral hosted workers, no provider credentials.
   windows-package:
