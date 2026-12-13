@@ -74,6 +74,20 @@ jobs:
         run: |
           createdb -h localhost -U postgres historical_fixture
           psql -h localhost -U postgres -d historical_fixture -v ON_ERROR_STOP=1 -f tests/member-legacy-payment-isolated.sql
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Verify compiled prospective rate service with real disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture-only-password
+          AEA_FEE_FIXTURE_URL: postgresql://postgres:fixture-only-password@localhost:5432/matrimonial_fee_fixture
+          DATABASE_URL: postgresql://postgres:fixture-only-password@localhost:5432/matrimonial_fee_fixture
+        run: |
+          createdb -h localhost -U postgres matrimonial_fee_fixture
+          npm ci --no-audit --no-fund
+          npx tsc -p backend/tsconfig.json
+          node tests/matrimonial-fee-policy-isolated.cjs
 
   # GOV-05/09/11. Public source only, ephemeral hosted workers, no provider credentials.
   windows-package:
