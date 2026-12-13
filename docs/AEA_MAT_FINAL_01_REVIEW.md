@@ -34,3 +34,6 @@ Extends approved rate proposals with a default-OFF advance collection flag and e
 
 ## Office custom verification label registry
 Adds bilingual, ordered active/inactive labels with stable IDs and immutable canonical mappings. Registry edits restricted to Admin/Super Admin, append-only versioned audit, no deletion, at least one active label per canonical state. Existing case label assignment is a separate descriptive record restricted to the existing canonical state, with version and official remarks. The case report shows canonical state and label snapshot distinctly; past labels remain auditable. No official verification state is granted, changed or revoked by this registry. This does not complete per-reference evidence/verification workflow, or integrate custom labels into every export. Full SQL, role and browser integration QA remains pending. No live records edited.
+
+## Lawyer credentials register
+Private admin-only credential proposals, different human reviewer, evidence reference, check/review dates, expired-status handling, suspension, stable IDs and append-only audit. No actual lawyer records entered or externally verified; no assignment, document sharing, or public directory. SQL/browser acceptance remains required. GOV-03/09/11.
