@@ -14,3 +14,12 @@ assert.ok(change("arbitrary_label"));
 assert.equal(change("unable_to_verify","pending"),null);
 assert.equal(verificationChangeError("historical","historical","pending",false,false,null,null),null);
 console.log("17 payment and verification guard assertions passed");
+
+const fs=require("node:fs");
+const finance=fs.readFileSync("backend/routes/finance.ts","utf8");
+assert.ok(finance.includes('req.body?.action==="matrimonial_cash_intake"'));
+assert.ok(finance.includes("CASH-PENDING-"));
+assert.ok(finance.includes("office_cash_intake_pending"));
+assert.ok(finance.includes('if(submission.submittedByAdminId===who.id)'));
+assert.ok(finance.includes('if(updatedCount!==1)'));
+assert.ok(fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8").includes("<MatrimonialCashIntake"));

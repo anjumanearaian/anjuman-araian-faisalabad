@@ -795,6 +795,30 @@ router.get("/payment-submissions/:id/audit", requireFinanceAdmin, async (req, re
 
 router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
+    if(req.body?.action==="matrimonial_cash_intake"){
+      const parsed=z.object({action:z.literal("matrimonial_cash_intake"),profileId:z.string().uuid(),amount:z.number().int().positive().max(1000000000),senderName:z.string().trim().min(2).max(180),proofUrl:StoredFileUrl,remarks:z.string().trim().min(5).max(500)}).strict().safeParse(req.body);
+      if(!parsed.success)return void res.status(400).json({error:"Provide the case ID, actual cash amount, payer and supporting evidence."});
+      const data=parsed.data,who=await actor(req);
+      if(!who.id)return void res.status(403).json({error:"An authorized officer account is required."});
+      const slip=await prisma.$transaction(async tx=>{
+        const [profile]=await tx.$queryRaw<any[]>`SELECT id,name,"feeAmount","paymentStatus" FROM "Matrimonial" WHERE id=${data.profileId} FOR UPDATE`;
+        if(!profile)throw Object.assign(new Error("Case not found."),{status:404});
+        if(!exactMatrimonialFeePayment(profile.feeAmount,data.amount,"PKR")||["received","verified","recorded"].includes(profile.paymentStatus))throw Object.assign(new Error("Use the case’s existing fee and reconciliation workflow. Partial or adjusted amounts require separate approval."),{status:409});
+        const key=`matrimonial-cash:${data.profileId}`;
+        const [existing]=await tx.$queryRaw<PaymentSubmissionRow[]>`SELECT * FROM "PaymentSubmission" WHERE "sourceKey"=${key} LIMIT 1`;
+        if(existing){
+          if(existing.status==="pending"&&existing.amount===data.amount&&existing.senderName===data.senderName&&existing.proofUrl===data.proofUrl&&existing.submittedByAdminId===who.id)return existing;
+          throw Object.assign(new Error("An office cash slip already exists. Review the existing submission before further action."),{status:409});
+        }
+        const [other]=await tx.$queryRaw<any[]>`SELECT id FROM "PaymentSubmission" WHERE "sourceType"='matrimonial' AND "sourceRecordId"=${data.profileId} AND status IN ('pending','approved') LIMIT 1`;
+        if(other)throw Object.assign(new Error("A pending or approved payment exists for this case. Use the existing verification queue."),{status:409});
+        const slipId=randomUUID(),reference=`CASH-PENDING-${slipId.toUpperCase()}`;
+        const [row]=await tx.$queryRaw<PaymentSubmissionRow[]>`INSERT INTO "PaymentSubmission" ("id","sourceType","sourceRecordId","sourceKey","payerName","senderName","category","amount","currency","paymentMethod","transactionReference","proofUrl","supportingDocuments","description","status","submittedByAdminId","submittedByName","submittedByRole") VALUES (${slipId},'matrimonial',${data.profileId},${key},${profile.name},${data.senderName},'Matrimonial Application Fee',${data.amount},'PKR','cash',${reference},${data.proofUrl},'[]',${data.remarks},'pending',${who.id},${who.name},${who.role}) RETURNING *`;
+        await tx.$executeRaw`INSERT INTO "PaymentSubmissionAuditLog" ("submissionId","action","actorAdminId","actorName","actorRole","afterData") VALUES (${row.id},'office_cash_intake_pending',${who.id},${who.name},${who.role},${JSON.stringify({caseId:data.profileId,amount:data.amount,reference})}::jsonb)`;
+        return row;
+      });
+      return void res.status(201).json(paymentView(slip));
+    }
     const data = PaymentSubmissionSchema.parse(req.body);
     await validateLinkedMember(data.memberId);
     const who = await actor(req);
@@ -841,7 +865,10 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
         INSERT INTO "PaymentSubmissionAuditLog" ("submissionId", "action", "actorAdminId", "actorName", "actorRole", "beforeData")
         VALUES (${id}, 'rejected_by_finance', ${who.id}, ${who.name}, ${who.role}, ${JSON.stringify(submission)}::jsonb)
       `;
-      try { await updateSourcePaymentStatus(submission.sourceType, submission.sourceRecordId, "rejected"); } catch {}
+      // A rejected duplicate is not authority to undo an already-cleared matrimonial case.
+      if(submission.sourceType==="matrimonial"&&submission.sourceRecordId){
+        await prisma.matrimonial.updateMany({where:{id:submission.sourceRecordId,paymentStatus:{notIn:["received","verified","recorded"]}},data:{paymentStatus:"rejected"}});
+      }else{try { await updateSourcePaymentStatus(submission.sourceType, submission.sourceRecordId, "rejected"); } catch {}}
       const rejected = await prisma.$queryRaw<PaymentSubmissionRow[]>`SELECT * FROM "PaymentSubmission" WHERE "id" = ${id} LIMIT 1`;
 
       let emailResult: any = { sent: false, reason: "No recipient email found" };
