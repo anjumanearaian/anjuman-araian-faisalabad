@@ -126,3 +126,18 @@ due=true;stillEligible=true;fail=true;
 assert.equal((await interest(Date.now(),now)).failed,1);
 assert.equal((await interest(Date.now(),now)).failed,0);
 console.log("PASS: opt-in job gate, synthetic send, suppression, failure and repeat-run checks.");
+
+// GOV-03/11. Exercise the same schema used by the draft writer.
+const schemaCtx={exports:{},require:(await import("node:module")).createRequire(import.meta.url)};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("backend/lib/registrationSchema.ts","utf8"),
+ {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,schemaCtx);
+const {draftProgress}=schemaCtx.exports;
+const fixture={fullName:"Synthetic Example",fatherName:"Fixture Parent",cnic:"0000000000000",
+ dob:"1990-01-01",gender:"Male",email:"fixture@example.test",phone:"00000000000",
+ address:"Test address",city:"Test",province:"Test",occupation:"Test",education:"Test",
+ membershipType:"ordinary",photoUrl:"/uploads/sample",cnicFrontUrl:"/uploads/front",
+ cnicBackUrl:"/uploads/back",paymentProofUrl:"/uploads/proof"};
+assert.equal(draftProgress({form:fixture}),100);
+assert.ok(draftProgress({form:{...fixture,phone:""}})<100);
+assert.ok(draftProgress({form:fixture,children:[{fullName:""}]})<100);
+assert.equal(draftProgress({form:{}}),0);

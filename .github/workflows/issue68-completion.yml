@@ -115,8 +115,8 @@ jobs:
           unlink node_modules
       - working-directory: recovery-local
         run: |
-          export AEA_DRILL_PASSWORD="$(openssl rand -hex 24)"
+          export AEA_DRILL_PASSWORD="$(openssl rand -hex 32)"
           trap 'docker compose down' EXIT
-          docker compose up -d --build --wait --wait-timeout 180
+          docker compose up -d --build --wait --wait-timeout 180 || { docker compose logs --tail 30 web; exit 1; }
           docker compose exec -T db sh /opt/drill.sh
           docker compose exec -T web node recovery-local/check.mjs
