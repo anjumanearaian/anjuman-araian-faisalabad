@@ -18,6 +18,8 @@ export interface MatrimonialReference {
   memberPhone?: string | null;
   memberCity?: string | null;
   memberVerified?: boolean;
+  relationship?: string;
+  verificationStatus?: string;
   verifiedAt?: string | null;
 }
 

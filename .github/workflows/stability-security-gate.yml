@@ -53,3 +53,4 @@ jobs:
           node tests/matrimonial-baseline-policy.cjs
           node tests/matrimonial-reference-intake.cjs
           node tests/family-intro.cjs
+          node tests/matrimonial-release-guards.cjs

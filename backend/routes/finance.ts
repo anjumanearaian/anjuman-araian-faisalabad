@@ -7,6 +7,7 @@ import { requireFinanceAdmin, requireSuperAdmin } from "../middleware/auth";
 import { createFinanceDocumentPdf } from "../lib/financeDocumentPdf";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
 import { paymentApprovedEmail, paymentRejectedEmail } from "../lib/paymentNotificationEmail";
+import { exactMatrimonialFeePayment } from "../lib/matrimonialReleaseGuards";
 
 const router = Router();
 
@@ -829,12 +830,13 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
     if (submission.status !== "pending") return void res.status(409).json({ error: `This payment has already been ${submission.status}.` });
 
     if (review.action === "reject") {
-      await prisma.$executeRaw`
+      const rejectedCount=await prisma.$executeRaw`
         UPDATE "PaymentSubmission"
         SET "status" = 'rejected', "reviewedByAdminId" = ${who.id}, "reviewedByName" = ${who.name}, "reviewedByRole" = ${who.role},
             "reviewedAt" = CURRENT_TIMESTAMP, "reviewNote" = ${review.reviewNote || "Payment proof did not match accounts."}, "updatedAt" = CURRENT_TIMESTAMP
         WHERE "id" = ${id} AND "status" = 'pending'
       `;
+      if(rejectedCount!==1)return void res.status(409).json({error:"Payment changed during review. Refresh the queue."});
       await prisma.$executeRaw`
         INSERT INTO "PaymentSubmissionAuditLog" ("submissionId", "action", "actorAdminId", "actorName", "actorRole", "beforeData")
         VALUES (${id}, 'rejected_by_finance', ${who.id}, ${who.name}, ${who.role}, ${JSON.stringify(submission)}::jsonb)
@@ -887,7 +889,18 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
     try { await validateActiveCustodian(review.custodianId); }
     catch (error: any) { return void res.status(400).json({ error: error.message }); }
 
-    const created = await prisma.$transaction(async (tx: any) => {
+    const created = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      // Lock the case before its submission, matching the existing proof-trigger lock order.
+      if(submission.sourceType==="matrimonial") {
+        if(!submission.sourceRecordId)throw Object.assign(new Error("Matrimonial case reference is required."),{status:409});
+        const [profile]=await tx.$queryRaw<any[]>`SELECT "feeAmount","paymentStatus" FROM "Matrimonial" WHERE id=${submission.sourceRecordId} FOR UPDATE`;
+        if(!profile||["received","verified","recorded"].includes(profile.paymentStatus)||!exactMatrimonialFeePayment(profile.feeAmount,ledgerAmount,currency))throw Object.assign(new Error("The case is already cleared or the payment does not equal its recorded PKR fee. Use authorized reconciliation; installment and concession handling is not active."),{status:409});
+        const [prior]=await tx.$queryRaw<any[]>`SELECT id FROM "PaymentSubmission" WHERE "sourceType"='matrimonial' AND "sourceRecordId"=${submission.sourceRecordId} AND status='approved' LIMIT 1`;
+        if(prior)throw Object.assign(new Error("An approved payment already exists for this case. Reconcile it before another posting."),{status:409});
+        if(submission.submittedByAdminId===who.id)throw Object.assign(new Error("A different authorized finance officer must review this payment."),{status:409});
+      }
+      const [locked]=await tx.$queryRaw<PaymentSubmissionRow[]>`SELECT * FROM "PaymentSubmission" WHERE id=${id} FOR UPDATE`;
+      if(!locked||locked.status!=="pending"||new Date(locked.updatedAt).getTime()!==new Date(submission.updatedAt).getTime())throw Object.assign(new Error("Payment changed during review. Refresh the queue."),{status:409});
       const row = await createPostedTransaction(tx, {
         type: "revenue",
         direction: "credit",
@@ -906,21 +919,26 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
         custodianId: review.custodianId || null,
       }, who, { memberId: null, name: who.name, role: who.role });
 
-      await tx.$executeRaw`
+      const updatedCount=await tx.$executeRaw`
         UPDATE "PaymentSubmission"
         SET "status" = 'approved', "reviewedByAdminId" = ${who.id}, "reviewedByName" = ${who.name}, "reviewedByRole" = ${who.role},
             "reviewedAt" = CURRENT_TIMESTAMP, "reviewNote" = ${review.reviewNote || "Payment proof matched and verified."},
             "cashBookNo" = ${review.cashBookNo || null}, "financeTransactionId" = ${row.id}, "updatedAt" = CURRENT_TIMESTAMP
         WHERE "id" = ${id} AND "status" = 'pending'
       `;
+      if(updatedCount!==1)throw Object.assign(new Error("Payment changed during approval."),{status:409});
       await tx.$executeRaw`
         INSERT INTO "PaymentSubmissionAuditLog" ("submissionId", "action", "actorAdminId", "actorName", "actorRole", "beforeData", "afterData")
         VALUES (${id}, 'approved_by_finance', ${who.id}, ${who.name}, ${who.role}, ${JSON.stringify(submission)}::jsonb, ${JSON.stringify({ financeTransactionId: row.id, ledgerAmount })}::jsonb)
       `;
+      if(submission.sourceType==="matrimonial"&&submission.sourceRecordId){
+        const profile=await tx.matrimonial.update({where:{id:submission.sourceRecordId},data:{paymentStatus:"verified"},select:{authUserId:true}});
+        if(profile.authUserId)await tx.formDraft.updateMany({where:{authUserId:profile.authUserId,formType:`matrimonial:${submission.sourceRecordId}`},data:{paymentStatus:"verified"}});
+      }
       return row;
     });
 
-    try { await updateSourcePaymentStatus(submission.sourceType, submission.sourceRecordId, "verified"); } catch (sourceError) { console.error("Payment source status sync failed", sourceError); }
+    try { if(submission.sourceType!=="matrimonial")await updateSourcePaymentStatus(submission.sourceType, submission.sourceRecordId, "verified"); } catch (sourceError) { console.error("Payment source status sync failed", sourceError); }
     const approved = await prisma.$queryRaw<PaymentSubmissionRow[]>`SELECT * FROM "PaymentSubmission" WHERE "id" = ${id} LIMIT 1`;
 
     let emailResult: any = { sent: false, reason: "No recipient email found" };
