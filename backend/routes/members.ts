@@ -721,6 +721,46 @@ router.post("/:id/historical-notice",requireSuperAdmin,async(req,res,next)=>{
   }catch(err){next(err);}
 });
 
+// GOV-04/05/09/12: notify the active verified Finance Officer, without sending member details.
+// Explicit Super Admin action; one aggregate notification per historical event set.
+router.post("/historical-payment-register/finance-notice",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    if(req.body?.confirmed!==true)return void res.status(400).json({error:"Confirm the finance notification first."});
+    const who=await adminActor(req);
+    if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
+    if(!emailConfigured())return void res.status(409).json({error:"Email service is not configured."});
+    const reserved=await prisma.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT 1::int AS locked FROM (SELECT pg_advisory_xact_lock(681402)) q`;
+      const officers=await tx.$queryRaw<Array<{id:string;email:string}>>`
+        SELECT DISTINCT m.id,au.email FROM "OrganizationAssignment" a
+        JOIN "Member" m ON m.id=a."memberId" JOIN "AuthUser" au ON au.id=m."authUserId"
+        WHERE a."isActive" AND lower(trim(a.role)) IN ('finance secretary','finance officer','finance_secretary','finance_officer','assistant finance secretary','assistant_finance_secretary')
+          AND m.status='approved' AND NOT m."isArchived" AND au."verifiedAt" IS NOT NULL
+          AND length(trim(au.email))>0 AND lower(trim(au.email))=lower(trim(m.email))`;
+      if(officers.length!==1)return {kind:"officer_unavailable" as const};
+      const rows=await tx.$queryRaw<Array<{id:string}>>`
+        SELECT m.id FROM "Member" m WHERE NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded'
+          AND EXISTS(SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_payment_recorded')
+          AND NOT EXISTS(SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_finance_notice_started')
+        ORDER BY m.id FOR UPDATE OF m`;
+      if(!rows.length)return {kind:"nothing_new" as const};
+      for(const row of rows)await appendMemberAudit(row.id,"historical_finance_notice_started",who,"Aggregate finance intimation reserved",tx);
+      return {kind:"reserved" as const,ids:rows.map(row=>row.id),email:officers[0].email};
+    },{timeout:60000});
+    if(reserved.kind==="officer_unavailable")return void res.status(409).json({error:"Exactly one active Finance Officer with a matching verified email is required. Check governance assignments."});
+    if(reserved.kind==="nothing_new")return void res.json({state:"nothing_new",count:0});
+    let state="historical_finance_notice_uncertain";
+    try{
+      const result=await sendEmail(reserved.email,"Historical membership payment intimation",emailFrame("Historical membership payment intimation",`<p>${reserved.ids.length} previously paid membership record(s) have been marked Recorded. This is an information-only update: no new funds, ledger entries or receipt serials were created.</p><p>Review the protected Finance Dashboard for the updated counts.</p>`));
+      state=result.sent?"historical_finance_notice_accepted":"historical_finance_notice_rejected";
+    }catch{}
+    await prisma.$transaction(async tx=>{
+      for(const id of reserved.ids)await appendMemberAudit(id,state,who,"Aggregate SMTP outcome; inbox delivery not confirmed",tx);
+    },{timeout:60000});
+    res.json({state,count:reserved.ids.length});
+  }catch(err){next(err);}
+});
+
 // Bulk confirmation is explicit, Super Admin only, limited to the selected
 // currently pending approved members. Any conflict rolls back the entire batch.
 router.post("/historical-payment-register/record", requireSuperAdmin, async (req, res, next) => {

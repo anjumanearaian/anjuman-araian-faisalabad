@@ -21,6 +21,7 @@ import {
   downloadHistoricalReceipt,
   printHistoricalReceipt,
   sendHistoricalNotice,
+  sendHistoricalFinanceNotice,
   recordHistoricalMembershipBatch,
   type HistoricalPaymentRegisterRow,
   updateMemberStatus,
@@ -466,6 +467,12 @@ function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
     try{await confirmHistoricalReceipt(receiptFor.id,{...receipt,amount:Number(receipt.amount)});setReceiptFor(null);setMessage("Original receipt reference saved.");await refresh();}
     catch(e:any){setError(e?.message||"Receipt reference could not be saved.");}finally{setBusy(false);}
   }
+  async function financeNotice(){
+    if(busy||!window.confirm("Send aggregate information only to the active verified Finance Officer? No financial transaction will be created."))return;
+    setBusy(true);setError("");setMessage("");
+    try{const result=await sendHistoricalFinanceNotice();setMessage(result.state==="nothing_new"?"No new historical records to notify.":result.count+" records: "+result.state.replace(/_/g," ")+"; inbox delivery is not confirmed.");}
+    catch(e:any){setError(e?.message||"Finance intimation could not be confirmed.");}finally{setBusy(false);}
+  }
   async function documentAction(r:HistoricalPaymentRegisterRow,send:boolean){
     if(busy)return;
     if(send&&!window.confirm("Send acknowledgement to the member's matching verified email?"))return;
@@ -490,7 +497,7 @@ function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
     {busy&&<p role="status">Loading or saving…</p>}{loaded&&!visible.length&&<p>No matching records.</p>}
     <label style={{display:"block",marginTop:16}}>Old register reference / confirmation note<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={500} style={{...fieldStyle,width:"100%",minHeight:76}}/></label>
     <button disabled={busy||!loaded||selected.length===0||selected.length>200||note.trim().length<5} onClick={()=>void save()} style={primaryButton}>Record {selected.length} selected historical payments</button>
-    <p style={{fontSize:12}}>This action does not issue receipts or send emails.</p>
+    <p style={{fontSize:12}}>Recording itself does not issue receipts or send emails. Finance intimation is separate and contains only aggregate counts.</p><button disabled={busy} onClick={()=>void financeNotice()} style={secondaryButton}>Notify verified Finance Officer</button>
   </section>;
 }
 

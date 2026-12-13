@@ -168,6 +168,9 @@ export async function downloadHistoricalReceipt(id:string) {
 export async function sendHistoricalNotice(id:string) {
   return apiClient<{state:string}>(`/members/${id}/historical-notice`,{method:"POST",body:JSON.stringify({confirmed:true})});
 }
+export async function sendHistoricalFinanceNotice() {
+  return apiClient<{state:string;count:number}>("/members/historical-payment-register/finance-notice",{method:"POST",body:JSON.stringify({confirmed:true})});
+}
 export async function fetchHistoricalPaymentRegister() {
   return apiClient<{rows: HistoricalPaymentRegisterRow[]}>("/members/historical-payment-register");
 }

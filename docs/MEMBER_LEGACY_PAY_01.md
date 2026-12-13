@@ -11,3 +11,6 @@ QA follow-up: fixed a malformed SQL dollar-quote terminator missed by generic CI
 
 
 GOV-03/04/09/11: added protected Unicode browser print / Save as PDF from confirmed receipt data, without HTML interpolation or exposing private data in URLs. Actual browser/font QA remains required; existing automatic server PDF email still rejects unsupported names. Finance information panel now counts confirmed original references and SMTP-accepted member notices separately from ledger totals. Active finance officer count verified read-only: one, none with matching verified email; direct officer email is blocked pending verified address. No actual communication or production mutation.
+
+
+Finance notification candidate: explicit Super Admin aggregate notice to exactly one recognized active finance assignment with matching verified account email. Audit reservation prevents repeated sends even after ambiguous SMTP results; no member identities or financial figures included, no ledger write. An unavailable or ambiguous recipient blocks sending. No production message has been sent. Browser Unicode printing remains distinct from automatic server PDF attachment; actual old register, verified recipient, encrypted production restore and independent acceptance remain required.
