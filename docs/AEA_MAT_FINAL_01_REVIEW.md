@@ -7,3 +7,6 @@ Still open: versioned admin fee policy and manual quotes, concessions/partial/de
 
 ## Optional legal assistance intake
 Both candidate and office forms now collect an optional, unchecked bilingual request with explicit separate fee and disclosure notices. Existing profile write route accepts only an optional Boolean, protects it from nested JSON injection and preserves it if omitted. Logs explicit requests with notice version and no disclosure authority. No lawyer assignment, external sharing, lawyer credential verification, directory, referral case workflow or fee collection is implemented. MAT-04 remains partial until those acceptance criteria pass.
+
+## Executive dashboard intake queues
+Existing role-protected, no-store case-report API now returns a strict Boolean for legal-assistance intake. Case register uses actual returned cases for active legal-request and finance-review counts/filters, marks quoted fee as such, and links to private intake editing. No new API or provider. Legal intake queue is not lawyer assignment or case tracking; finance-review count is not ledger reconciliation. These sensitive queue counts are not added to the printable committee summary. MAT-04 and MAT-07 remain partial pending full workflow and integration testing.

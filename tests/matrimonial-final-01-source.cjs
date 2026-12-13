@@ -18,3 +18,10 @@ assert.ok(route.includes("disclosureAuthorized:false"));
 assert.ok(route.includes("- 'legalAssistanceRequested'"));
 assert.ok(page.includes("legalAssistanceRequested: form.legalAssistanceRequested"));
 assert.ok(fs.readFileSync("src/app/pages/AdminMatrimonialProfilePage.tsx","utf8").includes("legalAssistanceRequested:form.legalAssistanceRequested"));
+
+const caseReport=fs.readFileSync("src/app/pages/CaseReport.tsx","utf8");
+assert.ok(route.includes("legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true"));
+assert.ok(caseReport.includes('filter==="legal_requested"?c.active&&c.legalAssistanceRequested===true'));
+assert.ok(caseReport.includes('filter==="finance_review"?c.active&&!["received","verified"].includes(c.payment)'));
+assert.ok(caseReport.includes("Quoted fee: PKR"));
+assert.ok(caseReport.includes("A legal request is not a referral or permission to share data."));

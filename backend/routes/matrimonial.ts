@@ -203,7 +203,7 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
       const cases=profiles.map(p=>{
         const missing=requirements(p),last=latest.get(p.id);
         return {id:p.id,code:profileCode(p.id),source:p.applicationSource,active:p.isActive,approved:p.status==="approved",enabled:p.showOnPortal,
-          pct:p.profileCompleteness,fee:p.feeAmount,payment:p.paymentStatus,missing,ready:p.isActive&&p.showOnPortal&&!missing.length,last};
+          pct:p.profileCompleteness,fee:p.feeAmount,payment:p.paymentStatus,legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true,missing,ready:p.isActive&&p.showOnPortal&&!missing.length,last};
       });
       const pairs=await tx.$queryRaw<any[]>`SELECT r.id,r."requesterProfileId" a,r."targetProfileId" b,r.status,r."mutualScore" score,c.status AS connection,
         (SELECT action FROM "FamilyIntroEvent" e WHERE e."requestId"=r.id AND action IN ('propose','cancel','confirm','withdraw','close','finish') ORDER BY e.id DESC LIMIT 1) AS event,
