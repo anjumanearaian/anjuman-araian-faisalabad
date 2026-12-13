@@ -17,7 +17,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
   & npm.cmd ci --ignore-scripts --no-audit --no-fund
   if ($LASTEXITCODE -ne 0) {throw 'Dependency install failed'}
-  & node.exe --test test.mjs
+  & node.exe --test test.mjs status.test.mjs
   if ($LASTEXITCODE -ne 0) {throw 'Synthetic tests failed'}
   if ((Read-Host 'After verifying access, offline recovery keys and approval for this export, type BACKUP') -cne 'BACKUP') {return}
   & node.exe backup.mjs

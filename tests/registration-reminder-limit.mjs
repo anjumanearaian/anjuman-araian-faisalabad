@@ -1,20 +1,26 @@
 // GOV-11. Run with @electric-sql/pglite installed in an isolated test workspace. No network or mail.
+import {reminderRelease} from "../scripts/reminder-release.mjs";
 import {PGlite} from '@electric-sql/pglite';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 const db=new PGlite();
 await db.exec(`create role anon;create role authenticated;
 create table "AuthUser"(id text primary key,email text,"verifiedAt" timestamp);
-create table "Member"("authUserId" text,email text,id text);
+create table "Member"("authUserId" text,email text,id text primary key);
 create table "FormDraft"("authUserId" text,"formType" text,status text default 'incomplete',completion int default 15,"submittedAt" timestamp,"paymentStatus" text default 'pending',"updatedAt" timestamp default now()-interval '12 days');
 insert into "AuthUser" select i::text,i||'@example.test',now()-interval '20 days' from generate_series(1,5) i;`);
-await db.exec(fs.readFileSync('backend/sql/install-registration-reminder-ledger.sql','utf8'));
+// Simulate failure after DDL. The first ledger must not survive a later failure.
+await assert.rejects(db.exec(reminderRelease().replace('DO $verify$', 'SELECT 1/0; DO $verify$')), /division by zero/);
+await db.exec('ROLLBACK');
+assert.equal((await db.query(`SELECT to_regclass('public."RegistrationReminderLedger"') AS ledger`)).rows[0].ledger,null);
+console.log('PASS interrupted installation rolls back');
+await db.exec(reminderRelease());
 const sql=(file)=>[...fs.readFileSync('backend/'+file+'.ts','utf8').matchAll(/Raw(?:<[^`]+>)?`([^`]+)`/g)].map(m=>{let i=0;return m[1].replace(/\$\{[^}]+\}/g,()=>'$'+(++i))});
 const consent=sql('routes/formDrafts').at(-1);
 for(let i=1;i<=4;i++)await db.query(consent,[true,true,String(i),true]);
 await db.query(consent,[false,false,'4',false]);
 await db.exec(`update "RegistrationReminderLedger" set "interestAt"=now()-interval '11 days' where not "optedOut";
-insert into "Member" values ('2',null);insert into "FormDraft" values ('3','membership');`);
+insert into "Member" values ('2',null,'new');insert into "FormDraft" values ('3','membership');`);
 const [claim,current,finish]=sql('serverless/registrationReminders').slice(-3);
 const now=new Date(), cutoff=new Date(+now-864000000);
 const run=async()=> (await db.query(claim,[cutoff,cutoff,8,now,cutoff])).rows;
@@ -52,7 +58,7 @@ assert.equal(await profile('new',0),1);
 assert.equal(await profile('new',9),0);
 assert.equal(await profile('new',10),1);
 assert.equal(await profile('new',100),0);
-await db.exec(fs.readFileSync('backend/sql/install-registration-reminder-ledger.sql','utf8'));
+await db.exec(reminderRelease());
 assert.equal(await profile('new',200),0);
 console.log("PASS profile budget, opt-out, repeat installation");
 await assert.rejects(db.exec(`UPDATE "RegistrationReminderLedger" SET "noticeCount"=0 WHERE "authUserId"='2'`),/Cannot reset/);
