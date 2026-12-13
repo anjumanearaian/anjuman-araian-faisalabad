@@ -2,6 +2,7 @@ import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
 import { emailFrame, sendEmail } from "../lib/email";
+import { hasCurrentRole } from "../middleware/auth";
 
 const ADMIN_ROLES = new Set(["admin", "super_admin", "welfare_manager", "matrimonial_manager"]);
 
@@ -49,6 +50,7 @@ async function previewBatch(requesterProfileId: string) {
 export async function manualMatrimonialFlow(req: any, res: any) {
   try {
     const user = authenticate(req);
+    if (!(await hasCurrentRole(user))) return res.status(403).json({error:"Matrimonial manager access required"});
     if (String(req.method || "").toUpperCase() === "GET") {
       const rawUrl = new URL(String(req.url || "/api/matrimonial/manual-flow"), "http://localhost");
       const action = rawUrl.searchParams.get("action") || "manual_consent_queue";
