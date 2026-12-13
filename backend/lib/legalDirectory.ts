@@ -3,7 +3,7 @@ import {randomUUID} from "node:crypto";
 import {legalDirectoryMayReview,legalCredentialCurrent} from "./legalDirectoryPolicy";
 type Officer={id:string;role:string};
 type Entry={id:string;version:string;name:string;authority:string;registration:string;evidenceRef:string;checkedOn:string;reviewBy:string;status:string;proposer:string};
-type Proposal={action:"lawyer_propose";name:string;authority:string;registration:string;evidenceRef:string;checkedOn:string;reviewBy:string;version:string};
+type Proposal={action:"lawyer_propose";name:string;authority:string;registration:string;evidenceRef:string;credentialChecked:true;checkedOn:string;reviewBy:string;version:string};
 type Review={action:"lawyer_approve"|"lawyer_suspend";entryId:string;entryVersion:string;version:string;reason:string};
 const conflict=(msg:string)=>Object.assign(new Error(msg),{status:409});
 const today=()=>new Date(Date.now()+18000000).toISOString().slice(0,10);

@@ -70,7 +70,7 @@ function text(font: "F1" | "F2", size: number, x: number, y: number, value: unkn
   return `${color} rg BT /${font} ${size} Tf ${x} ${y} Td (${ascii(value)}) Tj ET`;
 }
 
-function buildRows(profile: MatrimonialPdfProfile) {
+export function buildRows(profile: MatrimonialPdfProfile) {
   const d = profile.profileData || {};
   const pref = profile.preferenceData || {};
   const privacy = profile.privacyData || {};

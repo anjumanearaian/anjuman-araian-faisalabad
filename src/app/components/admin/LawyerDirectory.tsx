@@ -14,7 +14,7 @@ export function LawyerDirectory(){
  <p>Admin-only. Record evidence of an actual check with the relevant professional authority. A different authorized administrator must review it. Office verification is not automatic external accreditation. No applicant data or documents are transmitted.</p>
  <button type="button" disabled={busy} onClick={()=>void load()} style={button}>Load directory</button>
  {error&&<p role="alert" style={{color:"#9b2c2c"}}>{error}</p>}
- {data&&<><form onSubmit={e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));void send({action:"lawyer_propose",version:data.version,...v})}} style={{display:"grid",gap:8,maxWidth:650,margin:"12px 0"}}>
+ {data&&<><form onSubmit={e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));void send({action:"lawyer_propose",version:data.version,...v,credentialChecked:true})}} style={{display:"grid",gap:8,maxWidth:650,margin:"12px 0"}}>
  {([["name","Professional name"],["authority","Relevant professional authority"],["registration","Registration number"],["evidenceRef","Restricted office evidence reference (not a public link)"]] as const).map(([name,label])=><label key={name}>{label}<input name={name} required maxLength={name==="registration"?80:name==="evidenceRef"?100:150} style={input}/></label>)}
  <label>Actual credential check date<input type="date" name="checkedOn" required style={input}/></label><label>Next required review date<input type="date" name="reviewBy" required style={input}/></label>
  <label><input type="checkbox" required/> I checked the actual professional record and retained evidence in the restricted office file.</label>

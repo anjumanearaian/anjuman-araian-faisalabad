@@ -3,6 +3,7 @@ import {Link} from "react-router";
 import {apiClient} from "../lib/apiClient";
 import {VerificationRegistry} from "../components/admin/VerificationRegistry";
 import {LawyerDirectory} from "../components/admin/LawyerDirectory";
+import {OfficePdfExport} from "../components/admin/OfficePdfExport";
 type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;verificationStatus?:string;verificationLabel?:{version:string;label:{id:string;canonical:string;en:string;ur:string;order:number;active:boolean}}|null;legalAssistanceRequested?:boolean;legalReview?:{version:string;state:string}|null;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
 type Report={cases:Case[];drafts:number;advanceFee?:{mandatory:boolean;stage:string};pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
 const labels=(s:string)=>s.replace(/_/g," ");
@@ -58,6 +59,7 @@ export function CaseReport(){
  <div style={{display:"flex",flexWrap:"wrap",gap:10,margin:"12px 0"}}><button type="button" style={{...button,minHeight:44}} onClick={()=>show("legal_requested")}>Legal assistance requests · {legalRequests}</button><button type="button" style={{...button,minHeight:44}} onClick={()=>show("finance_review")}>Finance review required · {financeReview}</button></div>
  <VerificationRegistry cases={rows} onSaved={()=>{void refresh()}}/>
  <LawyerDirectory/>
+ <OfficePdfExport/>
  <p style={{fontSize:12}}>Office-only intake counts. A legal request is not a referral or permission to share data. A payment status is not a ledger balance.</p>
  <label>Queue <select value={filter} onChange={e=>show(e.target.value)}>{["all","active","missing","ready","due","inactive","legal_requested","finance_review"].map(f=><option key={f} value={f}>{labels(f)}</option>)}</select></label>
  <div style={{overflowX:"auto",maxHeight:380}}><table style={{width:"100%",textAlign:"left",borderSpacing:10,borderCollapse:"separate"}}><thead><tr>{["Office file","Score","Fee / status","Outstanding checks","Next action or outcome","Review"].map(x=><th key={x}>{x}</th>)}</tr></thead>

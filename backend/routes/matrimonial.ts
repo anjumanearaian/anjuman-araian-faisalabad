@@ -5,6 +5,9 @@ import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview} from "../lib/advanceFeeControl";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
+import {buildRows} from "../lib/matrimonialPdf";
+import {officePdfHtml} from "../lib/officePdfHtml";
+import {renderOfficeUnicodePdf} from "../lib/officeUnicodePdf";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
 import {randomUUID} from "node:crypto";
 import {binding,ready,summarize,validChange,EventRow} from "../lib/familyIntro";
@@ -203,6 +206,25 @@ router.get("/published", requireMember, async (req, res, next) => {
 
 router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
+    if(req.query.view==="office_pdf"){
+      const parsed=z.string().uuid().safeParse(req.query.profileId);if(!parsed.success)return void res.sendStatus(400);
+      const p=await rawProfile(parsed.data);if(!p)return void res.sendStatus(404);
+      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Confidential office file / "+profileCode(p.id),buildRows(p),"Authorized office use only. Do not share externally. Identity documents and images are excluded.");
+      const pdf=await renderOfficeUnicodePdf(html);await audit(req,"office_unicode_pdf_exported",p.id);
+      return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="office-file.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
+    }
+    if(req.query.view==="committee_pdf"){
+      // No individual profile codes, names, contacts, reference records, or case details in shareable document.
+      const [totals]=await prisma.$queryRaw<{total:number;active:number;inactive:number}[]>`SELECT count(*)::int total,count(*) FILTER (WHERE "isActive")::int active,count(*) FILTER (WHERE NOT "isActive")::int inactive FROM "Matrimonial"`;
+      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Administrative aggregate report / "+new Date(Date.now()+18000000).toISOString().slice(0,10)+" PKT",[
+        {kind:"section",value:"Office totals / دفتری مجموعہ"},
+        {kind:"row",label:"Total records / کل ریکارڈ",value:String(totals?.total??0)},
+        {kind:"row",label:"Active records / فعال ریکارڈ",value:String(totals?.active??0)},
+        {kind:"row",label:"Inactive records / غیر فعال ریکارڈ",value:String(totals?.inactive??0)}
+      ],"Authorized committee use only. Counts may include synthetic or historical records. No individual data. Share only with authorized recipients.");
+      const pdf=await renderOfficeUnicodePdf(html);await audit(req,"committee_unicode_pdf_exported");
+      return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="committee-report.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
+    }
     if(req.query.view==="lawyer_directory"){if(!["admin","super_admin"].includes((req as any).user.role))return void res.sendStatus(403);return void res.set("Cache-Control","private, no-store").json(await legalDirectory(prisma));}
     if(req.query.view==="verification_registry"){const registry=await verificationRegistry(prisma);return void res.set("Cache-Control","private, no-store").json({...registry,canEdit:["admin","super_admin"].includes((req as any).user.role)});}
     const report=await prisma.$transaction(async tx=>{
@@ -236,7 +258,7 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
     if(["lawyer_propose","lawyer_approve","lawyer_suspend"].includes(req.body?.action)){
       if(req.params.id!=="lawyer-directory")return void res.sendStatus(400);
       const schema=z.union([
-        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),evidenceRef:z.string().trim().min(3).max(100),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
+        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),evidenceRef:z.string().trim().min(3).max(100),credentialChecked:z.literal(true),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
         z.object({action:z.enum(["lawyer_approve","lawyer_suspend"]),version:z.string().max(100),entryId:z.string().uuid(),entryVersion:z.string().max(100),reason:z.string().trim().min(5).max(500)}).strict()
       ]);
       const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid credential record."});

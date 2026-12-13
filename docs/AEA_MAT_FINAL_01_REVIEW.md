@@ -37,3 +37,6 @@ Adds bilingual, ordered active/inactive labels with stable IDs and immutable can
 
 ## Lawyer credentials register
 Private admin-only credential proposals, different human reviewer, evidence reference, check/review dates, expired-status handling, suspension, stable IDs and append-only audit. No actual lawyer records entered or externally verified; no assignment, document sharing, or public directory. SQL/browser acceptance remains required. GOV-03/09/11.
+
+## Server Unicode PDF and redacted committee file share candidate
+Existing role-protected case-report endpoint supports confidential office PDF using the existing office row inventory (no attachments) and a separate aggregate-only committee PDF. Local trusted WeasyPrint binary, Noto Naskh Arabic font and fontconfig must be provisioned by authorized infrastructure staff; missing renderer/font fails closed with 503, no ASCII replacement and no third-party API. Escaped UTF-8 HTML, no external content, bounded subprocess and temporary-file cleanup. Admin UI generates/previews/downloads; only the redacted committee aggregate PDF has the native share-sheet option (WhatsApp if installed); no automated sends or candidate-level external PDF sharing. Vercel runtime availability and end-to-end sharing not established; existing browser print remains available. No production provisioning performed. GOV-03/05/09/11.
