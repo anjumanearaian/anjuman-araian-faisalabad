@@ -77,6 +77,7 @@ export async function manualMatrimonialFlow(req: any, res: any) {
       if (!requesterProfileId || !targetProfileId) return res.status(400).json({ error: "Requester and target profiles are required" });
       const requester = await getProfile(requesterProfileId), target = await getProfile(targetProfileId);
       if (!requester || !target) return res.status(404).json({ error: "Candidate profile not found" });
+      if(object(requester.privacyData).privateIntro||object(target.privacyData).privateIntro)return res.status(409).json({error:"Use candidate-led invitations for private introductions."});
       if (requester.id === target.id || requester.gender === target.gender) return res.status(400).json({ error: "These profiles cannot be paired" });
       for (const p of [requester, target]) if (p.status !== "approved" || p.showOnPortal !== true || p.isActive === false) return res.status(409).json({ error: `${code(p.id)} must be approved and enabled for matching first.` });
       const existing = await prisma.$queryRaw<any[]>`SELECT "id","status" FROM "MatrimonialMatchRequest" WHERE (("requesterProfileId"=${requester.id} AND "targetProfileId"=${target.id}) OR ("requesterProfileId"=${target.id} AND "targetProfileId"=${requester.id})) AND "status" IN ('pending_admin','awaiting_target','accepted') LIMIT 1`;
@@ -105,6 +106,7 @@ export async function manualMatrimonialFlow(req: any, res: any) {
       if (row.status !== "awaiting_target") return res.status(409).json({ error: "This request is not waiting for target consent" });
       if (row.targetAuthUserId) return res.status(409).json({ error: "This target has a verified portal account. Consent should normally be given from the candidate account, not recorded manually." });
       const accepted = decision === "accept", targetPrivacy = object(row.privacyData), requesterPrivacy=object(row.requesterPrivacyData);
+      if(row.privateIntro||requesterPrivacy.privateIntro||targetPrivacy.privateIntro)return res.status(409).json({error:"The candidate must respond using the private introduction screen."});
       const photoRelease = accepted && targetPrivacy.photoVisibility !== "admin_only" && requesterPrivacy.photoVisibility!=="admin_only";
       const contactRelease = accepted && targetPrivacy.contactVisibility !== "admin_only" && requesterPrivacy.contactVisibility!=="admin_only";
       await prisma.$executeRaw`

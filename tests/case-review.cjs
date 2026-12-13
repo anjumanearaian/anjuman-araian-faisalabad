@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict");
+const {requirements,validReview}=require("../backend/dist/lib/caseReview");
+const p={age:"29",name:"Demo",gender:"male",education:"Test",profession:"Test",contact:"private",maritalStatus:"single",city:"Test",candidateConsent:true,email:"x@example.invalid",authUserId:"a",verificationStatus:"identity_checked",profileData:{references:[1,2].map(n=>({name:"ref"+n,phone:"demo"+n,profession:"test",city:"demo",address:"office"}))},paymentStatus:"verified",status:"approved"};
+assert.deepEqual(requirements(p),[]);
+for(const changes of [{age:"17"},{candidateConsent:false},{email:""},{profileData:{}},{paymentStatus:"pending"},{status:"pending"}])assert.ok(requirements({...p,...changes}).length);
+const check=(input)=>validReview({outcome:"follow_up",nextDate:"2026-12-16",nextStep:"contact_candidate",evidence:"",...input},"2026-12-14");
+assert.ok(check({}));assert.ok(!check({nextDate:"2026-12-13"}));assert.ok(!check({nextDate:"2027-02-30"}));assert.ok(!check({outcome:"withdrawn"}));
+assert.ok(check({outcome:"undisclosed",nextStep:"closed",nextDate:"",evidence:"REF-1"}));
+assert.ok(!check({outcome:"married_confirmed",nextStep:"closed",nextDate:""}));
+console.log("Case review tests passed");

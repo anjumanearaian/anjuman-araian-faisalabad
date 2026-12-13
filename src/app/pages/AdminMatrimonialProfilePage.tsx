@@ -1,3 +1,4 @@
+import {FamilySummary} from "./FamilySummary";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CheckCircle, FileCheck2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
@@ -29,7 +30,7 @@ type State = {
   timelineValue:string; timelineUnit:TimelineUnit; timelineFlexibility:TimelineFlexibility; behaviorAnswers:BehaviorAnswers;
   photoUrl:string; additionalPhotos:string[]; paymentProofUrl:string; status:"pending"|"approved"|"rejected"; paymentStatus:string; showOnPortal:boolean; isFeatured:boolean; adminNote:string; verificationStatus:string;
   ageMin:string; ageMax:string; ageImportance:string; heightMin:string; heightMax:string; heightImportance:string; educationPref:Layer; professionPref:Layer; countryPref:Layer; cityPref:Layer; maritalPref:Layer; familyPref:Layer; residencePref:Layer; relocationPref:Layer; incomeMinimum:string; incomeImportance:string; partnerNotes:string;
-  photoVisibility:string; contactVisibility:string; broadLocation:boolean; showHeight:boolean;
+  shareAgeRange:boolean;shareGroup:boolean; shareInstitution:boolean; privateIntro:boolean; household:Record<string,string>; photoVisibility:string; contactVisibility:string; broadLocation:boolean; showHeight:boolean;
 };
 
 const layer = ():Layer => ({ primary:"", secondary:"", acceptable:"", importance:"preferred" });
@@ -40,7 +41,7 @@ const blank = ():State => ({
   timelineValue:"", timelineUnit:"months", timelineFlexibility:"flexible", behaviorAnswers:blankBehaviorAnswers(),
   photoUrl:"", additionalPhotos:[], paymentProofUrl:"", status:"pending", paymentStatus:"pending", showOnPortal:false, isFeatured:false, adminNote:"Entered by matrimonial manager/admin.", verificationStatus:"unverified",
   ageMin:"", ageMax:"", ageImportance:"must", heightMin:"", heightMax:"", heightImportance:"nice to have", educationPref:layer(), professionPref:layer(), countryPref:layer(), cityPref:layer(), maritalPref:layer(), familyPref:layer(), residencePref:layer(), relocationPref:layer(), incomeMinimum:"", incomeImportance:"preferred", partnerNotes:"",
-  photoVisibility:"mutual_interest", contactVisibility:"mutual_interest", broadLocation:true, showHeight:true,
+  shareAgeRange:false,shareGroup:false,shareInstitution:false,privateIntro:false, household:{}, photoVisibility:"mutual_interest", contactVisibility:"mutual_interest", broadLocation:true, showHeight:true,
 });
 
 const split = (v:string) => v.split(",").map((x) => x.trim()).filter(Boolean);
@@ -59,7 +60,7 @@ function fromProfile(p:MatrimonialProfile):State {
     photoUrl:p.photoUrl||"", additionalPhotos:p.additionalPhotos||[], paymentProofUrl:p.paymentProofUrl||"", status:(p.status as any)||"pending", paymentStatus:p.paymentStatus||"pending", showOnPortal:Boolean(p.showOnPortal), isFeatured:Boolean(p.isFeatured), adminNote:p.adminNote||"", verificationStatus:p.verificationStatus||"unverified",
     ageMin:q.age?.min?String(q.age.min):"", ageMax:q.age?.max?String(q.age.max):"", ageImportance:q.age?.importance||"must", heightMin:q.height?.min?String(q.height.min):"", heightMax:q.height?.max?String(q.height.max):"", heightImportance:q.height?.importance||"nice to have",
     educationPref:fromLayer(q.education), professionPref:fromLayer(q.profession), countryPref:fromLayer(q.country), cityPref:fromLayer(q.city), maritalPref:fromLayer(q.maritalStatus), familyPref:fromLayer(q.familySetup), residencePref:fromLayer(q.residenceStatus), relocationPref:fromLayer(q.relocation), incomeMinimum:q.income?.minimum?String(q.income.minimum):"", incomeImportance:q.income?.importance||"preferred", partnerNotes:q.notes||"",
-    photoVisibility:v.photoVisibility||"mutual_interest", contactVisibility:v.contactVisibility||"mutual_interest", broadLocation:v.broadLocation!==false, showHeight:v.showHeight!==false,
+    shareAgeRange:v.shareAgeRange===true,shareGroup:v.shareGroup===true,shareInstitution:v.shareInstitution===true,privateIntro:v.privateIntro===true, household:q.household||{}, photoVisibility:v.photoVisibility||"mutual_interest", contactVisibility:v.contactVisibility||"mutual_interest", broadLocation:v.broadLocation!==false, showHeight:v.showHeight!==false,
   };
 }
 
@@ -110,6 +111,7 @@ export function AdminMatrimonialProfilePage() {
     if (form.status === "approved" && !form.candidateConsent) { setError("Record candidate/guardian consent before approval."); return; }
     if (form.status === "approved" && !form.paymentProofUrl) { setError("An approved profile needs a payment receipt/proof so Accounts can verify the fee."); return; }
     if (form.showOnPortal && form.status !== "approved") { setError("Approve the profile before enabling matching visibility."); return; }
+    if(form.privateIntro&&(!form.candidateConsent||Number(form.age)<18||form.contactVisibility!=="mutual_interest")){setError("Private introductions require adult consent and mutual contact privacy.");return;}
     const cleared = ["received", "verified"].includes(form.paymentStatus);
     if (form.status === "approved" && !cleared) {
       setError("Save the profile as pending. Finance must verify payment before approval.");
@@ -127,13 +129,13 @@ export function AdminMatrimonialProfilePage() {
     const preferenceData = {
       age:{min:Number(form.ageMin||0)||undefined,max:Number(form.ageMax||0)||undefined,importance:form.ageImportance}, height:{min:Number(form.heightMin||0)||undefined,max:Number(form.heightMax||0)||undefined,importance:form.heightImportance},
       education:layerObj(form.educationPref), profession:layerObj(form.professionPref), country:layerObj(form.countryPref), city:layerObj(form.cityPref), maritalStatus:layerObj(form.maritalPref), familySetup:layerObj(form.familyPref), residenceStatus:layerObj(form.residencePref), relocation:layerObj(form.relocationPref),
-      income:{minimum:Number(form.incomeMinimum||0)||undefined,importance:form.incomeImportance}, notes:form.partnerNotes,
+      income:{minimum:Number(form.incomeMinimum||0)||undefined,importance:form.incomeImportance}, notes:form.partnerNotes, household:form.household,
     };
     const payload:any = {
       name:form.name.trim(), relationToCandidate:form.relationToCandidate, candidateConsent:form.candidateConsent, gender:form.gender, age:form.age, dateOfBirth:form.dateOfBirth||undefined, heightCm:form.heightCm?Number(form.heightCm):null, maritalStatus:form.maritalStatus,
       country:form.country, province:form.province, city:form.city, nationality:form.nationality, residenceStatus:form.residenceStatus, education:form.education, profession:form.profession, employmentType:form.employmentType, employerType:form.employerType, incomeBand:form.incomeBand, currency:form.currency, contact:form.contact.trim(),
       familyBackground:[`Family setup: ${form.familySetup||"Not specified"}`,form.familyNotes].filter(Boolean).join(" | "), requirements:[`Age: ${form.ageMin||"Any"}-${form.ageMax||"Any"}`,form.partnerNotes].filter(Boolean).join(" | "),
-      profileData, preferenceData, privacyData:{profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
+      profileData, preferenceData, privacyData:{shareAgeRange:form.shareAgeRange,shareGroup:form.shareGroup,shareInstitution:form.shareInstitution,privateIntro:form.privateIntro,profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
       photoUrl:form.photoUrl||undefined, paymentProofUrl:form.paymentProofUrl||undefined, additionalPhotos:form.additionalPhotos, status:form.status, paymentStatus, showOnPortal:form.showOnPortal, isFeatured:form.isFeatured, adminNote:form.adminNote, verificationStatus:form.verificationStatus, applicationSource:"admin_manual",
     };
     setSaving(true); setError("");
@@ -150,6 +152,8 @@ export function AdminMatrimonialProfilePage() {
 
   return <div style={{minHeight:"100vh",background:"#f8f5ef",padding:"26px 20px 65px",fontFamily:"Lato, sans-serif"}}><div style={{maxWidth:980,margin:"0 auto"}}>
     <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:18}}><div><h1 style={{color:GREEN,fontFamily:"'Playfair Display', serif",margin:0}}>{editing?"Edit Candidate Profile":"Add Client / Candidate"}</h1><p style={{margin:"5px 0 0",color:"#666",fontSize:12}}>Private manager form with structured matching, behavior and consent controls.</p></div><Link to="/admin/matrimonial" style={{color:GREEN,textDecoration:"none",fontWeight:800,fontSize:12,display:"inline-flex",gap:5,alignItems:"center"}}><ArrowLeft size={14}/>Matrimonial Control Center</Link></div>
+    {id&&<Link to={`/admin/matrimonial/print/${id}`} style={{display:"block",padding:12,color:GREEN,fontWeight:700}}>Office file · CNIC and confidential documents</Link>}
+    {id&&<FamilySummary id={id}/>}
     <ReadinessPanel readiness={readiness} title="Candidate Profile & Match Readiness"/>
     {error&&<div style={errorBox}>{error}</div>}{success&&<div style={successBox}><CheckCircle size={14} style={{verticalAlign:"-2px",marginRight:5}}/>{success}<div style={{marginTop:8}}><button onClick={()=>navigate("/admin/matrimonial")} style={secondary}>Return to Registry</button></div></div>}
     <form className="admin-mat-form" onSubmit={save} style={card}>
@@ -198,6 +202,20 @@ export function AdminMatrimonialProfilePage() {
       <details style={details}><summary style={summary}>More match criteria · مزید میچنگ شرائط</summary><LayerField title="Marital Status" value={form.maritalPref} onChange={(c,v)=>setLayer("maritalPref",c,v)}/><LayerField title="Family Setup" value={form.familyPref} onChange={(c,v)=>setLayer("familyPref",c,v)}/><LayerField title="Residence" value={form.residencePref} onChange={(c,v)=>setLayer("residencePref",c,v)}/><LayerField title="Relocation" value={form.relocationPref} onChange={(c,v)=>setLayer("relocationPref",c,v)}/><div className="admin-mat-grid" style={grid}><F label="Minimum Monthly Income"><input style={input} value={form.incomeMinimum} onChange={e=>set("incomeMinimum",e.target.value.replace(/[^0-9]/g,""))}/></F><F label="Income Importance"><select style={input} value={form.incomeImportance} onChange={e=>set("incomeImportance",e.target.value)}>{IMPORTANCE_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F></div></details>
       <F label="Other Partner Expectations"><textarea rows={3} style={input} value={form.partnerNotes} onChange={e=>set("partnerNotes",e.target.value)}/></F>
 
+      <Section title="Optional family details • صرف داخلی ریکارڈ"/>
+      <div className="admin-mat-grid" style={grid}>
+        {["Home district / آبائی ضلع","Degree & specialisation","Father’s occupation","Mother’s occupation","Brothers","Sisters","Married siblings","Work after marriage","Children or dependants (no names)"].map(label=>
+          <F key={label} label={label}><input style={input} maxLength={100} value={form.household[label]||""} onChange={e=>set("household",{...form.household,[label]:e.target.value})}/></F>)}
+      </div>
+      <Section title="Private email introductions • نجی تعارف"/>
+      <label style={{display:"block",padding:14,background:"#eff7f2",marginBottom:12}}>
+        <input type="checkbox" checked={form.privateIntro} onChange={e=>set("privateIntro",e.target.checked)}/> Record permission for automatic invitations between verified, linked adult profiles. Both sides must opt in. The desk receives status alerts only. No automatic name, phone or photo release.
+        <div lang="ur" dir="rtl">امیدوار کی اجازت کے بعد منتخب کریں۔ ای میل کا پتہ ہر رشتے کے لیے دونوں کی الگ اجازت کے بعد نظر آئے گا۔ نجی نوٹ میں شناختی معلومات نہ لکھیں۔</div>
+      </label>
+      <p>Separate consent to share a summary (code, gender, age, education, profession, marital status and permitted city/height)</p>
+      <label><input type="checkbox" checked={form.shareGroup} onChange={e=>set("shareGroup",e.target.checked)}/> WhatsApp groups · واٹس ایپ گروپس</label><br/>
+      <label><input type="checkbox" checked={form.shareInstitution} onChange={e=>set("shareInstitution",e.target.checked)}/> Institutions · ادارے</label>
+      <br/><label><input type="checkbox" checked={form.shareAgeRange} onChange={e=>set("shareAgeRange",e.target.checked)}/> Include preferred age range · مطلوبہ عمر کی اشاعت کی اجازت</label>
       <Section title="Privacy, Media & Approval"/><div className="admin-mat-grid" style={grid}>
         <F label="Photo Privacy"><select style={input} value={form.photoVisibility} onChange={e=>set("photoVisibility",e.target.value)}>{PHOTO_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
         <F label="Contact Privacy"><select style={input} value={form.contactVisibility} onChange={e=>set("contactVisibility",e.target.value)}>{CONTACT_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
@@ -209,6 +227,7 @@ export function AdminMatrimonialProfilePage() {
         <label style={checkBox}><input type="checkbox" checked={form.isFeatured} onChange={e=>set("isFeatured",e.target.checked)}/><span><strong>Priority / Featured</strong><br/><small>Used only in private ranking.</small></span></label>
         <div style={{gridColumn:"span 2"}}><F label="Admin / Manager Note"><textarea rows={3} style={input} value={form.adminNote} onChange={e=>set("adminNote",e.target.value)}/></F></div>
       </div>
+      <p>شناختی کارڈ صرف پروفائل محفوظ کرنے کے بعد Office File میں جمع کریں۔</p>
       <MultiImageUpload label="Private Supporting Documents / Additional Photos" images={form.additionalPhotos} onChange={imgs=>set("additionalPhotos",imgs)}/>
       <div style={{background:"#eef6ff",border:"1px solid #cfe4fb",borderRadius:9,padding:11,color:"#315f7d",fontSize:11,lineHeight:1.7,marginTop:16}}><ShieldCheck size={13} style={{verticalAlign:"-2px",marginRight:4}}/>Timeline and behavior answers improve matching but do not replace family judgment, verification or consent. Finance payment verification remains separate.</div>
       <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:20}}><Link to="/admin/matrimonial" style={{...secondary,textDecoration:"none"}}>Cancel</Link><button type="submit" disabled={saving||Object.values(uploading).some(Boolean)} style={{...primary,opacity:saving?.6:1}}>{saving?<><Loader2 size={13} className="spin"/>Saving...</>:<><Save size={13}/>Save Candidate Profile</>}</button></div>
@@ -234,3 +253,4 @@ const errorBox:React.CSSProperties = {background:"#fee2e2",color:"#b91c1c",borde
 const successBox:React.CSSProperties = {background:"#dcfce7",color:"#166534",borderRadius:8,padding:11,marginBottom:12,fontSize:11};
 const details:React.CSSProperties = {border:"1px solid #e8e3da",borderRadius:9,padding:"0 10px",marginBottom:9};
 const summary:React.CSSProperties = {padding:"10px 0",cursor:"pointer",color:GREEN,fontWeight:800,fontSize:11};
+

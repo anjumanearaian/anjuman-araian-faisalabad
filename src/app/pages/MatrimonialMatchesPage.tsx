@@ -57,8 +57,8 @@ export function MatrimonialMatchesPage() {
     if (!confirm(`Send a private interest to ${target.profileCode}? They will see your anonymized basics and the compatibility score first. Your photo and contact remain locked until consent.`)) return;
     setBusyId(target.id); setError(""); setSuccess("");
     try {
-      await requestMatrimonialMatch(selectedId, target.id, `Interested based on ${target.mutualScore || 0}% compatibility.`);
-      setSuccess(`Interest sent to ${target.profileCode}. The other side can review the safe profile basics and accept or decline. Admin is notified for oversight; private contact remains locked until consent.`);
+      const result=await requestMatrimonialMatch(selectedId, target.id, `Interested based on ${target.mutualScore || 0}% compatibility.`);
+      setSuccess((result as {mailFailed?:boolean})?.mailFailed?"Request saved. Some email alerts failed.":result.status==="pending_admin"?"Interest submitted for review.":"Invitation recorded. Account email remains hidden until both agree.");
     } catch (e: any) { setError(e?.message || "Interest could not be sent."); }
     finally { setBusyId(null); }
   };

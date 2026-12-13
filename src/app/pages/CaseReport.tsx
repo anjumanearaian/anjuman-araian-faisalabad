@@ -1,0 +1,60 @@
+import {useState} from "react";
+import {Link} from "react-router";
+import {apiClient} from "../lib/apiClient";
+type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
+type Report={cases:Case[];drafts:number;pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
+const labels=(s:string)=>s.replace(/_/g," ");
+const button={background:"#12492e",color:"white",padding:"8px 12px",borderRadius:6};
+export function CaseReport(){
+ const [data,set]=useState<Report>(),[selected,select]=useState<Case>(),[error,msg]=useState(""),[busy,lock]=useState(false);
+ const [outcome,choose]=useState("follow_up"),[filter,show]=useState("all");
+ async function refresh(){
+   lock(true);msg("");select(undefined);set(undefined);
+   try{set(await apiClient<Report>("/matrimonial/case-report",{cache:"no-store"}));}catch{msg("Report unavailable. Check access and migrations.");}finally{lock(false);}
+ }
+ const follow=outcome==="follow_up",today=new Date(Date.now()+18000000).toISOString().slice(0,10);
+ async function save(form:HTMLFormElement){
+   if(!selected||busy)return;
+   if(!follow&&!confirm("Close this profile and all its open introductions? The other profile will not be closed."))return;
+   const values=new FormData(form);
+   lock(true);msg("");
+   try{
+    await apiClient("/matrimonial/"+selected.id+"/reviews",{method:"POST",body:JSON.stringify({outcome,nextStep:follow?values.get("step"):"closed",nextDate:follow?values.get("date"):"",evidence:values.get("ref"),version:selected.last?.version||"",authorised:true})});
+    window.location.reload();
+   }catch{msg("Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
+ }
+ const rows=data?.cases||[],due=(c:Case)=>c.active&&c.last?.due&&c.last.due<=today;
+ const totals=[["Profiles",rows.length],["Incomplete drafts",data?.drafts],["Approved",rows.filter(c=>c.approved).length],["100% score",rows.filter(c=>c.pct===100).length],["Active",rows.filter(c=>c.active).length],["Ready by checklist",rows.filter(c=>c.ready).length],["Due",rows.filter(due).length],["Inactive",rows.filter(c=>!c.active).length],["Confirmed marriage reports (profiles)",rows.filter(c=>c.last?.outcome==="married_confirmed").length],["Introduction records",data?.pairs.length]];
+ return <section style={{background:"white",padding:14,borderRadius:12,marginBottom:16,fontSize:14}}>
+ <button type="button" style={button} disabled={busy} onClick={refresh}>{data?"Refresh report":"Case register & closure report"}</button>
+ {error&&<p role="alert">{error}</p>}
+ {data&&<>
+ <button type="button" style={{...button,margin:6}} onClick={()=>{
+   const w=window.open("","_blank");if(!w){msg("Allow the report window to print.");return;}
+   w.opener=null;w.document.title="Matrimonial service | Committee summary";
+   const add=(tag:string,s:string)=>{const e=w.document.createElement(tag);e.textContent=s;w.document.body.append(e)};
+   w.document.body.style.cssText="font:16px/1.6 Arial;color:#164933;padding:32px";
+   add("h1","Anjuman-e-Araian Faisalabad");add("h2","Matrimonial service · "+today+" PKT");
+   totals.forEach(([k,v])=>add("p",k+" · "+v));
+   add("p","All entries including possible tests. Drafts overlap profiles. Counts refer to profiles, not unique households or weddings. No personal details.");w.print();
+ }}>Print committee summary</button>
+ <p>Confidential · {today} PKT · All records, including any test entries. Drafts may overlap profiles. A connection is not confirmation of marriage.</p>
+ <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{totals.map(([k,v])=><span style={{background:"#f0f6ec",padding:8}} key={k}>{k} <b>{v}</b></span>)}</div>
+ <label>Queue <select value={filter} onChange={e=>show(e.target.value)}>{["all","active","missing","ready","due","inactive"].map(f=><option key={f}>{f}</option>)}</select></label>
+ <div style={{overflowX:"auto",maxHeight:380}}><table style={{width:"100%",textAlign:"left",borderSpacing:10,borderCollapse:"separate"}}><thead><tr>{["Office file","Score","Fee / status","Outstanding checks","Next action or outcome","Review"].map(x=><th key={x}>{x}</th>)}</tr></thead>
+ <tbody>{rows.filter(c=>filter==="all"||(filter==="due"?due(c):filter==="missing"?c.active&&c.missing.length:filter==="inactive"?!c.active:filter==="active"?c.active:c.ready)).map(c=><tr key={c.id}>
+ <td><Link to={"/admin/matrimonial/print/"+c.id}><u>{c.code}</u></Link><br/>{c.source}</td><td>{c.pct??"—"}%</td><td>PKR {c.fee} · {c.payment}</td><td>{c.missing.join(", ")||"Checklist clear"}{c.active&&!c.enabled?" · Matching off":""}</td>
+ <td>{!c.active?labels(c.last?.outcome||"inactive_review_history"):c.last?labels(c.last.nextStep)+" "+c.last.due:c.missing[0]||(!c.enabled?"Review visibility":"Review matches")}</td>
+ <td>{c.active&&<button style={button} onClick={()=>{select(c);choose("follow_up")}}>Review</button>}</td></tr>)}</tbody></table></div>
+ {selected&&<form key={selected.id} style={{display:"grid",gap:10,border:"1px solid #ddd",padding:14}} onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}}>
+ <b>{selected.code} · Record a follow-up or close this file</b>
+ <select aria-label="Outcome" value={outcome} onChange={e=>choose(e.target.value)}>{["follow_up","withdrawn","no_suitable_match","married_reported","married_confirmed","privacy_request","other","undisclosed"].map(v=><option value={v} key={v}>{labels(v)}</option>)}</select>
+ {follow&&<><select name="step" aria-label="Next action">{["check_documents","verify_payment","obtain_consent","review_preferences","contact_candidate","review_introduction","confirm_outcome"].map(v=><option key={v} value={v}>{labels(v)}</option>)}</select><input type="date" required name="date" min={today} aria-label="Due date"/></>}
+ <label>{outcome==="married_confirmed"?"Verified supporting document ID from Office File":"Office reference only · no names or CNIC numbers"} <input name="ref" maxLength={60} required={!follow} style={{border:"1px solid #888"}}/></label>
+ <label><input type="checkbox" required/> I checked the authority for this action and any recorded evidence. A confirmed outcome requires candidate confirmation and reviewed documentation.</label>
+ <button disabled={busy} style={button}>{follow?"Save follow-up":"Close this file"}</button></form>}
+ <h3>Introduction history · {data.pairs.length}</h3>
+ {data.pairs.map(p=><p key={p.id}>{p.a} ↔ {p.b} · {p.score??"—"}% · {p.status} · {p.connection||"No recorded connection"} · {p.event||""} {p.reason||""}</p>)}
+ </>}
+ </section>;
+}

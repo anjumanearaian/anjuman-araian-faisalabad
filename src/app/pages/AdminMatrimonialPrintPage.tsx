@@ -1,8 +1,12 @@
+type Review={outcome:string;nextStep:string;createdAt:string;nextDate:string|null;evidence:string};
+import {apiClient} from "../lib/apiClient";
+import {SecureMatrimonialImage} from "../components/SecureMatrimonialImage";
+type Evidence={id:string;kind:string;mime:string};
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ArrowLeft, BadgeCheck, CheckSquare2, FileSignature, Printer, ShieldCheck } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
-import { fetchAllMatrimonials, MatrimonialProfile, MatrimonialReference } from "../lib/matrimonialStore";
+import { MatrimonialProfile, MatrimonialReference } from "../lib/matrimonialStore";
 import { BEHAVIOR_QUESTIONS } from "../lib/matrimonialCompatibility";
 
 const GREEN="#1a4d2e", GOLD="#c8a04a";
@@ -14,7 +18,40 @@ export function AdminMatrimonialPrintPage(){
   const [profile,setProfile]=useState<MatrimonialProfile|null>(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
-  useEffect(()=>{if(!isAdmin||!allowed||!id)return;(async()=>{try{const r=await fetchAllMatrimonials(1,100);const p=r.data.find(x=>x.id===id);if(!p)throw new Error("Candidate profile not found.");setProfile(p);}catch(e:any){setError(e?.message||"Could not load printable form.");}finally{setLoading(false);}})();},[id,isAdmin,allowed]);
+  const [reviews,setReviews]=useState<Review[]>([]);
+  const [files,setFiles]=useState<Evidence[]>([]);
+  const [notice,setNotice]=useState("");
+  const [kind,setKind]=useState("cnic-front");
+  const [saving,setSaving]=useState(false);
+  const endpoint="/matrimonial/"+id+"/office";
+  useEffect(()=>{
+    if(!isAdmin||!allowed||!id)return;
+    let live=true;
+    setLoading(true);setProfile(null);setFiles([]);setError("");
+    apiClient<{profile:MatrimonialProfile;files:Evidence[];reviews:Review[]}>(endpoint)
+      .then(r=>{if(live){setProfile(r.profile);setFiles(r.files);setReviews(r.reviews||[]);}})
+      .catch(()=>{if(live)setError("Office file unavailable. Check your access and office database setup.")})
+      .finally(()=>{if(live)setLoading(false)});
+    return ()=>{live=false};
+  },[id,isAdmin,allowed,endpoint]);
+  async function attach(file:File){
+    if(!confirm("Confirm permission to retain this private document in the office record."))return;
+    const body=new FormData();body.append("kind",kind);body.append("file",file);
+    setSaving(true);
+    try{const result=await apiClient<Evidence>(endpoint,{method:"POST",body});setFiles(old=>[result,...old]);setNotice("Private document saved.");}
+    catch{setNotice("Upload failed. Use a JPEG, PNG, WebP or PDF up to 4 MB.");}
+    finally{setSaving(false)}
+  }
+  async function download(f:Evidence){
+    if(!confirm("Download a confidential file to this device? Use an authorised secure device only."))return;
+    try{
+      const token=sessionStorage.getItem("araian_admin_token");
+      if(!token)throw Error();
+      const r=await fetch("/api/__proxy__matrimonial__"+encodeURIComponent(String(id))+"__office__"+encodeURIComponent(f.id),{headers:{Authorization:"Bearer "+token},cache:"no-store"});
+      if(!r.ok||r.headers.get("content-type")?.split(";")[0]!==f.mime)throw Error();
+      const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download=f.kind+"."+f.mime.split("/")[1];a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+    }catch{setNotice("Unable to access private document.")}
+  }
   if(!isAdmin||!allowed)return <Navigate to="/admin" replace/>;
   if(loading)return <div style={{padding:60,textAlign:"center"}}>Loading official form...</div>;
   if(error||!profile)return <div style={{padding:50,color:"#b91c1c"}}>{error||"Profile not found."}</div>;
@@ -23,9 +60,34 @@ export function AdminMatrimonialPrintPage(){
   const timeline=d.marriageTimeline||formatTimeline(d.marriageTimelineValue,d.marriageTimelineUnit,d.marriageTimelineFlexibility);
   return <div style={{background:"#eee",minHeight:"100vh",padding:"20px",fontFamily:"Arial, sans-serif"}}>
     <div className="print-actions" style={{maxWidth:900,margin:"0 auto 12px",display:"flex",justifyContent:"space-between",gap:8}}><Link to="/admin/matrimonial" style={btn}><ArrowLeft size={14}/>Control Center</Link><button onClick={()=>window.print()} style={primary}><Printer size={14}/>Print Form + Undertakings / Save PDF</button></div>
+    <div className="print-actions" style={{maxWidth:900,margin:"10px auto",background:"white",padding:16}}>
+      <b>Restricted office attachments</b> · Copies are excluded from print and email.
+      <div><select aria-label="Document category" value={kind} onChange={e=>setKind(e.target.value)}>
+        <option value="cnic-front">CNIC front</option><option value="cnic-back">CNIC back</option><option value="supporting">Supporting document</option>
+      </select> <input type="file" aria-label="Attach office evidence" disabled={saving} accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)void attach(f);e.target.value=""}}/></div>
+      {files.map((f,i)=><button key={f.id} style={btn} onClick={()=>download(f)}>Download {i+1} · {f.kind} · {f.id}</button>)}
+      <p role="status">{notice}</p>
+    </div>
     <article style={sheet}>
       <header style={{borderBottom:`3px solid ${GOLD}`,paddingBottom:16,marginBottom:20,display:"flex",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}><div><div style={{color:GREEN,fontSize:24,fontWeight:800}}>Anjuman-e-Araian Faisalabad</div><div style={{fontSize:14,color:"#555",marginTop:3}}>Confidential Matrimonial Candidate Form</div><div style={{fontSize:10,color:"#888",marginTop:5}}>Authorized private matching document · not for public distribution</div></div><div style={{textAlign:"right"}}><div style={{fontWeight:800,color:GREEN}}>{profile.profileCode}</div><div style={{fontSize:10,color:"#777",marginTop:4}}>Printed: {new Date().toLocaleString()}</div></div></header>
       <div style={{background:"#f5f8f6",border:`1px solid #d9e6dd`,padding:10,borderRadius:6,fontSize:10,color:"#56615a",marginBottom:18}}><ShieldCheck size={13} style={{verticalAlign:"-3px",marginRight:5}}/>Contains private candidate and reference information. Handle only within the authorized matrimonial process and according to recorded candidate/guardian consent.</div>
+      <div style={{display:"flex",gap:18,breakInside:"avoid",alignItems:"center"}}>
+        <div style={{width:175,border:"1px solid #c4cfc4",textAlign:"center"}}>
+          <div style={{background:"#184735",color:"white",fontSize:11,padding:6}}>
+            {profile.candidateConsent&&profile.status==="approved"&&privacy.photoVisibility==="mutual_interest"?
+              (privacy.privateIntro?"Separate mutual photo approval required":"Only after mutual interest"):"Office only · Do not share"}
+          </div>
+          {profile.photoUrl?.startsWith("/api/matrimonial/private-file/")?<SecureMatrimonialImage src={profile.photoUrl} alt="Confidential candidate" style={{width:140,height:150,objectFit:"contain"}}/>:"No private photo"}
+        </div>
+        <div style={{fontSize:12,lineHeight:1.8}}><b>Office record · {profile.profileCode}</b>
+          <div>Approval · {profile.status} | References recorded · {references.length}</div>
+          <div>CNIC front · {files.some(f=>f.kind==="cnic-front")?"On file":"Missing"} | Back · {files.some(f=>f.kind==="cnic-back")?"On file":"Missing"}</div>
+          <div>Other office evidence · {files.filter(f=>f.kind==="supporting").length}</div>
+          <div>Receipt · {profile.paymentProofUrl?"On file":"Missing"} | Supporting uploads · {profile.additionalPhotos?.length||0}</div>
+          <div>Document receipt does not establish verification.</div>
+        </div>
+      </div>
+      <Section title="Family record · internal"><Grid>{Object.entries(pref.household||{}).map(([k,v])=><Item key={k} k={k} v={v}/>)}</Grid></Section>
       <Section title="Candidate Identification"><Grid><Item k="Full Name" v={profile.name}/><Item k="Candidate Email" v={profile.email}/><Item k="Private Contact" v={profile.contact}/><Item k="Managed For" v={profile.relationToCandidate}/><Item k="Gender" v={profile.gender}/><Item k="Age" v={profile.age}/><Item k="Date of Birth" v={profile.dateOfBirth}/><Item k="Height" v={profile.heightCm?`${profile.heightCm} cm`:""}/><Item k="Marital Status" v={profile.maritalStatus}/><Item k="Candidate Consent" v={profile.candidateConsent?"Recorded":"Not recorded"}/></Grid></Section>
       <Section title="Location, Education & Career"><Grid><Item k="Country" v={profile.country}/><Item k="Province / State" v={profile.province}/><Item k="City" v={profile.city}/><Item k="Nationality" v={profile.nationality}/><Item k="Residence / Visa" v={profile.residenceStatus}/><Item k="Education" v={profile.education}/><Item k="Profession" v={profile.profession}/><Item k="Employment Type" v={profile.employmentType||d.employmentType}/><Item k="Employer Type" v={profile.employerType||d.employerType}/><Item k="Income Band" v={profile.incomeBand||d.incomeBand}/><Item k="Currency" v={profile.currency}/></Grid></Section>
       <Section title="Family, Lifestyle & Intentions"><Grid><Item k="Family Setup" v={d.familySetup}/><Item k="Sect" v={d.sect}/><Item k="Languages" v={Array.isArray(d.languages)?d.languages.join(", "):d.languages}/><Item k="Hobbies" v={d.hobbies}/><Item k="Marriage Timeline" v={timeline}/><Item k="Timeline Normalized" v={d.marriageTimelineDays?`${d.marriageTimelineDays} days`:""}/><Item k="Timeline Flexibility" v={d.marriageTimelineFlexibility}/><Item k="Relocation" v={d.relocation}/></Grid><Text k="Family Notes / Background" v={d.familyNotes||profile.familyBackground}/></Section>
@@ -33,7 +95,7 @@ export function AdminMatrimonialPrintPage(){
       <Section title="Partner Preferences"><Pref label="Age" data={pref.age}/><Pref label="Height" data={pref.height}/><Pref label="Education" data={pref.education}/><Pref label="Profession" data={pref.profession}/><Pref label="Country" data={pref.country}/><Pref label="City" data={pref.city}/><Pref label="Marital Status" data={pref.maritalStatus}/><Pref label="Residence Status" data={pref.residenceStatus}/><Pref label="Family Setup" data={pref.familySetup}/><Pref label="Sect" data={pref.sect}/><Pref label="Relocation" data={pref.relocation}/><Pref label="Income" data={pref.income}/><Text k="Other Expectations" v={pref.notes||profile.requirements}/></Section>
       <Section title="References / Verification">{references.length?<div style={{display:"grid",gap:8}}>{references.map((r,index)=><div key={index} style={{border:"1px solid #e4e7e5",borderRadius:6,padding:9,pageBreakInside:"avoid"}}><div style={{display:"flex",justifyContent:"space-between",gap:8,alignItems:"center"}}><strong style={{color:GREEN,fontSize:10}}>Reference {index+1}: {r.name}</strong>{r.isMember&&<span style={{display:"inline-flex",alignItems:"center",gap:3,background:"#e7f7ec",color:"#166534",borderRadius:14,padding:"3px 6px",fontSize:8,fontWeight:800}}><BadgeCheck size={10}/>Anjuman Member {r.memberNo||""}</span>}</div><Grid><Item k="Profession" v={r.profession}/><Item k="Mobile" v={r.phone}/><Item k="City" v={r.city}/><Item k="Address / Area" v={r.address}/><Item k="Member Record" v={r.isMember?(r.memberName||r.name):"Non-member reference"}/></Grid></div>)}</div>:<div style={{fontSize:10,color:"#a16207",background:"#fff7ed",padding:8,borderRadius:6}}>References have not yet been recorded. Minimum two references are required on the updated workflow.</div>}</Section>
       <Section title="Privacy, Verification & Workflow"><Grid><Item k="Profile Status" v={profile.status}/><Item k="Payment Status" v={profile.paymentStatus}/><Item k="Verification" v={profile.verificationStatus}/><Item k="Profile & Match Readiness" v={`${profile.profileCompleteness||0}%`}/><Item k="Private Matching" v={profile.showOnPortal?"Enabled":"Disabled"}/><Item k="Photo Privacy" v={privacy.photoVisibility}/><Item k="Contact Privacy" v={privacy.contactVisibility}/><Item k="Application Source" v={profile.applicationSource}/><Item k="Last Profile Email" v={profile.lastProfileEmailAt?new Date(profile.lastProfileEmailAt).toLocaleString():"Not sent"}/></Grid><Text k="Admin / Manager Note" v={profile.adminNote}/></Section>
-      {profile.photoUrl&&<Section title="Candidate Photo (Confidential)"><img src={profile.photoUrl} alt="Candidate" style={{width:130,height:160,objectFit:"cover",border:"1px solid #ddd",borderRadius:4}}/></Section>}
+
       <footer style={footer}><span>Confidential · Anjuman-e-Araian Faisalabad Matrimonial Service</span><span>{profile.profileCode}</span></footer>
     </article>
 
@@ -69,6 +131,25 @@ export function AdminMatrimonialPrintPage(){
       <div style={{marginTop:18,padding:11,border:`1px solid ${GOLD}`,background:"#fff9ec",fontSize:9,lineHeight:1.55,color:"#655b43"}}><strong>Record rule:</strong> tick or complete only items actually checked. A blank item must not be treated as verified.</div>
     </Annexure>
 
+    <Annexure title="Annexure D · File acknowledgement and finance slip" code={profile.profileCode}>
+      <p>Office use only · Registration {profile.status} · Fee recorded PKR {profile.feeAmount??"pending"} · Payment {profile.paymentStatus}</p>
+      <p>Application acknowledgement only. Issue a payment receipt against the reconciled finance ledger entry. Never request payment to a personal account.</p>
+      <Line label="Application date / officer / next review"/><Line label="Items received and outstanding documents" wide/>
+      <Line label="Finance receipt number and ledger reference"/><Line label="Amount received in figures and words / date / payment method"/>
+      <Line label="Approved concession or refund reference, if applicable"/><Line label="Finance officer and applicant signatures"/>
+      <h3>Voluntary declaration · read and sign separately</h3>
+      <p>I am an adult acting freely. I may refuse an introduction, withhold consent or ask for closure. I will not pressure either family, demand dowry, gifts, transfers or a private commission, or seek payment in exchange for an introduction. I will not forward confidential information. This does not waive any lawful right, including mehr.</p>
+      <p dir="rtl" lang="ur">میں اپنی آزاد مرضی سے شریک ہوں۔ میں کسی تعارف یا شادی کے لیے دباؤ نہیں ڈالوں گا یا گی۔ میں جہیز، تحفے، رقم یا کمیشن کی شرط نہیں رکھوں گا یا گی۔ دونوں خاندانوں کی عزت، حقِ انکار اور رازداری کا خیال رکھوں گا یا گی۔ اس بیان سے حق مہر یا کوئی قانونی حق ختم نہیں ہوتا۔</p>
+      <Line label="Candidate / date"/><Line label="Authorised representative / relationship / date"/>
+    </Annexure>
+    <Annexure title="Annexure E · Case review and closure record" code={profile.profileCode}>
+      <p>Profile {profile.profileCode} · Last recorded outcome {reviews[0]?.outcome||"No office review entered"}</p>
+      {reviews.map((r,i)=><p key={i} style={{breakInside:"avoid"}}>{r.createdAt.slice(0,10)} · {r.outcome} · {r.nextStep} · {r.nextDate?.slice(0,10)||"—"} · {r.evidence||"—"}</p>)}
+      <p>Record a connection separately from a marriage. A family report remains unconfirmed until reviewed. Do not close the other candidate’s profile without authority.</p>
+      <Line label="Candidate request / date / channel"/><Line label="Outcome and optional reason"/>
+      <Line label="Evidence checked / reference only"/><Line label="Contact stopped / permissions reviewed / finance reconciled"/>
+      <Line label="Retention review date and action"/><Line label="Officer and reviewing manager signatures / date"/>
+    </Annexure>
     <style>{`@media print{body{background:white!important}.print-actions{display:none!important}.print-sheet{box-shadow:none!important;max-width:none!important;padding:20px 25px!important}.annexure{page-break-before:always;box-shadow:none!important;max-width:none!important;padding:20px 25px!important}@page{size:A4;margin:12mm}}@media(max-width:700px){.annexure-grid{grid-template-columns:1fr!important}}`}</style>
   </div>;
 }
