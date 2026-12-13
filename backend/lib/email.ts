@@ -44,6 +44,7 @@ export async function sendEmail(
   subject: string,
   html: string,
   attachments: EmailAttachment[] = [],
+  text?: string,
 ) {
   const mailer = transporter();
 
@@ -57,7 +58,7 @@ export async function sendEmail(
     to,
     replyTo: OFFICIAL_EMAIL,
     subject,
-    html,
+    html, text,
     attachments: attachments.map((item) => ({
       filename: item.filename,
       content: item.content,

@@ -69,3 +69,21 @@ DO $$ BEGIN
 END $$;
 RESET ROLE;
 SELECT 'PASS: isolated ledger FK, retention, rerun, cooldown, deduplication, opt-out, constraints, RLS and denied roles' AS evidence;
+
+-- GOV-05/09/11. Same isolated PostgreSQL 17 service, synthetic identities only.
+ALTER TABLE public."Member" ADD COLUMN email text, ADD COLUMN "authUserId" text;
+CREATE TABLE public."AuthUser"(id text PRIMARY KEY, email text, name text, "verifiedAt" timestamp);
+CREATE TABLE public."FormDraft"("authUserId" text,"formType" text,status text,completion int,"submittedAt" timestamp,"paymentStatus" text,"updatedAt" timestamp);
+\ir ../backend/sql/install-registration-reminder-ledger.sql
+INSERT INTO public."AuthUser" VALUES ('fixture','sample@example.test','Sample',now()-interval '30 days');
+INSERT INTO public."RegistrationReminderLedger" ("authUserId","interestAt","lastAttemptAt","noticeCount","lastOutcome")
+VALUES ('fixture',now()-interval '20 days',now()-interval '10 days',1,'claimed');
+UPDATE public."RegistrationReminderLedger" SET "lastOutcome"='failed',"mailboxFull"=true;
+UPDATE public."RegistrationReminderLedger" SET "lastAttemptAt"="lastAttemptAt"+interval '240 hours',"noticeCount"=2,"lastOutcome"='claimed';
+UPDATE public."RegistrationReminderLedger" SET "lastOutcome"='sent';
+\ir ../backend/sql/install-registration-reminder-ledger.sql
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT 1 FROM public."RegistrationReminderLedger" WHERE "noticeCount"=2
+ AND "attemptHistory"->0->>'outcome'='mailbox_full' AND "attemptHistory"->1->>'outcome'='sent' AND NOT "mailboxFull")
+ THEN RAISE EXCEPTION 'History or budget mismatch'; END IF;
+END $$;

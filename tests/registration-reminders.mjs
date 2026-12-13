@@ -7,10 +7,10 @@ let ready=false,configured=true,claimed=false,eligible=true,sends=0,updates=[],f
 const fake={async $queryRaw(strings,...params){
  const sql=strings.join("?");queries.push({sql,params});
  if(sql.includes("to_regclass"))return [{ready}];
- if(sql.includes("WITH eligible"))return claimed?[]:(claimed=true,[{authUserId:"synthetic",email:"applicant@example.test"}]);
+ if(sql.includes("WITH eligible"))return claimed?[]:(claimed=true,[{authUserId:"synthetic",completion:34,email:"applicant@example.test"}]);
  if(sql.includes("SELECT EXISTS"))return [{eligible}];
  if(sql.includes('SET "guideAttemptedAt"'))return guideClaimed?[]:(guideClaimed=true,[{authUserId:"synthetic"}]);
- return [{authUserId:"synthetic",email:"applicant@example.test"}];
+ return [{authUserId:"synthetic",completion:34,email:"applicant@example.test"}];
 },async $executeRaw(strings,...params){updates.push({sql:strings.join("?"),params});}};
 const ctx={process:{env:{}},exports:{},Date,require(name){
  if(name==="../lib/prisma")return {__esModule:true,default:fake};
@@ -19,6 +19,13 @@ const ctx={process:{env:{}},exports:{},Date,require(name){
  throw Error(name);
 }};
 vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,ctx);
+const preview=ctx.exports.invitation;
+assert.match(preview("<guest>",34).html,/&lt;guest&gt;/);
+assert.match(preview("Applicant",100).text,/Ready to submit/);
+assert.doesNotMatch(preview("Applicant",100).text,/Applicant/);
+assert.match(preview(null,90).text,/90%/);
+assert.match(preview(null).text,/Start your membership/);
+assert.equal(vm.runInNewContext("failure({response:'452 4.2.2'})",ctx),"mailbox_full");
 const run=ctx.exports.runRegistrationReminders;
 assert.equal((await run()).status,"disabled");
 assert.equal(queries.length,0);
@@ -106,7 +113,7 @@ fake.$queryRaw=async strings=>{
    if(!due)return [];
    due=false;
  } else if(!stillEligible)return [];
- return [{authUserId:"synthetic",email:"applicant@example.test"}];
+ return [{authUserId:"synthetic",completion:34,email:"applicant@example.test"}];
 };
 fail=false;
 const before=sends;
@@ -119,3 +126,18 @@ due=true;stillEligible=true;fail=true;
 assert.equal((await interest(Date.now(),now)).failed,1);
 assert.equal((await interest(Date.now(),now)).failed,0);
 console.log("PASS: opt-in job gate, synthetic send, suppression, failure and repeat-run checks.");
+
+// GOV-03/11. Exercise the same schema used by the draft writer.
+const schemaCtx={exports:{},require:(await import("node:module")).createRequire(import.meta.url)};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync("backend/lib/registrationSchema.ts","utf8"),
+ {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,schemaCtx);
+const {draftProgress}=schemaCtx.exports;
+const fixture={fullName:"Synthetic Example",fatherName:"Fixture Parent",cnic:"0000000000000",
+ dob:"1990-01-01",gender:"Male",email:"fixture@example.test",phone:"00000000000",
+ address:"Test address",city:"Test",province:"Test",occupation:"Test",education:"Test",
+ membershipType:"ordinary",photoUrl:"/uploads/sample",cnicFrontUrl:"/uploads/front",
+ cnicBackUrl:"/uploads/back",paymentProofUrl:"/uploads/proof"};
+assert.equal(draftProgress({form:fixture}),100);
+assert.ok(draftProgress({form:{...fixture,phone:""}})<100);
+assert.ok(draftProgress({form:fixture,children:[{fullName:""}]})<100);
+assert.equal(draftProgress({form:{}}),0);

@@ -791,6 +791,13 @@ return (
       {/* Navigation Links */}
       <nav style={{ flex: 1, padding: "24px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: "#aaa", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 8, paddingLeft: 12 }}>Menu</div>
+        {/* GOV-01/05/09: local confirmation only. No web export or privileged URL. */}
+        {role === "super_admin" && import.meta.env.VITE_LOCAL_BACKUP === "enabled" && (
+          <a href="aeabackup://start" style={{ padding: 12, color: GREEN, background: "#fffaf0", borderRadius: 8 }}>
+            <strong>Back up before update</strong>
+            <small style={{ display: "block" }}>Confirm on the registered Windows laptop. Check the local receipt before updating.</small>
+          </a>
+        )}
         {(role === "admin" || role === "super_admin") && (
           <button onClick={() => navigate("/admin/operations")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", marginBottom: 6, borderRadius: 8, border: `1px solid rgba(200,160,74,.45)`, cursor: "pointer", backgroundColor: "#fffaf0", color: GREEN, fontWeight: 800, fontSize: 14, fontFamily: "'Lato', sans-serif", textAlign: "left" }}>
             <Shield size={18} color={GOLD} /> Governance & Operations

@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'scripts/recovery/**'
+      - 'scripts/build-windows-package.mjs'
+      - 'recovery-local/**'
+      - 'tests/registration-reminder-limit.mjs'
       - 'backend/**'
       - 'docs/ISSUE_68_COMPLETION_EVIDENCE.md'
       - 'src/app/**'
@@ -61,3 +65,58 @@ jobs:
         env:
           PGPASSWORD: fixture-only-password
         run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/profile-reminder-ledger-isolated.sql
+
+  # GOV-05/09/11. Public source only, ephemeral hosted workers, no provider credentials.
+  windows-package:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node scripts/build-windows-package.mjs "$env:RUNNER_TEMP/package"
+      - shell: pwsh
+        run: |
+          $zip = Get-ChildItem "$env:RUNNER_TEMP/package/*.zip"
+          if ((Get-FileHash $zip.FullName).Hash -ne (Get-Content ($zip.FullName+'.sha256')).Split(' ')[0]) { throw 'Package mismatch' }
+          Expand-Archive $zip.FullName "$env:RUNNER_TEMP/extracted"
+          Set-Location "$env:RUNNER_TEMP/extracted/Offline"
+          foreach ($item in 'Anjuman-Website.zip','Anjuman-Source.bundle') {
+            if ((Get-FileHash $item).Hash -ne (Get-Content ($item+'.sha256'))) { throw 'Offline mismatch' }
+          }
+          git clone Anjuman-Source.bundle restored
+          if ((git -C restored rev-parse HEAD) -ne (Get-Content ../PACKAGE-INFO.txt)[0].Split(' ')[-1]) { throw 'Revision mismatch' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-source-candidate
+          path: ${{ runner.temp }}/package/*
+          retention-days: 7
+          if-no-files-found: error
+  isolated-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: npm ci --prefix scripts/recovery --ignore-scripts --no-audit --no-fund
+      - run: node --test scripts/recovery/test.mjs scripts/recovery/status.test.mjs
+      - run: |
+          ln -s scripts/recovery/node_modules node_modules
+          node tests/registration-reminder-limit.mjs
+          unlink node_modules
+      - working-directory: recovery-local
+        run: |
+          export AEA_DRILL_PASSWORD="$(openssl rand -hex 32)"
+          trap 'docker compose down' EXIT
+          docker compose up -d --build --wait --wait-timeout 180 || { docker compose logs --tail 30 web; exit 1; }
+          docker compose exec -T db sh /opt/drill.sh
+          docker compose exec -T web node recovery-local/check.mjs

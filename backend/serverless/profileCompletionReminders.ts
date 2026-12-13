@@ -18,7 +18,9 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
     FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
     LEFT JOIN public."ProfileCompletionReminderLedger" r ON r."memberId"=m.id
     LEFT JOIN public."RegistrationReminderLedger" budget ON budget."authUserId"=u.id
-    WHERE coalesce(budget."noticeCount",0)<2 AND NOT coalesce(budget."optedOut",false)
+    WHERE budget."interestAt" BETWEEN u."verifiedAt" AND ${cutoff}
+      AND greatest(m."updatedAt",m."approvedAt")<=${cutoff}
+      AND coalesce(budget."noticeCount",0)<2 AND NOT coalesce(budget."optedOut",false)
       AND (budget."lastAttemptAt" IS NULL OR budget."lastAttemptAt"<=${cutoff})
       AND m.status='approved' AND NOT coalesce(m."isArchived",false)
       AND u."verifiedAt" IS NOT NULL AND lower(u.email)=lower(m.email)
@@ -34,7 +36,10 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
         const rows = await tx.$queryRaw<Candidate[]>`
           SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus"
           FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
-          WHERE m.id=${candidate.id} AND m.status='approved' AND NOT coalesce(m."isArchived",false)
+          JOIN public."RegistrationReminderLedger" consent ON consent."authUserId"=u.id
+          WHERE consent."interestAt" BETWEEN u."verifiedAt" AND ${cutoff} AND NOT consent."optedOut"
+            AND greatest(m."updatedAt",m."approvedAt")<=${cutoff}
+            AND m.id=${candidate.id} AND m.status='approved' AND NOT coalesce(m."isArchived",false)
             AND u."verifiedAt" IS NOT NULL AND lower(u.email)=lower(m.email)`;
         if (!rows[0]) return null;
         const claimed = await tx.$queryRaw<Array<{ memberId: string }>>`
@@ -71,7 +76,9 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
           FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
           JOIN public."ProfileCompletionReminderLedger" r ON r."memberId"=m.id
           JOIN public."RegistrationReminderLedger" budget ON budget."authUserId"=u.id
-          WHERE NOT budget."optedOut" AND budget."lastAttemptAt"=${now} AND m.id=${current.id} AND m.status='approved' AND NOT coalesce(m."isArchived",false)
+          WHERE budget."interestAt" BETWEEN u."verifiedAt" AND ${cutoff}
+            AND greatest(m."updatedAt",m."approvedAt")<=${cutoff}
+            AND NOT budget."optedOut" AND budget."lastAttemptAt"=${now} AND m.id=${current.id} AND m.status='approved' AND NOT coalesce(m."isArchived",false)
             AND NOT r."optedOut" AND u."verifiedAt" IS NOT NULL
             AND lower(u.email)=lower(m.email) AND m.email=${current.email}`;
         const labels = fresh[0] ? missingMembershipFields(fresh[0]) : [];
