@@ -11,6 +11,7 @@ import { put } from "@vercel/blob";
 import { emailFrame, emailConfigured, sendEmail } from "./lib/email";
 
 import prisma from "./lib/prisma";
+import { MATRIMONIAL_DEFAULT_FEE } from "./lib/matrimonialBaselinePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
 import businessesRouter from "./routes/businesses";
@@ -340,16 +341,16 @@ app.get("/api/settings", async (req: Request, res: Response, next: NextFunction)
             { id: "t4", type: "overseas", name: "Overseas Member", fee: "$100 / year", description: "International chapter access" },
           ],
           matrimonialPackages: [
-            { id: "mp1", name: "Member Matrimonial Application", fee: "Rs. 3,000 once", description: "For an approved member or their son/daughter", isFeatured: false },
-            { id: "mp2", name: "Non-Member Matrimonial Application", fee: "Rs. 5,000 once", description: "Includes verification and office processing", isFeatured: false },
+            { id: "mp1", name: "Member Matrimonial Application", fee: `Rs. ${MATRIMONIAL_DEFAULT_FEE.member.toLocaleString("en-PK")} once`, description: "For an approved member or their son/daughter", isFeatured: false },
+            { id: "mp2", name: "Non-Member Matrimonial Application", fee: `Rs. ${MATRIMONIAL_DEFAULT_FEE.non_member.toLocaleString("en-PK")} once`, description: "Includes verification and office processing", isFeatured: false },
           ],
         },
       });
     }
     const membershipTiers = Array.isArray(settings.membershipTiers) ? (settings.membershipTiers as any[]).map((tier) => tier.type === "ordinary" ? { ...tier, name: "Regular / Annual Member", fee: "Rs. 1,000 / year" } : tier.type === "life" ? { ...tier, fee: "Rs. 3,000 once" } : tier) : settings.membershipTiers;
     const matrimonialPackages = [
-      { id: "mp1", name: "Member Matrimonial Application", fee: "Rs. 3,000 once", description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
-      { id: "mp2", name: "Non-Member Matrimonial Application", fee: "Rs. 5,000 once", description: "For a new applicant, including verification and office processing.", isFeatured: false },
+      { id: "mp1", name: "Member Matrimonial Application", fee: `Rs. ${MATRIMONIAL_DEFAULT_FEE.member.toLocaleString("en-PK")} once`, description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
+      { id: "mp2", name: "Non-Member Matrimonial Application", fee: `Rs. ${MATRIMONIAL_DEFAULT_FEE.non_member.toLocaleString("en-PK")} once`, description: "For a new applicant, including verification and office processing.", isFeatured: false },
     ];
     res.json({ ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers, matrimonialPackages });
   } catch (err) {

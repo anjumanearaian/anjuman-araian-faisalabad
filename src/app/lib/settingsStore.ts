@@ -61,8 +61,8 @@ const defaultSettings: SiteSettings = {
     { id: "t4", type: "overseas", name: "Overseas Member", fee: "$100 / year", description: "International networking, overseas chapter access, newsletter" }
   ],
   matrimonialPackages: [
-    { id: "mp1", name: "Member Matrimonial Application", fee: "Rs. 3,000 once", description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
-    { id: "mp2", name: "Non-Member Matrimonial Application", fee: "Rs. 5,000 once", description: "For a new applicant, including verification and office processing.", isFeatured: false }
+    { id: "mp1", name: "Member Matrimonial Application", fee: "Rs. 5,000 once", description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
+    { id: "mp2", name: "Non-Member Matrimonial Application", fee: "Rs. 15,000 once", description: "For a new applicant, including verification and office processing.", isFeatured: false }
   ]
 };
 
