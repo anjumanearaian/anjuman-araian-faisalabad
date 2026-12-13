@@ -1,3 +1,4 @@
+type Review={outcome:string;nextStep:string;createdAt:string;nextDate:string|null;evidence:string};
 import {apiClient} from "../lib/apiClient";
 import {SecureMatrimonialImage} from "../components/SecureMatrimonialImage";
 type Evidence={id:string;kind:string;mime:string};
@@ -17,6 +18,7 @@ export function AdminMatrimonialPrintPage(){
   const [profile,setProfile]=useState<MatrimonialProfile|null>(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
+  const [reviews,setReviews]=useState<Review[]>([]);
   const [files,setFiles]=useState<Evidence[]>([]);
   const [notice,setNotice]=useState("");
   const [kind,setKind]=useState("cnic-front");
@@ -26,8 +28,8 @@ export function AdminMatrimonialPrintPage(){
     if(!isAdmin||!allowed||!id)return;
     let live=true;
     setLoading(true);setProfile(null);setFiles([]);setError("");
-    apiClient<{profile:MatrimonialProfile;files:Evidence[]}>(endpoint)
-      .then(r=>{if(live){setProfile(r.profile);setFiles(r.files);}})
+    apiClient<{profile:MatrimonialProfile;files:Evidence[];reviews:Review[]}>(endpoint)
+      .then(r=>{if(live){setProfile(r.profile);setFiles(r.files);setReviews(r.reviews||[]);}})
       .catch(()=>{if(live)setError("Office file unavailable. Check your access and office database setup.")})
       .finally(()=>{if(live)setLoading(false)});
     return ()=>{live=false};
@@ -63,7 +65,7 @@ export function AdminMatrimonialPrintPage(){
       <div><select aria-label="Document category" value={kind} onChange={e=>setKind(e.target.value)}>
         <option value="cnic-front">CNIC front</option><option value="cnic-back">CNIC back</option><option value="supporting">Supporting document</option>
       </select> <input type="file" aria-label="Attach office evidence" disabled={saving} accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{const f=e.target.files?.[0];if(f)void attach(f);e.target.value=""}}/></div>
-      {files.map((f,i)=><button key={f.id} style={btn} onClick={()=>download(f)}>Download {i+1} · {f.kind}</button>)}
+      {files.map((f,i)=><button key={f.id} style={btn} onClick={()=>download(f)}>Download {i+1} · {f.kind} · {f.id}</button>)}
       <p role="status">{notice}</p>
     </div>
     <article style={sheet}>
@@ -129,6 +131,25 @@ export function AdminMatrimonialPrintPage(){
       <div style={{marginTop:18,padding:11,border:`1px solid ${GOLD}`,background:"#fff9ec",fontSize:9,lineHeight:1.55,color:"#655b43"}}><strong>Record rule:</strong> tick or complete only items actually checked. A blank item must not be treated as verified.</div>
     </Annexure>
 
+    <Annexure title="Annexure D · File acknowledgement and finance slip" code={profile.profileCode}>
+      <p>Office use only · Registration {profile.status} · Fee recorded PKR {profile.feeAmount??"pending"} · Payment {profile.paymentStatus}</p>
+      <p>Application acknowledgement only. Issue a payment receipt against the reconciled finance ledger entry. Never request payment to a personal account.</p>
+      <Line label="Application date / officer / next review"/><Line label="Items received and outstanding documents" wide/>
+      <Line label="Finance receipt number and ledger reference"/><Line label="Amount received in figures and words / date / payment method"/>
+      <Line label="Approved concession or refund reference, if applicable"/><Line label="Finance officer and applicant signatures"/>
+      <h3>Voluntary declaration · read and sign separately</h3>
+      <p>I am an adult acting freely. I may refuse an introduction, withhold consent or ask for closure. I will not pressure either family, demand dowry, gifts, transfers or a private commission, or seek payment in exchange for an introduction. I will not forward confidential information. This does not waive any lawful right, including mehr.</p>
+      <p dir="rtl" lang="ur">میں اپنی آزاد مرضی سے شریک ہوں۔ میں کسی تعارف یا شادی کے لیے دباؤ نہیں ڈالوں گا یا گی۔ میں جہیز، تحفے، رقم یا کمیشن کی شرط نہیں رکھوں گا یا گی۔ دونوں خاندانوں کی عزت، حقِ انکار اور رازداری کا خیال رکھوں گا یا گی۔ اس بیان سے حق مہر یا کوئی قانونی حق ختم نہیں ہوتا۔</p>
+      <Line label="Candidate / date"/><Line label="Authorised representative / relationship / date"/>
+    </Annexure>
+    <Annexure title="Annexure E · Case review and closure record" code={profile.profileCode}>
+      <p>Profile {profile.profileCode} · Last recorded outcome {reviews[0]?.outcome||"No office review entered"}</p>
+      {reviews.map((r,i)=><p key={i} style={{breakInside:"avoid"}}>{r.createdAt.slice(0,10)} · {r.outcome} · {r.nextStep} · {r.nextDate?.slice(0,10)||"—"} · {r.evidence||"—"}</p>)}
+      <p>Record a connection separately from a marriage. A family report remains unconfirmed until reviewed. Do not close the other candidate’s profile without authority.</p>
+      <Line label="Candidate request / date / channel"/><Line label="Outcome and optional reason"/>
+      <Line label="Evidence checked / reference only"/><Line label="Contact stopped / permissions reviewed / finance reconciled"/>
+      <Line label="Retention review date and action"/><Line label="Officer and reviewing manager signatures / date"/>
+    </Annexure>
     <style>{`@media print{body{background:white!important}.print-actions{display:none!important}.print-sheet{box-shadow:none!important;max-width:none!important;padding:20px 25px!important}.annexure{page-break-before:always;box-shadow:none!important;max-width:none!important;padding:20px 25px!important}@page{size:A4;margin:12mm}}@media(max-width:700px){.annexure-grid{grid-template-columns:1fr!important}}`}</style>
   </div>;
 }
