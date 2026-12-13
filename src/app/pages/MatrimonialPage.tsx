@@ -10,6 +10,7 @@ import { uploadFile } from "../lib/upload";
 import { createMatrimonial, fetchMyMatrimonialProfiles, MatrimonialProfile } from "../lib/matrimonialStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { PaymentInstructions } from "../components/PaymentInstructions";
+import { LegalAssistanceRequest } from "../components/matrimonial/LegalAssistanceRequest";
 import { citiesForProvince, pakistanCitiesByProvince } from "../lib/pakistanLocations";
 import {
   CONTACT_PRIVACY_OPTIONS, EDUCATION_OPTIONS, EMPLOYMENT_TYPE_OPTIONS, FAMILY_SETUP_OPTIONS, IMPORTANCE_OPTIONS, INCOME_BANDS,
@@ -29,6 +30,8 @@ const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Other family
 type Layer = { primary: string; secondary: string; acceptable: string; importance: string };
 type FormState = {
   profileId: string;
+  legalAssistanceRequested?: boolean;
+  legalAssistanceExisting?: boolean;
   name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string;
   maritalStatus: string; country: string; province: string; city: string; nationality: string; residenceStatus: string;
   education: string; profession: string; employmentType: string; employerType: string; incomeBand: string; currency: string;
@@ -65,7 +68,7 @@ function fromProfile(p: MatrimonialProfile): FormState {
   const privacy = p.privacyData || {};
   const legacyTimeline = parseLegacyTimeline(profile.marriageTimeline);
   return {
-    ...blank(), profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "",
+    ...blank(), legalAssistanceExisting: profile.legalAssistanceRequested === true, profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "",
     maritalStatus: p.maritalStatus || profile.maritalStatus || "Never Married", country: p.country || "Pakistan", province: p.province || "", city: p.city || "", nationality: p.nationality || profile.nationality || "", residenceStatus: p.residenceStatus || profile.residenceStatus || "",
     education: p.education || "", profession: p.profession || "", employmentType: p.employmentType || profile.employmentType || "", employerType: p.employerType || profile.employerType || "", incomeBand: p.incomeBand || profile.incomeBand || "Prefer not to say", currency: p.currency || "PKR",
     contact: p.contact || "", familySetup: profile.familySetup || "", sect: profile.sect || "Prefer not to specify", languages: Array.isArray(profile.languages) ? profile.languages.join(", ") : "", hobbies: profile.hobbies || "", familyNotes: profile.familyNotes || p.familyBackground || "", relocation: profile.relocation || "",
@@ -82,6 +85,10 @@ function fromProfile(p: MatrimonialProfile): FormState {
 export function MatrimonialPage() {
   const [params] = useSearchParams();
   const requestedId = params.get("profileId") || "";
+  return <MatrimonialForm key={requestedId || "new"} requestedId={requestedId}/>;
+}
+
+function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const [authenticated, setAuthenticated] = useState(() => Boolean(localStorage.getItem("araian_member_token")));
   const { settings, status: settingsStatus, refresh: refreshSettings } = useSiteSettings();
   const [form, setForm] = useState<FormState>(() => blank());
@@ -92,27 +99,38 @@ export function MatrimonialPage() {
   const [saveState, setSaveState] = useState("");
   const [submitted, setSubmitted] = useState<MatrimonialProfile | null>(null);
   const hydrated = useRef(false);
+  const loadedForm = useRef<FormState | null>(null);
 
   const pakistanCities = useMemo(() => form.country === "Pakistan" ? citiesForProvince(form.province) : [], [form.country, form.province]);
   const readiness = useMemo(() => calculateMatrimonialReadiness(form as any), [form]);
   const completion = readiness.overall;
 
   useEffect(() => {
+    hydrated.current = false;
+    loadedForm.current = null;
     if (!authenticated) { setInitializing(false); return; }
+    setInitializing(true);
+    setErrors({});
     let cancelled = false;
     (async () => {
       try {
         const profiles = await fetchMyMatrimonialProfiles();
         if (cancelled) return;
         const existing = requestedId ? profiles.find((p) => p.id === requestedId) : undefined;
+        if (requestedId && !existing) throw new Error("Requested candidate profile is not available to this account.");
         const next = existing ? fromProfile(existing) : blank();
         const draftType = `matrimonial:${requestedId || "new"}`;
-        const draft = await apiClient<any>(`/forms/${encodeURIComponent(draftType)}`).catch(() => null);
+        const draft = await apiClient<any>(`/forms/${encodeURIComponent(draftType)}`);
+        if (cancelled) return;
         const draftData = draft?.data && draft.status !== "submitted" ? draft.data : null;
-        setForm(draftData ? { ...next, ...draftData, behaviorAnswers:{...next.behaviorAnswers,...(draftData.behaviorAnswers||{})}, profileId: requestedId || draftData.profileId || "" } : next);
+        if (draftData?.profileId && draftData.profileId !== requestedId) throw new Error("Saved draft does not belong to the requested candidate. Contact the office before editing.");
+        const restored: FormState = draftData ? { ...next, ...draftData, behaviorAnswers:{...next.behaviorAnswers,...(draftData.behaviorAnswers||{})}, profileId: requestedId } : next;
+        loadedForm.current = restored;
+        setForm(restored);
         hydrated.current = true;
         setSaveState(existing ? "Editing existing candidate profile" : "New private candidate profile");
       } catch (e: any) {
+        if (cancelled) return;
         if (e?.status === 401) { localStorage.removeItem("araian_member_token"); setAuthenticated(false); }
         else setErrors({ form: e?.message || "Could not load the matrimonial form." });
       } finally { if (!cancelled) setInitializing(false); }
@@ -121,7 +139,7 @@ export function MatrimonialPage() {
   }, [authenticated, requestedId]);
 
   useEffect(() => {
-    if (!authenticated || !hydrated.current || initializing || submitted) return;
+    if (!authenticated || !hydrated.current || initializing || saving || submitted || loadedForm.current === form) return;
     setSaveState("Saving draft...");
     const timer = window.setTimeout(() => {
       const draftType = `matrimonial:${form.profileId || "new"}`;
@@ -130,7 +148,7 @@ export function MatrimonialPage() {
         .catch(() => setSaveState("Draft could not be saved"));
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [form, authenticated, initializing, submitted, completion]);
+  }, [form, authenticated, initializing, saving, submitted, completion]);
 
   const set = (key: keyof FormState, value: any) => { setForm((old) => ({ ...old, [key]: value })); setErrors((old) => ({ ...old, [key]: "" })); };
   const setLayer = (key: keyof Pick<FormState, "educationPref" | "professionPref" | "countryPref" | "cityPref" | "maritalPref" | "residencePref" | "familyPref" | "sectPref" | "relocationPref">, child: keyof Layer, value: string) => setForm((old) => ({ ...old, [key]: { ...(old[key] as Layer), [child]: value } }));
@@ -150,7 +168,7 @@ export function MatrimonialPage() {
   const validate = () => {
     const next: Record<string, string> = {};
     if (!form.name.trim()) next.name = "Candidate name is required.";
-    if (!form.age || Number(form.age) < 18) next.age = "Candidate must be 18 or above.";
+    if (!/^\d{2,3}$/.test(form.age.trim()) || Number(form.age) < 18 || Number(form.age) > 110) next.age = "Candidate must be an adult aged 18 or above.";
     if (!form.city.trim()) next.city = "City is required.";
     if (!form.education) next.education = "Education is required.";
     if (!form.profession) next.profession = "Profession is required.";
@@ -165,7 +183,7 @@ export function MatrimonialPage() {
   };
 
   const submit = async (e: React.FormEvent) => {
-    e.preventDefault(); if (saving || !validate()) return;
+    e.preventDefault(); if (!hydrated.current || initializing || saving || !validate()) return;
     setSaving(true); setErrors({});
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
@@ -190,6 +208,7 @@ export function MatrimonialPage() {
         nationality: form.nationality, residenceStatus: form.residenceStatus, education: form.education, profession: form.profession, employmentType: form.employmentType, employerType: form.employerType,
         incomeBand: form.incomeBand, currency: form.currency, contact: form.contact.trim(), relationToCandidate: form.relationToCandidate,
         familyBackground, requirements, profileData, preferenceData,
+        legalAssistanceRequested: form.legalAssistanceRequested,
         privacyData: { profileVisibility: "matches_only", photoVisibility: form.photoVisibility, contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
         candidateConsent: form.candidateConsent, applicationSource: form.relationToCandidate === "Self" ? "self_service" : "guardian_service",
         photoUrl: form.photoUrl, additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
@@ -203,6 +222,7 @@ export function MatrimonialPage() {
 
   if (!authenticated) return <div><PageHeader title="Matrimonial Candidate Profile" subtitle="Private verified registration" breadcrumb={["Home", "Matrimonial", "Profile"]}/><section style={{ maxWidth: 520, margin: "46px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={32} color={GOLD}/><h2 style={title}>Verify your account</h2><p style={muted}>Sign in with a verified email before entering private matrimonial information.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
   if (initializing) return <div><PageHeader title="Matrimonial Candidate Profile" breadcrumb={["Home", "Matrimonial", "Profile"]}/><div style={{ minHeight: 300, display: "grid", placeItems: "center", color: "#777" }}><Loader2 className="spin"/> Loading secure form...</div></div>;
+  if (!hydrated.current) return <div><PageHeader title="Matrimonial Help Desk" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 600, margin: "40px auto", padding: "0 20px" }}><div role="alert" style={errorBox}>{errors.form || "The secure draft could not be loaded. Your saved data has not been replaced."}</div><button type="button" style={primaryButton} onClick={() => window.location.reload()}>Retry / دوبارہ کوشش کریں</button></section></div>;
   if (submitted) return <div><PageHeader title="Profile Submitted" subtitle="Private matrimonial application" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 680, margin: "52px auto", padding: "0 20px" }}><div style={{ ...card, textAlign: "center" }}><CheckCircle size={48} color={GREEN}/><h2 style={title}>Candidate profile received</h2><p style={muted}>Reference <strong>{submitted.profileCode}</strong>. The profile remains hidden until review, payment clearance where applicable, consent checks and manager approval are complete.</p><div style={{ display: "flex", gap: 9, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}><Link to="/matrimonial" style={secondaryLink}>Matrimonial Dashboard</Link><button onClick={() => window.print()} style={primaryButton}><Save size={14}/> Print / Save Record</button></div></div></section></div>;
 
   return <div>
@@ -225,6 +245,7 @@ export function MatrimonialPage() {
           <Field label="Private Contact / WhatsApp *" error={errors.contact}><input inputMode="tel" style={inputError(errors.contact)} value={form.contact} onChange={(e) => set("contact", e.target.value)}/></Field>
         </div>
         <Consent error={errors.candidateConsent} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
+        <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
 
         <Section n="2" title="Location, Education & Career" subtitle="For Pakistan-based and overseas candidates across education and professional backgrounds."/>
         <div className="grid2" style={grid2}>

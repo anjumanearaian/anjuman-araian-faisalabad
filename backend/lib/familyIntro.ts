@@ -1,11 +1,12 @@
 import {createHash} from "node:crypto";
+import {isAdultCandidateAge} from "./matrimonialBaselinePolicy";
 
 export type EventRow = {actorId:string,action:string,payload:string,stamp:Date};
 export function ready(p:any) {
   return p?.authUserId && p.isActive && p.showOnPortal && p.status==="approved" &&
     p.candidateConsent===true && ["received","verified"].includes(p.paymentStatus) &&
     ["committee_verified","identity_checked"].includes(p.verificationStatus) &&
-    /^\d{2,3}$/.test(String(p.age)) && Number(p.age)>=18 &&
+    isAdultCandidateAge(p.age) &&
     p.privacyData?.privateIntro===true && p.privacyData.contactVisibility==="mutual_interest";
 }
 export function binding(rows:any[]) {

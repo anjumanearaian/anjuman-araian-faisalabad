@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {Link} from "react-router";
 import {apiClient} from "../lib/apiClient";
-type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
+type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;legalAssistanceRequested?:boolean;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
 type Report={cases:Case[];drafts:number;pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
 const labels=(s:string)=>s.replace(/_/g," ");
 const button={background:"#12492e",color:"white",padding:"8px 12px",borderRadius:6};
@@ -24,6 +24,8 @@ export function CaseReport(){
    }catch{msg("Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
  }
  const rows=data?.cases||[],due=(c:Case)=>c.active&&c.last?.due&&c.last.due<=today;
+ const legalRequests=rows.filter(c=>c.active&&c.legalAssistanceRequested===true).length;
+ const financeReview=rows.filter(c=>c.active&&!["received","verified"].includes(c.payment)).length;
  const totals=[["Profiles",rows.length],["Incomplete drafts",data?.drafts],["Approved",rows.filter(c=>c.approved).length],["100% score",rows.filter(c=>c.pct===100).length],["Active",rows.filter(c=>c.active).length],["Ready by checklist",rows.filter(c=>c.ready).length],["Due",rows.filter(due).length],["Inactive",rows.filter(c=>!c.active).length],["Confirmed marriage reports (profiles)",rows.filter(c=>c.last?.outcome==="married_confirmed").length],["Introduction records",data?.pairs.length]];
  return <section style={{background:"white",padding:14,borderRadius:12,marginBottom:16,fontSize:14}}>
  <button type="button" style={button} disabled={busy} onClick={refresh}>{data?"Refresh report":"Case register & closure report"}</button>
@@ -40,12 +42,14 @@ export function CaseReport(){
  }}>Print committee summary</button>
  <p>Confidential · {today} PKT · All records, including any test entries. Drafts may overlap profiles. A connection is not confirmation of marriage.</p>
  <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{totals.map(([k,v])=><span style={{background:"#f0f6ec",padding:8}} key={k}>{k} <b>{v}</b></span>)}</div>
- <label>Queue <select value={filter} onChange={e=>show(e.target.value)}>{["all","active","missing","ready","due","inactive"].map(f=><option key={f}>{f}</option>)}</select></label>
+ <div style={{display:"flex",flexWrap:"wrap",gap:10,margin:"12px 0"}}><button type="button" style={{...button,minHeight:44}} onClick={()=>show("legal_requested")}>Legal assistance requests · {legalRequests}</button><button type="button" style={{...button,minHeight:44}} onClick={()=>show("finance_review")}>Finance review required · {financeReview}</button></div>
+ <p style={{fontSize:12}}>Office-only intake counts. A legal request is not a referral or permission to share data. A payment status is not a ledger balance.</p>
+ <label>Queue <select value={filter} onChange={e=>show(e.target.value)}>{["all","active","missing","ready","due","inactive","legal_requested","finance_review"].map(f=><option key={f} value={f}>{labels(f)}</option>)}</select></label>
  <div style={{overflowX:"auto",maxHeight:380}}><table style={{width:"100%",textAlign:"left",borderSpacing:10,borderCollapse:"separate"}}><thead><tr>{["Office file","Score","Fee / status","Outstanding checks","Next action or outcome","Review"].map(x=><th key={x}>{x}</th>)}</tr></thead>
- <tbody>{rows.filter(c=>filter==="all"||(filter==="due"?due(c):filter==="missing"?c.active&&c.missing.length:filter==="inactive"?!c.active:filter==="active"?c.active:c.ready)).map(c=><tr key={c.id}>
- <td><Link to={"/admin/matrimonial/print/"+c.id}><u>{c.code}</u></Link><br/>{c.source}</td><td>{c.pct??"—"}%</td><td>PKR {c.fee} · {c.payment}</td><td>{c.missing.join(", ")||"Checklist clear"}{c.active&&!c.enabled?" · Matching off":""}</td>
+ <tbody>{rows.filter(c=>filter==="all"||(filter==="legal_requested"?c.active&&c.legalAssistanceRequested===true:filter==="finance_review"?c.active&&!["received","verified"].includes(c.payment):filter==="due"?due(c):filter==="missing"?c.active&&c.missing.length:filter==="inactive"?!c.active:filter==="active"?c.active:c.ready)).map(c=><tr key={c.id}>
+ <td><Link to={"/admin/matrimonial/print/"+c.id}><u>{c.code}</u></Link><br/>{c.source}</td><td>{c.pct??"—"}%</td><td>Quoted fee: PKR {c.fee} · {c.payment}</td><td>{c.missing.join(", ")||"Checklist clear"}{c.active&&!c.enabled?" · Matching off":""}{c.legalAssistanceRequested===true?<><br/><strong>Legal assistance requested</strong></>:null}</td>
  <td>{!c.active?labels(c.last?.outcome||"inactive_review_history"):c.last?labels(c.last.nextStep)+" "+c.last.due:c.missing[0]||(!c.enabled?"Review visibility":"Review matches")}</td>
- <td>{c.active&&<button style={button} onClick={()=>{select(c);choose("follow_up")}}>Review</button>}</td></tr>)}</tbody></table></div>
+ <td>{c.active&&<><button style={button} onClick={()=>{select(c);choose("follow_up")}}>Review</button>{c.legalAssistanceRequested===true&&<div><Link to={"/admin/matrimonial/edit/"+c.id}>Open private intake</Link></div>}</>}</td></tr>)}</tbody></table></div>
  {selected&&<form key={selected.id} style={{display:"grid",gap:10,border:"1px solid #ddd",padding:14}} onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}}>
  <b>{selected.code} · Record a follow-up or close this file</b>
  <select aria-label="Outcome" value={outcome} onChange={e=>choose(e.target.value)}>{["follow_up","withdrawn","no_suitable_match","married_reported","married_confirmed","privacy_request","other","undisclosed"].map(v=><option value={v} key={v}>{labels(v)}</option>)}</select>

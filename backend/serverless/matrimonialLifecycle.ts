@@ -2,7 +2,9 @@ import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { emailFrame, sendEmail } from "../lib/email";
 import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
-import { createMatrimonialProfilePdf } from "../lib/matrimonialPdf";
+import { referenceIntakeUpdate } from "../lib/matrimonialReferenceIntake";
+import { hasCurrentRole } from "../middleware/auth";
+import { isAdultCandidateAge } from "../lib/matrimonialBaselinePolicy";
 
 const ADMIN_ROLES = new Set(["admin", "super_admin", "welfare_manager", "matrimonial_manager"]);
 
@@ -21,7 +23,6 @@ function bodyOf(req: any) {
 }
 
 function clean(value: any) { return String(value ?? "").trim(); }
-function digits(value: any) { return clean(value).replace(/\D/g, ""); }
 function validEmail(value: string) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value); }
 function code(id: string) { return `AAF-MAT-${String(id).replace(/-/g, "").slice(0, 8).toUpperCase()}`; }
 function jsonObject(value: any) { return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
@@ -36,9 +37,9 @@ function authenticate(req: any) {
   catch { throw Object.assign(new Error("Your session has expired. Please sign in again."), { status: 401 }); }
 }
 
-function requireAdmin(req: any) {
+async function requireAdmin(req: any) {
   const user = authenticate(req);
-  if (!ADMIN_ROLES.has(clean(user?.role))) throw Object.assign(new Error("Matrimonial manager access required"), { status: 403 });
+  if (!ADMIN_ROLES.has(clean(user?.role)) || !(await hasCurrentRole(user))) throw Object.assign(new Error("Matrimonial manager access required"), { status: 403 });
   return user;
 }
 
@@ -58,80 +59,29 @@ async function audit(user: any, action: string, profileId?: string | null, reque
   await prisma.$executeRaw`INSERT INTO "MatrimonialAuditLog" ("profileId","requestId","action","actorId","actorName","actorRole","details") VALUES (${profileId || null},${requestId || null},${action},${user?.id || null},${user?.username || user?.email || null},${user?.role || "system"},${JSON.stringify(details || {})}::jsonb)`;
 }
 
-async function verifyReferences(refs: ReferenceInput[]) {
-  const normalized = refs.slice(0, 8).map((r) => ({
-    name: clean(r.name),
-    profession: clean(r.profession),
-    phone: clean(r.phone),
-    city: clean(r.city),
-    address: clean(r.address),
-  }));
-  if (normalized.length < 2) throw Object.assign(new Error("At least two references are required."), { status: 400 });
-  for (let i = 0; i < normalized.length; i++) {
-    const r = normalized[i];
-    if (!r.name || !r.profession || digits(r.phone).length < 10 || (!r.city && !r.address)) {
-      throw Object.assign(new Error(`Reference ${i + 1}: name, profession, mobile and city/address are required.`), { status: 400 });
-    }
-  }
-
-  const out: any[] = [];
-  for (const r of normalized) {
-    const phone10 = digits(r.phone).slice(-10);
-    const members = await prisma.$queryRaw<any[]>`
-      SELECT "id","memberNo","fullName","phone","city","occupation","status"
-      FROM "Member"
-      WHERE "status"='approved'
-        AND (
-          right(regexp_replace(COALESCE("phone",''),'\\D','','g'),10)=${phone10}
-          OR lower(trim("fullName"))=lower(${r.name})
-        )
-      ORDER BY CASE WHEN right(regexp_replace(COALESCE("phone",''),'\\D','','g'),10)=${phone10} THEN 0 ELSE 1 END
-      LIMIT 1`;
-    const m = members[0];
-    out.push({
-      ...r,
-      isMember: Boolean(m),
-      memberId: m?.id || null,
-      memberNo: m?.memberNo || null,
-      memberName: m?.fullName || null,
-      memberPhone: m?.phone || null,
-      memberCity: m?.city || null,
-      memberVerified: Boolean(m),
-      verifiedAt: m ? new Date().toISOString() : null,
-    });
-  }
-  return out;
-}
+async function verifyReferences(refs: ReferenceInput[],previous:unknown) { return referenceIntakeUpdate(refs,previous); }
 
 async function sendProfilePacket(profile: any) {
-  if (!profile.email) return { sent: false, reason: "Candidate email is missing" };
-  const pdf = createMatrimonialProfilePdf(profile);
-  return sendEmail(
-    profile.email,
-    `Your confidential matrimonial profile - ${profile.profileCode}`,
-    emailFrame("Matrimonial Profile Updated", `
-      <p>Dear ${profile.name || "Candidate"},</p>
-      <p>Your confidential matrimonial profile <strong>${profile.profileCode}</strong> has been saved/updated by the authorized Anjuman-e-Araian Faisalabad matrimonial desk.</p>
-      <p>Your current profile and matching readiness is <strong>${Number(profile.profileCompleteness || 0)}%</strong>.</p>
-      <p>The attached A4 PDF is your private official record. Please do not forward it publicly. You may sign in using this same email address to access your permitted matrimonial workflow.</p>
-      <p>No candidate photo, phone number or identity is released to another party unless the consent and privacy workflow allows it.</p>`),
-    [{ filename: `${profile.profileCode}-confidential-profile.pdf`, content: pdf, contentType: "application/pdf" }],
-  );
+  const recipient = clean(profile.accountEmail);
+  if (!recipient) return {sent:false,reason:"Verified linked account email is missing"};
+  return sendEmail(recipient,"Matrimonial Help Desk profile update",emailFrame("Profile updated","<p>Your private profile has been updated. Sign in to your verified account to view the record. No private document is attached.</p>"));
 }
 
 async function sendMatchEmail(profile: any, score: number, direction: "available" | "updated") {
-  if (!profile.email) return { sent: false, reason: "email_missing" };
+  const recipient = clean(profile.accountEmail);
+  if (!recipient) return { sent: false, reason: "verified_account_email_missing" };
   const title = direction === "available" ? "A private compatibility match is available" : "Your compatibility match status was updated";
   const body = direction === "available"
     ? `<p>A private compatibility result of <strong>${score}%</strong> is available for profile <strong>${profile.profileCode}</strong>.</p><p>This is an automated compatibility indicator, not a guarantee of suitability. The other candidate's name, photo and contact remain protected. Sign in to your matrimonial account to review the anonymized match and show interest if appropriate.</p>`
     : `<p>A previously notified compatibility result for profile <strong>${profile.profileCode}</strong> has changed after profile/preferences were updated and is now below the 50% notification threshold.</p><p>No private information has been released. The matching engine will automatically notify you again if a relevant compatibility result becomes available.</p>`;
-  return sendEmail(profile.email, title, emailFrame(title, body));
+  return sendEmail(recipient, title, emailFrame(title, body));
 }
 
 async function recalculateAlerts(profileId: string, user: any) {
   const current = await rawProfile(profileId);
   if (!current) return { checked: 0, notifications: 0 };
-  const currentEligible = current.status === "approved" && current.showOnPortal === true && current.isActive !== false;
+  const eligible = (p:any) => p.status === "approved" && p.showOnPortal === true && p.isActive !== false && p.candidateConsent === true && isAdultCandidateAge(p.age) && ["received","verified"].includes(p.paymentStatus) && ["identity_checked","committee_verified"].includes(p.verificationStatus);
+  const currentEligible = eligible(current);
   const targets = await prisma.$queryRaw<any[]>`
     SELECT m.*, a."email" AS "accountEmail"
     FROM "Matrimonial" m
@@ -141,7 +91,8 @@ async function recalculateAlerts(profileId: string, user: any) {
   let notifications = 0;
   for (const raw of targets) {
     const target = { ...raw, profileData: jsonObject(raw.profileData), preferenceData: jsonObject(raw.preferenceData), privacyData: jsonObject(raw.privacyData), profileCode: code(raw.id), email: clean(raw.email) || clean(raw.accountEmail) };
-    const compatibility = currentEligible ? matrimonialCompatibility(current, target) : { mutualScore: 0 } as any;
+    if (current.authUserId && target.authUserId === current.authUserId) continue;
+    const compatibility = currentEligible && eligible(target) ? matrimonialCompatibility(current, target) : { mutualScore: 0 } as any;
     const score = Number(compatibility.mutualScore || 0);
     const band = scoreBand(score);
     const a = current.id < target.id ? current.id : target.id;
@@ -179,22 +130,23 @@ async function syncProfile(req: any, res: any, user: any) {
   if (!validEmail(email)) return res.status(400).json({ error: "A valid candidate email is required." });
   const profile = await rawProfile(profileId);
   if (!profile) return res.status(404).json({ error: "Candidate profile not found" });
-  const references = await verifyReferences(Array.isArray(body.references) ? body.references : []);
+  const references = await verifyReferences(Array.isArray(body.references) ? body.references : [],profile.profileData?.references);
   const nextProfileData = { ...jsonObject(profile.profileData), references };
-  await prisma.$executeRaw`UPDATE "Matrimonial" SET "email"=${email},"profileData"=${JSON.stringify(nextProfileData)}::jsonb,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId}`;
-  await audit(user, "candidate_email_and_references_synced", profileId, null, { email, references: references.map((r) => ({ name:r.name, phone:r.phone, isMember:r.isMember, memberNo:r.memberNo })) });
+  const changed=await prisma.$executeRaw`UPDATE "Matrimonial" SET "email"=${email},"profileData"=${JSON.stringify(nextProfileData)}::jsonb,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId} AND "updatedAt"=${profile.updatedAt}`;
+  if(changed!==1)return res.status(409).json({error:"Profile changed. Reload before editing."});
+  await audit(user, "candidate_email_and_references_synced", profileId, null, { referenceCount: references.length, officialVerification:"pending" });
   const updated = await rawProfile(profileId);
   const emailResult = body.sendEmail === false ? { sent:false, reason:"disabled" } : await sendProfilePacket(updated);
   if (emailResult.sent) await prisma.$executeRaw`UPDATE "Matrimonial" SET "lastProfileEmailAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId}`;
-  await audit(user, "candidate_profile_packet_email", profileId, null, { sent:Boolean(emailResult.sent), reason:(emailResult as any).reason || null, email });
+  await audit(user, "candidate_profile_packet_email", profileId, null, { sent:Boolean(emailResult.sent), reason:(emailResult as any).reason || null });
   const matching = await recalculateAlerts(profileId, user);
   return res.json({ profile: updated, references, email: emailResult, matching });
 }
 
 async function claimProfiles(req: any, res: any, user: any) {
-  if (ADMIN_ROLES.has(clean(user?.role))) return res.status(403).json({ error: "Member/candidate login required" });
-  const account = user?.id ? await prisma.$queryRaw<any[]>`SELECT "id","email" FROM "AuthUser" WHERE "id"=${String(user.id)} LIMIT 1` : [];
-  const email = clean(user?.email || account[0]?.email).toLowerCase();
+  if (!["applicant","member"].includes(clean(user?.role))) return res.status(403).json({ error: "Member/candidate login required" });
+  const account = user?.id ? await prisma.$queryRaw<any[]>`SELECT "id","email" FROM "AuthUser" WHERE "id"=${String(user.id)} AND "verifiedAt" IS NOT NULL LIMIT 1` : [];
+  const email = clean(account[0]?.email).toLowerCase();
   if (!user?.id || !validEmail(email)) return res.status(400).json({ error: "A verified account email is required" });
   const candidates = await prisma.$queryRaw<any[]>`SELECT "id" FROM "Matrimonial" WHERE "authUserId" IS NULL AND lower(COALESCE("email",''))=${email}`;
   if (candidates.length) await prisma.$executeRaw`UPDATE "Matrimonial" SET "authUserId"=${String(user.id)},"updatedAt"=CURRENT_TIMESTAMP WHERE "authUserId" IS NULL AND lower(COALESCE("email",''))=${email}`;
@@ -251,7 +203,7 @@ async function emailProfile(req: any, res: any, user: any) {
   if (!profile) return res.status(404).json({ error: "Candidate profile not found" });
   const result = await sendProfilePacket(profile);
   if (result.sent) await prisma.$executeRaw`UPDATE "Matrimonial" SET "lastProfileEmailAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId}`;
-  await audit(user, "candidate_profile_packet_email", profileId, null, { sent:Boolean(result.sent), reason:(result as any).reason || null, email:profile.email });
+  await audit(user, "candidate_profile_packet_email", profileId, null, { sent:Boolean(result.sent), reason:(result as any).reason || null });
   return res.json({ email:result });
 }
 
@@ -262,15 +214,16 @@ export async function matrimonialLifecycle(req: any, res: any) {
     const rawUrl = new URL(String(req.url || "/api/matrimonial-lifecycle"), "http://localhost");
     const action = clean(body.action || rawUrl.searchParams.get("action"));
     if (action === "claim_profile") return claimProfiles(req, res, user);
-    const admin = requireAdmin(req);
+    const admin = await requireAdmin(req);
     if (action === "sync_profile") return syncProfile(req, res, admin);
     if (action === "list_connections") return listConnections(res);
     if (action === "complete_connection") return completeConnection(req, res, admin);
     if (action === "email_profile") return emailProfile(req, res, admin);
     return res.status(400).json({ error: "Unsupported matrimonial lifecycle action" });
   } catch (error: any) {
-    console.error("matrimonial lifecycle error", error);
-    return res.status(Number(error?.status || 500)).json({ error: error?.message || "Matrimonial lifecycle request failed" });
+    const status = Number(error?.status || 500);
+    console.error("Matrimonial lifecycle request failed", status);
+    return res.status(status).json({ error: status >= 500 ? "Matrimonial lifecycle request failed" : error?.message || "Matrimonial lifecycle request failed" });
   }
 }
 

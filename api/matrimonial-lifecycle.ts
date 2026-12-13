@@ -18,8 +18,7 @@ export default async function handler(req: any, res: any) {
   const parsed = new URL(String(req.url || "/api/matrimonial-lifecycle"), "http://localhost");
   const action = String(bodyOf(req).action || parsed.searchParams.get("action") || "");
   if (action === "self_meta" || action === "self_sync_profile") {
-    if (req.body && typeof req.body === "object") req.body = { ...req.body, action: action === "self_meta" ? "meta" : "sync_profile" };
-    else req.body = { action: action === "self_meta" ? "meta" : "sync_profile", profileId: parsed.searchParams.get("profileId") || undefined };
+    req.body = { ...bodyOf(req), action: action === "self_meta" ? "meta" : "sync_profile", profileId: bodyOf(req).profileId || parsed.searchParams.get("profileId") || undefined };
     if (action === "self_meta") parsed.searchParams.set("action", "meta");
     req.url = `${parsed.pathname}?${parsed.searchParams.toString().replace("action=self_meta", "action=meta")}`;
     return matrimonialSelfSync(req, res);

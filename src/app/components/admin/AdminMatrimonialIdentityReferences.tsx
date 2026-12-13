@@ -88,14 +88,14 @@ export function AdminMatrimonialIdentityReferences() {
     const saved = async (event: Event) => {
       const detail = (event as CustomEvent<{ profile: MatrimonialProfile; source: string }>).detail;
       if (!detail?.profile?.id || detail.source !== "admin") return;
-      setSyncing(true); setError(""); setMessage("Saving email, verifying references and preparing confidential PDF...");
+      setSyncing(true); setError(""); setMessage("Saving email and reference declarations for official review...");
       try {
         const result = await syncMatrimonialProfileLifecycle(detail.profile.id, email.trim().toLowerCase(), references, true);
         setReferences(result.references.map((r) => ({ ...blankRef(), ...r })));
-        const members = result.references.filter((r) => r.isMember).length;
-        const mail = result.email.sent ? "Official A4 PDF emailed to candidate." : `Profile saved; email not sent (${result.email.reason || "mail service unavailable"}).`;
+        
+        const mail = result.email.sent ? "Private profile update notification sent to verified linked account." : `Profile saved; email not sent (${result.email.reason || "mail service unavailable"}).`;
         const matches = result.matching.notifications ? ` ${result.matching.notifications} compatibility notification email(s) sent.` : "";
-        setMessage(`${mail} ${members}/${result.references.length} reference(s) matched with approved Anjuman members.${matches}`);
+        setMessage(`${mail} ${result.references.length} reference(s) submitted for official review.${matches}`);
       } catch (e: any) {
         setError(e?.message || "Candidate email/reference verification could not be completed.");
       } finally { setSyncing(false); }
@@ -113,7 +113,7 @@ export function AdminMatrimonialIdentityReferences() {
   return createPortal(
     <section style={{ marginBottom: 18, border: "1px solid #dce7df", borderRadius: 12, background: "#fbfdfb", padding: 17 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div><h2 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 18 }}>Candidate Email & References</h2><p style={{ margin: "5px 0 0", fontSize: 11, lineHeight: 1.6, color: "#66736b" }}>Candidate email and at least two references are mandatory for verification, PDF delivery and future match notifications.</p><p lang="ur" dir="rtl" style={{ margin: "3px 0 0", fontSize: 10, color: "#66736b" }}>امیدوار کا ای میل اور کم از کم دو حوالہ جات لازمی ہیں۔ سسٹم ممبر کے موبائل/نام سے ریفرنس کی تصدیق بھی کرے گا۔</p></div>
+        <div><h2 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 18 }}>Candidate Email & References</h2><p style={{ margin: "5px 0 0", fontSize: 11, lineHeight: 1.6, color: "#66736b" }}>Candidate email and at least two references are mandatory for verification, private profile notices and future match notifications.</p><p lang="ur" dir="rtl" style={{ margin: "3px 0 0", fontSize: 10, color: "#66736b" }}>امیدوار کا ای میل اور کم از کم دو حوالہ جات لازمی ہیں۔ حوالہ جات کی حتمی تصدیق مجاز افسر کرے گا۔</p></div>
         <span style={{ background: valid ? "#dcfce7" : "#fff7ed", color: valid ? "#166534" : "#9a5b12", borderRadius: 20, padding: "5px 9px", fontSize: 10, fontWeight: 800 }}>{valid ? "Verification data complete" : "Verification data incomplete"}</span>
       </div>
 
@@ -124,7 +124,7 @@ export function AdminMatrimonialIdentityReferences() {
       <div style={{ position: "relative", marginTop: 5 }}><Mail size={15} color="#6f8175" style={{ position: "absolute", left: 11, top: 11 }} /><input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="candidate@example.com" style={inputStyle({ paddingLeft: 34, width: "100%" })} /></div>
       <small style={{ display: "block", marginTop: 4, color: "#76827a", fontSize: 9 }}>Use the email the candidate will use for passwordless sign-in. An admin-created profile can later be claimed automatically by the same verified email.</small>
 
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginTop: 18 }}><div><strong style={{ color: GREEN, fontSize: 12 }}><UsersRound size={15} style={{ verticalAlign: "-3px", marginRight: 5 }} />References / Verification</strong><span style={{ display: "block", color: "#778179", fontSize: 9, marginTop: 3 }}>Minimum 2, maximum 8. Member references are marked after server verification.</span></div><button type="button" onClick={add} disabled={references.length >= 8} style={smallButton}><Plus size={13} />Add Reference</button></div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginTop: 18 }}><div><strong style={{ color: GREEN, fontSize: 12 }}><UsersRound size={15} style={{ verticalAlign: "-3px", marginRight: 5 }} />References / Verification</strong><span style={{ display: "block", color: "#778179", fontSize: 9, marginTop: 3 }}>Minimum 2, maximum 8. Submitted references require separate official verification.</span></div><button type="button" onClick={add} disabled={references.length >= 8} style={smallButton}><Plus size={13} />Add Reference</button></div>
 
       <div style={{ display: "grid", gap: 10, marginTop: 10 }}>{references.map((r, index) => <div key={index} style={{ border: "1px solid #e4e8e5", borderRadius: 10, padding: 12, background: "white" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 9 }}><strong style={{ color: GREEN, fontSize: 11 }}>Reference {index + 1}</strong><div style={{ display: "flex", gap: 7, alignItems: "center" }}>{r.isMember && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#dcfce7", color: "#166534", borderRadius: 18, padding: "4px 7px", fontSize: 9, fontWeight: 800 }}><BadgeCheck size={12} />Anjuman Member {r.memberNo || ""}</span>}{references.length > 2 && <button type="button" onClick={() => remove(index)} style={{ ...smallButton, color: "#b91c1c" }}><Trash2 size={12} />Remove</button>}</div></div>
@@ -135,7 +135,7 @@ export function AdminMatrimonialIdentityReferences() {
           <Field label="City *"><input value={r.city} onChange={(e) => update(index, "city", e.target.value)} style={inputStyle()} /></Field>
           <div style={{ gridColumn: "1 / -1" }}><Field label="Address / Area"><input value={r.address} onChange={(e) => update(index, "address", e.target.value)} placeholder="Area, city or full address" style={inputStyle({ width: "100%" })} /></Field></div>
         </div>
-        {r.isMember && <div style={{ marginTop: 8, color: "#54705f", fontSize: 9 }}>Verified against approved member record: {r.memberName || r.name}{r.memberCity ? ` · ${r.memberCity}` : ""}.</div>}
+        {r.isMember && <div style={{ marginTop: 8, color: "#54705f", fontSize: 9 }}>Historical membership lookup (not official verification): {r.memberName || r.name}{r.memberCity ? ` · ${r.memberCity}` : ""}.</div>}
       </div>)}</div>
       <style>{`@media(max-width:700px){.mat-reference-grid{grid-template-columns:1fr!important}}`}</style>
     </section>, host,

@@ -5,6 +5,7 @@ import { ArrowLeft, CheckCircle, FileCheck2, Loader2, Save, ShieldCheck, Upload 
 import { useAdmin } from "../context/AdminContext";
 import { createMatrimonialAdmin, fetchAllMatrimonials, MatrimonialProfile, updateMatrimonial } from "../lib/matrimonialStore";
 import { uploadFile } from "../lib/upload";
+import { LegalAssistanceRequest } from "../components/matrimonial/LegalAssistanceRequest";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { BehaviorQuestionnaire, ReadinessPanel, TimelineField } from "../components/matrimonial/MatrimonialSmartFields";
 import { citiesForProvince, pakistanCitiesByProvince } from "../lib/pakistanLocations";
@@ -24,6 +25,8 @@ const RELATIONS = ["Self","Son","Daughter","Brother","Sister","Other family memb
 
 type Layer = { primary:string; secondary:string; acceptable:string; importance:string };
 type State = {
+  legalAssistanceRequested?:boolean;
+  legalAssistanceExisting?:boolean;
   name:string; relationToCandidate:string; candidateConsent:boolean; gender:"male"|"female"; age:string; dateOfBirth:string; heightCm:string; maritalStatus:string;
   country:string; province:string; city:string; nationality:string; residenceStatus:string; education:string; profession:string; employmentType:string; employerType:string; incomeBand:string; currency:string;
   contact:string; familySetup:string; sect:string; languages:string; hobbies:string; familyNotes:string; relocation:string;
@@ -52,7 +55,7 @@ function fromProfile(p:MatrimonialProfile):State {
   const d = p.profileData || {}, q = p.preferenceData || {}, v = p.privacyData || {};
   const legacyTimeline = parseLegacyTimeline(d.marriageTimeline);
   return {
-    ...blank(),
+    ...blank(), legalAssistanceExisting:d.legalAssistanceRequested===true,
     name:p.name||"", relationToCandidate:p.relationToCandidate||"Self", candidateConsent:Boolean(p.candidateConsent), gender:(p.gender as any)||"male", age:p.age||"", dateOfBirth:p.dateOfBirth||"", heightCm:p.heightCm?String(p.heightCm):"", maritalStatus:p.maritalStatus||d.maritalStatus||"Never Married",
     country:p.country||"Pakistan", province:p.province||"", city:p.city||"", nationality:p.nationality||d.nationality||"", residenceStatus:p.residenceStatus||d.residenceStatus||"", education:p.education||"", profession:p.profession||"", employmentType:p.employmentType||d.employmentType||"", employerType:p.employerType||d.employerType||"", incomeBand:p.incomeBand||d.incomeBand||"Prefer not to say", currency:p.currency||"PKR",
     contact:p.contact||"", familySetup:d.familySetup||"", sect:d.sect||"Prefer not to specify", languages:Array.isArray(d.languages)?d.languages.join(", "):"", hobbies:d.hobbies||"", familyNotes:d.familyNotes||p.familyBackground||"", relocation:d.relocation||"",
@@ -135,6 +138,7 @@ export function AdminMatrimonialProfilePage() {
       name:form.name.trim(), relationToCandidate:form.relationToCandidate, candidateConsent:form.candidateConsent, gender:form.gender, age:form.age, dateOfBirth:form.dateOfBirth||undefined, heightCm:form.heightCm?Number(form.heightCm):null, maritalStatus:form.maritalStatus,
       country:form.country, province:form.province, city:form.city, nationality:form.nationality, residenceStatus:form.residenceStatus, education:form.education, profession:form.profession, employmentType:form.employmentType, employerType:form.employerType, incomeBand:form.incomeBand, currency:form.currency, contact:form.contact.trim(),
       familyBackground:[`Family setup: ${form.familySetup||"Not specified"}`,form.familyNotes].filter(Boolean).join(" | "), requirements:[`Age: ${form.ageMin||"Any"}-${form.ageMax||"Any"}`,form.partnerNotes].filter(Boolean).join(" | "),
+      legalAssistanceRequested:form.legalAssistanceRequested,
       profileData, preferenceData, privacyData:{shareAgeRange:form.shareAgeRange,shareGroup:form.shareGroup,shareInstitution:form.shareInstitution,privateIntro:form.privateIntro,profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
       photoUrl:form.photoUrl||undefined, paymentProofUrl:form.paymentProofUrl||undefined, additionalPhotos:form.additionalPhotos, status:form.status, paymentStatus, showOnPortal:form.showOnPortal, isFeatured:form.isFeatured, adminNote:form.adminNote, verificationStatus:form.verificationStatus, applicationSource:"admin_manual",
     };
@@ -169,6 +173,7 @@ export function AdminMatrimonialProfilePage() {
         <label style={checkBox}><input type="checkbox" checked={form.candidateConsent} onChange={e=>set("candidateConsent",e.target.checked)}/><span><strong>Candidate/guardian consent recorded</strong><br/><small>Required before approval or matching visibility.</small></span></label>
       </div>
 
+      <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
       <Section title="Location, Education & Career"/><div className="admin-mat-grid" style={grid}>
         <F label="Country"><select style={input} value={form.country} onChange={e=>set("country",e.target.value)}>{COUNTRIES.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Province / State">{form.country==="Pakistan"?<select style={input} value={form.province} onChange={e=>set("province",e.target.value)}>{PROVINCES.map(x=><option key={x}>{x}</option>)}</select>:<input style={input} value={form.province} onChange={e=>set("province",e.target.value)}/>}</F>
