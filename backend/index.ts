@@ -354,7 +354,7 @@ app.get("/api/settings", async (req: Request, res: Response, next: NextFunction)
       { id: "mp1", name: "Member Matrimonial Application", fee: `Rs. ${feePolicy.member.toLocaleString("en-PK")} once`, description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
       { id: "mp2", name: "Non-Member Matrimonial Application", fee: `Rs. ${feePolicy.nonMember.toLocaleString("en-PK")} once`, description: "For a new applicant, including verification and office processing.", isFeatured: false },
     ];
-    res.json({ ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers, matrimonialPackages });
+    res.json({ ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers, matrimonialPackages, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} });
   } catch (err) {
     next(err);
   }

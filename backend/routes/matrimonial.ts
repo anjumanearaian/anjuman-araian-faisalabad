@@ -2,6 +2,7 @@ import {outcomes,steps,validReview,requirements} from "../lib/caseReview";
 import {legalReviewStates,legalReviewAllowed} from "../lib/legalServiceReview";
 import {isAdultCandidateAge} from "../lib/matrimonialBaselinePolicy";
 import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
+import {advanceFeeBlocksReview} from "../lib/advanceFeeControl";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
 import {randomUUID} from "node:crypto";
 import {binding,ready,summarize,validChange,EventRow} from "../lib/familyIntro";
@@ -216,7 +217,8 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
         (SELECT payload FROM "FamilyIntroEvent" e WHERE e."requestId"=r.id AND action IN ('close','finish') ORDER BY e.id DESC LIMIT 1) AS reason
         FROM "MatrimonialMatchRequest" r LEFT JOIN "MatrimonialConnection" c ON c."requestId"=r.id ORDER BY r."createdAt" DESC`;
       const drafts=await tx.formDraft.count({where:{OR:[{formType:"matrimonial"},{formType:{startsWith:"matrimonial:"}}],status:"incomplete"}});
-      return {cases,pairs:pairs.map(p=>({...p,a:profileCode(p.a),b:profileCode(p.b)})),drafts};
+      const feePolicy=await readMatrimonialRates(tx);
+      return {cases,pairs:pairs.map(p=>({...p,a:profileCode(p.a),b:profileCode(p.b)})),drafts,advanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage}};
     },{isolationLevel:"RepeatableRead"});
     await audit(req,"case_report_viewed");
     res.set("Cache-Control","private, no-store").json(report);
@@ -248,9 +250,11 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
     if(!parsed.success||!validReview(parsed.data,new Date(Date.now()+18000000).toISOString().slice(0,10)))return void res.sendStatus(400);
     const {outcome,nextStep,nextDate,evidence,version}=parsed.data;
     const saved=await prisma.$transaction(async tx=>{
-      const [p]=await tx.$queryRaw<any[]>`SELECT id,"isActive" FROM "Matrimonial" WHERE id=${id} FOR UPDATE`;
+      const [p]=await tx.$queryRaw<any[]>`SELECT id,"isActive","paymentStatus" FROM "Matrimonial" WHERE id=${id} FOR UPDATE`;
       const [last]=await tx.$queryRaw<any[]>`SELECT id::text AS version FROM "MatrimonialCaseReview" WHERE "profileId"=${id} ORDER BY id DESC LIMIT 1`;
       if(!p?.isActive||(last?.version||"")!==version)return false;
+      const feePolicy=await readMatrimonialRates(tx);
+      if(advanceFeeBlocksReview(feePolicy.mandatoryAdvance,feePolicy.advanceStage,p.paymentStatus,outcome,nextStep))throw Object.assign(new Error("Approved advance collection policy requires finance clearance before this office review. Document submission, payment review, consent and closure remain available."),{status:409});
       if(outcome==="married_confirmed"){
         const [proof]=await tx.$queryRaw<any[]>`SELECT id FROM "MatrimonialOfficeEvidence" WHERE "profileId"=${id} AND kind='supporting' AND id=${evidence}`;
         if(!proof)return false;

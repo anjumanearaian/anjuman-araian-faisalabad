@@ -15,15 +15,17 @@ const alternate={id:"fixture-alternate",name:"Synthetic alternate",role:"super_a
 async function run(){
  const [identity]=await db.$queryRaw`SELECT current_database() AS name`;
  assert.equal(identity.name,"matrimonial_fee_fixture");
- assert.deepEqual(await readMatrimonialRates(db),{version:"baseline-v1",member:5000,nonMember:15000});
+ assert.deepEqual(await readMatrimonialRates(db),{version:"baseline-v1",member:5000,nonMember:15000,mandatoryAdvance:false,advanceStage:"office_processing"});
  assert.equal((await feePolicyState(db)).available,false);
  // Same relevant audit schema as the existing append-only migration; no real records.
  await db.$executeRaw`CREATE TABLE "MatrimonialAuditLog" (id text PRIMARY KEY DEFAULT gen_random_uuid()::text, action text NOT NULL, "actorId" text, "actorName" text, "actorRole" text, details jsonb, "createdAt" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP)`;
  await db.$executeRawUnsafe("CREATE FUNCTION fixture_immutable() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'append only'; END; $$");
  await db.$executeRawUnsafe('CREATE TRIGGER fixture_no_edit BEFORE UPDATE OR DELETE ON "MatrimonialAuditLog" FOR EACH ROW EXECUTE FUNCTION fixture_immutable()');
- const propose={action:"matrimonial_fee_propose",member:6000,nonMember:14000,reason:"Synthetic new rates",baseVersion:"baseline-v1"};
+ const propose={action:"matrimonial_fee_propose",member:6000,nonMember:14000,reason:"Synthetic new rates",baseVersion:"baseline-v1",mandatoryAdvance:true,advanceStage:"document_review"};
  const result=await db.$transaction(tx=>writeFeePolicy(tx,maker,propose));
  assert.equal(result.active.member,5000);
+ assert.equal(result.active.mandatoryAdvance,false);
+ assert.equal(result.pending.mandatoryAdvance,true);
  assert.equal(result.pending.member,6000);
  const approve={action:"matrimonial_fee_approve",proposalId:result.pending.id,baseVersion:"baseline-v1"};
  await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,{...maker,role:"super_admin"},approve)),e=>e.status===403);
@@ -34,6 +36,8 @@ async function run(){
  const active=await readMatrimonialRates(db);
  assert.equal(active.member,6000);
  assert.equal(active.nonMember,14000);
+ assert.equal(active.mandatoryAdvance,true);
+ assert.equal(active.advanceStage,"document_review");
  assert.notEqual(active.version,"baseline-v1");
  assert.equal((await feePolicyState(db)).pending,null);
  assert.equal(matrimonialInitialFee(true,3000),3000);

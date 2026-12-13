@@ -2,7 +2,7 @@ import {useState} from "react";
 import {Link} from "react-router";
 import {apiClient} from "../lib/apiClient";
 type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;payment:string;legalAssistanceRequested?:boolean;legalReview?:{version:string;state:string}|null;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
-type Report={cases:Case[];drafts:number;pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
+type Report={cases:Case[];drafts:number;advanceFee?:{mandatory:boolean;stage:string};pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
 const labels=(s:string)=>s.replace(/_/g," ");
 const button={background:"#12492e",color:"white",padding:"8px 12px",borderRadius:6};
 export function CaseReport(){
@@ -23,7 +23,7 @@ export function CaseReport(){
    try{
     await apiClient("/matrimonial/"+selected.id+"/reviews",{method:"POST",body:JSON.stringify({outcome,nextStep:follow?values.get("step"):"closed",nextDate:follow?values.get("date"):"",evidence:values.get("ref"),version:selected.last?.version||"",authorised:true})});
     window.location.reload();
-   }catch{msg("Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
+   }catch(e:any){msg(e?.message||"Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
  }
  async function saveLegal(form:HTMLFormElement){
    if(!legalCase||busy)return;
@@ -50,6 +50,7 @@ export function CaseReport(){
    totals.forEach(([k,v])=>add("p",k+" · "+v));
    add("p","All entries including possible tests. Drafts overlap profiles. Counts refer to profiles, not unique households or weddings. No personal details.");w.print();
  }}>Print committee summary</button>
+ {data.advanceFee&&<p>Approved advance collection: <strong>{data.advanceFee.mandatory?"ON":"OFF"}</strong> · {labels(data.advanceFee.stage)}. Intake, payment review, consent and closure are not blocked.</p>}
  <p>Confidential · {today} PKT · All records, including any test entries. Drafts may overlap profiles. A connection is not confirmation of marriage.</p>
  <div style={{display:"flex",flexWrap:"wrap",gap:12}}>{totals.map(([k,v])=><span style={{background:"#f0f6ec",padding:8}} key={k}>{k} <b>{v}</b></span>)}</div>
  <div style={{display:"flex",flexWrap:"wrap",gap:10,margin:"12px 0"}}><button type="button" style={{...button,minHeight:44}} onClick={()=>show("legal_requested")}>Legal assistance requests · {legalRequests}</button><button type="button" style={{...button,minHeight:44}} onClick={()=>show("finance_review")}>Finance review required · {financeReview}</button></div>

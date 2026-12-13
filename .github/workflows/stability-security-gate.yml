@@ -57,3 +57,4 @@ jobs:
           node tests/matrimonial-fee-policy.cjs
           node tests/private-draft-revision.cjs
           node tests/legal-service-review.cjs
+          node tests/advance-fee-control.cjs

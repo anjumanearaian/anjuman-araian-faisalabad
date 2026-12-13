@@ -799,7 +799,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
   try {
     if(["matrimonial_fee_propose","matrimonial_fee_approve"].includes(req.body?.action)){
       const schema=z.discriminatedUnion("action",[
-        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().positive().max(1000000000),nonMember:z.number().int().positive().max(1000000000),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
+        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().positive().max(1000000000),nonMember:z.number().int().positive().max(1000000000),mandatoryAdvance:z.boolean().optional(),advanceStage:z.enum(["document_review","office_processing"]).optional(),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
         z.object({action:z.literal("matrimonial_fee_approve"),proposalId:z.string().uuid(),baseVersion:z.string().max(100)}).strict()
       ]);
       const parsed=schema.safeParse(req.body);
