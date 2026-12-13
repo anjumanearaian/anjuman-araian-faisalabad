@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {apiClient} from "../lib/apiClient";
 
-type View = {allowed:boolean; mutual:boolean; email?:string; note:string; date:string; confirmed:boolean;
+type View = {photoAllowed:boolean;canOffer:boolean;peerPhoto:boolean;photo?:string;allowed:boolean; mutual:boolean; email?:string; note:string; date:string; confirmed:boolean;
   canConfirm:boolean; closed?:boolean; mailFailed:boolean; history:{action:string;mine:boolean;stamp:string}[]};
 
 export function FamilyContact({id}:{id:string}) {
@@ -9,6 +9,7 @@ export function FamilyContact({id}:{id:string}) {
   const [note,setNote]=useState(""),[date,setDate]=useState("");
   async function send(action:string,value=""){
     if(busy)return;
+    if(action==="photoOn"&&!confirm("Allow this family to view your candidate photo only after both agree? They may retain a copy."))return;
     if(action==="allow"&&!confirm("Share your account email with this family once both agree? Withdrawal cannot recall an address already seen."))return;
     if(action==="close"&&!confirm("End only this introduction for both families?"))return;
     if(action==="finish"&&!confirm("Stop matching your profile and close ALL its active introductions? The other family’s profile stays available."))return;
@@ -30,6 +31,10 @@ export function FamilyContact({id}:{id:string}) {
     {data&&<>
       {data.allowed?btn("Withdraw email permission","withdraw"):btn("Allow my email for this match","allow")}
       {data.email?<div><a style={{textDecoration:"underline"}} href={"mailto:"+encodeURIComponent(data.email).replace("%40","@")}>{data.email}</a> · Email this family directly</div>:<p>Email hidden until both agree.</p>}
+      <div>{data.photoAllowed?btn("Withdraw photo permission","photoOff"):data.canOffer&&data.mutual?btn("Allow photo for this family","photoOn"):"Photo locked · تصویر محفوظ ہے"}
+        {data.peerPhoto&&btn("View permitted photo","showPhoto")}
+        {data.photo&&<div><strong>Private · Do not forward</strong><img src={data.photo} alt="Consented introduction" style={{display:"block",maxWidth:"100%",maxHeight:280}}/><button type="button" onClick={()=>setData({...data,photo:undefined})}>Hide photo</button></div>}
+      </div>
       <label>My private requirements (only this account in the portal)
         <textarea maxLength={600} style={{display:"block",width:"100%",border:"1px solid #acc4ba"}} dir="auto" value={note} onChange={e=>setNote(e.target.value)}/>
       </label>{btn("Save private note","note",note)}
