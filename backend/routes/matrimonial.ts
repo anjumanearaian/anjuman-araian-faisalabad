@@ -5,7 +5,7 @@ import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview} from "../lib/advanceFeeControl";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
-import {buildRows} from "../lib/matrimonialPdf";
+import {buildOfficePacketRows} from "../lib/officePacketRows";
 import {officePdfHtml} from "../lib/officePdfHtml";
 import {renderOfficeUnicodePdf} from "../lib/officeUnicodePdf";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
@@ -208,8 +208,14 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
     if(req.query.view==="office_pdf"){
       const parsed=z.string().uuid().safeParse(req.query.profileId);if(!parsed.success)return void res.sendStatus(400);
-      const p=await rawProfile(parsed.data);if(!p)return void res.sendStatus(404);
-      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Confidential office file / "+profileCode(p.id),buildRows(p),"Authorized office use only. Do not share externally. Identity documents and images are excluded.");
+      const packet=await prisma.$transaction(async tx=>{
+        const [p]=await tx.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE id=${parsed.data}`;if(!p)return null;
+        const files=await tx.$queryRaw<{kind:string}[]>`SELECT kind FROM "MatrimonialOfficeEvidence" WHERE "profileId"=${parsed.data}`;
+        const reviews=await tx.$queryRaw<any[]>`SELECT "nextDate","nextStep",outcome,evidence,"createdAt" FROM "MatrimonialCaseReview" WHERE "profileId"=${parsed.data} ORDER BY id DESC`;
+        return {p:fullProfile(p),files,reviews};
+      },{isolationLevel:"RepeatableRead"});
+      if(!packet)return void res.sendStatus(404);const {p,files,reviews}=packet;
+      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Confidential office file / "+profileCode(p.id),buildOfficePacketRows(p,files,reviews),"Authorized office use only. Do not share externally. Identity documents and images are excluded.");
       const pdf=await renderOfficeUnicodePdf(html);await audit(req,"office_unicode_pdf_exported",p.id);
       return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="office-file.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
     }

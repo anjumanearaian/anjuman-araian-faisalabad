@@ -61,3 +61,4 @@ jobs:
           node tests/verification-label-policy.cjs
           node tests/legal-directory-policy.cjs
           node tests/office-pdf-html.cjs
+          node tests/office-packet.cjs

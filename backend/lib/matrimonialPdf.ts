@@ -127,6 +127,7 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   row("Marital Status", prefText(pref.maritalStatus));
   row("Residence", prefText(pref.residenceStatus));
   row("Family Setup", prefText(pref.familySetup));
+  row("Sect", prefText(pref.sect));
   row("Relocation", prefText(pref.relocation));
   row("Income", prefText(pref.income));
   note("Other Expectations", pref.notes || profile.requirements);
