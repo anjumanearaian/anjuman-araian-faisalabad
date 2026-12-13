@@ -229,6 +229,7 @@ async function completeConnection(req: any, res: any, user: any) {
   const match = rows[0];
   if (!match) return res.status(404).json({ error: "Match request not found" });
   if (match.status !== "accepted") return res.status(409).json({ error: "Only an accepted mutual-consent match can be marked successful." });
+  if(match.privateIntro)return res.status(409).json({error:"Record each outcome separately in the case register with candidate authority."});
   const existing = await prisma.$queryRaw<any[]>`SELECT * FROM "MatrimonialConnection" WHERE "requestId"=${requestId} LIMIT 1`;
   if (existing.length) return res.status(409).json({ error: "This match is already recorded as a successful connection." });
   const note = clean(body.successNote).slice(0, 2000);
@@ -272,3 +273,4 @@ export async function matrimonialLifecycle(req: any, res: any) {
     return res.status(Number(error?.status || 500)).json({ error: error?.message || "Matrimonial lifecycle request failed" });
   }
 }
+
