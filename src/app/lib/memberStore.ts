@@ -127,6 +127,10 @@ export async function updateMemberStatus(id: string, status: MemberStatus, rejec
   }
 }
 
+export async function recordHistoricalMembershipPayment(id: string, reason: string) {
+  return apiClient<{ paymentStatus: string }>(`/members/${id}/recorded-payment`, { method: "PATCH", body: JSON.stringify({ confirmedHistorical: true, reason }) });
+}
+
 export async function updateMember(id: string, partial: Partial<Member> & Record<string, unknown>) {
   try {
     const payload = normalizeMemberPayload({ ...partial } as Record<string, any>);

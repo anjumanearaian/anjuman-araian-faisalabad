@@ -444,6 +444,8 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const tier = tiers.find((t: any) => String(t.type) === current.membershipType) || defaultTiers.find((t) => t.type === current.membershipType) || defaultTiers[0];
     const amount = parseAmount(tier?.fee || "0");
     const isRenewal = status === "approved" && current.status === "expired";
+    const historicalPayment = current.paymentStatus === "recorded";
+    if (historicalPayment && isRenewal) return void res.status(409).json({ error: "A historical payment cannot renew an expired membership. Verify the renewal separately." });
     const renewalStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const reference = isRenewal ? `membership:${current.id}:renewal:${renewalStamp}` : `membership:${current.id}`;
     const receiptNo = isRenewal ? `AAF-RCP-${current.memberNo}-R${renewalStamp}` : `AAF-RCP-${current.memberNo}`;
@@ -455,7 +457,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, membershipType: true, paymentStatus: true, createdAt: true, approvedAt: true }
       });
       let receipt: any = null;
-      if (status === "approved") {
+      if (status === "approved" && !historicalPayment) {
         receipt = await tx.revenueRecord.upsert({
           where: { reference },
           update: { customerName: current.fullName, itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), receiptNo },
@@ -506,7 +508,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           result.member.email,
           status === "approved" ? (isRenewal ? "Your membership has been renewed" : "Your membership is approved") : "Membership application update",
           emailFrame(status === "approved" ? (isRenewal ? "Membership renewed" : "Membership approved") : "Application update", status === "approved"
-            ? `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>Your approved membership form and official receipt are attached to this email.</p>`
+            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>Your approved membership form and official receipt are attached to this email.</p>`
             : `<p>Dear ${result.member.fullName},</p><p>Your membership/application status is now <strong>${status}</strong>. ${rejectionReason || "Please contact the office for details."}</p>`),
           approvalAttachments,
         );
@@ -514,7 +516,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           await sendEmail(
             MASTER_EMAIL,
             `Membership approved · ${result.member.memberNo} · ${result.member.fullName}`,
-            emailFrame("Membership approval recorded", `<p><strong>${result.member.fullName}</strong> has been approved.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Payment status: <strong>${result.member.paymentStatus}</strong><br>Approval date: <strong>${new Date(result.member.approvedAt || new Date()).toLocaleString("en-GB")}</strong></p><p>The approved form and receipt are attached for the official record.</p>`),
+            emailFrame("Membership approval recorded", `<p><strong>${result.member.fullName}</strong> has been approved.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Payment status: <strong>${result.member.paymentStatus}</strong><br>Approval date: <strong>${new Date(result.member.approvedAt || new Date()).toLocaleString("en-GB")}</strong></p><p>${historicalPayment ? "The approved form is attached. No new payment receipt was issued." : "The approved form and receipt are attached for the official record."}</p>`),
             approvalAttachments,
           );
         }
@@ -582,6 +584,34 @@ router.patch("/:id/restore", requireSuperAdmin, async (req: Request, res: Respon
   } catch (err) { next(err); }
 });
 
+// GOV-01/03/04/05/09: historical status only; no posting or new receipt.
+router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id);
+    const parsed = z.object({ confirmedHistorical: z.literal(true), reason: z.string().trim().min(5).max(500) }).safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Confirm the fee was paid before the online system and enter a short register reference or note." });
+    const who = await adminActor(req);
+    if (!who.id || !["admin", "super_admin"].includes(who.role)) return void res.status(403).json({ error: "Admin access required." });
+    const result = await prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<Array<{ id: string; paymentStatus: string; isArchived: boolean; status: string }>>`SELECT "id","paymentStatus","isArchived","status" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
+      if (!current) return { code: 404, error: "Member not found." };
+      if (current.isArchived || current.status !== "approved") return { code: 409, error: "Only active approved historical members can be marked Recorded." };
+      if (current.paymentStatus === "recorded") return { code: 200, paymentStatus: "recorded" };
+      if (!["pending", "submitted"].includes(current.paymentStatus)) return { code: 409, error: "Other financial statuses require review." };
+      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND "status" IN ('pending','approved')) AS "exists"`;
+      if (online?.exists) return { code: 409, error: "An online payment is pending or approved. Reconcile that record before marking historical." };
+      await appendMemberAudit(id, "historical_payment_recorded", who, parsed.data.reason, tx);
+      await tx.member.update({ where: { id }, data: { paymentStatus: "recorded" } });
+      return { code: 200, paymentStatus: "recorded" };
+    });
+    if (result.code !== 200) return void res.status(result.code).json({ error: result.error });
+    res.json({ paymentStatus: result.paymentStatus });
+  } catch (err: any) {
+    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Historical payment authorization was not accepted. Contact the administrator." });
+    next(err);
+  }
+});
+
 router.patch("/:id", requireMember, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = String(req.params.id);
@@ -590,7 +620,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied. You can only update your own profile." });
     if (!["admin", "super_admin", "welfare_manager", "member", "applicant"].includes(user.role)) return void res.status(403).json({ error: "Access denied" });
 
-    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
+    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
     if (!current) return void res.status(404).json({ error: "Member not found" });
     if (user.role === "applicant" && current.authUserId !== user.id) return void res.status(403).json({ error: "This application does not belong to your account" });
 
@@ -627,11 +657,12 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       ? Object.fromEntries(Object.entries(familyInput).filter(([, value]) => value !== null)) : undefined);
     const children = z.array(ChildSchema.extend({ id: z.string().optional() })).max(20).optional().safeParse(rawUpdates.children);
     if (!family.success || !children.success) return void res.status(400).json({ error: "Invalid family information" });
-    if ("paymentStatus" in updates && !["super_admin", "admin"].includes(user.role)) {
-      const payment = await prisma.member.findUnique({ where: { id }, select: { paymentStatus: true } });
-      if (updates.paymentStatus !== payment?.paymentStatus) return void res.status(403).json({ error: "Finance review required" });
-      delete updates.paymentStatus;
+    if ("paymentStatus" in updates) {
+      if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus;
+      else if (!["super_admin", "admin"].includes(user.role)) return void res.status(403).json({ error: "Finance review required" });
+      else if (updates.paymentStatus === "recorded") return void res.status(409).json({ error: "Use the authorized Recorded historical payment action." });
     }
+    if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
     if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
     if (typeof updates.district === "string") updates.district = canonicalLocation(updates.district);
     if (typeof updates.designation === "string") updates.designation = canonicalDesignation(updates.designation);

@@ -15,6 +15,7 @@ import {
   fetchMemberAudit,
   restoreMember,
   updateMember,
+  recordHistoricalMembershipPayment,
   updateMemberStatus,
   educationLevels,
   occupations,
@@ -245,6 +246,14 @@ export function AdminMemberCenterPage() {
     if (!form.fullName?.trim() || !form.fatherName?.trim() || !form.cnic?.trim() || !form.phone?.trim()) {
       setError("Full name, father name, CNIC and phone are required."); return;
     }
+    const recordHistorical = Boolean(selected && form.paymentStatus === "recorded" && selected.paymentStatus !== "recorded");
+    let historicalNote = "";
+    if (recordHistorical) {
+      if (!["admin", "super_admin"].includes(role || "")) { setError("Admin access required."); return; }
+      const note = prompt("Confirm fee was paid before the online system. Enter old receipt/register reference or administrative confirmation (no new revenue will be posted).");
+      if (!note || note.trim().length < 5) { setError("Historical payment not confirmed."); return; }
+      historicalNote = note.trim();
+    }
     setSaving(true); setError(""); setMessage("");
     const payload: Record<string, any> = {
       ...form,
@@ -262,9 +271,11 @@ export function AdminMemberCenterPage() {
     let correctionSaved = false;
     try {
       if (selected) {
+        if (recordHistorical || form.paymentStatus === (selected.paymentStatus || "pending")) delete payload.paymentStatus;
         await updateMember(selected.id, payload as any);
         savedId = selected.id;
         correctionSaved = true;
+        if (recordHistorical) await recordHistoricalMembershipPayment(selected.id, historicalNote);
         if (form.status && form.status !== selected.status) await updateMemberStatus(selected.id, form.status, undefined, form.adminNote);
       } else {
         const created = await createAdminMember({ ...payload, status: form.status });
@@ -274,7 +285,7 @@ export function AdminMemberCenterPage() {
       setShowForm(false); setSelected(null);
       const rows = await loadMembers(true);
       if (!rows) return;
-      if (!registryMatchesSavedMember(rows, savedId, form)) {
+      if (!registryMatchesSavedMember(rows, savedId, form) || (recordHistorical && rows.find(row => row.id === savedId)?.paymentStatus !== "recorded")) {
         setError("The saved member could not be reconciled with the refreshed registry. Review the record before making another change.");
         return;
       }
@@ -328,7 +339,18 @@ export function AdminMemberCenterPage() {
   };
 
   const quickUpdate = async (m: Member, partial: Record<string, any>) => {
-    try { await updateMember(m.id, partial as any); await loadMembers(true); }
+    try {
+      if (partial.paymentStatus === "recorded") {
+        if (m.paymentStatus === "recorded") return;
+        if (!["admin", "super_admin"].includes(role || "")) { setError("Admin access required."); return; }
+        const note = prompt("Confirm fee was paid before the online system. Enter old receipt/register reference or administrative confirmation (no new revenue will be posted).");
+        if (!note || note.trim().length < 5) return;
+        await recordHistoricalMembershipPayment(m.id, note.trim());
+        const rows = await loadMembers(true);
+        if (rows?.find(row => row.id === m.id)?.paymentStatus !== "recorded") { setError("Recorded status could not be confirmed. Review the registry before retrying."); return; }
+        setMessage("Historical payment recorded. No new revenue or receipt created.");
+      } else { await updateMember(m.id, partial as any); await loadMembers(true); }
+    }
     catch (e: any) { setError(e?.message || "Update failed."); }
   };
 

@@ -1,0 +1,10 @@
+// Source-level contract checks only; run real DB/API tests in isolated staging.
+const fs = require("node:fs"), assert = require("node:assert/strict");
+const read = p => fs.readFileSync(p, "utf8");
+const routes=read("backend/routes/members.ts");
+const action=routes.split('router.patch("/:id/recorded-payment"')[1].split('router.patch("/:id",')[0];
+assert.match(action,/requireAdmin/); assert.match(action,/FOR UPDATE/); assert.match(action,/historical_payment_recorded/); assert.match(action,/PaymentSubmission/); assert.doesNotMatch(action,/financeTransaction|revenueRecord|sendEmail/);
+const sql=read("backend/prisma/migrations/20261214013000_member_legacy_recorded/migration.sql");
+assert.match(sql,/pg_current_xact_id/); assert.match(sql,/adm."role" = a."actorRole"/); assert.match(sql,/Final payment verification requires Finance approval/);
+const ui=read("src/app/pages/AdminMemberCenterPage.tsx"); assert.match(ui,/recordHistoricalMembershipPayment\(selected.id/); assert.match(ui,/recordHistoricalMembershipPayment\(m.id/);
+console.log("Historical payment source contract passed; no runtime verification claimed.");

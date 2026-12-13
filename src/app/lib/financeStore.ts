@@ -36,6 +36,8 @@ export interface FinanceSummary {
   legacyCount: number;
   pendingPayments?: number;
   pendingTransfers?: number;
+  historicalRecordedMembers?: number;
+  newlyRecordedMembers?: number;
 }
 
 export interface FinanceLedgerRow {
