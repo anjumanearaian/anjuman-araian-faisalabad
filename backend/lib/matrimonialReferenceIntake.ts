@@ -14,3 +14,17 @@ export function normalizeReferenceIntake(input: unknown) {
     return {...ref, verificationStatus:"unverified",memberVerified:false,verifiedAt:null};
   });
 }
+
+// Existing verification evidence is server-owned. Until the official per-reference
+// revision workflow is implemented, changing a reviewed declaration fails closed.
+export function referenceIntakeUpdate(input: unknown, previous: unknown) {
+  const next = normalizeReferenceIntake(input);
+  if (!Array.isArray(previous) || !previous.length) return next;
+  const protectedKeys = ["verifiedAt","memberVerified","memberId","memberNo","memberName","memberPhone","memberCity","verifiedBy","verificationNote","verificationEvidence","officialRemarks","verificationHistory"];
+  const protectedRecord = previous.some((r:any) => protectedKeys.some(k => Boolean(r?.[k])) || (r?.verificationStatus && r.verificationStatus !== "unverified"));
+  if (!protectedRecord) return next;
+  const keys = ["name","profession","phone","city","address","relationship"] as const;
+  const same = previous.length === next.length && previous.every((r:any,i:number)=>keys.every(k=>String(r?.[k] ?? "").trim()===next[i][k]));
+  if (!same) throw Object.assign(new Error("Reviewed reference records require an authorized revision. Existing evidence has been preserved."), {status:409});
+  return previous;
+}

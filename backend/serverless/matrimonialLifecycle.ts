@@ -2,7 +2,7 @@ import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { emailFrame, sendEmail } from "../lib/email";
 import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
-import { normalizeReferenceIntake } from "../lib/matrimonialReferenceIntake";
+import { referenceIntakeUpdate } from "../lib/matrimonialReferenceIntake";
 import { hasCurrentRole } from "../middleware/auth";
 import { isAdultCandidateAge } from "../lib/matrimonialBaselinePolicy";
 
@@ -59,7 +59,7 @@ async function audit(user: any, action: string, profileId?: string | null, reque
   await prisma.$executeRaw`INSERT INTO "MatrimonialAuditLog" ("profileId","requestId","action","actorId","actorName","actorRole","details") VALUES (${profileId || null},${requestId || null},${action},${user?.id || null},${user?.username || user?.email || null},${user?.role || "system"},${JSON.stringify(details || {})}::jsonb)`;
 }
 
-async function verifyReferences(refs: ReferenceInput[]) { return normalizeReferenceIntake(refs); }
+async function verifyReferences(refs: ReferenceInput[],previous:unknown) { return referenceIntakeUpdate(refs,previous); }
 
 async function sendProfilePacket(profile: any) {
   const recipient = clean(profile.accountEmail);
@@ -130,9 +130,10 @@ async function syncProfile(req: any, res: any, user: any) {
   if (!validEmail(email)) return res.status(400).json({ error: "A valid candidate email is required." });
   const profile = await rawProfile(profileId);
   if (!profile) return res.status(404).json({ error: "Candidate profile not found" });
-  const references = await verifyReferences(Array.isArray(body.references) ? body.references : []);
+  const references = await verifyReferences(Array.isArray(body.references) ? body.references : [],profile.profileData?.references);
   const nextProfileData = { ...jsonObject(profile.profileData), references };
-  await prisma.$executeRaw`UPDATE "Matrimonial" SET "email"=${email},"profileData"=${JSON.stringify(nextProfileData)}::jsonb,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId}`;
+  const changed=await prisma.$executeRaw`UPDATE "Matrimonial" SET "email"=${email},"profileData"=${JSON.stringify(nextProfileData)}::jsonb,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId} AND "updatedAt"=${profile.updatedAt}`;
+  if(changed!==1)return res.status(409).json({error:"Profile changed. Reload before editing."});
   await audit(user, "candidate_email_and_references_synced", profileId, null, { referenceCount: references.length, officialVerification:"pending" });
   const updated = await rawProfile(profileId);
   const emailResult = body.sendEmail === false ? { sent:false, reason:"disabled" } : await sendProfilePacket(updated);

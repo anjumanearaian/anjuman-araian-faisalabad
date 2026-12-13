@@ -299,5 +299,10 @@
     ],
     "dangerouslyAllowSVG": false,
     "contentSecurityPolicy": "script-src 'none'; frame-src 'none'; sandbox;"
+  },
+  "git": {
+    "deploymentEnabled": {
+      "fix/aea-mat-final-01": false
+    }
   }
 }

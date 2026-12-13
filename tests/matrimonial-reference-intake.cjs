@@ -1,6 +1,6 @@
 // Run after backend build. GOV-03/09/11.
 const assert = require("node:assert/strict");
-const {normalizeReferenceIntake} = require("../backend/dist/lib/matrimonialReferenceIntake.js");
+const {normalizeReferenceIntake, referenceIntakeUpdate} = require("../backend/dist/lib/matrimonialReferenceIntake.js");
 const first={name:"Synthetic A",profession:"Teacher",phone:"03001234567",city:"Test city",memberVerified:true,memberPhone:"forged",verificationStatus:"verified"};
 const second={name:"Synthetic B",profession:"Engineer",phone:"03111234567",city:"Test city"};
 const refs=normalizeReferenceIntake([first,second]);
@@ -13,4 +13,8 @@ assert.throws(()=>normalizeReferenceIntake([first,{...second,phone:"+92300123456
 assert.throws(()=>normalizeReferenceIntake([first]));
 assert.throws(()=>normalizeReferenceIntake([first,{...second,phone:"123"}]));
 assert.throws(()=>normalizeReferenceIntake(Array(9).fill(first)));
-console.log("Reference intake: 9 assertions passed");
+const stored=[{...refs[0],verificationStatus:"verified",verifiedAt:"2026-01-01",verifiedBy:"synthetic-admin"},refs[1]];
+assert.equal(referenceIntakeUpdate([first,second],stored),stored);
+assert.throws(()=>referenceIntakeUpdate([{...first,name:"Changed"},second],stored),e=>e.status===409);
+assert.equal(referenceIntakeUpdate([first,second],[])[0].verificationStatus,"unverified");
+console.log("Reference intake: 12 assertions passed");
