@@ -136,6 +136,28 @@ export interface HistoricalPaymentRegisterRow {
 export async function confirmHistoricalReceipt(id:string,data:{receiptNo:string;paidDate:string;amount:number;evidence:string}) {
   return apiClient<{saved:boolean}>(`/members/${id}/historical-receipt`,{method:"POST",body:JSON.stringify({...data,confirmed:true})});
 }
+// A text-only DOM construction keeps private receipt data out of URL and HTML injection paths.
+export async function printHistoricalReceipt(id:string) {
+  const tab=window.open("about:blank","_blank");
+  if(!tab)throw new Error("Allow pop-ups to print the acknowledgement.");
+  tab.opener=null;
+  try{
+    const data=await apiClient<{memberNo:string;fullName:string;receiptNo:string;paidDate:string;amount:string;recordedAt:string}>(`/members/${id}/historical-receipt-print`);
+    const doc=tab.document;
+    doc.title="Historical payment acknowledgement";
+    const style=doc.createElement("style");
+    style.textContent="@page{size:A4;margin:18mm}body{font-family:Arial,'Noto Naskh Arabic',sans-serif;color:#172e22;max-width:700px;margin:28px auto;padding:16px}h1{font-size:24px}h2{font-size:18px}dl{display:grid;grid-template-columns:1fr 1.6fr;gap:12px;border:1px solid #999;padding:20px}dt{font-weight:bold}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}p{line-height:1.6}@media print{button{display:none}}";
+    doc.head.appendChild(style);
+    const add=(tag:string,value:string,parent:HTMLElement=doc.body)=>{const el=doc.createElement(tag);el.textContent=value;el.dir="auto";parent.appendChild(el);return el;};
+    doc.body.replaceChildren();
+    add("h1","Anjuman-e-Araian Faisalabad");add("h2","Historical Payment Acknowledgement");
+    const dl=doc.createElement("dl");doc.body.appendChild(dl);
+    const rows=[["Original receipt number",data.receiptNo],["Member number",data.memberNo],["Member name",data.fullName],["Original payment date",data.paidDate],["Amount (PKR)",Number(data.amount).toLocaleString("en-PK",{minimumFractionDigits:2,maximumFractionDigits:2})],["Digital recording date",new Date(data.recordedAt).toLocaleDateString("en-GB",{timeZone:"Asia/Karachi"})],["Payment status","Recorded - previously paid"]];
+    for(const [label,value] of rows){add("dt",label,dl);add("dd",value,dl);}
+    add("p","This acknowledges an earlier payment. No new payment, ledger credit or receipt serial has been created.");
+    const button=add("button","Print / Save as PDF") as HTMLButtonElement;button.onclick=()=>tab.print();
+  }catch(e){tab.close();throw e;}
+}
 export async function downloadHistoricalReceipt(id:string) {
   const data=await apiClient<{filename:string;pdfBase64:string}>(`/members/${id}/historical-receipt`);
   const bytes=Uint8Array.from(atob(data.pdfBase64),c=>c.charCodeAt(0));

@@ -657,7 +657,7 @@ router.post("/:id/historical-receipt", requireSuperAdmin, async(req,res,next)=>{
     res.json({saved:true});
   }catch(err){next(err);}
 });
-async function historicalAcknowledgement(id:string){
+async function historicalAcknowledgementData(id:string){
   const rows=await prisma.$queryRaw<Array<{memberNo:string;fullName:string;email:string;verifiedEmail:string|null;receiptNo:string;paidDate:string;amount:string;recordedAt:Date}>>`
     SELECT m."memberNo",m."fullName",m.email,
       CASE WHEN au."verifiedAt" IS NOT NULL AND lower(trim(au.email))=lower(trim(m.email)) THEN au.email END AS "verifiedEmail",
@@ -666,13 +666,25 @@ async function historicalAcknowledgement(id:string){
     FROM "Member" m JOIN "MemberAuditLog" a ON a."memberId"=m.id AND a.action='historical_receipt_reference_confirmed'
     LEFT JOIN "AuthUser" au ON au.id=m."authUserId"
     WHERE m.id=${id} AND NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded' LIMIT 1`;
-  const row=rows[0];
+  return rows[0] || null;
+}
+async function historicalAcknowledgement(id:string){
+  const row=await historicalAcknowledgementData(id);
   if(!row)return null;
   // The existing PDF renderer is ASCII-only: reject unsupported names instead of corrupting them.
   if(!/^[\x20-\x7E]+$/.test(row.fullName)||!/^[\x20-\x7E]+$/.test(row.memberNo))return null;
   const pdf=createReceiptPdf({receiptNo:row.receiptNo,date:row.paidDate+"T00:00:00Z",payerName:row.fullName,memberNo:row.memberNo,itemName:"Membership fee previously received",amount:Number(row.amount),paymentStatus:"Recorded - previously paid",historicalRecordedAt:row.recordedAt});
   return {row,pdf};
 }
+// Unicode-capable browser print uses structured data and safe text rendering.
+router.get("/:id/historical-receipt-print",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    res.setHeader("Cache-Control","private, no-store");
+    const row=await historicalAcknowledgementData(String(req.params.id));
+    if(!row)return void res.status(409).json({error:"Original receipt details must be confirmed first."});
+    res.json({memberNo:row.memberNo,fullName:row.fullName,receiptNo:row.receiptNo,paidDate:row.paidDate,amount:row.amount,recordedAt:row.recordedAt});
+  }catch(err){next(err);}
+});
 router.get("/:id/historical-receipt",requireSuperAdmin,async(req,res,next)=>{
   try{
     res.setHeader("Cache-Control","private, no-store");

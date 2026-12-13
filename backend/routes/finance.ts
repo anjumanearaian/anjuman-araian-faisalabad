@@ -541,7 +541,11 @@ router.get("/summary", requireFinanceAdmin, async (req, res, next) => {
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "PaymentSubmission" WHERE "status" = 'pending'`,
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "RevenueRecord"`,
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "FinanceInternalTransfer" WHERE "status" = 'pending'`,
-      prisma.$queryRaw<Array<{ count: number; newlyRecorded: number }>>`SELECT COUNT(*)::int AS count, COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_payment_recorded'))::int AS "newlyRecorded" FROM "Member" m WHERE NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded'`,
+      prisma.$queryRaw<Array<{ count: number; newlyRecorded: number; receipts: number; notices: number }>>`SELECT COUNT(*)::int AS count,
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_payment_recorded'))::int AS "newlyRecorded",
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_receipt_reference_confirmed'))::int AS receipts,
+        COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=m.id AND a.action='historical_notice_accepted'))::int AS notices
+        FROM "Member" m WHERE NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='recorded'`,
     ]);
     res.json({
       ...totals,
@@ -550,6 +554,8 @@ router.get("/summary", requireFinanceAdmin, async (req, res, next) => {
       pendingTransfers: Number(transferResult[0]?.count || 0),
       historicalRecordedMembers: Number(historicalResult[0]?.count || 0),
       newlyRecordedMembers: Number(historicalResult[0]?.newlyRecorded || 0),
+      historicalReceiptReferences: Number(historicalResult[0]?.receipts || 0),
+      historicalNoticesAccepted: Number(historicalResult[0]?.notices || 0),
     });
   } catch (error) { next(error); }
 });

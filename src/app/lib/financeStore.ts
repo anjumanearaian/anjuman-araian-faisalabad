@@ -38,6 +38,8 @@ export interface FinanceSummary {
   pendingTransfers?: number;
   historicalRecordedMembers?: number;
   newlyRecordedMembers?: number;
+  historicalReceiptReferences?: number;
+  historicalNoticesAccepted?: number;
 }
 
 export interface FinanceLedgerRow {

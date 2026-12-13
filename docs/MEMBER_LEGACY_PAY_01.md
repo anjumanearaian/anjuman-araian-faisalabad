@@ -8,3 +8,6 @@ Historical acknowledgement candidate: Super Admin confirms original receipt no/d
 
 
 QA follow-up: fixed a malformed SQL dollar-quote terminator missed by generic CI. Added explicit source contract execution and a disposable PostgreSQL fixture that executes the migration and validates authorized and denied transitions, existing finance guard, and unrelated Business/Matrimonial controls. A successful generic build alone does not establish database migration readiness. No production SQL executed.
+
+
+GOV-03/04/09/11: added protected Unicode browser print / Save as PDF from confirmed receipt data, without HTML interpolation or exposing private data in URLs. Actual browser/font QA remains required; existing automatic server PDF email still rejects unsupported names. Finance information panel now counts confirmed original references and SMTP-accepted member notices separately from ledger totals. Active finance officer count verified read-only: one, none with matching verified email; direct officer email is blocked pending verified address. No actual communication or production mutation.
