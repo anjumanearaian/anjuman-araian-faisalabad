@@ -22,7 +22,7 @@ This is an evidence report, not a completion certificate. No production writes, 
 | Requirement | Result | Evidence / remaining gate |
 |---|---|---|
 | Read governance and AEA-068 | VERIFIED PASS | Full documents and Issue #68 comments read |
-| Conflict preservation | PARTIALLY COMPLETE | Tree comparison and combined recovery document prepared; verify GitHub updated-head mergeability and diff |
+| Conflict preservation | VERIFIED PASS (source) | GitHub reports mergeable=true at implementation commit 9ce784d279613a93e2d296cceed35fc2b6d00dd6; non-truncated recursive tree confirms zero unintended changes to other main files |
 | GitHub source recovery | PARTIALLY COMPLETE | Existing mirror/bundle backup and source packager; actual provider export and restoration not run |
 | Supabase/database integration | UNVERIFIED | Inventory only; effective production project, schema, RLS, roles and integrity require authorized isolated verification |
 | Vercel integration/rollback | PARTIALLY COMPLETE | READY production revision and rollback candidate listed; capacity, aliases, settings escrow and rollback execution unverified |
@@ -49,7 +49,7 @@ This is an evidence report, not a completion certificate. No production writes, 
 ## Local verification and limits
 - Runtime available: Node 24.20.0 (project targets Node 22). Git and Windows tar available.
 - node --test scripts/recovery/status.test.mjs: 6 passed, 0 failed.
-- All materialized recovery JavaScript files pass node --check; all four existing PowerShell scripts parse without errors. Syntax parsing is not Windows PowerShell 5.1 runtime installation.
+- All materialized recovery JavaScript files pass node --check; all three existing PowerShell scripts parse without errors. Syntax parsing is not Windows PowerShell 5.1 runtime installation.
 - Direct git clone failed: could not resolve host github.com. Workspace initially contains no repository checkout.
 - Docker, psql, pg_dump and pg_restore not found on PATH.
 - Synthetic packager execution could not initialize its fixture Git repository: permission denied writing .git/config. No approval bypass attempted; package runtime remains unverified.
@@ -69,3 +69,6 @@ This is an evidence report, not a completion certificate. No production writes, 
 
 ## Rollback
 Before activation retain the encrypted verified backup, independent receipt, source SHA, previous safe deployment and provider/config inventory. On notification failure disable REGISTRATION_REMINDERS_ENABLED, MEMBERSHIP_INTEREST_ENABLED and PROFILE_COMPLETION_REMINDERS_ENABLED; redeploy only with authorization. Preserve ledgers, shared-budget trigger, consent/opt-out and audit history. Do not revert to ungated sender code. Do not reverse finance data to undo code. Remove only the local task/protocol via documented windows.ps1 -Mode Remove if authorized; preserve backups/keys. Restore real data separately only under approved incident procedure.
+
+## Updated branch verification
+Implementation commit: 9ce784d279613a93e2d296cceed35fc2b6d00dd6. PR remains Draft, open and unmerged. GitHub confirms mergeable=true; recursive tree comparison preserves every unchanged main file. New-head locked/build, completion, SEO and isolated-ledger checks were in progress when inspected; Vercel Preview Comments succeeded. This report commit does not authorize release. No completed ZIP or durable binary URL is available.
