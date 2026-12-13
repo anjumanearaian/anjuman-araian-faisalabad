@@ -3,7 +3,7 @@ import {apiClient} from "../../lib/apiClient";
 import {uploadFile} from "../../lib/upload";
 type Slip={id:string;transactionReference:string;amount:number;status:string};
 export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
-  const [profileId,setId]=useState(""),[amount,setAmount]=useState(""),[sender,setSender]=useState(""),[remarks,setRemarks]=useState(""),[file,setFile]=useState<File|null>(null),[proof,setProof]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[slip,setSlip]=useState<Slip|null>(null);
+  const [profileId,setId]=useState(()=>new URLSearchParams(window.location.search).get("matrimonialCaseId")||""),[amount,setAmount]=useState(""),[sender,setSender]=useState(""),[remarks,setRemarks]=useState(""),[file,setFile]=useState<File|null>(null),[proof,setProof]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[slip,setSlip]=useState<Slip|null>(null);
   return <details style={{border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
     <summary style={{fontWeight:800,cursor:"pointer",color:"#174a35"}}>Office cash intake / زیر تصدیق کیش سلپ</summary>
     <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. Another authorized finance officer must verify it before posting.</p>

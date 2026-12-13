@@ -23,3 +23,6 @@ assert.ok(finance.includes("office_cash_intake_pending"));
 assert.ok(finance.includes('if(submission.submittedByAdminId===who.id)'));
 assert.ok(finance.includes('if(updatedCount!==1)'));
 assert.ok(fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8").includes("<MatrimonialCashIntake"));
+
+assert.ok(finance.includes('proof?.category!=="finance-payment-proof"'));
+assert.ok(fs.readFileSync("src/app/pages/CaseReport.tsx","utf8").includes("matrimonialCaseId="));

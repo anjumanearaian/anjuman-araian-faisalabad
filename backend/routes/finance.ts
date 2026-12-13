@@ -800,6 +800,10 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
       if(!parsed.success)return void res.status(400).json({error:"Provide the case ID, actual cash amount, payer and supporting evidence."});
       const data=parsed.data,who=await actor(req);
       if(!who.id)return void res.status(403).json({error:"An authorized officer account is required."});
+      const fileId=data.proofUrl.startsWith("/api/files/")?data.proofUrl.slice("/api/files/".length):"";
+      if(!z.string().uuid().safeParse(fileId).success)return void res.status(400).json({error:"Upload private finance evidence using the existing office uploader."});
+      const proof=await prisma.storedFile.findUnique({where:{id:fileId},select:{category:true,mimeType:true}});
+      if(proof?.category!=="finance-payment-proof"||!["image/jpeg","image/png","image/webp","application/pdf"].includes(proof.mimeType))return void res.status(400).json({error:"Private finance evidence is missing or invalid."});
       const slip=await prisma.$transaction(async tx=>{
         const [profile]=await tx.$queryRaw<any[]>`SELECT id,name,"feeAmount","paymentStatus" FROM "Matrimonial" WHERE id=${data.profileId} FOR UPDATE`;
         if(!profile)throw Object.assign(new Error("Case not found."),{status:404});
