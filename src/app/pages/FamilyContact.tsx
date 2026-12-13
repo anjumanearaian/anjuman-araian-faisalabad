@@ -5,6 +5,7 @@ type View = {photoAllowed:boolean;canOffer:boolean;peerPhoto:boolean;photo?:stri
   canConfirm:boolean; closed?:boolean; mailFailed:boolean; history:{action:string;mine:boolean;stamp:string}[]};
 
 export function FamilyContact({id}:{id:string}) {
+  const [reason,setReason]=useState("undisclosed");
   const [data,setData]=useState<View>(),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   const [note,setNote]=useState(""),[date,setDate]=useState("");
   async function send(action:string,value=""){
@@ -44,6 +45,7 @@ export function FamilyContact({id}:{id:string}) {
       </div>}
       <details><summary>Recent permission and meeting history</summary>{data.history.map((h,i)=><div key={i}>{h.mine?"You":"Other family"} · {h.action} · {new Date(h.stamp).toLocaleString("en-PK",{timeZone:"Asia/Karachi"})} PKT</div>)}</details>
     </>}
-    <hr/>{btn("End this introduction","close")}{btn("Stop all matching for my profile","finish")}
+    <hr/><label>Reason for closing · اختیاری <select value={reason} onChange={e=>setReason(e.target.value)}>{["undisclosed","withdrawn","no_fit","married_reported","privacy","other"].map(v=><option key={v} value={v}>{v.replace(/_/g," ")}</option>)}</select></label>
+    {btn("End this introduction","close",reason)}{btn("Stop all matching for my profile","finish",reason)}
   </fieldset>;
 }
