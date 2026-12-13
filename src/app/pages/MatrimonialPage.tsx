@@ -10,6 +10,7 @@ import { uploadFile } from "../lib/upload";
 import { createMatrimonial, fetchMyMatrimonialProfiles, MatrimonialProfile } from "../lib/matrimonialStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { PaymentInstructions } from "../components/PaymentInstructions";
+import { LegalAssistanceRequest } from "../components/matrimonial/LegalAssistanceRequest";
 import { citiesForProvince, pakistanCitiesByProvince } from "../lib/pakistanLocations";
 import {
   CONTACT_PRIVACY_OPTIONS, EDUCATION_OPTIONS, EMPLOYMENT_TYPE_OPTIONS, FAMILY_SETUP_OPTIONS, IMPORTANCE_OPTIONS, INCOME_BANDS,
@@ -29,6 +30,8 @@ const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Other family
 type Layer = { primary: string; secondary: string; acceptable: string; importance: string };
 type FormState = {
   profileId: string;
+  legalAssistanceRequested?: boolean;
+  legalAssistanceExisting?: boolean;
   name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string;
   maritalStatus: string; country: string; province: string; city: string; nationality: string; residenceStatus: string;
   education: string; profession: string; employmentType: string; employerType: string; incomeBand: string; currency: string;
@@ -65,7 +68,7 @@ function fromProfile(p: MatrimonialProfile): FormState {
   const privacy = p.privacyData || {};
   const legacyTimeline = parseLegacyTimeline(profile.marriageTimeline);
   return {
-    ...blank(), profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "",
+    ...blank(), legalAssistanceExisting: profile.legalAssistanceRequested === true, profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "",
     maritalStatus: p.maritalStatus || profile.maritalStatus || "Never Married", country: p.country || "Pakistan", province: p.province || "", city: p.city || "", nationality: p.nationality || profile.nationality || "", residenceStatus: p.residenceStatus || profile.residenceStatus || "",
     education: p.education || "", profession: p.profession || "", employmentType: p.employmentType || profile.employmentType || "", employerType: p.employerType || profile.employerType || "", incomeBand: p.incomeBand || profile.incomeBand || "Prefer not to say", currency: p.currency || "PKR",
     contact: p.contact || "", familySetup: profile.familySetup || "", sect: profile.sect || "Prefer not to specify", languages: Array.isArray(profile.languages) ? profile.languages.join(", ") : "", hobbies: profile.hobbies || "", familyNotes: profile.familyNotes || p.familyBackground || "", relocation: profile.relocation || "",
@@ -205,6 +208,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         nationality: form.nationality, residenceStatus: form.residenceStatus, education: form.education, profession: form.profession, employmentType: form.employmentType, employerType: form.employerType,
         incomeBand: form.incomeBand, currency: form.currency, contact: form.contact.trim(), relationToCandidate: form.relationToCandidate,
         familyBackground, requirements, profileData, preferenceData,
+        legalAssistanceRequested: form.legalAssistanceRequested,
         privacyData: { profileVisibility: "matches_only", photoVisibility: form.photoVisibility, contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
         candidateConsent: form.candidateConsent, applicationSource: form.relationToCandidate === "Self" ? "self_service" : "guardian_service",
         photoUrl: form.photoUrl, additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
@@ -241,6 +245,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Field label="Private Contact / WhatsApp *" error={errors.contact}><input inputMode="tel" style={inputError(errors.contact)} value={form.contact} onChange={(e) => set("contact", e.target.value)}/></Field>
         </div>
         <Consent error={errors.candidateConsent} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
+        <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
 
         <Section n="2" title="Location, Education & Career" subtitle="For Pakistan-based and overseas candidates across education and professional backgrounds."/>
         <div className="grid2" style={grid2}>

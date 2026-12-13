@@ -11,3 +11,10 @@ assert.ok(route.includes("if(body.profileId&&(!existing||existing.authUserId!==u
 assert.doesNotMatch(route,/createMatrimonialProfilePdf|approvalAttachments|submittedPdf/);
 assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes('title="Matrimonial Help Desk"'));
 console.log("Matrimonial FINAL-01 source contract passed (runtime tests still required)");
+
+// Legal intake is a private request flag, not approval to share information.
+assert.ok(route.includes("legalAssistanceRequested: z.boolean().optional()"));
+assert.ok(route.includes("disclosureAuthorized:false"));
+assert.ok(route.includes("- 'legalAssistanceRequested'"));
+assert.ok(page.includes("legalAssistanceRequested: form.legalAssistanceRequested"));
+assert.ok(fs.readFileSync("src/app/pages/AdminMatrimonialProfilePage.tsx","utf8").includes("legalAssistanceRequested:form.legalAssistanceRequested"));
