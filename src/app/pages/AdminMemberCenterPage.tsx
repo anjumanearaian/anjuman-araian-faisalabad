@@ -16,6 +16,9 @@ import {
   restoreMember,
   updateMember,
   recordHistoricalMembershipPayment,
+  fetchHistoricalPaymentRegister,
+  recordHistoricalMembershipBatch,
+  type HistoricalPaymentRegisterRow,
   updateMemberStatus,
   educationLevels,
   occupations,
@@ -98,7 +101,7 @@ export function AdminMemberCenterPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | MemberStatus>("all");
   const [membershipFilter, setMembershipFilter] = useState("all");
   const [expiryFilter, setExpiryFilter] = useState<"all" | "active" | "expiring" | "expired">("all");
-  const [view, setView] = useState<"members" | "archived" | "matches" | "notifications">("members");
+  const [view, setView] = useState<"members" | "archived" | "matches" | "notifications" | "historical">("members");
   const [selected, setSelected] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Record<string, any>>(blankMember());
@@ -378,10 +381,11 @@ export function AdminMemberCenterPage() {
       <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}><button onClick={() => { setView("members"); setSearch(""); }} style={tabButton(view === "members")}><Users size={15} /> Members & Approvals</button>{isSuperAdmin&&<button onClick={() => { setView("archived"); setSearch(""); }} style={tabButton(view === "archived")}><Archive size={15} /> Archived Members</button>}<button onClick={() => { setView("matches"); setSearch(""); }} style={tabButton(view === "matches")}><Heart size={15} /> Matrimonial Match Requests</button>
         <button type="button" aria-pressed={view === "notifications"} onClick={() => setView("notifications")} style={tabButton(view === "notifications")}>
           <Bell size={15} aria-hidden="true" /> Notifications & Reminders
-        </button>
+        </button>{isSuperAdmin && <button type="button" onClick={() => setView("historical")} style={tabButton(view === "historical")}><History size={15}/> Historical Payments</button>}
       </div>
       {message && <Notice success text={message} />}{error && <Notice text={error} />}
 
+      {view === "historical" && isSuperAdmin && <HistoricalPaymentRegister onRecorded={() => { void loadMembers(true); }} />}
       {view === "notifications" && <MembershipNotificationStatus />}
       {view === "members" && <>
         <div style={{ padding: "10px 13px", border: "1px solid #d7e2da", background: "#f2f8f4", borderRadius: 8, marginBottom: 14, color: "#526059", fontSize: 12, display: "flex", gap: 8, alignItems: "center" }}><Lock size={15} color={GREEN}/><span><b>Record protection:</b> member records are never physically deleted. Only Super Admin can archive them, and every create/update/archive/restore is retained in the permanent audit trail.</span></div>
@@ -420,6 +424,54 @@ export function AdminMemberCenterPage() {
 
 function AuditModal({ member, rows, loading, onClose }: { member: Member; rows: MemberAuditRow[]; loading: boolean; onClose: () => void }) {
   return <div style={{position:"fixed",inset:0,zIndex:1200,background:"rgba(0,0,0,.55)",display:"grid",placeItems:"center",padding:16}}><div style={{width:"min(760px,96vw)",maxHeight:"88vh",overflow:"auto",background:"white",borderRadius:14,boxShadow:"0 24px 80px rgba(0,0,0,.28)"}}><div style={{padding:"17px 20px",borderBottom:"1px solid #eee",display:"flex",justifyContent:"space-between",alignItems:"center",gap:10}}><div><h3 style={{margin:0,color:GREEN,fontFamily:"'Playfair Display', serif"}}>Member Audit History</h3><div style={{fontSize:11,color:"#777",marginTop:3}}>{member.fullName} · {member.memberNo}</div></div><button onClick={onClose} style={{border:0,background:"transparent",cursor:"pointer",color:"#777"}}><X size={20}/></button></div><div style={{padding:18}}>{loading?<div style={{padding:25,textAlign:"center",color:"#777"}}>Loading audit history...</div>:rows.length?<div style={{display:"grid",gap:9}}>{rows.map((r)=><div key={r.id} style={{border:"1px solid #e5e7eb",borderRadius:9,padding:"10px 12px"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><strong style={{color:GREEN,textTransform:"capitalize"}}>{r.action.replace(/_/g," ")}</strong><span style={{fontSize:10,color:"#888"}}>{new Date(r.createdAt).toLocaleString("en-GB")}</span></div><div style={{fontSize:11,color:"#666",marginTop:4}}>{r.actorName?`By: ${r.actorName}${r.actorRole?` · ${r.actorRole.replace(/_/g," ")}`:""}`:"System audit"}{r.reason?` · ${r.reason}`:""}</div></div>)}</div>:<div style={{padding:25,textAlign:"center",color:"#888"}}>No audit events found.</div>}</div></div></div>;
+}
+
+function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
+  const [rows,setRows]=useState<HistoricalPaymentRegisterRow[]>([]);
+  const [selected,setSelected]=useState<string[]>([]);
+  const [filter,setFilter]=useState("pending");
+  const [query,setQuery]=useState("");
+  const [note,setNote]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [loaded,setLoaded]=useState(false);
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const eligible=(r:HistoricalPaymentRegisterRow)=>r.paymentStatus==="pending"&&!r.hasProof&&!r.hasOnlinePayment;
+  async function refresh(){
+    setBusy(true);setError("");setLoaded(false);setSelected([]);
+    try {const data=await fetchHistoricalPaymentRegister();setRows(data.rows);setLoaded(true);}
+    catch(e:any){setRows([]);setError(e?.message||"Could not load historical payment register.");}
+    finally{setBusy(false);}
+  }
+  useEffect(()=>{void refresh();},[]);
+  const visible=rows.filter(r=>(filter==="all"||r.paymentStatus===filter)&&
+    (!query.trim()||[r.fullName,r.memberNo].some(v=>String(v||"").toLowerCase().includes(query.trim().toLowerCase()))));
+  async function save(){
+    if(busy||!loaded||!selected.length||note.trim().length<5)return;
+    if(!window.confirm("Confirm "+selected.length+" selected members paid before the online system, based on the old register. No new revenue or receipt will be posted."))return;
+    setBusy(true);setError("");setMessage("");
+    try {const result=await recordHistoricalMembershipBatch(selected,note.trim());setNote("");setMessage(result.count+" historical payments recorded.");onRecorded();await refresh();}
+    catch(e:any){setError(e?.message||"Historical batch could not be confirmed. Refresh before retrying.");}
+    finally{setBusy(false);}
+  }
+  return <section style={panelStyle}>
+    <h2 style={{color:GREEN}}>Historical Membership Payment Register</h2>
+    <p style={{fontSize:12,lineHeight:1.6}}>Super Admin only. Approved membership and financial totals stay unchanged. Select only members whose old payment has been confirmed against the historical register. Submitted and Verified cannot be changed here.</p>
+    {loaded&&<div style={{display:"flex",flexWrap:"wrap",gap:12,marginBottom:12}}>{["pending","recorded","submitted","verified"].map(status=><strong key={status}>{status}: {rows.filter(r=>r.paymentStatus===status).length}</strong>)}</div>}
+    <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+      <select aria-label="Payment status" value={filter} onChange={e=>{setFilter(e.target.value);setSelected([]);}} style={{...fieldStyle,width:"auto"}}>{["pending","recorded","submitted","verified","all"].map(v=><option key={v}>{v}</option>)}</select>
+      <input aria-label="Search members" value={query} onChange={e=>{setQuery(e.target.value);setSelected([]);}} placeholder="Name / member number" style={{...fieldStyle,flex:"1 1 180px"}}/>
+      <button disabled={busy} onClick={()=>void refresh()} style={secondaryButton}>Refresh</button>
+      <button disabled={busy||!loaded} onClick={()=>setSelected(visible.filter(eligible).slice(0,200).map(r=>r.id))} style={secondaryButton}>Select eligible shown (max 200)</button>
+      <button disabled={busy} onClick={()=>setSelected([])} style={secondaryButton}>Clear selection</button>
+    </div>
+    {error&&<Notice text={error}/>} {message&&<Notice success text={message}/>}
+    <div style={{overflowX:"auto"}}><table style={{width:"100%",minWidth:700,borderCollapse:"collapse"}}><thead><tr>{["Select","Member","Payment","Email on file","Online evidence","Historical audit"].map(v=><th key={v} style={thStyle}>{v}</th>)}</tr></thead><tbody>{visible.map(r=><tr key={r.id}><td style={tdStyle}><input type="checkbox" aria-label={"Select "+r.memberNo} checked={selected.includes(r.id)} disabled={busy||!eligible(r)} onChange={e=>setSelected(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id))}/></td><td style={tdStyle}>{r.memberNo}<br/>{r.fullName}</td><td style={tdStyle}>{r.paymentStatus}</td><td style={tdStyle}>{r.emailPresent?"Yes":"No"}</td><td style={tdStyle}>{r.hasProof||r.hasOnlinePayment?"Present":"None linked"}</td><td style={tdStyle}>{r.recordedAt?new Date(r.recordedAt).toLocaleString("en-GB",{timeZone:"Asia/Karachi"}):"No new audit event"}{r.recordedBy&&<><br/>{r.recordedBy}</>}{r.historicalNote&&<><br/>{r.historicalNote}</>}</td></tr>)}</tbody></table></div>
+    {busy&&<p role="status">Loading or saving…</p>}{loaded&&!visible.length&&<p>No matching records.</p>}
+    <label style={{display:"block",marginTop:16}}>Old register reference / confirmation note<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={500} style={{...fieldStyle,width:"100%",minHeight:76}}/></label>
+    <button disabled={busy||!loaded||selected.length===0||selected.length>200||note.trim().length<5} onClick={()=>void save()} style={primaryButton}>Record {selected.length} selected historical payments</button>
+    <p style={{fontSize:12}}>This action does not issue receipts or send emails.</p>
+  </section>;
 }
 
 function MemberFormModal({ form, setForm, selected, allMembers, saving, onClose, onSave }: { form: Record<string, any>; setForm: (v: any) => void; selected: Member | null; allMembers: Member[]; saving: boolean; onClose: () => void; onSave: () => void }) {

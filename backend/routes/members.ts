@@ -584,6 +584,69 @@ router.patch("/:id/restore", requireSuperAdmin, async (req: Request, res: Respon
   } catch (err) { next(err); }
 });
 
+// GOV-01/03/04/05/09/12: protected classification register; no ledger posting.
+router.get("/historical-payment-register", requireSuperAdmin, async (_req, res, next) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  try {
+    const rows = await prisma.$queryRaw<Array<{
+      id: string; memberNo: string; fullName: string; paymentStatus: string; membershipType: string;
+      emailPresent: boolean; hasProof: boolean; hasOnlinePayment: boolean;
+      historicalNote: string | null; recordedAt: Date | null; recordedBy: string | null;
+    }>>`
+      SELECT m.id,m."memberNo",m."fullName",m."paymentStatus",m."membershipType",
+        length(trim(coalesce(m.email,'')))>0 AS "emailPresent",
+        length(trim(coalesce(m."paymentProofUrl",'')))>0 AS "hasProof",
+        EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership'
+          AND p."sourceRecordId"=m.id AND p.status IN ('pending','approved')) AS "hasOnlinePayment",
+        a.reason AS "historicalNote",a."createdAt" AS "recordedAt",a."actorName" AS "recordedBy"
+      FROM "Member" m LEFT JOIN LATERAL (
+        SELECT reason,"createdAt","actorName" FROM "MemberAuditLog"
+        WHERE "memberId"=m.id AND action='historical_payment_recorded'
+        ORDER BY "createdAt" DESC,id DESC LIMIT 1
+      ) a ON true
+      WHERE NOT m."isArchived" AND m.status='approved' ORDER BY m."memberNo",m.id
+    `;
+    res.json({ rows });
+  } catch (err) { next(err); }
+});
+
+// Bulk confirmation is explicit, Super Admin only, limited to the selected
+// currently pending approved members. Any conflict rolls back the entire batch.
+router.post("/historical-payment-register/record", requireSuperAdmin, async (req, res, next) => {
+  try {
+    const parsed = z.object({
+      ids: z.array(z.string().uuid()).min(1).max(200),
+      confirmedHistorical: z.literal(true),
+      reason: z.string().trim().min(5).max(500),
+    }).safeParse(req.body);
+    if (!parsed.success || new Set(parsed.data.ids).size !== parsed.data.ids.length)
+      return void res.status(400).json({error:"Select unique member records and confirm the historical payment register."});
+    const who = await adminActor(req);
+    if (!who.id || who.role !== "super_admin") return void res.status(403).json({error:"Super Admin access required."});
+    const ids = [...parsed.data.ids].sort();
+    const result = await prisma.$transaction(async tx => {
+      // Acquire locks in a stable order; no updates until every row passes.
+      for (const id of ids) {
+        const [row] = await tx.$queryRaw<Array<{eligible: boolean}>>`
+          SELECT (NOT m."isArchived" AND m.status='approved' AND m."paymentStatus"='pending'
+            AND length(trim(coalesce(m."paymentProofUrl",'')))=0
+            AND NOT EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership'
+              AND p."sourceRecordId"=m.id AND p.status IN ('pending','approved'))) AS eligible
+          FROM "Member" m WHERE m.id=${id} FOR UPDATE OF m
+        `;
+        if (!row?.eligible) return { conflict: true, count: 0 };
+      }
+      for (const id of ids) {
+        await appendMemberAudit(id,"historical_payment_recorded",who,parsed.data.reason,tx);
+        await tx.member.update({where:{id},data:{paymentStatus:"recorded"}});
+      }
+      return {conflict:false,count:ids.length};
+    }, {timeout: 60000});
+    if (result.conflict) return void res.status(409).json({error:"One or more selected records changed or are not eligible. No batch changes were saved. Refresh and review."});
+    res.json({count:result.count});
+  } catch (err) { next(err); }
+});
+
 // GOV-01/03/04/05/09: historical status only; no posting or new receipt.
 router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -597,8 +660,8 @@ router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Re
       if (!current) return { code: 404, error: "Member not found." };
       if (current.isArchived || current.status !== "approved") return { code: 409, error: "Only active approved historical members can be marked Recorded." };
       if (current.paymentStatus === "recorded") return { code: 200, paymentStatus: "recorded" };
-      if (!["pending", "submitted"].includes(current.paymentStatus)) return { code: 409, error: "Other financial statuses require review." };
-      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND "status" IN ('pending','approved')) AS "exists"`;
+      if (current.paymentStatus !== "pending") return { code: 409, error: "Only Pending historical records may be marked Recorded. Submitted and Verified remain in the finance workflow." };
+      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT (EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND "status" IN ('pending','approved')) OR EXISTS (SELECT 1 FROM "Member" WHERE id=${id} AND length(trim(coalesce("paymentProofUrl",'')))>0)) AS "exists"`;
       if (online?.exists) return { code: 409, error: "An online payment is pending or approved. Reconcile that record before marking historical." };
       await appendMemberAudit(id, "historical_payment_recorded", who, parsed.data.reason, tx);
       await tx.member.update({ where: { id }, data: { paymentStatus: "recorded" } });

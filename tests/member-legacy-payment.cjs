@@ -8,3 +8,5 @@ const sql=read("backend/prisma/migrations/20261214013000_member_legacy_recorded/
 assert.match(sql,/pg_current_xact_id/); assert.match(sql,/adm."role" = a."actorRole"/); assert.match(sql,/Final payment verification requires Finance approval/);
 const ui=read("src/app/pages/AdminMemberCenterPage.tsx"); assert.match(ui,/recordHistoricalMembershipPayment\(selected.id/); assert.match(ui,/recordHistoricalMembershipPayment\(m.id/);
 console.log("Historical payment source contract passed; no runtime verification claimed.");
+
+const batch=routes.split('router.post("/historical-payment-register/record"')[1].split('router.patch("/:id/recorded-payment"')[0]; assert.match(batch,/requireSuperAdmin/); assert.match(batch,/FOR UPDATE OF m/); assert.match(batch,/m\."paymentStatus"='pending'/); assert.doesNotMatch(batch,/financeTransaction|revenueRecord|sendEmail/); assert.match(routes,/router.get\("\/historical-payment-register", requireSuperAdmin/);

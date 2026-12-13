@@ -127,6 +127,18 @@ export async function updateMemberStatus(id: string, status: MemberStatus, rejec
   }
 }
 
+export interface HistoricalPaymentRegisterRow {
+  id: string; memberNo: string; fullName: string; paymentStatus: string; membershipType: string;
+  emailPresent: boolean; hasProof: boolean; hasOnlinePayment: boolean;
+  historicalNote: string | null; recordedAt: string | null; recordedBy: string | null;
+}
+export async function fetchHistoricalPaymentRegister() {
+  return apiClient<{rows: HistoricalPaymentRegisterRow[]}>("/members/historical-payment-register");
+}
+export async function recordHistoricalMembershipBatch(ids: string[], reason: string) {
+  return apiClient<{count: number}>("/members/historical-payment-register/record", {method:"POST",body:JSON.stringify({ids,reason,confirmedHistorical:true})});
+}
+
 export async function recordHistoricalMembershipPayment(id: string, reason: string) {
   return apiClient<{ paymentStatus: string }>(`/members/${id}/recorded-payment`, { method: "PATCH", body: JSON.stringify({ confirmedHistorical: true, reason }) });
 }

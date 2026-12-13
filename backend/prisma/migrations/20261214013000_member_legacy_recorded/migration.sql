@@ -38,7 +38,7 @@ BEGIN
   -- A fresh audit event and a still-authorized admin are required. No public
   -- or ordinary member role can create this audit event through the API.
   IF TG_TABLE_NAME = 'Member' AND new_status = 'recorded' AND old_status <> 'recorded' THEN
-    IF old_status IN ('pending','submitted') AND OLD.status = 'approved' AND NOT OLD."isArchived" AND EXISTS (
+    IF old_status = 'pending' AND OLD.status = 'approved' AND NOT OLD."isArchived" AND length(trim(coalesce(OLD."paymentProofUrl",'')))=0 AND EXISTS (
       SELECT 1 FROM "MemberAuditLog" a JOIN "Admin" adm ON adm."id" = a."actorAdminId"
       WHERE a."memberId" = source_id AND a."action" = 'historical_payment_recorded'
         AND a."actorRole" IN ('admin','super_admin') AND adm."role" = a."actorRole"
