@@ -584,6 +584,19 @@ router.patch("/:id/restore", requireSuperAdmin, async (req: Request, res: Respon
   } catch (err) { next(err); }
 });
 
+// GOV-05/11: fail closed when application and database guard are out of sync.
+// This is a diagnostic only, never a replacement for the database authorization trigger.
+const HISTORICAL_SCHEMA_NOT_READY = "Historical payments are temporarily unavailable: database migration MEMBER-LEGACY-PAY-01 has not been activated. No changes saved.";
+async function historicalGuardReady() {
+  const [row] = await prisma.$queryRaw<Array<{ready:boolean}>>`
+    SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+      WHERE n.nspname='public' AND p.proname='require_approved_payment_submission' AND p.pronargs=0
+        AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%historical_payment_recorded%'
+        AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%pg_current_xact_id%'
+        AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%Final payment verification requires Finance approval%') AS ready
+  `;
+  return row?.ready===true;
+}
 // GOV-01/03/04/05/09/12: protected classification register; no ledger posting.
 router.get("/historical-payment-register", requireSuperAdmin, async (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -774,6 +787,7 @@ router.post("/historical-payment-register/record", requireSuperAdmin, async (req
       return void res.status(400).json({error:"Select unique member records and confirm the historical payment register."});
     const who = await adminActor(req);
     if (!who.id || who.role !== "super_admin") return void res.status(403).json({error:"Super Admin access required."});
+    if (!(await historicalGuardReady())) return void res.status(503).json({error:HISTORICAL_SCHEMA_NOT_READY});
     const ids = [...parsed.data.ids].sort();
     const result = await prisma.$transaction(async tx => {
       // Acquire locks in a stable order; no updates until every row passes.
@@ -795,7 +809,11 @@ router.post("/historical-payment-register/record", requireSuperAdmin, async (req
     }, {timeout: 60000});
     if (result.conflict) return void res.status(409).json({error:"One or more selected records changed or are not eligible. No batch changes were saved. Refresh and review."});
     res.json({count:result.count});
-  } catch (err) { next(err); }
+  } catch (err: any) {
+    if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({error:"Database payment protection rejected the batch. No changes saved; ask the administrator to verify the migration and payment evidence."});
+    if (/Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({error:"Historical authorization rejected the batch. No changes saved; refresh and review the selected records."});
+    next(err);
+  }
 });
 
 // GOV-01/03/04/05/09: historical status only; no posting or new receipt.
@@ -806,6 +824,7 @@ router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Re
     if (!parsed.success) return void res.status(400).json({ error: "Confirm the fee was paid before the online system and enter a short register reference or note." });
     const who = await adminActor(req);
     if (!who.id || !["admin", "super_admin"].includes(who.role)) return void res.status(403).json({ error: "Admin access required." });
+    if (!(await historicalGuardReady())) return void res.status(503).json({error:HISTORICAL_SCHEMA_NOT_READY});
     const result = await prisma.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<Array<{ id: string; paymentStatus: string; isArchived: boolean; status: string }>>`SELECT "id","paymentStatus","isArchived","status" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
       if (!current) return { code: 404, error: "Member not found." };

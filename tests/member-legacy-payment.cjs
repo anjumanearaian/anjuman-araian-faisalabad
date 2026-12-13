@@ -18,3 +18,5 @@ console.log("Historical payment source contract passed; database test runs separ
 assert.match(routes,/router.get\("\/:id\/historical-receipt-print",requireSuperAdmin/); const store=read("src/app/lib/memberStore.ts"); assert.match(store,/el.textContent=value/); assert.match(read("backend/routes/finance.ts"),/historicalReceiptReferences/); assert.match(read("backend/routes/finance.ts"),/historicalNoticesAccepted/);
 
 const financeNotice=routes.split('router.post("/historical-payment-register/finance-notice"')[1].split("// Bulk confirmation")[0]; assert.match(financeNotice,/requireSuperAdmin/); assert.match(financeNotice,/verifiedAt/); assert.match(financeNotice,/historical_finance_notice_started/); assert.doesNotMatch(financeNotice,/financeTransaction|revenueRecord/);
+
+assert.match(action,/await historicalGuardReady\(\)/); assert.match(batch,/await historicalGuardReady\(\)/); assert.match(routes,/HISTORICAL_SCHEMA_NOT_READY/); assert.match(routes,/pg_catalog\.pg_get_functiondef/);

@@ -14,3 +14,14 @@ GOV-03/04/09/11: added protected Unicode browser print / Save as PDF from confir
 
 
 Finance notification candidate: explicit Super Admin aggregate notice to exactly one recognized active finance assignment with matching verified account email. Audit reservation prevents repeated sends even after ambiguous SMTP results; no member identities or financial figures included, no ledger write. An unavailable or ambiguous recipient blocks sending. No production message has been sent. Browser Unicode printing remains distinct from automatic server PDF attachment; actual old register, verified recipient, encrypted production restore and independent acceptance remain required.
+
+
+## AEA-068-DB-SYNC-01 production incident (2026-12-14 PKT)
+PR #81 merged and deployed, but the production guard is still the previous finance-approval function; the migration is absent from Supabase migration history. Vercel production runtime returned P0001 on the bulk request at 2026-12-13 20:57:12 UTC. The transaction failed. Both individual and bulk endpoints now have a proposed explicit preflight and fail-closed error response; this is not the database fix. No production database write or release authorized by this change.
+
+Release operator checklist (GOV-01/04/05/09/11/12):
+1. Confirm actual production target; capture current encrypted backup and independently verify isolated restoration according to `scripts/recovery/README.md`. Keep existing finance guard and snapshot its exact definition privately for rollback. Do not use `prisma db push` or replay all migrations: production uses Supabase migration history, not Prisma migration history.
+2. Rehearse the exact reviewed `backend/prisma/migrations/20261214013000_member_legacy_recorded/migration.sql` on the isolated restored copy; compare membership counts, posted ledger totals, sequence and role tests before/after; no mail. Require independent review and explicit authorized migration window.
+3. Apply only this reviewed function replacement through tracked Supabase migration once in the approved production project. Verify function definition, trigger attachment and unchanged finance/Member counts using read-only queries. If verification fails stop; do not disable triggers or manually force payment statuses.
+4. An authorized Admin confirms one evidenced old payment using the UI. Read back audit, membership draft sync and unchanged ledger totals/sequence. Only after acceptance may Super Admin select remaining eligible Pending records. Preserve Submitted and Verified. Do not send email or issue original receipt acknowledgements without evidence/verified recipient.
+5. On regression stop historical actions, review exact previous function definition and authorized rollback with independent QA. Do not restore stale finance rows to undo a function change. Record evidence and approval in issue #68. Production recovery remains unverified.
