@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, readFile, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {blobs,digest,protect,validate} from './backup.mjs';
+import {blobs,digest,protect,validate,validateDatabaseScope,databaseDumpArgs,publicScopeQuery,managedScopeQuery} from './backup.mjs';
 async function fixture(t){
   const d=await mkdtemp(join(tmpdir(),'aea-'));
   t.after(()=>rm(d,{force:true,recursive:true}));
@@ -78,4 +78,24 @@ test('encrypted isolated embedded Postgres recovery preserves records and binary
     assert.deepEqual(result.rows,[{name:'آزمائشی رکن',amount:'2500.25',bytes:'000aff'}]);
     await assert.rejects(restored.exec('INSERT INTO receipt_fixture(id,owner_id) VALUES (12,999)'),/foreign key/i);
   } finally {await restored.close();}
+});
+
+test('restricted database scope fails closed and dump supports SELECT-only RLS policies',()=>{
+  const ok={tables:41,member:true,storedFile:true,missingTableRead:0,missingSequenceRead:0,missingRlsAccess:0,restrictedScope:true};
+  const empty={auth:0,buckets:0,objects:0};
+  validateDatabaseScope(ok,empty);
+  for(const key of ['missingTableRead','missingSequenceRead','missingRlsAccess']) assert.throws(()=>validateDatabaseScope({...ok,[key]:1},empty));
+  assert.throws(()=>validateDatabaseScope({...ok,restrictedScope:false},empty));
+  assert.throws(()=>validateDatabaseScope({...ok,tables:40},empty));
+  assert.throws(()=>validateDatabaseScope({...ok,storedFile:false},empty));
+  for(const key of ['auth','buckets','objects']) assert.throws(()=>validateDatabaseScope(ok,{...empty,[key]:1}));
+  assert.throws(()=>validateDatabaseScope(ok,{}));
+  const args=databaseDumpArgs('aea_backup');
+  assert.ok(args.includes('--enable-row-security'));
+  assert.ok(args.includes('--inserts'));
+  assert.ok(args.includes('--schema=public'));
+  assert.ok(!args.includes('--clean'));
+  assert.match(publicScopeQuery,/row_security_active/);
+  assert.match(managedScopeQuery,/aea_recovery\.managed_scope/);
+  assert.doesNotMatch(managedScopeQuery,/auth\.users|storage\.objects/);
 });
