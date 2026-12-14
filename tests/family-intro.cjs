@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
 const {ready,binding,summarize,validChange}=require('../backend/dist/lib/familyIntro');
-const a={id:'one',authUserId:'a',age:'27',candidateConsent:true,showOnPortal:true,isActive:true,status:'approved',verificationStatus:'identity_checked',paymentStatus:'verified',privacyData:{privateIntro:true,contactVisibility:'mutual_interest'}};
+const a={id:'one',authUserId:'a',age:'27',relationToCandidate:'Self',applicationSource:'self_service',candidateConsent:true,candidateConsentAt:'2025-12-31T00:00:00Z',showOnPortal:true,isActive:true,status:'approved',verificationStatus:'identity_checked',paymentStatus:'verified',privacyData:{privateIntro:true,contactVisibility:'mutual_interest'}};
 const b={...a,id:'two',authUserId:'b'};
 assert.ok(ready(a));
-for(const bad of [{age:17},{authUserId:null},{candidateConsent:false},{isActive:false},{verificationStatus:'unverified'},{status:'pending'},{paymentStatus:'pending'},{showOnPortal:false},{privacyData:{privateIntro:true,contactVisibility:'admin_only'}}]) assert.ok(!ready({...a,...bad}));
+for(const bad of [{age:17},{authUserId:null},{candidateConsent:false},{candidateConsentAt:null},{candidateConsentAt:'invalid'},{relationToCandidate:'Mother'},{applicationSource:'admin_manual'},{isActive:false},{verificationStatus:'unverified'},{status:'pending'},{paymentStatus:'pending'},{showOnPortal:false},{privacyData:{privateIntro:true,contactVisibility:'admin_only'}}]) assert.ok(!ready({...a,...bad}));
 const events=[],key=binding([a,b]),now=Date.UTC(2026,0,1);
 function add(actorId,action,payload=key){events.unshift({actorId,action,payload,stamp:new Date(now)})}
 function state(x='a',k=key){return summarize(events,x,x==='a'?'b':'a',k)}
