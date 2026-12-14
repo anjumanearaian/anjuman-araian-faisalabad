@@ -4,6 +4,7 @@ const assert=require("node:assert/strict");
 const {PrismaClient}=require("@prisma/client");
 const {readMatrimonialRates,feePolicyState,writeFeePolicy}=require("../backend/dist/lib/matrimonialFeePolicy.js");
 const {matrimonialInitialFee}=require("../backend/dist/lib/matrimonialBaselinePolicy.js");
+const {legalDirectory,updateLegalDirectory}=require("../backend/dist/lib/legalDirectory.js");
 const raw=process.env.AEA_FEE_FIXTURE_URL;
 if(!raw)throw Error("Explicit fee fixture URL required");
 const url=new URL(raw);
@@ -47,5 +48,19 @@ async function run(){
  assert.equal(counts.n,1);
  await assert.rejects(db.$executeRaw`UPDATE "MatrimonialAuditLog" SET details='{}'::jsonb WHERE action='fee_policy_approved_v1'`);
  console.log("Disposable PostgreSQL: rate approval, audit immutability, concurrent approval and historical quote checks passed");
+ const a={id:"fixture-office-a",role:"admin"},b={id:"fixture-office-b",role:"super_admin"};
+ const checkDate=new Date(Date.now()+18000000).toISOString().slice(0,10),reviewBy=new Date(Date.now()+18000000+86400000).toISOString().slice(0,10);
+ const initial=await legalDirectory(db);assert.equal(initial.entries.length,0);
+ const proposed=await db.$transaction(tx=>updateLegalDirectory(tx,a,{action:"lawyer_propose",version:initial.version,name:"Synthetic legal professional",authority:"Fixture authority",registration:"FIXTURE-1",evidenceRef:"FIXTURE-EVIDENCE",credentialChecked:true,checkedOn:checkDate,reviewBy}));
+ assert.equal(proposed.entries[0].status,"pending");assert.equal(proposed.entries[0].current,false);
+ const entry=proposed.entries[0],approveLawyer={action:"lawyer_approve",version:proposed.version,entryId:entry.id,entryVersion:entry.version,reason:"Synthetic evidence checked"};
+ await assert.rejects(db.$transaction(tx=>updateLegalDirectory(tx,a,approveLawyer)),e=>e.status===409);
+ await assert.rejects(db.$transaction(tx=>updateLegalDirectory(tx,{id:"fixture-manager",role:"matrimonial_manager"},approveLawyer)),e=>e.status===403);
+ const verified=await db.$transaction(tx=>updateLegalDirectory(tx,b,approveLawyer));
+ assert.equal(verified.entries[0].current,true);
+ await assert.rejects(db.$transaction(tx=>updateLegalDirectory(tx,b,approveLawyer)),e=>e.status===409);
+ const suspended=await db.$transaction(tx=>updateLegalDirectory(tx,b,{...approveLawyer,action:"lawyer_suspend",version:verified.version,entryVersion:verified.entries[0].version,reason:"Synthetic suspension"}));
+ assert.equal(suspended.entries[0].status,"suspended");assert.equal(suspended.entries[0].current,false);
+ console.log("Disposable PostgreSQL: private credential register and independent maker/checker fixture passed");
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.$disconnect());

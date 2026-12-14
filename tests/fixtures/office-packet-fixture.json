@@ -1,0 +1,61 @@
+{
+  "profile": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "profileCode": "SYNTHETIC-OFFICE-001",
+    "name": "آزمائشی ریکارڈ (غیر حقیقی)",
+    "email": "fixture@example.invalid",
+    "contact": "Not a real contact",
+    "age": "30",
+    "gender": "Not specified in fixture",
+    "city": "آزمائشی شہر",
+    "country": "Pakistan",
+    "education": "آزمائشی تعلیم",
+    "profession": "آزمائشی پیشہ",
+    "candidateConsent": false,
+    "feeAmount": 5000,
+    "paymentStatus": "pending",
+    "verificationStatus": "unverified",
+    "status": "pending",
+    "showOnPortal": false,
+    "profileCompleteness": 0,
+    "applicationSource": "synthetic_fixture",
+    "profileData": {
+      "familyNotes": "یہ صرف سافٹ ویئر کی جانچ کے لیے تیار کردہ فرضی عبارت ہے۔",
+      "legalAssistanceRequested": false,
+      "references": [
+        {
+          "name": "Reference fixture A",
+          "relationship": "Synthetic only",
+          "verificationStatus": "unverified"
+        },
+        {
+          "name": "Reference fixture B",
+          "relationship": "Synthetic only",
+          "verificationStatus": "unverified"
+        }
+      ]
+    },
+    "preferenceData": {},
+    "privacyData": {
+      "shareGroup": false,
+      "shareInstitution": false,
+      "photoVisibility": "admin_only",
+      "contactVisibility": "admin_only"
+    },
+    "adminNote": "No real applicant, payment, verification, consent or signature."
+  },
+  "files": [
+    {
+      "kind": "supporting"
+    }
+  ],
+  "reviews": [
+    {
+      "createdAt": "2026-12-14T00:00:00Z",
+      "outcome": "follow_up",
+      "nextStep": "check_documents",
+      "nextDate": "2026-12-15",
+      "evidence": "SYNTHETIC-ONLY"
+    }
+  ]
+}

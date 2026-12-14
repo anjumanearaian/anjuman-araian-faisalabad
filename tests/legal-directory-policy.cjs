@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict");
+const {legalDirectoryMayReview,legalCredentialCurrent}=require("../backend/dist/lib/legalDirectoryPolicy.js");
+assert.ok(legalDirectoryMayReview("admin","b","a","pending"));
+assert.ok(!legalDirectoryMayReview("admin","a","a","pending"));
+assert.ok(!legalDirectoryMayReview("matrimonial_manager","b","a","pending"));
+assert.ok(!legalDirectoryMayReview("super_admin","b","a","suspended"));
+assert.ok(!legalDirectoryMayReview("admin","","a","pending"));
+assert.ok(legalCredentialCurrent("2027-01-01","2026-12-14"));
+assert.ok(!legalCredentialCurrent("2026-12-13","2026-12-14"));
+assert.ok(!legalCredentialCurrent("2027-02-30","2026-12-14"));
+assert.ok(!legalCredentialCurrent("invalid","2026-12-14"));
+console.log("9 legal directory policy assertions passed");

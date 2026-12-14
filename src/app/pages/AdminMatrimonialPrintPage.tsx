@@ -1,5 +1,6 @@
 type Review={outcome:string;nextStep:string;createdAt:string;nextDate:string|null;evidence:string};
 import {apiClient} from "../lib/apiClient";
+import {OfficePdfExport} from "../components/admin/OfficePdfExport";
 import {SecureMatrimonialImage} from "../components/SecureMatrimonialImage";
 type Evidence={id:string;kind:string;mime:string};
 import { useEffect, useState } from "react";
@@ -68,6 +69,7 @@ export function AdminMatrimonialPrintPage(){
       {files.map((f,i)=><button key={f.id} style={btn} onClick={()=>download(f)}>Download {i+1} · {f.kind} · {f.id}</button>)}
       <p role="status">{notice}</p>
     </div>
+    {id&&<OfficePdfExport key={id} profileId={id}/>}
     <article className="print-sheet" style={sheet}>
       <header style={{borderBottom:`3px solid ${GOLD}`,paddingBottom:16,marginBottom:20,display:"flex",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}><div><div style={{color:GREEN,fontSize:24,fontWeight:800}}>Anjuman-e-Araian Faisalabad</div><div style={{fontSize:14,color:"#555",marginTop:3}}>Confidential Matrimonial Candidate Form</div><div lang="ur" dir="rtl" style={{fontSize:15,color:GREEN,lineHeight:1.8}}>خفیہ امیدوار ریکارڈ | ازدواجی معاونت مرکز</div><div style={{fontSize:10,color:"#888",marginTop:5}}>Authorized private matching document · not for public distribution</div></div><div style={{textAlign:"right"}}><div style={{fontWeight:800,color:GREEN}}>{profile.profileCode}</div><div style={{fontSize:10,color:"#777",marginTop:4}}>Printed: {new Date().toLocaleString()}</div></div></header>
       <div style={{background:"#f5f8f6",border:`1px solid #d9e6dd`,padding:10,borderRadius:6,fontSize:10,color:"#56615a",marginBottom:18}}><ShieldCheck size={13} style={{verticalAlign:"-3px",marginRight:5}}/>Contains private candidate and reference information. Handle only within the authorized matrimonial process and according to recorded candidate/guardian consent.</div>

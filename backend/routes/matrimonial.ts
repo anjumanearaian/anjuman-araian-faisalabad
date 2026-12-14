@@ -4,6 +4,10 @@ import {isAdultCandidateAge} from "../lib/matrimonialBaselinePolicy";
 import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview} from "../lib/advanceFeeControl";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
+import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
+import {buildOfficePacketRows} from "../lib/officePacketRows";
+import {officePdfHtml} from "../lib/officePdfHtml";
+import {renderOfficeUnicodePdf} from "../lib/officeUnicodePdf";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
 import {randomUUID} from "node:crypto";
 import {binding,ready,summarize,validChange,EventRow} from "../lib/familyIntro";
@@ -202,6 +206,32 @@ router.get("/published", requireMember, async (req, res, next) => {
 
 router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
+    if(req.query.view==="office_pdf"){
+      const parsed=z.string().uuid().safeParse(req.query.profileId);if(!parsed.success)return void res.sendStatus(400);
+      const packet=await prisma.$transaction(async tx=>{
+        const [p]=await tx.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE id=${parsed.data}`;if(!p)return null;
+        const files=await tx.$queryRaw<{kind:string}[]>`SELECT kind FROM "MatrimonialOfficeEvidence" WHERE "profileId"=${parsed.data}`;
+        const reviews=await tx.$queryRaw<any[]>`SELECT "nextDate","nextStep",outcome,evidence,"createdAt" FROM "MatrimonialCaseReview" WHERE "profileId"=${parsed.data} ORDER BY id DESC`;
+        return {p:fullProfile(p),files,reviews};
+      },{isolationLevel:"RepeatableRead"});
+      if(!packet)return void res.sendStatus(404);const {p,files,reviews}=packet;
+      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Confidential office file / "+profileCode(p.id),buildOfficePacketRows(p,files,reviews),"Authorized office use only. Do not share externally. Identity documents and images are excluded.");
+      const pdf=await renderOfficeUnicodePdf(html);await audit(req,"office_unicode_pdf_exported",p.id);
+      return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="office-file.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
+    }
+    if(req.query.view==="committee_pdf"){
+      // No individual profile codes, names, contacts, reference records, or case details in shareable document.
+      const [totals]=await prisma.$queryRaw<{total:number;active:number;inactive:number}[]>`SELECT count(*)::int total,count(*) FILTER (WHERE "isActive")::int active,count(*) FILTER (WHERE NOT "isActive")::int inactive FROM "Matrimonial"`;
+      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Administrative aggregate report / "+new Date(Date.now()+18000000).toISOString().slice(0,10)+" PKT",[
+        {kind:"section",value:"Office totals / دفتری مجموعہ"},
+        {kind:"row",label:"Total records / کل ریکارڈ",value:String(totals?.total??0)},
+        {kind:"row",label:"Active records / فعال ریکارڈ",value:String(totals?.active??0)},
+        {kind:"row",label:"Inactive records / غیر فعال ریکارڈ",value:String(totals?.inactive??0)}
+      ],"Authorized committee use only. Counts may include synthetic or historical records. No individual data. Share only with authorized recipients.");
+      const pdf=await renderOfficeUnicodePdf(html);await audit(req,"committee_unicode_pdf_exported");
+      return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="committee-report.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
+    }
+    if(req.query.view==="lawyer_directory"){if(!["admin","super_admin"].includes((req as any).user.role))return void res.sendStatus(403);return void res.set("Cache-Control","private, no-store").json(await legalDirectory(prisma));}
     if(req.query.view==="verification_registry"){const registry=await verificationRegistry(prisma);return void res.set("Cache-Control","private, no-store").json({...registry,canEdit:["admin","super_admin"].includes((req as any).user.role)});}
     const report=await prisma.$transaction(async tx=>{
       const profiles=await tx.$queryRaw<any[]>`SELECT id,age,name,gender,education,profession,contact,"maritalStatus",city,"candidateConsent",email,"authUserId","verificationStatus","profileData","paymentStatus",status,"isActive","showOnPortal","profileCompleteness","feeAmount","applicationSource" FROM "Matrimonial" ORDER BY "createdAt" DESC`;
@@ -231,6 +261,16 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
 const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),version:z.string().max(25),authorised:z.literal(true)}).strict();
 router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
+    if(["lawyer_propose","lawyer_approve","lawyer_suspend"].includes(req.body?.action)){
+      if(req.params.id!=="lawyer-directory")return void res.sendStatus(400);
+      const schema=z.union([
+        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),evidenceRef:z.string().trim().min(3).max(100).regex(/^[A-Za-z0-9 _/-]+$/),credentialChecked:z.literal(true),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
+        z.object({action:z.enum(["lawyer_approve","lawyer_suspend"]),version:z.string().max(100),entryId:z.string().uuid(),entryVersion:z.string().max(100),reason:z.string().trim().min(5).max(500)}).strict()
+      ]);
+      const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid credential record."});
+      const directory=await prisma.$transaction(tx=>updateLegalDirectory(tx,(req as any).user,input.data));
+      return void res.set("Cache-Control","private, no-store").json(directory);
+    }
     if(req.body?.action==="verification_registry_save"){
       if(req.params.id!=="verification-registry")return void res.status(400).json({error:"Invalid registry scope."});
       const schema=z.object({action:z.literal("verification_registry_save"),version:z.string().max(100),labelId:z.string().max(100).optional(),canonical:z.string().max(80),en:z.string().trim().min(2).max(80),ur:z.string().trim().min(2).max(80),order:z.number().int().min(0).max(9999),active:z.boolean(),reason:z.string().trim().min(5).max(500)}).strict();
