@@ -38,6 +38,9 @@ jobs:
       - name: Run authentication regression suite
         run: npm run test:auth
 
+      - name: Check restricted recovery button source
+        run: node tests/recovery-button-source.cjs
+
       - name: Verify public payment settings and updates
         run: npm run test:payments
 

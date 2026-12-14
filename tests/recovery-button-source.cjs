@@ -1,0 +1,22 @@
+// AEA-068-SEC-BK-CLOSURE: source regression guard; browser/Windows and independent audit tests remain release gates.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const root = path.resolve(__dirname, "..");
+const source = fs.readFileSync(path.join(root, "src/app/pages/AdminPage.tsx"), "utf8");
+const begin = source.indexOf("{/* AEA-068-SEC-BK-CLOSURE");
+const end = source.indexOf('{(role === "admin" || role === "super_admin")', begin);
+assert.ok(begin >= 0 && end > begin, "recovery section present");
+const panel = source.slice(begin, end);
+assert.match(panel, /\{role === "super_admin" && \(/);
+assert.match(panel, /VITE_LOCAL_BACKUP === "enabled" \? \(/);
+assert.match(panel, /<a href="aeabackup:\/\/start"/);
+assert.equal((source.match(/aeabackup:\/\/start/g) || []).length, 1);
+assert.match(panel, /<button type="button" disabled/);
+assert.match(panel, /not downloaded by the browser/);
+assert.match(panel, /not an audited recovery certificate/);
+assert.doesNotMatch(panel, /\b(?:fetch\(|apiClient\.|dangerouslySetInnerHTML|download=)/);
+const handler = fs.readFileSync(path.join(root,"scripts/recovery/windows.ps1"),"utf8");
+assert.match(handler, /Ignore all input from the browser/);
+assert.match(handler, /-cne 'BACKUP'/);
+console.log("Recovery UI source guard PASS (not a live backup or restore test)");

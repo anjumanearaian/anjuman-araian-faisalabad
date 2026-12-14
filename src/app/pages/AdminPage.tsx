@@ -791,12 +791,27 @@ return (
       {/* Navigation Links */}
       <nav style={{ flex: 1, padding: "24px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: "#aaa", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 8, paddingLeft: 12 }}>Menu</div>
-        {/* GOV-01/05/09: local confirmation only. No web export or privileged URL. */}
-        {role === "super_admin" && import.meta.env.VITE_LOCAL_BACKUP === "enabled" && (
-          <a href="aeabackup://start" style={{ padding: 12, color: GREEN, background: "#fffaf0", borderRadius: 8 }}>
-            <strong>Back up before update</strong>
-            <small style={{ display: "block" }}>Confirm on the registered Windows laptop. Check the local receipt before updating.</small>
-          </a>
+        {/* AEA-068-SEC-BK-CLOSURE / GOV-01/05/09/11: fixed local action; never a web export or audit certification. */}
+        {role === "super_admin" && (
+          <section aria-label="Data Recovery & Backup" style={{ padding: 12, color: GREEN, background: "#fffaf0", border: "1px solid #eadcba", borderRadius: 8, marginBottom: 6 }}>
+            <strong style={{ display: "flex", alignItems: "center", gap: 6 }}><Shield size={16} aria-hidden="true" /> Data Recovery &amp; Backup</strong>
+            <small style={{ display: "block", margin: "6px 0", lineHeight: 1.5 }}>Create an encrypted recovery copy of the configured database, files, website source and deployment metadata. Use the designated Windows computer.</small>
+            {import.meta.env.VITE_LOCAL_BACKUP === "enabled" ? (
+              <a href="aeabackup://start" style={{ display: "block", textAlign: "center", padding: "10px 8px", background: GREEN, color: "white", borderRadius: 6, fontWeight: 700, fontSize: 13 }}>
+                Create &amp; Save Backup Copy
+              </a>
+            ) : (
+              <button type="button" disabled style={{ width: "100%", padding: "10px 8px", background: "#eee", color: "#555", border: "1px solid #ddd", borderRadius: 6, fontWeight: 700, fontSize: 13, cursor: "not-allowed" }}>
+                Create &amp; Save Backup Copy
+              </button>
+            )}
+            <small style={{ display: "block", marginTop: 7, lineHeight: 1.5 }}>
+              {import.meta.env.VITE_LOCAL_BACKUP === "enabled"
+                ? "Back up before update: confirm BACKUP in the local Windows prompt. The encrypted copy and receipt are saved to the configured private drive, not downloaded by the browser."
+                : "Not activated: the reviewed Windows recovery kit, audit checks and release approval are required."}
+            </small>
+            <small style={{ display: "block", marginTop: 5, lineHeight: 1.5 }}>A saved copy is not an audited recovery certificate. Verify the receipt and independent restore evidence before relying on it or releasing changes. No recovery key or private data is sent through this button.</small>
+          </section>
         )}
         {(role === "admin" || role === "super_admin") && (
           <button onClick={() => navigate("/admin/operations")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", marginBottom: 6, borderRadius: 8, border: `1px solid rgba(200,160,74,.45)`, cursor: "pointer", backgroundColor: "#fffaf0", color: GREEN, fontWeight: 800, fontSize: 14, fontFamily: "'Lato', sans-serif", textAlign: "left" }}>
