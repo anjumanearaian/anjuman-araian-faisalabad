@@ -37,7 +37,7 @@ const annexures=[
       "I understand that the service may suspend a profile or introduction where consent, identity, conduct or information appears unreliable, incomplete or inconsistent."
     ],
     "lines": [
-      "Candidate / Guardian Name",
+      "Adult candidate name / بالغ امیدوار کا نام",
       "Relationship to Candidate",
       "CNIC / ID No. (if recorded for verification)",
       "Mobile / Contact",

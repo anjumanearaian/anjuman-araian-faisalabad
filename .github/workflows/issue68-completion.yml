@@ -41,6 +41,9 @@ jobs:
       - run: npm run verify:locked
       - run: node tests/matrimonial-consent-gate.cjs
       - run: node tests/matrimonial-case-minutes.cjs
+      - run: node tests/office-export-guard.cjs
+      - run: node tests/office-packet.cjs
+      - run: node tests/office-pdf-html.cjs
       - run: node tests/office-db-preflight.cjs
       - run: node tests/executive-member-card.mjs
       - name: Verify synthetic mobile/desktop card layout and actual PNG export

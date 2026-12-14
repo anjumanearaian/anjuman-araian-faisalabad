@@ -18,7 +18,7 @@ export function buildCaseMinutesRows(p:Record<string,any>,reviews:Record<string,
   add("Matching visibility / میچنگ",p.showOnPortal===true?"Enabled":"Disabled");
   add("Latest recorded outcome / آخری نتیجہ",reviews[0]?.outcome);
   add("Next action / اگلا مرحلہ",reviews[0]?.nextStep);
-  const picked=detailed?reviews.slice(0,40):reviews.slice(0,1);
+  const picked=detailed?reviews.slice(0,12):reviews.slice(0,1);
   section("Recorded minutes / کارروائی کی روداد");
   if(!picked.length)add("Review / جائزہ","No review recorded / کوئی جائزہ درج نہیں");
   for(const row of picked){
@@ -35,7 +35,7 @@ export function buildCaseMinutesRows(p:Record<string,any>,reviews:Record<string,
     add("Follow-up / آئندہ کارروائی",row.minutes?.followUp);
     if(detailed)add("Recorded officer ID / افسر کا نمبر",row.actorId);
   }
-  if(detailed&&reviews.length>40)add("History / سابقہ ریکارڈ","Latest 40 reviews shown; use authorized case register for the remaining history.");
+  if(detailed&&reviews.length>12)add("History / سابقہ ریکارڈ","Latest 12 reviews shown; older entries remain in the existing case record.");
   rows.push({kind:"note",label:"Document status / دستاویز کی حیثیت",value:"Administrative record only. No independent identity, consent, payment reconciliation or legal certification is implied. This is not a receipt or proof of marriage."});
   return rows;
 }

@@ -19,12 +19,15 @@ import multer from "multer";
 import { z } from "zod";
 
 import prisma from "../lib/prisma";
-import { requireMatrimonialAdmin, requireMember } from "../middleware/auth";
+import { requireMatrimonialAdmin, requireMember, hasCurrentRole } from "../middleware/auth";
+import {officeExportSessionValid,officeExportSnapshotValid} from "../lib/officeExportGuard";
 import { validate } from "../middleware/validate";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
 import { matrimonialCompatibility, matrimonialProfileCompleteness } from "../lib/matrimonialCompatibility";
 
 const router = Router();
+// GOV-09: confidential route responses and authorization failures are not cacheable.
+router.use((_req,res,next)=>{res.set({"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});next();});
 const PRIVATE_FILE_PREFIX = "/api/matrimonial/private-file/";
 const MATRIMONIAL_ADMIN_ROLES = new Set(["admin", "super_admin", "welfare_manager", "matrimonial_manager"]);
 const FINANCE_ROLES = new Set(["admin", "super_admin", "finance_secretary", "assistant_finance_secretary"]);
@@ -225,6 +228,10 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
       const html=officePdfHtml("Anjuman-e-Araian Faisalabad",(concise?"Case review and closure / کیس کا جائزہ":"Confidential office file")+" / "+profileCode(p.id),rows,"Authorized office use only / صرف مجاز دفتری استعمال۔ Do not share externally. Identity documents and images are excluded. Editable copies are not certified originals.");
       const document=word?await renderOfficeUnicodeDocx(html):await renderOfficeUnicodePdf(html);
       const filename=(concise?"case-closure":"office-file")+(word?".docx":".pdf");
+      const actor=(req as any).user;
+      if(!officeExportSessionValid(actor)||!await hasCurrentRole(actor))return void res.sendStatus(403);
+      const [current]=await prisma.$queryRaw<any[]>`SELECT m."updatedAt",(SELECT rv.id::text FROM "MatrimonialCaseReview" rv WHERE rv."profileId"=m.id ORDER BY rv.id DESC LIMIT 1) AS version FROM "Matrimonial" m WHERE m.id=${p.id}`;
+      if(!current||!officeExportSnapshotValid(p.updatedAt,current.updatedAt,reviews[0]?.version,current.version))return void res.status(409).json({error:"Office record changed. Generate a fresh copy."});
       await audit(req,word?"office_unicode_docx_exported":"office_unicode_pdf_exported",p.id,null,{view:concise?"closure":"detailed"});
       return void res.set({"Cache-Control":"private, no-store","Content-Type":word?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"application/pdf","Content-Disposition":'attachment; filename="'+filename+'"',"X-Content-Type-Options":"nosniff"}).send(document);
     }
@@ -237,7 +244,9 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
         {kind:"row",label:"Active records / فعال ریکارڈ",value:String(totals?.active??0)},
         {kind:"row",label:"Inactive records / غیر فعال ریکارڈ",value:String(totals?.inactive??0)}
       ],"Authorized committee use only. Counts may include synthetic or historical records. No individual data. Share only with authorized recipients.");
-      const pdf=await renderOfficeUnicodePdf(html);await audit(req,"committee_unicode_pdf_exported");
+      const pdf=await renderOfficeUnicodePdf(html);
+      const actor=(req as any).user;if(!officeExportSessionValid(actor)||!await hasCurrentRole(actor))return void res.sendStatus(403);
+      await audit(req,"committee_unicode_pdf_exported");
       return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="committee-report.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
     }
     if(req.query.view==="lawyer_directory"){if(!["admin","super_admin"].includes((req as any).user.role))return void res.sendStatus(403);return void res.set("Cache-Control","private, no-store").json(await legalDirectory(prisma));}
@@ -507,7 +516,9 @@ router.get("/:id/office",requireMatrimonialAdmin,async(req,res,next)=>{
     if(!profile)return void res.sendStatus(404);
     const files=await prisma.$queryRaw<any[]>`SELECT id,kind,mime,"createdAt" FROM "MatrimonialOfficeEvidence" WHERE "profileId"=${id} ORDER BY "createdAt" DESC`;
     await audit(req,"office_file_opened",id);
-    const reviews=await prisma.$queryRaw<any[]>`SELECT "nextDate","nextStep",outcome,evidence,"createdAt" FROM "MatrimonialCaseReview" WHERE "profileId"=${id} ORDER BY id DESC`;
+    const reviews=await prisma.$queryRaw<any[]>`SELECT rv.id::text AS version,rv."nextDate",rv."nextStep",rv.outcome,rv.evidence,rv."createdAt",
+      (SELECT jsonb_build_object('officerRole',a.details->>'officerRole','channel',a.details->>'channel','summary',a.details->>'summary','decision',a.details->>'decision','followUp',a.details->>'followUp') FROM "MatrimonialAuditLog" a WHERE a."profileId"=rv."profileId" AND a.action='case_review_minutes_v1' AND a.details->>'reviewVersion'=rv.id::text ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1) AS minutes
+      FROM "MatrimonialCaseReview" rv WHERE rv."profileId"=${id} ORDER BY rv.id DESC`;
     res.set("Cache-Control","private, no-store").json({profile,files,reviews});
   }catch(e){next(e);}
 });

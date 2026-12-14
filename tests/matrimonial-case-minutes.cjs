@@ -18,3 +18,5 @@ assert.ok(full.includes("SYNTHETIC-OFFICER"));
 assert.ok(full.includes("follow_up"));
 assert.ok(JSON.stringify(buildCaseMinutesRows(p,[])).includes("No review recorded"));
 console.log("13 case minute assertions passed");
+
+assert.ok(JSON.stringify(buildCaseMinutesRows(p,Array.from({length:13},(_,i)=>({version:String(i)})),true)).includes("Latest 12 reviews shown"));

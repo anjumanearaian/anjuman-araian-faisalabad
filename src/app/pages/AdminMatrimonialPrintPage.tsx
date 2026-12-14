@@ -1,4 +1,4 @@
-type Review={outcome:string;nextStep:string;createdAt:string;nextDate:string|null;evidence:string};
+type Review={version?:string;outcome:string;nextStep:string;createdAt:string;nextDate:string|null;evidence:string;minutes?:{officerRole?:string;channel?:string;summary?:string;decision?:string;followUp?:string}|null};
 import {apiClient} from "../lib/apiClient";
 import {OfficePdfExport} from "../components/admin/OfficePdfExport";
 import {SecureMatrimonialImage} from "../components/SecureMatrimonialImage";
@@ -28,8 +28,8 @@ export function AdminMatrimonialPrintPage(){
   useEffect(()=>{
     if(!isAdmin||!allowed||!id)return;
     let live=true;
-    setLoading(true);setProfile(null);setFiles([]);setError("");
-    apiClient<{profile:MatrimonialProfile;files:Evidence[];reviews:Review[]}>(endpoint)
+    setLoading(true);setProfile(null);setFiles([]);setReviews([]);setNotice("");setError("");
+    apiClient<{profile:MatrimonialProfile;files:Evidence[];reviews:Review[]}>(endpoint,{cache:"no-store"})
       .then(r=>{if(live){setProfile(r.profile);setFiles(r.files);setReviews(r.reviews||[]);}})
       .catch(()=>{if(live)setError("Office file unavailable. Check your access and office database setup.")})
       .finally(()=>{if(live)setLoading(false)});
@@ -90,7 +90,7 @@ export function AdminMatrimonialPrintPage(){
         </div>
       </div>
       <Section title="Family record · internal"><Grid>{Object.entries(pref.household||{}).map(([k,v])=><Item key={k} k={k} v={v}/>)}</Grid></Section>
-      <Section title="Candidate Identification"><Grid><Item k="Full Name" v={profile.name}/><Item k="Candidate Email" v={profile.email}/><Item k="Private Contact" v={profile.contact}/><Item k="Managed For" v={profile.relationToCandidate}/><Item k="Gender" v={profile.gender}/><Item k="Age" v={profile.age}/><Item k="Date of Birth" v={profile.dateOfBirth}/><Item k="Height" v={profile.heightCm?`${profile.heightCm} cm`:""}/><Item k="Marital Status" v={profile.maritalStatus}/><Item k="Candidate Consent" v={profile.candidateConsent?"Recorded":"Not recorded"}/></Grid></Section>
+      <Section title="Candidate Identification"><Grid><Item k="Full Name" v={profile.name}/><Item k="Candidate Email" v={profile.email}/><Item k="Private Contact" v={profile.contact}/><Item k="Managed For" v={profile.relationToCandidate}/><Item k="Gender" v={profile.gender}/><Item k="Age" v={profile.age}/><Item k="Date of Birth" v={profile.dateOfBirth}/><Item k="Height" v={profile.heightCm?`${profile.heightCm} cm`:""}/><Item k="Marital Status" v={profile.maritalStatus}/><Item k="Candidate Consent" v={profile.candidateConsent?"Checkbox recorded; independent verification required":"Not recorded"}/></Grid></Section>
       <Section title="Location, Education & Career"><Grid><Item k="Country" v={profile.country}/><Item k="Province / State" v={profile.province}/><Item k="City" v={profile.city}/><Item k="Nationality" v={profile.nationality}/><Item k="Residence / Visa" v={profile.residenceStatus}/><Item k="Education" v={profile.education}/><Item k="Profession" v={profile.profession}/><Item k="Employment Type" v={profile.employmentType||d.employmentType}/><Item k="Employer Type" v={profile.employerType||d.employerType}/><Item k="Income Band" v={profile.incomeBand||d.incomeBand}/><Item k="Currency" v={profile.currency}/></Grid></Section>
       <Section title="Family, Lifestyle & Intentions"><Grid><Item k="Family Setup" v={d.familySetup}/><Item k="Sect" v={d.sect}/><Item k="Languages" v={Array.isArray(d.languages)?d.languages.join(", "):d.languages}/><Item k="Hobbies" v={d.hobbies}/><Item k="Marriage Timeline" v={timeline}/><Item k="Timeline Normalized" v={d.marriageTimelineDays?`${d.marriageTimelineDays} days`:""}/><Item k="Timeline Flexibility" v={d.marriageTimelineFlexibility}/><Item k="Relocation" v={d.relocation}/></Grid><Text k="Family Notes / Background" v={d.familyNotes||profile.familyBackground}/></Section>
       {Object.values(behavior).some((v:any)=>Number(v)>0)&&<Section title="Lifestyle & Behavior Compatibility Answers"><div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:"7px 14px"}}>{BEHAVIOR_QUESTIONS.map(q=><BehaviorItem key={q.key} label={q.label} value={behavior[q.key]}/>)}</div><div style={{fontSize:8,color:"#777",marginTop:8,lineHeight:1.5}}>Self-reported lifestyle/communication preferences used as soft compatibility signals. They are not a psychological diagnosis or suitability guarantee.</div></Section>}
@@ -147,7 +147,7 @@ export function AdminMatrimonialPrintPage(){
     </Annexure>
     <Annexure title="Annexure E · Case review and closure record" code={profile.profileCode}>
       <p>Profile {profile.profileCode} · Last recorded outcome {reviews[0]?.outcome||"No office review entered"}</p>
-      {reviews.map((r,i)=><p key={i} style={{breakInside:"avoid"}}>{r.createdAt.slice(0,10)} · {r.outcome} · {r.nextStep} · {r.nextDate?.slice(0,10)||"—"} · {r.evidence||"—"}</p>)}
+      {reviews.map((r,i)=><div key={r.version||i} style={{breakInside:"avoid",marginBottom:10}}><p>{r.createdAt.slice(0,10)} · {r.outcome} · {r.nextStep} · {r.nextDate?.slice(0,10)||"Not recorded"} · {r.evidence||"Not recorded"}</p>{r.minutes&&<Grid><Item k="Officer role / کردار" v={r.minutes.officerRole}/><Item k="Channel / ذریعہ" v={r.minutes.channel}/><Item k="Summary / خلاصہ" v={r.minutes.summary}/><Item k="Decision / فیصلہ" v={r.minutes.decision}/><Item k="Follow-up / آئندہ کارروائی" v={r.minutes.followUp}/></Grid>}</div>)}
       <p>Record a connection separately from a marriage. A family report remains unconfirmed until reviewed. Do not close the other candidate’s profile without authority.</p>
       <Line label="Candidate request / date / channel"/><Line label="Outcome and optional reason"/>
       <Line label="Evidence checked / reference only"/><Line label="Contact stopped / permissions reviewed / finance reconciled"/>
@@ -167,7 +167,7 @@ function Annexure({title,code,children}:{title:string;code?:string;children:Reac
 function Lead({icon,text}:{icon:React.ReactNode;text:string}){return <div style={{display:"flex",gap:9,alignItems:"flex-start",background:"#f2f8f4",border:"1px solid #d9e7dd",borderRadius:8,padding:11,color:GREEN,fontSize:10,lineHeight:1.6}}><span style={{flexShrink:0,color:GOLD}}>{icon}</span><strong>{text}</strong></div>}
 function Clause({n,text}:{n:string;text:string}){return <div style={{display:"grid",gridTemplateColumns:"25px 1fr",gap:8,marginTop:11,fontSize:10,lineHeight:1.6,color:"#333"}}><span style={{width:22,height:22,borderRadius:"50%",background:GREEN,color:"white",display:"grid",placeItems:"center",fontSize:9,fontWeight:900}}>{n}</span><span>{text}</span></div>}
 function Check({text}:{text:string}){return <div style={{display:"grid",gridTemplateColumns:"20px 1fr",gap:7,marginTop:10,fontSize:10,lineHeight:1.55,color:"#333"}}><span style={{fontSize:15,color:GREEN}}>□</span><span>{text}</span></div>}
-function SignatureBlock(){return <div className="annexure-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"20px 28px",marginTop:28}}><Line label="Candidate / Guardian Name"/><Line label="Relationship to Candidate"/><Line label="CNIC / ID No. (if recorded for verification)"/><Line label="Mobile / Contact"/><Line label="Signature / Thumb Impression"/><Line label="Date"/><Line label="Witness / Authorized Officer"/><Line label="Officer Signature & Date"/></div>}
+function SignatureBlock(){return <div className="annexure-grid" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"20px 28px",marginTop:28}}><Line label="Adult candidate name / بالغ امیدوار کا نام"/><Line label="Relationship to Candidate"/><Line label="CNIC / ID No. (if recorded for verification)"/><Line label="Mobile / Contact"/><Line label="Signature / Thumb Impression"/><Line label="Date"/><Line label="Witness / Authorized Officer"/><Line label="Officer Signature & Date"/></div>}
 function Line({label,wide=false}:{label:string;wide?:boolean}){return <div style={{gridColumn:wide?"1 / -1":undefined,marginTop:14}}><div style={{borderBottom:"1px solid #555",height:20}}/><div style={{fontSize:8,color:"#777",marginTop:3}}>{label}</div></div>}
 const sheet:React.CSSProperties={maxWidth:900,margin:"0 auto 20px",background:"white",padding:"38px 42px",boxShadow:"0 5px 25px rgba(0,0,0,.12)"};
 const footer:React.CSSProperties={borderTop:"1px solid #ddd",marginTop:26,paddingTop:14,fontSize:9,color:"#777",display:"flex",justifyContent:"space-between"};
