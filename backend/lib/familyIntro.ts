@@ -1,12 +1,9 @@
 import {createHash} from "node:crypto";
-import {isAdultCandidateAge} from "./matrimonialBaselinePolicy";
+import {adultMatchReviewAllowed} from "./matrimonialConsentGate";
 
 export type EventRow = {actorId:string,action:string,payload:string,stamp:Date};
 export function ready(p:any) {
-  return p?.authUserId && p.isActive && p.showOnPortal && p.status==="approved" &&
-    p.candidateConsent===true && ["received","verified"].includes(p.paymentStatus) &&
-    ["committee_verified","identity_checked"].includes(p.verificationStatus) &&
-    isAdultCandidateAge(p.age) &&
+  return adultMatchReviewAllowed(p) &&
     p.privacyData?.privateIntro===true && p.privacyData.contactVisibility==="mutual_interest";
 }
 export function binding(rows:any[]) {

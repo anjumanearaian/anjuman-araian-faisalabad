@@ -5,6 +5,7 @@ import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
 import { referenceIntakeUpdate } from "../lib/matrimonialReferenceIntake";
 import { hasCurrentRole } from "../middleware/auth";
 import { isAdultCandidateAge } from "../lib/matrimonialBaselinePolicy";
+import { adultMatchReviewAllowed,adultPairReviewAllowed } from "../lib/matrimonialConsentGate";
 
 const ADMIN_ROLES = new Set(["admin", "super_admin", "welfare_manager", "matrimonial_manager"]);
 
@@ -80,7 +81,7 @@ async function sendMatchEmail(profile: any, score: number, direction: "available
 async function recalculateAlerts(profileId: string, user: any) {
   const current = await rawProfile(profileId);
   if (!current) return { checked: 0, notifications: 0 };
-  const eligible = (p:any) => p.status === "approved" && p.showOnPortal === true && p.isActive !== false && p.candidateConsent === true && isAdultCandidateAge(p.age) && ["received","verified"].includes(p.paymentStatus) && ["identity_checked","committee_verified"].includes(p.verificationStatus);
+  const eligible = adultMatchReviewAllowed;
   const currentEligible = eligible(current);
   const targets = await prisma.$queryRaw<any[]>`
     SELECT m.*, a."email" AS "accountEmail"
@@ -108,11 +109,11 @@ async function recalculateAlerts(profileId: string, user: any) {
       await prisma.$executeRaw`UPDATE "MatrimonialMatchAlert" SET "lastScore"=${score},"lastBand"=${band},"lastNotifiedAt"=CASE WHEN ${crossedUp || crossedDown} THEN CURRENT_TIMESTAMP ELSE "lastNotifiedAt" END,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${prior[0].id}`;
     }
 
-    if (crossedUp) {
+    if (crossedUp && adultPairReviewAllowed(current,target)) {
       const [one, two] = await Promise.all([sendMatchEmail(current, score, "available"), sendMatchEmail(target, score, "available")]);
       notifications += Number(Boolean(one.sent)) + Number(Boolean(two.sent));
       await audit(user, "compatibility_threshold_notification", current.id, null, { counterpartProfileId: target.id, score, band, candidateEmailSent: Boolean(one.sent), counterpartEmailSent: Boolean(two.sent) });
-    } else if (crossedDown) {
+    } else if (crossedDown && adultPairReviewAllowed(current,target)) {
       const [one, two] = await Promise.all([sendMatchEmail(current, score, "updated"), sendMatchEmail(target, score, "updated")]);
       notifications += Number(Boolean(one.sent)) + Number(Boolean(two.sent));
       await audit(user, "compatibility_threshold_withdrawn", current.id, null, { counterpartProfileId: target.id, score, oldBand, candidateEmailSent: Boolean(one.sent), counterpartEmailSent: Boolean(two.sent) });

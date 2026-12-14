@@ -127,7 +127,8 @@ export function buildOfficePacketRows(profile:Record<string,any>,files:{kind:str
  for(const key of householdKeys)add(key,pref.household?.[key]);
  for(const key of behaviorKeys){const n=d.behavior?.[key];if(Number.isInteger(n)&&n>=1&&n<=5)add("Self-reported field: "+key,n+"/5");}
  add("Quoted fee (PKR) / مقررہ فیس",profile.feeAmount);
- add("Consent recorded at",profile.candidateConsentAt);
+ add("Recorded consent checkbox timestamp (not independent verification)",profile.candidateConsentAt);
+ note("Candidate consent / رضامندی","A family or office declaration is not candidate consent. Do not release this internal packet externally; separate independent consent evidence and recipient authorization are required.");
  add("Legal assistance request",d.legalAssistanceRequested===true?"Requested; disclosure not authorized":"Not requested");
  add("Last profile email",profile.lastProfileEmailAt||"Not sent");
  for(const key of ["shareGroup","shareInstitution","shareAgeRange","privateIntro","broadLocation","showHeight"])add("Privacy: "+key,privacy[key]===true?"Yes":privacy[key]===false?"No":"Not recorded");
