@@ -5,7 +5,7 @@ import {mkdtemp, mkdir, readFile, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {blobs,digest,protect,validate,validateDatabaseScope,databaseDumpArgs,publicScopeQuery,managedScopeQuery,recipientKind} from './backup.mjs';
+import {blobs,digest,protect,validate,validateDatabaseScope,databaseDumpArgs,publicScopeQuery,managedScopeQuery,recipientKind,validateVercelSnapshot,assertSnapshotHead} from './backup.mjs';
 async function fixture(t){
   const d=await mkdtemp(join(tmpdir(),'aea-'));
   t.after(()=>rm(d,{force:true,recursive:true}));
@@ -122,4 +122,20 @@ test('native age PQ format and real encrypted round trip',async t=>{
   native('age',['-d','-i',key,'-o',tar,archive]);
   assert.equal(native('tar',['-xOf',tar,'./fixture.txt']),'synthetic only');
   await assert.rejects(protect(d,join(d,'invalid.age'),'age1pq1'+'a'.repeat(2000)));
+});
+
+test('tokenless snapshot is explicit, bounded, current and bound to deployment',()=>{
+  const c={recipient:'age1'+'a'.repeat(58),project:'prj_test',team:'team_test',pgService:'aea_backup',blobAbsentVerified:true,vercelSnapshotVerified:true};
+  validate(c);
+  assert.throws(()=>validate({...c,vercelToken:'fake'}));
+  assert.throws(()=>validate({...c,blobToken:'fake'}));
+  assert.throws(()=>validate({...c,blobAbsentVerified:false}));
+  assert.throws(()=>validate({...c,vercelSnapshotVerified:false}));
+  const now=Date.parse('2026-12-14T08:00:00Z');
+  const p={id:c.project,accountId:c.team,name:'fixture',framework:'vite',nodeVersion:'22.x',regions:['iad1'],aliases:['example.test'],environmentNames:['DATABASE_URL'],deployed:'a'.repeat(40),capturedAt:new Date(now).toISOString(),blobAbsentVerified:true};
+  const snapshot=validateVercelSnapshot(p,c,now);
+  assert.equal(snapshot.liveVerification,false);
+  assertSnapshotHead(snapshot,p.deployed);
+  assert.throws(()=>assertSnapshotHead(snapshot,'b'.repeat(40)));
+  for(const patch of [{id:'prj_wrong'},{accountId:'team_wrong'},{blobAbsentVerified:false},{deployed:'main'},{capturedAt:new Date(now-9*86400000).toISOString()},{capturedAt:new Date(now+600000).toISOString()},{env:{DATABASE_URL:'secret'}},{environmentNames:['DATABASE_URL=secret']},{aliases:[]},{regions:[]}]) assert.throws(()=>validateVercelSnapshot({...p,...patch},c,now));
 });
