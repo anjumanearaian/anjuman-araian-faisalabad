@@ -2,7 +2,7 @@ import { openDocument } from "../lib/openDocument";
 import { MatrimonialCashIntake } from "../components/admin/MatrimonialCashIntake";
 import { MatrimonialFeePolicy } from "../components/admin/MatrimonialFeePolicy";
 import { apiClient } from "../lib/apiClient";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, CheckCircle2, CircleDollarSign, Download, Edit2, Eye, FileCheck2, History,
   Landmark, Lock, Plus, ReceiptText, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2,
@@ -105,6 +105,9 @@ export function AdminFinancePage() {
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [ledger, setLedger] = useState<FinanceLedgerRow[]>([]);
   const [members, setMembers] = useState<FinanceMember[]>([]);
+  const [memberLoading, setMemberLoading] = useState(true);
+  const [memberError, setMemberError] = useState("");
+  const memberRequest = useRef(0);
   const [heads, setHeads] = useState<FinanceHead[]>([]);
   const [officers, setOfficers] = useState<FinanceOfficer[]>([]);
   const [payments, setPayments] = useState<PaymentSubmission[]>([]);
@@ -148,22 +151,42 @@ export function AdminFinancePage() {
   const visibleLedger = useMemo(() => ledger.filter((row) => ledgerDirection === "all" || row.direction === ledgerDirection), [ledger, ledgerDirection]);
   const selectedLedgerRows = useMemo(() => ledger.filter((row) => selectedLedgerIds.includes(row.id)), [ledger, selectedLedgerIds]);
 
+  // GOV-02/04/06/09: a separate member directory request must not be
+  // discarded when an unrelated finance dashboard endpoint fails.
+  async function loadMembers() {
+    const request = ++memberRequest.current;
+    setMemberLoading(true); setMemberError("");
+    try {
+      const rows = await fetchFinanceMembers();
+      if (!Array.isArray(rows)) throw new Error("Member directory returned an invalid response.");
+      if (request === memberRequest.current) setMembers(rows);
+    } catch {
+      if (request === memberRequest.current) {
+        setMembers([]);
+        setMemberError("Member directory unavailable. Retry search without clearing this form.");
+      }
+    } finally {
+      if (request === memberRequest.current) setMemberLoading(false);
+    }
+  }
+
   async function load(includeLedger = true) {
     if (!isAdmin) return;
     setLoading(true); setError("");
+    const directory = loadMembers();
     try {
-      const [m, h, o, s, queue, custodianRows, custody, transferRows] = await Promise.all([
-        fetchFinanceMembers(), fetchFinanceHeads(), fetchFinanceOfficers(), fetchFinanceSummary(), fetchPaymentSubmissions(paymentStatus, paymentQuery),
+      const [h, o, s, queue, custodianRows, custody, transferRows] = await Promise.all([
+        fetchFinanceHeads(), fetchFinanceOfficers(), fetchFinanceSummary(), fetchPaymentSubmissions(paymentStatus, paymentQuery),
         fetchFinanceCustodians(), fetchFinanceCustodySummary(), fetchFinanceInternalTransfers(),
       ]);
-      setMembers(m); setHeads(h); setOfficers(o); setSummary(s); setPayments(queue);
+      setHeads(h); setOfficers(o); setSummary(s); setPayments(queue);
       setCustodians(custodianRows); setCustodySummary(custody); setTransfers(transferRows);
       if (includeLedger) setLedger(await fetchFinanceLedger(ledgerQuery, ledgerType, ledgerView));
     } catch (e: any) { setError(e?.message || "Finance records could not be loaded."); }
-    finally { setLoading(false); }
+    finally { await directory; setLoading(false); }
   }
 
-  useEffect(() => { void load(); }, [isAdmin]);
+  useEffect(() => { void load(); return () => { memberRequest.current++; }; }, [isAdmin]);
   useEffect(() => {
     if (!isAdmin) return;
     const timer = window.setTimeout(() => fetchFinanceLedger(ledgerQuery, ledgerType, ledgerView).then(setLedger).catch((e) => setError(e?.message || "Ledger search failed.")), 180);
@@ -507,7 +530,7 @@ export function AdminFinancePage() {
         <div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:12}}>
           {editingId&&<Field title="Transaction"><select disabled style={{...field,background:"#f5f5f5"}} value={form.type}><option value="revenue">Revenue / Receipt</option><option value="expense">Expense / Payment</option><option value="adjustment">Adjustment (+ / -)</option></select></Field>}
           {form.type==="adjustment"&&<Field title="Adjustment direction"><select disabled={!!editingId} style={field} value={form.direction} onChange={(e)=>setForm({...form,direction:e.target.value as any})}><option value="credit">Plus / Credit</option><option value="debit">Minus / Debit</option></select></Field>}
-          <Field title="Search & link approved member (optional)"><div style={{position:"relative"}}><input style={field} placeholder="Type Atif, Khalid, member no..." value={memberQuery} onFocus={()=>setMemberSearchOpen(true)} onChange={(e)=>{setMemberQuery(e.target.value);setMemberSearchOpen(true);if(!e.target.value.trim())setForm({...form,memberId:""});}}/>{selectedMember&&<div style={{marginTop:5,fontSize:10,color:GREEN,fontWeight:800}}>Linked: {selectedMember.fullName} · {selectedMember.memberNo} <button type="button" onClick={()=>{setForm({...form,memberId:""});setMemberQuery("");setMemberSearchOpen(true);}} style={{border:0,background:"transparent",color:"#9b2c2c",cursor:"pointer",fontSize:10}}>Clear</button></div>}{memberSearchOpen&&memberQuery.trim().length>=2&&<div className="member-results" style={{position:"absolute",zIndex:30,left:0,right:0,top:46,background:"white",border:`1px solid ${BORDER}`,borderRadius:9,boxShadow:"0 12px 28px rgba(0,0,0,.14)",maxHeight:260,overflowY:"auto"}}><div style={{padding:"7px 10px",fontSize:10,color:"#777",background:BG,borderBottom:`1px solid ${BORDER}`}}>{visibleMembers.length} matching member{visibleMembers.length===1?"":"s"}. Tap a name to link.</div>{visibleMembers.map((m)=><button type="button" key={m.id} onClick={()=>selectMember(m.id)} style={{width:"100%",display:"block",textAlign:"left",padding:"9px 11px",border:0,borderBottom:`1px solid ${BORDER}`,background:m.id===form.memberId?"#eef7f1":"white",cursor:"pointer"}}><strong style={{display:"block",fontSize:12,color:"#26382d"}}>{m.fullName}</strong><span style={{fontSize:10,color:"#777"}}>{m.memberNo}{m.email?` · ${m.email}`:""}</span></button>)}{!visibleMembers.length&&<div style={{padding:14,fontSize:11,color:"#888"}}>No matching approved member.</div>}</div>}</div></Field>
+          <Field title="Search & link approved member (optional)"><div style={{position:"relative"}}><input style={field} placeholder="Type Atif, Khalid, member no..." value={memberQuery} onFocus={()=>setMemberSearchOpen(true)} onChange={(e)=>{setMemberQuery(e.target.value);setMemberSearchOpen(true);setForm(old=>({...old,memberId:""}));}}/>{selectedMember&&<div style={{marginTop:5,fontSize:10,color:GREEN,fontWeight:800}}>Linked: {selectedMember.fullName} · {selectedMember.memberNo} <button type="button" onClick={()=>{setForm({...form,memberId:""});setMemberQuery("");setMemberSearchOpen(true);}} style={{border:0,background:"transparent",color:"#9b2c2c",cursor:"pointer",fontSize:10}}>Clear</button></div>}{memberError&&<div role="alert" style={{marginTop:6,fontSize:11,color:"#9b2c2c"}}>{memberError} <button type="button" disabled={memberLoading} onClick={()=>void loadMembers()} style={secondary}>Retry</button></div>}{memberSearchOpen&&memberQuery.trim().length>=2&&memberLoading&&<div role="status" style={{fontSize:11,marginTop:5}}>Loading approved members…</div>}{memberSearchOpen&&memberQuery.trim().length>=2&&!memberLoading&&!memberError&&<div className="member-results" style={{position:"absolute",zIndex:30,left:0,right:0,top:46,background:"white",border:`1px solid ${BORDER}`,borderRadius:9,boxShadow:"0 12px 28px rgba(0,0,0,.14)",maxHeight:260,overflowY:"auto"}}><div style={{padding:"7px 10px",fontSize:10,color:"#777",background:BG,borderBottom:`1px solid ${BORDER}`}}>{visibleMembers.length} matching member{visibleMembers.length===1?"":"s"}. Tap a name to link.</div>{visibleMembers.map((m)=><button type="button" key={m.id} onClick={()=>selectMember(m.id)} style={{width:"100%",display:"block",textAlign:"left",padding:"9px 11px",border:0,borderBottom:`1px solid ${BORDER}`,background:m.id===form.memberId?"#eef7f1":"white",cursor:"pointer"}}><strong style={{display:"block",fontSize:12,color:"#26382d"}}>{m.fullName}</strong><span style={{fontSize:10,color:"#777"}}>{m.memberNo}{m.email?` · ${m.email}`:""}</span></button>)}{!visibleMembers.length&&<div style={{padding:14,fontSize:11,color:"#888"}}>No matching approved member.</div>}</div>}</div></Field>
           <Field title="Name / payer / payee"><input style={field} value={form.partyName} onChange={(e)=>setForm({...form,partyName:e.target.value})}/></Field>
           {form.type==="revenue"&&<Field title="Sender / account-holder name *"><input style={field} placeholder="Name shown on bank/e-wallet slip" value={form.paymentSenderName} onChange={(e)=>setForm({...form,paymentSenderName:e.target.value})}/></Field>}
           <Field title="Finance head / category"><div style={{display:"flex",gap:6}}><select style={field} value={form.category} onChange={(e)=>selectHead(e.target.value)}>{!visibleHeads.some(h=>h.name===form.category)&&form.category&&<option value={form.category}>{form.category}</option>}{visibleHeads.map((h)=><option key={h.id} value={h.name}>{h.name}{h.defaultAmount!=null?` · ${money(h.defaultAmount)}`:""}</option>)}</select><button type="button" style={{...secondary,padding:"8px 10px",whiteSpace:"nowrap"}} onClick={()=>setShowHeadForm(v=>!v)}><Plus size={13}/> Head</button></div></Field>
