@@ -641,6 +641,7 @@ router.put("/:id",requireMatrimonialAdmin,validateAdminEdit,async(req,res,next)=
       if((effectiveStatus==="approved"||changes.showOnPortal===true)&&!paymentCleared(effectivePayment))throw caseConflict("Payment must be received or verified before approval/matching visibility.");
       if((effectiveStatus==="approved"||changes.showOnPortal===true)&&!body.candidateConsent)throw caseConflict("Candidate consent must be recorded before approval/matching visibility.");
       if(changes.showOnPortal===true&&effectiveStatus!=="approved")throw caseConflict("Approve the profile before enabling it for matching.");
+      if(changes.showOnPortal===true&&current.showOnPortal!==true&&(!recordedAdultSelfConsent(current)||!["identity_checked","committee_verified"].includes(current.verificationStatus)))throw caseConflict("Publication or matching visibility requires separately recorded adult candidate consent and official verification.");
       const data:any={};
       for(const k of ["name","gender","age","city","education","profession","familyBackground","requirements","contact","photoUrl","paymentProofUrl","status","paymentStatus","adminNote","isFeatured","showOnPortal","relationToCandidate"] as const)if(changes[k]!==undefined)data[k]=changes[k];
       if(changes.additionalPhotos!==undefined)data.additionalPhotos=JSON.stringify((changes.additionalPhotos||[]).filter(Boolean));
