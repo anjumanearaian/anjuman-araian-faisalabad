@@ -124,6 +124,7 @@ export function AdminMatrimonialProfilePage() {
     if (form.status === "approved" && !form.candidateConsent) { setError("Record candidate/guardian consent before approval."); return; }
     // Finance clearance is authoritative; never require a duplicate upload on an already cleared case.
     if (form.showOnPortal && form.status !== "approved") { setError("Approve the profile before enabling matching visibility."); return; }
+    if (form.status === "approved" && loadedProfile?.status!=="approved") { setError("Use the separate approval action for a saved profile."); return; }
     if(form.privateIntro&&(!form.candidateConsent||Number(form.age)<18||form.contactVisibility!=="mutual_interest")){setError("Private introductions require adult consent and mutual contact privacy.");return;}
     const cleared = ["received", "verified"].includes(form.paymentStatus);
     if (form.status === "approved" && !cleared) {
@@ -157,7 +158,18 @@ export function AdminMatrimonialProfilePage() {
     setSaving(true); setError("");
     try {
       if (editing && id) {
-        await updateMatrimonial(id,{...payload,expectedUpdatedAt:loadedProfile?.updatedAt});
+        const original=fromProfile(loadedProfile!);
+        const changed=(Object.keys(form) as (keyof State)[]).filter(key=>JSON.stringify(form[key])!==JSON.stringify(original[key]));
+        const reviewFields=new Set<keyof State>(["status","adminNote","verificationStatus","showOnPortal","isFeatured"]);
+        // A note, status or verification edit must not rewrite the entire candidate profile
+        // or replace a candidate's existing consent provenance with an office assertion.
+        const reviewOnly=changed.every(key=>reviewFields.has(key));
+        if(!changed.length){setSuccess("No changes to save.");return;}
+        if(!reviewOnly&&loadedProfile?.status==="approved"&&form.status==="approved"){
+          throw new Error("Save material profile corrections as Pending Review and obtain any required renewed candidate consent before approval.");
+        }
+        const request=reviewOnly?Object.fromEntries(changed.map(key=>[key,form[key]])):payload;
+        await updateMatrimonial(id,{...request,expectedUpdatedAt:loadedProfile?.updatedAt});
         let confirmed:MatrimonialProfile;
         try { confirmed=await fetchAdminMatrimonial(id); }
         catch { setLoadedProfile(null); throw new Error("Save was accepted but the stored record could not be reloaded. Reopen the candidate before making another change."); }
