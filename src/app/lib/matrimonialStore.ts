@@ -55,6 +55,7 @@ export interface MatrimonialProfile {
   paymentStatus?: MatrimonialPaymentStatus;
   createdAt: string;
   updatedAt?: string;
+  approvalBlockers?: string[];
   adminNote?: string;
   showOnPortal?: boolean;
   isFeatured?: boolean;
