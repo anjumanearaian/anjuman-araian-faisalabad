@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CheckCircle, FileCheck2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
-import { createMatrimonialAdmin, fetchAdminMatrimonial, MatrimonialProfile, updateMatrimonial } from "../lib/matrimonialStore";
+import { createMatrimonialAdmin, fetchAdminMatrimonial, MatrimonialProfile, updateMatrimonial, updateMatrimonialStatus } from "../lib/matrimonialStore";
 import { uploadFile } from "../lib/upload";
 import { LegalAssistanceRequest } from "../components/matrimonial/LegalAssistanceRequest";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
@@ -78,6 +78,7 @@ export function AdminMatrimonialProfilePage() {
   const [loading,setLoading] = useState(editing);
   const [loadedProfile,setLoadedProfile] = useState<MatrimonialProfile|null>(null);
   const [saving,setSaving] = useState(false);
+  const [approvalNote,setApprovalNote] = useState("");
   const [uploading,setUploading] = useState<Record<string,boolean>>({});
   const [error,setError] = useState("");
   const [success,setSuccess] = useState("");
@@ -86,7 +87,7 @@ export function AdminMatrimonialProfilePage() {
 
   useEffect(() => {
     let live = true;
-    setLoadedProfile(null); setError(""); setSuccess("");
+    setLoadedProfile(null); setError(""); setSuccess(""); setApprovalNote("");
     if (!editing || !id || !isAdmin || !allowed) {
       setForm(blank()); setLoading(false);
       return;
@@ -117,7 +118,8 @@ export function AdminMatrimonialProfilePage() {
 
   const save = async(e:React.FormEvent) => {
     e.preventDefault();
-    if (editing && loadedProfile?.id !== id) { setError("Candidate record is not loaded. Reopen the record before saving."); return; }
+    setSuccess("");
+    if (editing && (!loadedProfile?.updatedAt || loadedProfile.id !== id)) { setError("Candidate record is not loaded. Reopen the record before saving."); return; }
     if (!form.name.trim() || !form.age || !form.city.trim() || !form.education || !form.profession || !form.contact.trim()) { setError("Name, age, city, education, profession and private contact are required."); return; }
     if (form.status === "approved" && !form.candidateConsent) { setError("Record candidate/guardian consent before approval."); return; }
     // Finance clearance is authoritative; never require a duplicate upload on an already cleared case.
@@ -155,7 +157,7 @@ export function AdminMatrimonialProfilePage() {
     setSaving(true); setError("");
     try {
       if (editing && id) {
-        await updateMatrimonial(id,payload);
+        await updateMatrimonial(id,{...payload,expectedUpdatedAt:loadedProfile?.updatedAt});
         let confirmed:MatrimonialProfile;
         try { confirmed=await fetchAdminMatrimonial(id); }
         catch { setLoadedProfile(null); throw new Error("Save was accepted but the stored record could not be reloaded. Reopen the candidate before making another change."); }
@@ -170,6 +172,23 @@ export function AdminMatrimonialProfilePage() {
       window.scrollTo({top:0,behavior:"smooth"});
     } catch (x:any) { setError(x?.message||"Candidate profile could not be saved."); window.scrollTo({top:0,behavior:"smooth"}); }
     finally { setSaving(false); }
+  };
+
+  const unsaved=Boolean(loadedProfile && JSON.stringify(form)!==JSON.stringify(fromProfile(loadedProfile)));
+  const approveStored = async () => {
+    if (!id || !loadedProfile?.updatedAt || loadedProfile.id!==id || saving || unsaved ||
+        !Array.isArray(loadedProfile.approvalBlockers) || loadedProfile.approvalBlockers.length || approvalNote.trim().length<5) return;
+    if (!window.confirm("Record an administrative approval of this saved record? This does not authorize publication.")) return;
+    setSaving(true); setError(""); setSuccess("");
+    try {
+      await updateMatrimonialStatus(id,"approved",undefined,approvalNote.trim(),undefined,loadedProfile.updatedAt);
+      const confirmed=await fetchAdminMatrimonial(id).catch(()=>null);
+      if(!confirmed){setLoadedProfile(null);throw new Error("Approval response received, but the stored record could not be reloaded. Reopen before taking further action.");}
+      setLoadedProfile(confirmed);setForm(fromProfile(confirmed));
+      if(confirmed.status!=="approved")throw new Error("Approval has not been confirmed by stored status.");
+      setApprovalNote("");setSuccess("Administrative approval saved and confirmed. Publication permissions remain separate.");
+    }catch(e:any){setError(e?.message||"Approval could not be verified.");}
+    finally{setSaving(false);}
   };
 
   if (loading) return <div style={{minHeight:"100vh",display:"grid",placeItems:"center",background:"#f8f5ef",color:"#666"}}><Loader2 className="spin"/> Loading candidate profile...</div>;
@@ -189,6 +208,17 @@ export function AdminMatrimonialProfilePage() {
         <div><strong>Consent record</strong><br/>{loadedProfile?.candidateConsent?"Recorded; independent review required":"Not recorded"}</div>
       </div>
       <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. <Link to="/admin/finance">Finance review</Link></p>
+      {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
+        <h3 style={{fontSize:15,color:GREEN}}>Review and approve saved record</h3>
+        {Array.isArray(loadedProfile.approvalBlockers) ? (loadedProfile.approvalBlockers.length
+          ? <ul style={{paddingInlineStart:20,lineHeight:1.6}}>{loadedProfile.approvalBlockers.map((reason)=><li key={reason}>{reason}</li>)}</ul>
+          : <p>Stored preliminary checks passed. Authorized officer review is still required.</p>)
+          : <p>Approval checks unavailable. Reopen the record before continuing.</p>}
+        {unsaved&&<p role="status">Save and review the changes first.</p>}
+        <label style={lbl} htmlFor="officialApprovalNote">Official decision remarks</label>
+        <textarea id="officialApprovalNote" rows={2} maxLength={1500} style={input} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
+        <button type="button" style={{...primary,minHeight:44,marginTop:8}} disabled={saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5} onClick={()=>void approveStored()}>Approve saved record · منظوری</button>
+      </div>}
     </section>
     <ReadinessPanel readiness={readiness} title="Candidate Profile & Match Readiness"/>
     {error&&<div style={errorBox}>{error}</div>}{success&&<div style={successBox}><CheckCircle size={14} style={{verticalAlign:"-2px",marginRight:5}}/>{success}<div style={{marginTop:8}}><button onClick={()=>navigate("/admin/matrimonial")} style={secondary}>Return to Registry</button></div></div>}
@@ -264,7 +294,7 @@ export function AdminMatrimonialProfilePage() {
         <F label="Contact Privacy"><select style={input} value={form.contactVisibility} onChange={e=>set("contactVisibility",e.target.value)}>{CONTACT_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
         <UploadBox title="Candidate Photo" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} image/>
         <UploadBox title="Payment Receipt / Proof" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
-        <F label="Profile Status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></F>
+        <F label="Profile Status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review</option><option value="approved" disabled={loadedProfile?.status!=="approved"}>Approved (separate review)</option><option value="rejected">Rejected</option></select></F>
         <F label="Verification"><select style={input} value={form.verificationStatus} onChange={e=>set("verificationStatus",e.target.value)}>{!["unverified","pending","identity_checked","committee_verified","unable_to_verify","rejected"].includes(form.verificationStatus)&&<option value={form.verificationStatus}>Historical: {form.verificationStatus}</option>}<option value="unverified">Unverified · غیر تصدیق شدہ</option><option value="pending">Under Verification · زیر تصدیق</option><option value="identity_checked">Identity Checked</option><option value="committee_verified">Committee Verified</option><option value="unable_to_verify">Unable to Verify</option><option value="rejected">Rejected</option></select></F>
         <label style={checkBox}><input type="checkbox" checked={form.showOnPortal} onChange={e=>set("showOnPortal",e.target.checked)}/><span><strong>Enable for private matching</strong><br/><small>Never means public name/photo display.</small></span></label>
         <label style={checkBox}><input type="checkbox" checked={form.isFeatured} onChange={e=>set("isFeatured",e.target.checked)}/><span><strong>Priority / Featured</strong><br/><small>Used only in private ranking.</small></span></label>
