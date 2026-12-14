@@ -70,3 +70,6 @@ The existing managed-scope check cannot read auth.users or storage tables under 
 
 ## AEA-068 recovery button presentation (GOV-01/05/09/11/12)
 The Super Admin sidebar presents Data Recovery & Backup even before activation, with a disabled Create & Save Backup Copy control when VITE_LOCAL_BACKUP is not enabled. Activation retains the existing fixed local protocol and custodian confirmation. It creates a local encrypted archive and receipt, not a browser download, server-side authorization of a download, or a signed audit certificate. Never enable the build flag until independent security review, local kit installation, complete archive and isolated restore evidence, and explicit release approval. Test allowed and denied roles, disabled state, confirmation/cancel, browser handling, mobile fallback and receipt verification. An audit-approved download workflow and independent evidence registry remain separate release requirements; do not claim they are implemented by this UI change.
+
+### Compact footer control
+The Data Recovery & Backup control is placed in the sidebar footer immediately above Logout, below all regular navigation items. Backup instructions are collapsed by default; the activation status remains visible. The Super Admin and build flag guards, fixed local confirmation and audit limitations are unchanged.
