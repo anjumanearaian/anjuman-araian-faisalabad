@@ -31,3 +31,20 @@ assert.ok(draftRoute.includes("draftRevisionMatches(expectedRevision,existing?.u
 assert.ok(draftRoute.includes("canAccessPrivateDraft(userId,formType)"));
 assert.ok(page.includes("expectedRevision:draftRevision.current"));
 assert.ok(page.includes("draftBusy.current||draftFailed.current||submitting.current"));
+
+// MAT-APP-01 / UX-01A (GOV-02/03/09/11): source contract, not runtime acceptance.
+const editor=fs.readFileSync("src/app/pages/AdminMatrimonialProfilePage.tsx","utf8");
+const store=fs.readFileSync("src/app/lib/matrimonialStore.ts","utf8");
+assert.ok(route.includes('router.get("/",requireMatrimonialAdmin'));
+assert.ok(route.includes('const profile=await rawProfile(id);if(!profile)return void res.status(404)'));
+assert.ok(store.includes('/matrimonial?id=${encodeURIComponent(id)}'));
+assert.ok(store.includes('response.profiles?.find(p => p.id === id)'));
+assert.ok(!editor.includes('fetchAllMatrimonials(1,100)'));
+assert.ok(editor.includes('loadedProfile?.id !== id'));
+assert.ok(editor.includes('confirmed=await fetchAdminMatrimonial(id)'));
+assert.ok(editor.includes('confirmed.status!==payload.status'));
+assert.ok(editor.includes('photoVisibility:v.photoVisibility||"admin_only"'));
+assert.ok(editor.includes('broadLocation:v.broadLocation===true'));
+assert.ok(editor.includes('form.status === "approved" && !cleared'));
+assert.ok(route.includes('Payment review belongs to Finance.'));
+console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains required.");
