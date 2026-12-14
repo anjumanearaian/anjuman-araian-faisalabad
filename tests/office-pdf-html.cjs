@@ -10,3 +10,5 @@ assert.ok(html.includes("default-src 'none'"));
 assert.equal(escapePdfText('"\''),"&quot;&#39;");
 assert.throws(()=>officePdfHtml("a","b",[{kind:"row",value:"x".repeat(20001)}],"c"));
 console.log("7 Unicode HTML rendering and injection guard assertions passed");
+
+for(const args of [["x".repeat(20001),"b",[],"c"],["a","x".repeat(20001),[],"c"],["a","b",[],"x".repeat(20001)],["a","b",[{kind:"row",label:"x".repeat(20001)}],"c"]])assert.throws(()=>officePdfHtml(...args));
