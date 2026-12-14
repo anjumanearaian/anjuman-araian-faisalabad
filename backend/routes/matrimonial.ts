@@ -609,7 +609,7 @@ router.patch("/:id/status",requireMatrimonialAdmin,validate(AdminStatusSchema),a
         if(typeof adminNote!=="string"||adminNote.trim().length<5||adminNote.trim()===String(current.adminNote||"").trim())throw caseConflict("Record new official approval remarks.");
       }
       if(!transitioned&&(verificationStatus===undefined||verificationStatus===current.verificationStatus)&&(adminNote===undefined||adminNote===current.adminNote))return {profile:current,transitioned:false};
-      await tx.matrimonial.update({where:{id},data:{status,adminNote,...(status!==undefined&&status!=="approved"?{showOnPortal:false}:{})}});
+      await tx.matrimonial.update({where:{id},data:{status,adminNote,...(status!==undefined&&(transitioned||status!=="approved")?{showOnPortal:false}:{})}});
       if(verificationStatus!==undefined)await tx.$executeRaw`UPDATE "Matrimonial" SET "verificationStatus"=${verificationStatus},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${id}`;
       await audit(req,"manager_status_updated",id,null,{status,previousStatus:current.status,paymentStatus:current.paymentStatus,verificationStatus,previousVerificationStatus:current.verificationStatus},tx);
       return {profile:await rawProfile(id,tx),transitioned};
@@ -642,14 +642,17 @@ router.put("/:id",requireMatrimonialAdmin,validateAdminEdit,async(req,res,next)=
       if((effectiveStatus==="approved"||changes.showOnPortal===true)&&!body.candidateConsent)throw caseConflict("Candidate consent must be recorded before approval/matching visibility.");
       if(changes.showOnPortal===true&&effectiveStatus!=="approved")throw caseConflict("Approve the profile before enabling it for matching.");
       if(changes.showOnPortal===true&&current.showOnPortal!==true&&(!recordedAdultSelfConsent(current)||!["identity_checked","committee_verified"].includes(current.verificationStatus)))throw caseConflict("Publication or matching visibility requires separately recorded adult candidate consent and official verification.");
+      const reviewFields=new Set(["status","isFeatured","showOnPortal","adminNote","verificationStatus"]);
+      const materialEdit=Object.keys(changes).some(k=>!reviewFields.has(k));
+      if(materialEdit&&current.status==="approved"&&effectiveStatus==="approved")throw caseConflict("Save material corrections as Pending Review before renewed review.");
+      if(materialEdit&&changes.showOnPortal===true)throw caseConflict("Save and review material corrections before separately requesting visibility.");
       const data:any={};
       for(const k of ["name","gender","age","city","education","profession","familyBackground","requirements","contact","photoUrl","paymentProofUrl","status","paymentStatus","adminNote","isFeatured","showOnPortal","relationToCandidate"] as const)if(changes[k]!==undefined)data[k]=changes[k];
       if(changes.additionalPhotos!==undefined)data.additionalPhotos=JSON.stringify((changes.additionalPhotos||[]).filter(Boolean));
       if(changes.status!==undefined&&changes.status!=="approved")data.showOnPortal=false;
       await tx.matrimonial.update({where:{id},data});
       // Quick administrative changes must not rewrite the candidate's original consent provenance.
-      const quickFields=new Set(["status","isFeatured","showOnPortal","adminNote","verificationStatus"]);
-      if(Object.keys(changes).some(k=>!quickFields.has(k)))await writeExtendedProfile(id,body,req,true,tx);
+      if(materialEdit)await writeExtendedProfile(id,body,req,true,tx);
       if(changes.verificationStatus!==undefined)await tx.$executeRaw`UPDATE "Matrimonial" SET "verificationStatus"=${changes.verificationStatus} WHERE "id"=${id}`;
       await audit(req,"manager_profile_updated",id,null,{privateIntro:body.privacyData?.privateIntro===true,shareGroup:body.privacyData?.shareGroup===true,shareInstitution:body.privacyData?.shareInstitution===true,fields:Object.keys(changes),previousVerificationStatus:current.verificationStatus,verificationStatus:changes.verificationStatus,profileCompleteness:matrimonialProfileCompleteness(body)},tx);
       return rawProfile(id,tx);
