@@ -55,6 +55,7 @@ export interface MatrimonialProfile {
   paymentStatus?: MatrimonialPaymentStatus;
   createdAt: string;
   updatedAt?: string;
+  approvalBlockers?: string[];
   adminNote?: string;
   showOnPortal?: boolean;
   isFeatured?: boolean;
@@ -145,6 +146,16 @@ export async function fetchAllMatrimonials(page: number = 1, limit: number = 10)
   return { data: (res.profiles || []).map((profile: MatrimonialProfile) => normalizeProfile(profile)), total: res.pagination?.total || 0, totalPages: res.pagination?.totalPages || 0 };
 }
 
+// GOV-02/03/09: authorized direct lookup, never scan or expose unrelated candidates.
+export async function fetchAdminMatrimonial(id: string): Promise<MatrimonialProfile> {
+  const response = await apiClient<{ profiles: MatrimonialProfile[] }>(
+    `/matrimonial?id=${encodeURIComponent(id)}`, { cache: "no-store" }
+  );
+  const profile = response.profiles?.find(p => p.id === id);
+  if (!profile) throw new Error("Candidate profile not found.");
+  return normalizeProfile(profile);
+}
+
 export async function fetchMemberDirectoryProfiles() {
   return apiClient<{
     profiles: MatrimonialProfile[];
@@ -187,11 +198,11 @@ export async function updateMyMatrimonial(id: string, data: Record<string, unkno
   return profile;
 }
 
-export async function updateMatrimonialStatus(id: string, status: MatrimonialStatus, paymentStatus?: MatrimonialPaymentStatus, adminNote?: string, verificationStatus?: string) {
-  return normalizeProfile(await apiClient<MatrimonialProfile>(`/matrimonial/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, paymentStatus, adminNote, verificationStatus }) })) as MatrimonialProfile;
+export async function updateMatrimonialStatus(id: string, status: MatrimonialStatus, paymentStatus?: MatrimonialPaymentStatus, adminNote?: string, verificationStatus?: string, expectedUpdatedAt?: string) {
+  return normalizeProfile(await apiClient<MatrimonialProfile>(`/matrimonial/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, paymentStatus, adminNote, verificationStatus, expectedUpdatedAt }) })) as MatrimonialProfile;
 }
 
-export async function updateMatrimonial(id: string, partial: Partial<MatrimonialProfile>) {
+export async function updateMatrimonial(id: string, partial: Partial<MatrimonialProfile> & { expectedUpdatedAt?: string }) {
   const payload = normalizeMatrimonialPayload(partial as Record<string, any>);
   const profile = normalizeProfile(await apiClient<MatrimonialProfile>(`/matrimonial/${id}`, { method: "PUT", body: JSON.stringify(payload) })) as MatrimonialProfile;
   if (typeof window !== "undefined" && window.location.pathname.includes("/admin/matrimonial/edit/")) emitSaved(profile, "admin");

@@ -1,0 +1,102 @@
+// GOV-03/04/09/11 MAT-APP-02: actual Express HTTP/JWT routes, synthetic DB/SMTP doubles.
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const os=require("node:os");
+const path=require("node:path");
+const esbuild=require("esbuild");
+const express=require("express");
+const jwt=require("jsonwebtoken");
+const id="00000000-0000-4000-8000-000000000001";
+const start=Date.parse("2026-12-14T00:00:00Z");
+let record, audits=[], sent=[], failAudit=false, sequence=0;
+const copy=value=>structuredClone(value);
+const reset=(patch={})=>{
+  record={id,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{},preferenceData:{},privacyData:{},...patch};
+  audits=[];sent=[];failAudit=false;sequence=0;
+};
+reset();
+const db={
+  admin:{findUnique:async({where})=>where.id==="officer-fixture"?{role:"matrimonial_manager"}:null},
+  authUser:{findUnique:async()=>({email:"synthetic@example.invalid"})},
+  matrimonial:{update:async({where,data})=>{
+    assert.equal(where.id,id);
+    for(const [k,v] of Object.entries(data))if(v!==undefined)record[k]=v;
+    record.updatedAt=new Date(start+(++sequence)*1000);
+    return copy(record);
+  }},
+  $queryRaw:async(strings,...args)=>{
+    const sql=strings.join("?");
+    if(sql.includes('SELECT * FROM "Matrimonial" WHERE "id"='))return args[0]===id?[copy(record)]:[];
+    throw new Error("Unexpected synthetic query");
+  },
+  $executeRaw:async(strings,...args)=>{
+    const sql=strings.join("?");
+    if(sql.includes('INSERT INTO "MatrimonialAuditLog"')){
+      if(failAudit)throw new Error("Synthetic audit failure");
+      audits.push(args);return 1;
+    }
+    if(sql.includes('SET "verificationStatus"=')){record.verificationStatus=args[0];record.updatedAt=new Date(start+(++sequence)*1000);return 1;}
+    throw new Error("Unexpected synthetic write");
+  },
+  $transaction:async fn=>{
+    const previous=copy(record),log=copy(audits);
+    try{return await fn(db)}catch(e){record=previous;audits=log;throw e;}
+  }
+};
+global.__matDb=db;
+global.__matMail={MASTER_EMAIL:"office@example.invalid",emailConfigured:()=>true,emailFrame:(_,body)=>body,sendEmail:async(...args)=>{sent.push(args);return {sent:true}}};
+process.env.JWT_SECRET="synthetic-admin-http-regression-only";
+const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>jwt.sign({id:actor,role},process.env.JWT_SECRET,{expiresIn});
+(async()=>{
+  const bundle=path.join(process.cwd(),"tests","matrimonial-admin-http-test-bundle.cjs");
+  let server;
+  try{
+    await esbuild.build({entryPoints:["backend/routes/matrimonial.ts"],outfile:bundle,bundle:true,platform:"node",packages:"external",plugins:[{
+      name:"isolated-matrimonial-services",setup(build){
+        build.onResolve({filter:/\/(prisma|email)$/},args=>({path:args.path,namespace:"mat-double"}));
+        build.onLoad({filter:/.*/,namespace:"mat-double"},args=>({contents:args.path.endsWith("prisma")?"export default globalThis.__matDb; export const prisma=globalThis.__matDb;":"export const {MASTER_EMAIL,emailConfigured,emailFrame,sendEmail}=globalThis.__matMail;"}));
+      }
+    }]});
+    const app=express();app.use(express.json());app.use("/api/matrimonial",require(bundle).default);
+    app.use((err,req,res,next)=>res.status(err.status||500).json({error:"Synthetic request failed"}));
+    server=app.listen(0,"127.0.0.1");await new Promise(resolve=>server.once("listening",resolve));
+    const base="http://127.0.0.1:"+server.address().port+"/api/matrimonial";
+    let passed=0;
+    const eq=(a,b)=>{assert.deepEqual(a,b);passed++};
+    const request=async(method,route,body,auth=token())=>{
+      const headers={"Content-Type":"application/json"};
+      if(auth)headers.Authorization="Bearer "+auth;
+      const response=await fetch(base+route,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
+      return {status:response.status,data:await response.json(),cache:response.headers.get("cache-control")};
+    };
+    const decide=(body={},auth=token())=>request("PATCH","/"+id+"/status",{status:"approved",expectedUpdatedAt:record.updatedAt.toISOString(),adminNote:"Synthetic official review completed",...body},auth);
+    eq((await request("GET","?id="+id,undefined,"")).status,401);
+    eq((await request("GET","?id="+id,undefined,token("member","fixture-member"))).status,403);
+    eq((await request("GET","?id="+id,undefined,token("matrimonial_manager","revoked"))).status,403);
+    const loaded=await request("GET","?id="+id);eq(loaded.status,200);eq(loaded.data.profiles[0].approvalBlockers,[]);eq(loaded.cache,"private, no-store");
+    eq((await request("GET","?id=missing")).status,404);
+    eq((await decide({},token("finance_secretary"))).status,403);
+    eq((await decide({},token("matrimonial_manager","officer-fixture",-1))).status,401);
+    eq((await decide({expectedUpdatedAt:"2000-01-01T00:00:00Z"})).status,409);
+    eq((await decide({expectedUpdatedAt:undefined})).status,409);
+    eq((await decide({adminNote:""})).status,409);
+    eq((await decide({paymentStatus:"received"})).status,409);
+    reset({candidateConsent:false});eq((await decide()).status,409);
+    reset({applicationSource:"admin_manual"});eq((await decide()).status,409);
+    reset({verificationStatus:"pending"});eq((await decide()).status,409);
+    reset({paymentStatus:"pending"});eq((await decide()).status,409);
+    reset({isActive:false});eq((await decide()).status,409);
+    reset({age:"17"});eq((await decide()).status,409);
+    reset();eq((await request("PUT","/"+id,{status:"approved",expectedUpdatedAt:record.updatedAt.toISOString()})).status,409);
+    const saved=await request("PUT","/"+id,{adminNote:"Changed internal note",expectedUpdatedAt:record.updatedAt.toISOString()});
+    eq(saved.status,200);eq(record.status,"pending");eq(record.paymentStatus,"verified");eq(record.candidateConsent,true);eq(record.applicationSource,"self_service");
+    reset({showOnPortal:true});failAudit=true;eq((await decide()).status,500);eq(record.status,"pending");eq(sent.length,0);eq(audits.length,0);
+    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,false);eq(audits.length,1);eq(sent.length,2);
+    const replay=await decide();eq(replay.status,200);eq(audits.length,1);eq(sent.length,2);
+    eq((await request("GET","?id="+id)).data.profiles[0].status,"approved");
+    console.log("PASS: "+passed+" matrimonial administrative HTTP assertions (real router/JWT; mock DB/SMTP; not production acceptance).");
+  }finally{
+    if(server)await new Promise(resolve=>server.close(resolve));
+    if(fs.existsSync(bundle))fs.unlinkSync(bundle);
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});

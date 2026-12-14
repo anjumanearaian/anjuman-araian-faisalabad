@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CheckCircle, FileCheck2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
-import { createMatrimonialAdmin, fetchAllMatrimonials, MatrimonialProfile, updateMatrimonial } from "../lib/matrimonialStore";
+import { createMatrimonialAdmin, fetchAdminMatrimonial, MatrimonialProfile, updateMatrimonial, updateMatrimonialStatus } from "../lib/matrimonialStore";
 import { uploadFile } from "../lib/upload";
 import { LegalAssistanceRequest } from "../components/matrimonial/LegalAssistanceRequest";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
@@ -64,7 +64,7 @@ function fromProfile(p:MatrimonialProfile):State {
     photoUrl:p.photoUrl||"", additionalPhotos:p.additionalPhotos||[], paymentProofUrl:p.paymentProofUrl||"", status:(p.status as any)||"pending", paymentStatus:p.paymentStatus||"pending", showOnPortal:Boolean(p.showOnPortal), isFeatured:Boolean(p.isFeatured), adminNote:p.adminNote||"", verificationStatus:p.verificationStatus||"unverified",
     ageMin:q.age?.min?String(q.age.min):"", ageMax:q.age?.max?String(q.age.max):"", ageImportance:q.age?.importance||"must", heightMin:q.height?.min?String(q.height.min):"", heightMax:q.height?.max?String(q.height.max):"", heightImportance:q.height?.importance||"nice to have",
     educationPref:fromLayer(q.education), professionPref:fromLayer(q.profession), countryPref:fromLayer(q.country), cityPref:fromLayer(q.city), maritalPref:fromLayer(q.maritalStatus), familyPref:fromLayer(q.familySetup), residencePref:fromLayer(q.residenceStatus), relocationPref:fromLayer(q.relocation), incomeMinimum:q.income?.minimum?String(q.income.minimum):"", incomeImportance:q.income?.importance||"preferred", partnerNotes:q.notes||"",
-    shareAgeRange:v.shareAgeRange===true,shareGroup:v.shareGroup===true,shareInstitution:v.shareInstitution===true,privateIntro:v.privateIntro===true, household:q.household||{}, photoVisibility:v.photoVisibility||"mutual_interest", contactVisibility:v.contactVisibility||"mutual_interest", broadLocation:v.broadLocation!==false, showHeight:v.showHeight!==false,
+    shareAgeRange:v.shareAgeRange===true,shareGroup:v.shareGroup===true,shareInstitution:v.shareInstitution===true,privateIntro:v.privateIntro===true, household:q.household||{}, photoVisibility:v.photoVisibility||"admin_only", contactVisibility:v.contactVisibility||"admin_only", broadLocation:v.broadLocation===true, showHeight:v.showHeight===true,
   };
 }
 
@@ -76,7 +76,9 @@ export function AdminMatrimonialProfilePage() {
   const navigate = useNavigate();
   const [form,setForm] = useState<State>(()=>blank());
   const [loading,setLoading] = useState(editing);
+  const [loadedProfile,setLoadedProfile] = useState<MatrimonialProfile|null>(null);
   const [saving,setSaving] = useState(false);
+  const [approvalNote,setApprovalNote] = useState("");
   const [uploading,setUploading] = useState<Record<string,boolean>>({});
   const [error,setError] = useState("");
   const [success,setSuccess] = useState("");
@@ -84,17 +86,22 @@ export function AdminMatrimonialProfilePage() {
   const readiness = useMemo(() => calculateMatrimonialReadiness(form as any), [form]);
 
   useEffect(() => {
-    if (!editing || !id || !isAdmin) return;
+    let live = true;
+    setLoadedProfile(null); setError(""); setSuccess(""); setApprovalNote("");
+    if (!editing || !id || !isAdmin || !allowed) {
+      setForm(blank()); setLoading(false);
+      return;
+    }
+    setLoading(true);
     (async () => {
       try {
-        const all = await fetchAllMatrimonials(1,100);
-        const p = all.data.find((x) => x.id === id);
-        if (!p) throw new Error("Candidate profile not found.");
-        setForm(fromProfile(p));
-      } catch (e:any) { setError(e?.message || "Could not load candidate profile."); }
-      finally { setLoading(false); }
+        const p = await fetchAdminMatrimonial(id);
+        if (live) { setLoadedProfile(p); setForm(fromProfile(p)); }
+      } catch (e:any) { if (live) setError(e?.message || "Could not load candidate profile."); }
+      finally { if (live) setLoading(false); }
     })();
-  }, [id,isAdmin,editing]);
+    return () => { live=false; };
+  }, [id,isAdmin,allowed,editing]);
 
   if (!isAdmin || !allowed) return <Navigate to="/admin" replace/>;
 
@@ -111,10 +118,13 @@ export function AdminMatrimonialProfilePage() {
 
   const save = async(e:React.FormEvent) => {
     e.preventDefault();
+    setSuccess("");
+    if (editing && (!loadedProfile?.updatedAt || loadedProfile.id !== id)) { setError("Candidate record is not loaded. Reopen the record before saving."); return; }
     if (!form.name.trim() || !form.age || !form.city.trim() || !form.education || !form.profession || !form.contact.trim()) { setError("Name, age, city, education, profession and private contact are required."); return; }
     if (form.status === "approved" && !form.candidateConsent) { setError("Record candidate/guardian consent before approval."); return; }
-    if (form.status === "approved" && !form.paymentProofUrl) { setError("An approved profile needs a payment receipt/proof so Accounts can verify the fee."); return; }
+    // Finance clearance is authoritative; never require a duplicate upload on an already cleared case.
     if (form.showOnPortal && form.status !== "approved") { setError("Approve the profile before enabling matching visibility."); return; }
+    if (form.status === "approved" && loadedProfile?.status!=="approved") { setError("Use the separate approval action for a saved profile."); return; }
     if(form.privateIntro&&(!form.candidateConsent||Number(form.age)<18||form.contactVisibility!=="mutual_interest")){setError("Private introductions require adult consent and mutual contact privacy.");return;}
     const cleared = ["received", "verified"].includes(form.paymentStatus);
     if (form.status === "approved" && !cleared) {
@@ -125,12 +135,14 @@ export function AdminMatrimonialProfilePage() {
       ? "submitted" : form.paymentStatus;
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
+      ...(loadedProfile?.profileData||{}),
       familySetup:form.familySetup, sect:form.sect, languages:split(form.languages), hobbies:form.hobbies, familyNotes:form.familyNotes, relocation:form.relocation,
       marriageTimeline:timelineLabel(form.timelineValue,form.timelineUnit,form.timelineFlexibility), marriageTimelineValue:Number(form.timelineValue||0)||undefined, marriageTimelineUnit:form.timelineUnit, marriageTimelineDays:timelineDays||undefined, marriageTimelineFlexibility:form.timelineFlexibility,
       behavior:form.behaviorAnswers,
       employmentType:form.employmentType, employerType:form.employerType, incomeBand:form.incomeBand, nationality:form.nationality, residenceStatus:form.residenceStatus,
     };
     const preferenceData = {
+      ...(loadedProfile?.preferenceData||{}),
       age:{min:Number(form.ageMin||0)||undefined,max:Number(form.ageMax||0)||undefined,importance:form.ageImportance}, height:{min:Number(form.heightMin||0)||undefined,max:Number(form.heightMax||0)||undefined,importance:form.heightImportance},
       education:layerObj(form.educationPref), profession:layerObj(form.professionPref), country:layerObj(form.countryPref), city:layerObj(form.cityPref), maritalStatus:layerObj(form.maritalPref), familySetup:layerObj(form.familyPref), residenceStatus:layerObj(form.residencePref), relocation:layerObj(form.relocationPref),
       income:{minimum:Number(form.incomeMinimum||0)||undefined,importance:form.incomeImportance}, notes:form.partnerNotes, household:form.household,
@@ -140,12 +152,33 @@ export function AdminMatrimonialProfilePage() {
       country:form.country, province:form.province, city:form.city, nationality:form.nationality, residenceStatus:form.residenceStatus, education:form.education, profession:form.profession, employmentType:form.employmentType, employerType:form.employerType, incomeBand:form.incomeBand, currency:form.currency, contact:form.contact.trim(),
       familyBackground:[`Family setup: ${form.familySetup||"Not specified"}`,form.familyNotes].filter(Boolean).join(" | "), requirements:[`Age: ${form.ageMin||"Any"}-${form.ageMax||"Any"}`,form.partnerNotes].filter(Boolean).join(" | "),
       legalAssistanceRequested:form.legalAssistanceRequested,
-      profileData, preferenceData, privacyData:{shareAgeRange:form.shareAgeRange,shareGroup:form.shareGroup,shareInstitution:form.shareInstitution,privateIntro:form.privateIntro,profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
+      profileData, preferenceData, privacyData:{...(loadedProfile?.privacyData||{}),shareAgeRange:form.shareAgeRange,shareGroup:form.shareGroup,shareInstitution:form.shareInstitution,privateIntro:form.privateIntro,profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
       photoUrl:form.photoUrl||undefined, paymentProofUrl:form.paymentProofUrl||undefined, additionalPhotos:form.additionalPhotos, status:form.status, paymentStatus, showOnPortal:form.showOnPortal, isFeatured:form.isFeatured, adminNote:form.adminNote, verificationStatus:form.verificationStatus, applicationSource:"admin_manual",
     };
     setSaving(true); setError("");
     try {
-      if (editing && id) { await updateMatrimonial(id,payload); setSuccess("Candidate profile updated and audit trail recorded."); }
+      if (editing && id) {
+        const original=fromProfile(loadedProfile!);
+        const changed=(Object.keys(form) as (keyof State)[]).filter(key=>JSON.stringify(form[key])!==JSON.stringify(original[key]));
+        const reviewFields=new Set<keyof State>(["status","adminNote","verificationStatus","showOnPortal","isFeatured"]);
+        // A note, status or verification edit must not rewrite the entire candidate profile
+        // or replace a candidate's existing consent provenance with an office assertion.
+        const reviewOnly=changed.every(key=>reviewFields.has(key));
+        if(!changed.length){setSuccess("No changes to save.");return;}
+        if(!reviewOnly&&loadedProfile?.status==="approved"&&form.status==="approved"){
+          throw new Error("Save material profile corrections as Pending Review and obtain any required renewed candidate consent before approval.");
+        }
+        const request=reviewOnly?Object.fromEntries(changed.map(key=>[key,form[key]])):payload;
+        await updateMatrimonial(id,{...request,expectedUpdatedAt:loadedProfile?.updatedAt});
+        let confirmed:MatrimonialProfile;
+        try { confirmed=await fetchAdminMatrimonial(id); }
+        catch { setLoadedProfile(null); throw new Error("Save was accepted but the stored record could not be reloaded. Reopen the candidate before making another change."); }
+        setLoadedProfile(confirmed); setForm(fromProfile(confirmed));
+        if (confirmed.status!==payload.status || confirmed.showOnPortal!==payload.showOnPortal || confirmed.verificationStatus!==payload.verificationStatus) {
+          throw new Error("The stored status differs from the requested status. Review the latest record before proceeding.");
+        }
+        setSuccess("Candidate profile saved and stored status confirmed.");
+      }
       else { const created = await createMatrimonialAdmin({...payload,approvedMemberNo:form.approvedMemberNo?.trim()||undefined}); setSuccess(`Candidate profile created: ${created.profileCode}`); }
       sessionStorage.removeItem("araian_admin_matrimonial_draft");
       window.scrollTo({top:0,behavior:"smooth"});
@@ -153,12 +186,52 @@ export function AdminMatrimonialProfilePage() {
     finally { setSaving(false); }
   };
 
+  const unsaved=Boolean(loadedProfile && JSON.stringify(form)!==JSON.stringify(fromProfile(loadedProfile)));
+  const approveStored = async () => {
+    if (!id || !loadedProfile?.updatedAt || loadedProfile.id!==id || saving || unsaved ||
+        !Array.isArray(loadedProfile.approvalBlockers) || loadedProfile.approvalBlockers.length || approvalNote.trim().length<5) return;
+    if (!window.confirm("Record an administrative approval of this saved record? This does not authorize publication.")) return;
+    setSaving(true); setError(""); setSuccess("");
+    try {
+      await updateMatrimonialStatus(id,"approved",undefined,approvalNote.trim(),undefined,loadedProfile.updatedAt);
+      const confirmed=await fetchAdminMatrimonial(id).catch(()=>null);
+      if(!confirmed){setLoadedProfile(null);throw new Error("Approval response received, but the stored record could not be reloaded. Reopen before taking further action.");}
+      setLoadedProfile(confirmed);setForm(fromProfile(confirmed));
+      if(confirmed.status!=="approved")throw new Error("Approval has not been confirmed by stored status.");
+      setApprovalNote("");setSuccess("Administrative approval saved and confirmed. Publication permissions remain separate.");
+    }catch(e:any){setError(e?.message||"Approval could not be verified.");}
+    finally{setSaving(false);}
+  };
+
   if (loading) return <div style={{minHeight:"100vh",display:"grid",placeItems:"center",background:"#f8f5ef",color:"#666"}}><Loader2 className="spin"/> Loading candidate profile...</div>;
+
+  if (editing && loadedProfile?.id !== id) return <div style={{maxWidth:760,margin:"30px auto",padding:20}}><div role="alert" style={errorBox}>{error || "Candidate record unavailable. Reopen the record."}</div><Link to="/admin/matrimonial" style={secondary}>Return to Registry</Link></div>;
 
   return <div style={{minHeight:"100vh",background:"#f8f5ef",padding:"26px 20px 65px",fontFamily:"Lato, sans-serif"}}><div style={{maxWidth:980,margin:"0 auto"}}>
     <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:18}}><div><h1 style={{color:GREEN,fontFamily:"'Playfair Display', serif",margin:0}}>{editing?"Edit Candidate Profile":"Add Client / Candidate"}</h1><p style={{margin:"5px 0 0",color:"#666",fontSize:12}}>Private manager form with structured matching, behavior and consent controls.</p></div><Link to="/admin/matrimonial" style={{color:GREEN,textDecoration:"none",fontWeight:800,fontSize:12,display:"inline-flex",gap:5,alignItems:"center"}}><ArrowLeft size={14}/>Matrimonial Control Center</Link></div>
     {id&&<Link to={`/admin/matrimonial/print/${id}`} style={{display:"block",padding:12,color:GREEN,fontWeight:700}}>Office file · CNIC and confidential documents</Link>}
     {id&&<FamilySummary id={id}/>}
+    <section aria-label="Stored approval status" style={{...card,marginBottom:14}}>
+      <h2 style={{fontSize:18,color:GREEN,marginTop:0}}>Approval status · منظوری کی صورت حال</h2>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
+        <div><strong>Profile status</strong><br/>{loadedProfile?.status||"pending"}</div>
+        <div><strong>Finance status</strong><br/>{loadedProfile?.paymentStatus||"pending"}</div>
+        <div><strong>Verification</strong><br/>{loadedProfile?.verificationStatus||"unverified"}</div>
+        <div><strong>Consent record</strong><br/>{loadedProfile?.candidateConsent?"Recorded; independent review required":"Not recorded"}</div>
+      </div>
+      <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. <Link to="/admin/finance">Finance review</Link></p>
+      {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
+        <h3 style={{fontSize:15,color:GREEN}}>Review and approve saved record</h3>
+        {Array.isArray(loadedProfile.approvalBlockers) ? (loadedProfile.approvalBlockers.length
+          ? <ul style={{paddingInlineStart:20,lineHeight:1.6}}>{loadedProfile.approvalBlockers.map((reason)=><li key={reason}>{reason}</li>)}</ul>
+          : <p>Stored preliminary checks passed. Authorized officer review is still required.</p>)
+          : <p>Approval checks unavailable. Reopen the record before continuing.</p>}
+        {unsaved&&<p role="status">Save and review the changes first.</p>}
+        <label style={lbl} htmlFor="officialApprovalNote">Official decision remarks</label>
+        <textarea id="officialApprovalNote" rows={2} maxLength={1500} style={input} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
+        <button type="button" style={{...primary,minHeight:44,marginTop:8}} disabled={saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5} onClick={()=>void approveStored()}>Approve saved record · منظوری</button>
+      </div>}
+    </section>
     <ReadinessPanel readiness={readiness} title="Candidate Profile & Match Readiness"/>
     {error&&<div style={errorBox}>{error}</div>}{success&&<div style={successBox}><CheckCircle size={14} style={{verticalAlign:"-2px",marginRight:5}}/>{success}<div style={{marginTop:8}}><button onClick={()=>navigate("/admin/matrimonial")} style={secondary}>Return to Registry</button></div></div>}
     <form className="admin-mat-form" onSubmit={save} style={card}>
@@ -176,7 +249,7 @@ export function AdminMatrimonialProfilePage() {
       </div>
 
       <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
-      <Section title="Location, Education & Career"/><div className="admin-mat-grid" style={grid}>
+      <details style={details}><summary style={summary}>Location, Education & Career · مقام، تعلیم اور پیشہ</summary><div className="admin-mat-grid" style={grid}>
         <F label="Country"><select style={input} value={form.country} onChange={e=>set("country",e.target.value)}>{COUNTRIES.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Province / State">{form.country==="Pakistan"?<select style={input} value={form.province} onChange={e=>set("province",e.target.value)}>{PROVINCES.map(x=><option key={x}>{x}</option>)}</select>:<input style={input} value={form.province} onChange={e=>set("province",e.target.value)}/>}</F>
         <F label="City *">{form.country==="Pakistan"&&cities.length?<select style={input} value={form.city} onChange={e=>set("city",e.target.value)}>{cities.map(x=><option key={x}>{x}</option>)}</select>:<input style={input} value={form.city} onChange={e=>set("city",e.target.value)}/>}</F>
@@ -190,7 +263,8 @@ export function AdminMatrimonialProfilePage() {
         <F label="Currency"><select style={input} value={form.currency} onChange={e=>set("currency",e.target.value)}>{["PKR","AED","SAR","QAR","OMR","BHD","KWD","GBP","USD","CAD","AUD","EUR"].map(x=><option key={x}>{x}</option>)}</select></F>
       </div>
 
-      <Section title="Family, Lifestyle & Compatibility"/><div className="admin-mat-grid" style={grid}>
+      </details>
+      <details style={details}><summary style={summary}>Family, Lifestyle & Compatibility · خاندان اور اضافی معلومات</summary><div className="admin-mat-grid" style={grid}>
         <F label="Family Setup"><select style={input} value={form.familySetup} onChange={e=>set("familySetup",e.target.value)}><option value="">Select</option>{FAMILY_SETUP_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Sect (optional)"><select style={input} value={form.sect} onChange={e=>set("sect",e.target.value)}>{SECT_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Languages"><input style={input} placeholder="Urdu, Punjabi, English" value={form.languages} onChange={e=>set("languages",e.target.value)}/></F>
@@ -201,7 +275,8 @@ export function AdminMatrimonialProfilePage() {
       </div>
       <div style={{marginTop:10}}><BehaviorQuestionnaire answers={form.behaviorAnswers} onChange={setBehavior} compact/></div>
 
-      <Section title="Layered Partner Preferences"/><div className="admin-mat-grid" style={grid}>
+      </details>
+      <details style={details}><summary style={summary}>Partner Preferences · ترجیحات</summary><div className="admin-mat-grid" style={grid}>
         <Range title="Age" min={form.ageMin} max={form.ageMax} importance={form.ageImportance} onMin={(v:string)=>set("ageMin",v)} onMax={(v:string)=>set("ageMax",v)} onImp={(v:string)=>set("ageImportance",v)}/>
         <Range title="Height cm" min={form.heightMin} max={form.heightMax} importance={form.heightImportance} onMin={(v:string)=>set("heightMin",v)} onMax={(v:string)=>set("heightMax",v)} onImp={(v:string)=>set("heightImportance",v)}/>
       </div>
@@ -209,12 +284,14 @@ export function AdminMatrimonialProfilePage() {
       <details style={details}><summary style={summary}>More match criteria · مزید میچنگ شرائط</summary><LayerField title="Marital Status" value={form.maritalPref} onChange={(c,v)=>setLayer("maritalPref",c,v)}/><LayerField title="Family Setup" value={form.familyPref} onChange={(c,v)=>setLayer("familyPref",c,v)}/><LayerField title="Residence" value={form.residencePref} onChange={(c,v)=>setLayer("residencePref",c,v)}/><LayerField title="Relocation" value={form.relocationPref} onChange={(c,v)=>setLayer("relocationPref",c,v)}/><div className="admin-mat-grid" style={grid}><F label="Minimum Monthly Income"><input style={input} value={form.incomeMinimum} onChange={e=>set("incomeMinimum",e.target.value.replace(/[^0-9]/g,""))}/></F><F label="Income Importance"><select style={input} value={form.incomeImportance} onChange={e=>set("incomeImportance",e.target.value)}>{IMPORTANCE_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F></div></details>
       <F label="Other Partner Expectations"><textarea rows={3} style={input} value={form.partnerNotes} onChange={e=>set("partnerNotes",e.target.value)}/></F>
 
-      <Section title="Optional family details • صرف داخلی ریکارڈ"/>
+      </details>
+      <details style={details}><summary style={summary}>Optional family details · صرف داخلی ریکارڈ</summary>
       <div className="admin-mat-grid" style={grid}>
         {["Home district / آبائی ضلع","Degree & specialisation","Father’s occupation","Mother’s occupation","Brothers","Sisters","Married siblings","Work after marriage","Children or dependants (no names)"].map(label=>
           <F key={label} label={label}><input style={input} maxLength={100} value={form.household[label]||""} onChange={e=>set("household",{...form.household,[label]:e.target.value})}/></F>)}
       </div>
-      <Section title="Private email introductions • نجی تعارف"/>
+      </details>
+      <details style={details}><summary style={summary}>Privacy & permissions · رازداری اور اجازت</summary>
       <label style={{display:"block",padding:14,background:"#eff7f2",marginBottom:12}}>
         <input type="checkbox" checked={form.privateIntro} onChange={e=>set("privateIntro",e.target.checked)}/> Record permission for automatic invitations between verified, linked adult profiles. Both sides must opt in. The desk receives status alerts only. No automatic name, phone or photo release.
         <div lang="ur" dir="rtl">امیدوار کی اجازت کے بعد منتخب کریں۔ ای میل کا پتہ ہر رشتے کے لیے دونوں کی الگ اجازت کے بعد نظر آئے گا۔ نجی نوٹ میں شناختی معلومات نہ لکھیں۔</div>
@@ -223,12 +300,13 @@ export function AdminMatrimonialProfilePage() {
       <label><input type="checkbox" checked={form.shareGroup} onChange={e=>set("shareGroup",e.target.checked)}/> WhatsApp groups · واٹس ایپ گروپس</label><br/>
       <label><input type="checkbox" checked={form.shareInstitution} onChange={e=>set("shareInstitution",e.target.checked)}/> Institutions · ادارے</label>
       <br/><label><input type="checkbox" checked={form.shareAgeRange} onChange={e=>set("shareAgeRange",e.target.checked)}/> Include preferred age range · مطلوبہ عمر کی اشاعت کی اجازت</label>
+      </details>
       <Section title="Privacy, Media & Approval"/><div className="admin-mat-grid" style={grid}>
         <F label="Photo Privacy"><select style={input} value={form.photoVisibility} onChange={e=>set("photoVisibility",e.target.value)}>{PHOTO_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
         <F label="Contact Privacy"><select style={input} value={form.contactVisibility} onChange={e=>set("contactVisibility",e.target.value)}>{CONTACT_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
         <UploadBox title="Candidate Photo" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} image/>
         <UploadBox title="Payment Receipt / Proof" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
-        <F label="Profile Status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></F>
+        <F label="Profile Status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review</option><option value="approved" disabled={loadedProfile?.status!=="approved"}>Approved (separate review)</option><option value="rejected">Rejected</option></select></F>
         <F label="Verification"><select style={input} value={form.verificationStatus} onChange={e=>set("verificationStatus",e.target.value)}>{!["unverified","pending","identity_checked","committee_verified","unable_to_verify","rejected"].includes(form.verificationStatus)&&<option value={form.verificationStatus}>Historical: {form.verificationStatus}</option>}<option value="unverified">Unverified · غیر تصدیق شدہ</option><option value="pending">Under Verification · زیر تصدیق</option><option value="identity_checked">Identity Checked</option><option value="committee_verified">Committee Verified</option><option value="unable_to_verify">Unable to Verify</option><option value="rejected">Rejected</option></select></F>
         <label style={checkBox}><input type="checkbox" checked={form.showOnPortal} onChange={e=>set("showOnPortal",e.target.checked)}/><span><strong>Enable for private matching</strong><br/><small>Never means public name/photo display.</small></span></label>
         <label style={checkBox}><input type="checkbox" checked={form.isFeatured} onChange={e=>set("isFeatured",e.target.checked)}/><span><strong>Priority / Featured</strong><br/><small>Used only in private ranking.</small></span></label>
@@ -237,7 +315,7 @@ export function AdminMatrimonialProfilePage() {
       <p>شناختی کارڈ صرف پروفائل محفوظ کرنے کے بعد Office File میں جمع کریں۔</p>
       <MultiImageUpload label="Private Supporting Documents / Additional Photos" images={form.additionalPhotos} onChange={imgs=>set("additionalPhotos",imgs)}/>
       <div style={{background:"#eef6ff",border:"1px solid #cfe4fb",borderRadius:9,padding:11,color:"#315f7d",fontSize:11,lineHeight:1.7,marginTop:16}}><ShieldCheck size={13} style={{verticalAlign:"-2px",marginRight:4}}/>Timeline and behavior answers improve matching but do not replace family judgment, verification or consent. Finance payment verification remains separate.</div>
-      <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:20}}><Link to="/admin/matrimonial" style={{...secondary,textDecoration:"none"}}>Cancel</Link><button type="submit" disabled={saving||Object.values(uploading).some(Boolean)} style={{...primary,opacity:saving?.6:1}}>{saving?<><Loader2 size={13} className="spin"/>Saving...</>:<><Save size={13}/>Save Candidate Profile</>}</button></div>
+      <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:20,flexWrap:"wrap"}}><Link to="/admin/matrimonial" style={{...secondary,textDecoration:"none"}}>Cancel</Link><button type="submit" disabled={saving||Object.values(uploading).some(Boolean)} style={{...primary,opacity:saving?.6:1}}>{saving?<><Loader2 size={13} className="spin"/>Saving...</>:<><Save size={13}/>Save Candidate Profile</>}</button></div>
     </form>
   </div><style>{`@keyframes spin{to{transform:rotate(360deg)}}.spin{animation:spin .9s linear infinite}@media(max-width:760px){.admin-mat-grid,.layer-grid,.timeline-grid,.readiness-grid{grid-template-columns:1fr!important}.admin-mat-grid>[style*="span 2"]{grid-column:span 1!important}.admin-mat-form{padding:16px!important}.admin-mat-form input,.admin-mat-form select,.admin-mat-form textarea{font-size:16px!important;min-height:44px!important}.admin-mat-form label,.admin-mat-form strong,.admin-mat-form small,.admin-mat-form summary{font-size:13px!important;line-height:1.5!important}.admin-mat-form button,.admin-mat-form a{font-size:14px!important;min-height:44px!important}.admin-mat-form h3{font-size:19px!important}.admin-mat-form [style*="width:160"]{width:100%!important}}`}</style></div>;
 }

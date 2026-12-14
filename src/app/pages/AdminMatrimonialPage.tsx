@@ -40,7 +40,7 @@ export function AdminMatrimonialPage(){
   if(!isAdmin)return <Navigate to="/admin" replace/>;
   if(!allowed)return <Navigate to="/admin" replace/>;
 
-  const quick=async(p:MatrimonialProfile,changes:Partial<MatrimonialProfile>)=>{setError("");setSuccess("");try{await updateMatrimonial(p.id,changes);setSuccess(`${p.profileCode} updated.`);await load();}catch(e:any){setError(e?.message||"Update could not be saved.");}};
+  const quick=async(p:MatrimonialProfile,changes:Partial<MatrimonialProfile>)=>{setError("");setSuccess("");try{if(!p.updatedAt)throw new Error("Refresh the registry before making a change.");const updated=await updateMatrimonial(p.id,{...changes,expectedUpdatedAt:p.updatedAt});if(updated.id!==p.id)throw new Error("Updated record could not be confirmed.");setProfiles(previous=>previous.map(row=>row.id===updated.id?updated:row));setSuccess(`${p.profileCode} saved. Refresh to review the latest registry.`);}catch(e:any){setError(e?.message||"Update could not be saved.");}};
   const openAudit=async(p:MatrimonialProfile)=>{setAuditFor(p);setAuditRows([]);setAuditLoading(true);setError("");try{setAuditRows(await fetchMatrimonialAudit(p.id));}catch(e:any){setError(e?.message||"Audit history could not be loaded.");}finally{setAuditLoading(false);}};
   const review=async(r:any,action:"forward"|"reject"|"close")=>{setReviewing(r.id);setError("");setSuccess("");try{await adminReviewMatchRequest(r.id,action);setSuccess(action==="forward"?"Interest forwarded for candidate/guardian consent.":action==="reject"?"Interest rejected.":"Interest closed.");await load();}catch(e:any){setError(e?.message||"Request could not be updated.");}finally{setReviewing(null);}};
 

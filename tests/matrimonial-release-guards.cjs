@@ -26,3 +26,26 @@ assert.ok(fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8").includes(
 
 assert.ok(finance.includes('proof?.category!=="finance-payment-proof"'));
 assert.ok(fs.readFileSync("src/app/pages/CaseReport.tsx","utf8").includes("matrimonialCaseId="));
+
+// MAT-APP-02: synthetic adult stored-record prerequisites. No live records.
+const {sameCandidateRevision,storedApprovalBlockers}=require("../backend/dist/lib/matrimonialReleaseGuards.js");
+const revision="2026-12-14T00:00:00.123Z";
+assert.equal(sameCandidateRevision(revision,new Date(revision)),true);
+assert.equal(sameCandidateRevision(revision,"2026-12-14T00:00:00.124Z"),false);
+assert.equal(sameCandidateRevision(undefined,new Date(revision)),false);
+assert.equal(sameCandidateRevision("invalid",revision),false);
+assert.equal(sameCandidateRevision(revision,null),false);
+const stored={isActive:true,verificationStatus:"identity_checked",paymentStatus:"verified",name:"Synthetic adult",city:"Test city",education:"Test education",profession:"Test profession",contact:"03000000000"};
+assert.deepEqual(storedApprovalBlockers(stored,true),[]);
+assert.ok(storedApprovalBlockers(stored,false).some(x=>x.includes("self-consent")));
+assert.ok(storedApprovalBlockers({...stored,paymentStatus:"pending"},true).some(x=>x.includes("finance clearance")));
+assert.ok(storedApprovalBlockers({...stored,verificationStatus:"pending"},true).some(x=>x.includes("identity verification")));
+assert.ok(storedApprovalBlockers({...stored,isActive:false},true).some(x=>x.includes("Active candidate")));
+assert.ok(storedApprovalBlockers({...stored,contact:""},true).some(x=>x.includes("private contact")));
+assert.deepEqual(storedApprovalBlockers({...stored,optionalFamilyDetails:undefined},true),[]);
+assert.deepEqual(storedApprovalBlockers({...stored,paymentStatus:"received"},true),[]);
+assert.ok(storedApprovalBlockers({...stored,paymentStatus:"waived"},true).length>0);
+console.log("14 stored approval and revision assertions passed (preliminary prerequisites only)");
+
+// Run real HTTP/JWT regression using isolated DB/SMTP doubles.
+require("node:child_process").execFileSync(process.execPath,["tests/matrimonial-admin-http.cjs"],{stdio:"inherit"});
