@@ -13,6 +13,7 @@ on:
       - 'tests/issue68-completion.cjs'
       - 'scripts/office-db-preflight.cjs'
       - 'tests/office-db-preflight.cjs'
+      - 'tests/office-evidence-case-review-isolated.sql'
       - 'tests/member-legacy-payment.cjs'
       - 'tests/member-legacy-payment-isolated.sql'
       - 'tests/issue68-card-browser.cjs'
@@ -73,6 +74,12 @@ jobs:
         env:
           PGPASSWORD: fixture-only-password
         run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/profile-reminder-ledger-isolated.sql
+      - name: Rehearse existing office schema migrations in disposable PostgreSQL
+        env:
+          PGPASSWORD: fixture-only-password
+        run: |
+          createdb -h localhost -U postgres office_schema_fixture
+          psql -h localhost -U postgres -d office_schema_fixture -v ON_ERROR_STOP=1 -f tests/office-evidence-case-review-isolated.sql
       - name: Execute historical payment migration and guard tests in disposable PostgreSQL
         env:
           PGPASSWORD: fixture-only-password

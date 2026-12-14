@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict");
-const {evaluate,tables,fields}=require("../scripts/office-db-preflight.cjs");
+const {evaluate,tables,fields,migrationCandidates}=require("../scripts/office-db-preflight.cjs");
 const fixture=()=>({ledger:true,relations:tables.map(name=>({name,rls:true,anon_access:false,authenticated_access:false})),cols:Object.entries(fields).flatMap(([table_name,columns])=>columns.map(column_name=>({table_name,column_name})))});
 assert.equal(evaluate(fixture()).status,"PASS");
 assert.equal(evaluate({...fixture(),ledger:false}).status,"FAIL");
@@ -10,3 +10,12 @@ const authenticated=fixture();authenticated.relations[0].authenticated_access=tr
 const column=fixture();column.cols.pop();assert.equal(evaluate(column).status,"FAIL");
 const unknown=fixture();delete unknown.relations[0].authenticated_access;assert.equal(evaluate(unknown).status,"FAIL");
 console.log("8 metadata preflight fixtures passed");
+
+const supabaseOnly={...fixture(),ledger:false,history:{supabaseLedgerPresent:true,repoNames:["20261201_test_a","20261202_test_b"],supabaseNames:["test_a"]}};
+const report=evaluate(supabaseOnly);
+assert.equal(report.status,"PASS");
+assert.equal(report.releaseStatus,"NOT_READY_UNTIL_INDEPENDENT_MIGRATION_RECONCILIATION");
+assert.equal(report.migrationHistory.candidates[0].status,"NAME_MATCH_ONLY");
+assert.equal(report.migrationHistory.candidates[1].status,"RECONCILIATION_REQUIRED");
+assert.equal(migrationCandidates(["20260101_abc"],["abc"])[0].status,"NAME_MATCH_ONLY");
+console.log("5 additional migration ledger classification assertions passed");
