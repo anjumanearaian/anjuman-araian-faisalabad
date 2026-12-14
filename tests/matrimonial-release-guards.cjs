@@ -46,3 +46,6 @@ assert.deepEqual(storedApprovalBlockers({...stored,optionalFamilyDetails:undefin
 assert.deepEqual(storedApprovalBlockers({...stored,paymentStatus:"received"},true),[]);
 assert.ok(storedApprovalBlockers({...stored,paymentStatus:"waived"},true).length>0);
 console.log("14 stored approval and revision assertions passed (preliminary prerequisites only)");
+
+// Run real HTTP/JWT regression using isolated DB/SMTP doubles.
+require("node:child_process").execFileSync(process.execPath,["tests/matrimonial-admin-http.cjs"],{stdio:"inherit"});
