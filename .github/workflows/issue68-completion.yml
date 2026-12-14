@@ -11,6 +11,8 @@ on:
       - 'docs/ISSUE_68_COMPLETION_EVIDENCE.md'
       - 'src/app/**'
       - 'tests/issue68-completion.cjs'
+      - 'scripts/office-db-preflight.cjs'
+      - 'tests/office-db-preflight.cjs'
       - 'tests/member-legacy-payment.cjs'
       - 'tests/member-legacy-payment-isolated.sql'
       - 'tests/issue68-card-browser.cjs'
@@ -38,6 +40,7 @@ jobs:
       - run: npm run verify:locked
       - run: node tests/matrimonial-consent-gate.cjs
       - run: node tests/matrimonial-case-minutes.cjs
+      - run: node tests/office-db-preflight.cjs
       - run: node tests/executive-member-card.mjs
       - name: Verify synthetic mobile/desktop card layout and actual PNG export
         run: |
