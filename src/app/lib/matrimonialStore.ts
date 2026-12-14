@@ -197,11 +197,11 @@ export async function updateMyMatrimonial(id: string, data: Record<string, unkno
   return profile;
 }
 
-export async function updateMatrimonialStatus(id: string, status: MatrimonialStatus, paymentStatus?: MatrimonialPaymentStatus, adminNote?: string, verificationStatus?: string) {
-  return normalizeProfile(await apiClient<MatrimonialProfile>(`/matrimonial/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, paymentStatus, adminNote, verificationStatus }) })) as MatrimonialProfile;
+export async function updateMatrimonialStatus(id: string, status: MatrimonialStatus, paymentStatus?: MatrimonialPaymentStatus, adminNote?: string, verificationStatus?: string, expectedUpdatedAt?: string) {
+  return normalizeProfile(await apiClient<MatrimonialProfile>(`/matrimonial/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, paymentStatus, adminNote, verificationStatus, expectedUpdatedAt }) })) as MatrimonialProfile;
 }
 
-export async function updateMatrimonial(id: string, partial: Partial<MatrimonialProfile>) {
+export async function updateMatrimonial(id: string, partial: Partial<MatrimonialProfile> & { expectedUpdatedAt?: string }) {
   const payload = normalizeMatrimonialPayload(partial as Record<string, any>);
   const profile = normalizeProfile(await apiClient<MatrimonialProfile>(`/matrimonial/${id}`, { method: "PUT", body: JSON.stringify(payload) })) as MatrimonialProfile;
   if (typeof window !== "undefined" && window.location.pathname.includes("/admin/matrimonial/edit/")) emitSaved(profile, "admin");
