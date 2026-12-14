@@ -45,7 +45,7 @@ const blank = ():State => ({
   timelineValue:"", timelineUnit:"months", timelineFlexibility:"flexible", behaviorAnswers:blankBehaviorAnswers(),
   photoUrl:"", additionalPhotos:[], paymentProofUrl:"", status:"pending", paymentStatus:"pending", showOnPortal:false, isFeatured:false, adminNote:"Entered by matrimonial manager/admin.", verificationStatus:"unverified",
   ageMin:"", ageMax:"", ageImportance:"must", heightMin:"", heightMax:"", heightImportance:"nice to have", educationPref:layer(), professionPref:layer(), countryPref:layer(), cityPref:layer(), maritalPref:layer(), familyPref:layer(), residencePref:layer(), relocationPref:layer(), incomeMinimum:"", incomeImportance:"preferred", partnerNotes:"",
-  shareAgeRange:false,shareGroup:false,shareInstitution:false,privateIntro:false, household:{}, photoVisibility:"mutual_interest", contactVisibility:"mutual_interest", broadLocation:true, showHeight:true,
+  shareAgeRange:false,shareGroup:false,shareInstitution:false,privateIntro:false, household:{}, photoVisibility:"admin_only", contactVisibility:"admin_only", broadLocation:false, showHeight:false,
 });
 
 const split = (v:string) => v.split(",").map((x) => x.trim()).filter(Boolean);
@@ -172,7 +172,7 @@ export function AdminMatrimonialProfilePage() {
         <F label="Height cm"><input type="number" min={120} max={230} style={input} value={form.heightCm} onChange={e=>set("heightCm",e.target.value)}/></F>
         <F label="Marital Status"><select style={input} value={form.maritalStatus} onChange={e=>set("maritalStatus",e.target.value)}>{MARITAL_STATUS_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Private Contact *"><input style={input} value={form.contact} onChange={e=>set("contact",e.target.value)}/></F>
-        <label style={checkBox}><input type="checkbox" checked={form.candidateConsent} onChange={e=>set("candidateConsent",e.target.checked)}/><span><strong>Candidate/guardian consent recorded</strong><br/><small>Required before approval or matching visibility.</small></span></label>
+        <label style={checkBox}><input type="checkbox" checked={form.candidateConsent} onChange={e=>set("candidateConsent",e.target.checked)}/><span><strong>Candidate consent reported (not independently verified)</strong><br/><small>A representative or office checkbox does not establish independent consent.</small></span></label>
       </div>
 
       <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>

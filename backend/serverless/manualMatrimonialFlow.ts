@@ -1,6 +1,7 @@
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
+import { adultMatchReviewAllowed,adultPairReviewAllowed } from "../lib/matrimonialConsentGate";
 import { emailFrame, sendEmail } from "../lib/email";
 import { hasCurrentRole } from "../middleware/auth";
 
@@ -38,9 +39,9 @@ async function audit(user: any, action: string, profileId?: string | null, reque
 async function previewBatch(requesterProfileId: string) {
   const requester = await getProfile(requesterProfileId);
   if (!requester) throw Object.assign(new Error("Requester profile not found"), { status: 404 });
-  if (requester.status !== "approved" || requester.showOnPortal !== true || requester.isActive === false) throw Object.assign(new Error("Requester must be approved and enabled for matching"), { status: 409 });
+  if (!adultMatchReviewAllowed(requester)) throw Object.assign(new Error("Requester must be approved and enabled for matching"), { status: 409 });
   const targets = await prisma.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE "id"<>${requester.id} AND "gender"<>${requester.gender} AND "status"='approved' AND "showOnPortal"=true AND "isActive"=true ORDER BY "isFeatured" DESC,"updatedAt" DESC LIMIT 250`;
-  return targets.map((target) => ({
+  return targets.filter(target=>adultPairReviewAllowed(requester,target)).map((target) => ({
     id: target.id, profileCode: code(target.id), name: target.name, gender: target.gender, age: target.age, city: target.city,
     country: target.country || "Pakistan", education: target.education, profession: target.profession, maritalStatus: target.maritalStatus,
     verificationStatus: target.verificationStatus, ...matrimonialCompatibility(requester, target),
@@ -81,7 +82,7 @@ export async function manualMatrimonialFlow(req: any, res: any) {
       if (!requester || !target) return res.status(404).json({ error: "Candidate profile not found" });
       if(object(requester.privacyData).privateIntro||object(target.privacyData).privateIntro)return res.status(409).json({error:"Use candidate-led invitations for private introductions."});
       if (requester.id === target.id || requester.gender === target.gender) return res.status(400).json({ error: "These profiles cannot be paired" });
-      for (const p of [requester, target]) if (p.status !== "approved" || p.showOnPortal !== true || p.isActive === false) return res.status(409).json({ error: `${code(p.id)} must be approved and enabled for matching first.` });
+      if(!adultPairReviewAllowed(requester,target))return res.status(409).json({error:"Both adult candidates must have current verification and recorded self-consent."});
       const existing = await prisma.$queryRaw<any[]>`SELECT "id","status" FROM "MatrimonialMatchRequest" WHERE (("requesterProfileId"=${requester.id} AND "targetProfileId"=${target.id}) OR ("requesterProfileId"=${target.id} AND "targetProfileId"=${requester.id})) AND "status" IN ('pending_admin','awaiting_target','accepted') LIMIT 1`;
       if (existing.length) return res.status(409).json({ error: "An active interest already exists between these profiles." });
       const c = matrimonialCompatibility(requester, target);
@@ -107,7 +108,8 @@ export async function manualMatrimonialFlow(req: any, res: any) {
       const row = rows[0]; if (!row) return res.status(404).json({ error: "Interest request not found" });
       if (row.status !== "awaiting_target") return res.status(409).json({ error: "This request is not waiting for target consent" });
       if (row.targetAuthUserId) return res.status(409).json({ error: "This target has a verified portal account. Consent should normally be given from the candidate account, not recorded manually." });
-      const accepted = decision === "accept", targetPrivacy = object(row.privacyData), requesterPrivacy=object(row.requesterPrivacyData);
+      if(decision==="accept")return res.status(409).json({error:"Office or family consent cannot substitute for independent candidate acceptance. Use the verified candidate workflow."});
+      const accepted = false, targetPrivacy = object(row.privacyData), requesterPrivacy=object(row.requesterPrivacyData);
       if(row.privateIntro||requesterPrivacy.privateIntro||targetPrivacy.privateIntro)return res.status(409).json({error:"The candidate must respond using the private introduction screen."});
       const photoRelease = accepted && targetPrivacy.photoVisibility !== "admin_only" && requesterPrivacy.photoVisibility!=="admin_only";
       const contactRelease = accepted && targetPrivacy.contactVisibility !== "admin_only" && requesterPrivacy.contactVisibility!=="admin_only";

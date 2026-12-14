@@ -26,8 +26,8 @@ export function CaseReport(){
    const values=new FormData(form);
    lock(true);msg("");
    try{
-    await apiClient("/matrimonial/"+selected.id+"/reviews",{method:"POST",body:JSON.stringify({outcome,nextStep:follow?values.get("step"):"closed",nextDate:follow?values.get("date"):"",evidence:values.get("ref"),version:selected.last?.version||"",authorised:true})});
-    window.location.reload();
+    await apiClient("/matrimonial/"+selected.id+"/reviews",{method:"POST",body:JSON.stringify({outcome,nextStep:follow?values.get("step"):"closed",nextDate:follow?values.get("date"):"",evidence:values.get("ref"),version:selected.last?.version||"",authorised:true,minutes:{channel:String(values.get("channel")||"office"),summary:String(values.get("summary")||""),decision:String(values.get("decision")||""),followUp:String(values.get("followUp")||"")}})});
+    await refresh();
    }catch(e:any){msg(e?.message||"Review not saved. Check date, document ID and current case status.");}finally{lock(false);}
  }
  async function saveLegal(form:HTMLFormElement){
@@ -79,10 +79,12 @@ export function CaseReport(){
  </form>}
  {selected&&<form key={selected.id} style={{display:"grid",gap:10,border:"1px solid #ddd",padding:14}} onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}}>
  <b>{selected.code} · Record a follow-up or close this file</b>
- <select aria-label="Outcome" value={outcome} onChange={e=>choose(e.target.value)}>{["follow_up","withdrawn","no_suitable_match","married_reported","married_confirmed","privacy_request","other","undisclosed"].map(v=><option value={v} key={v}>{labels(v)}</option>)}</select>
+ <select aria-label="Outcome" value={outcome} onChange={e=>choose(e.target.value)}>{["follow_up","withdrawn","no_suitable_match","married_reported","privacy_request","other","undisclosed"].map(v=><option value={v} key={v}>{labels(v)}</option>)}</select>
  {follow&&<><select name="step" aria-label="Next action">{["check_documents","verify_payment","obtain_consent","review_preferences","contact_candidate","review_introduction","confirm_outcome"].map(v=><option key={v} value={v}>{labels(v)}</option>)}</select><input type="date" required name="date" min={today} aria-label="Due date"/></>}
- <label>{outcome==="married_confirmed"?"Verified supporting document ID from Office File":"Office reference only · no names or CNIC numbers"} <input name="ref" maxLength={60} required={!follow} style={{border:"1px solid #888"}}/></label>
- <label><input type="checkbox" required/> I checked the authority for this action and any recorded evidence. A confirmed outcome requires candidate confirmation and reviewed documentation.</label>
+ <label>Office reference only · no names or CNIC numbers <input name="ref" maxLength={60} required={!follow} style={{border:"1px solid #888"}}/></label>
+ <label>Review channel / ذریعہ <select name="channel"><option value="office">Office</option><option value="telephone">Telephone</option><option value="portal">Portal</option><option value="other">Other</option></select></label>
+ <details><summary>Detailed minutes / تفصیلی کارروائی (optional)</summary><p>Use office references, not identity numbers, phone numbers or email addresses. Internal record only.</p><label>Summary / خلاصہ<textarea name="summary" maxLength={600} rows={3}/></label><label>Decision / فیصلہ<textarea name="decision" maxLength={600} rows={3}/></label><label>Follow-up / آئندہ کارروائی<textarea name="followUp" maxLength={600} rows={3}/></label></details>
+ <label><input type="checkbox" required/> I checked the authority for this action and the recorded evidence. A reported outcome is not a confirmed outcome.</label>
  <button disabled={busy} style={button}>{follow?"Save follow-up":"Close this file"}</button></form>}
  <h3>Introduction history · {data.pairs.length}</h3>
  {data.pairs.map(p=><p key={p.id}>{p.a} ↔ {p.b} · {p.score??"—"}% · {p.status} · {p.connection||"No recorded connection"} · {p.event||""} {p.reason||""}</p>)}

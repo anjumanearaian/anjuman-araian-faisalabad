@@ -18,7 +18,8 @@
     "check": "tsc --noEmit && tsc -p backend/tsconfig.json --noEmit && vite build",
     "verify:locked": "npm run stability:check && npm run test:auth && npm run test:payments && npm run build",
     "db:migrate:deploy": "prisma migrate deploy --schema=backend/prisma/schema.prisma",
-    "db:migrate:status": "prisma migrate status --schema=backend/prisma/schema.prisma"
+    "db:migrate:status": "prisma migrate status --schema=backend/prisma/schema.prisma",
+    "db:office:preflight": "node scripts/office-db-preflight.cjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
