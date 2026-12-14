@@ -5,13 +5,13 @@ DO $$ BEGIN
  IF current_database()<>'office_schema_fixture' THEN RAISE EXCEPTION 'Disposable office_schema_fixture required'; END IF;
 END $$;
 -- PostgreSQL roles are cluster-wide; earlier isolated fixtures may create them.
-DO $ BEGIN
+DO $fixture_roles$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF;
  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF;
  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('anon','authenticated') AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication)) THEN
    RAISE EXCEPTION 'Unexpected privileged fixture role';
  END IF;
-END $;
+END $fixture_roles$;
 -- Reproduce provider-style permissive default ACLs inside the rolled-back fixture.
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
