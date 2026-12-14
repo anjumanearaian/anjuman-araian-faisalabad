@@ -23,8 +23,16 @@ export async function digest(path) {
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 }
+// Native age validates the actual PQ recipient checksum; this is only a bounded format check.
+export function recipientKind(value) {
+  if(typeof value !== 'string') throw Error('recipient format');
+  if(/^age1[a-z0-9]{58}$/.test(value)) return 'classic';
+  if(/^age1pq1[023456789acdefghjklmnpqrstuvwxyz]{1000,3000}$/.test(value)) return 'pq';
+  throw Error('recipient format');
+}
 export function validate(c) {
-  if(!/^age1[a-z0-9]{58}$/.test(c.recipient) || !/^prj_[\w-]+$/.test(c.project)
+  recipientKind(c.recipient);
+  if(!/^prj_[\w-]+$/.test(c.project)
     || !/^team_[\w-]+$/.test(c.team) || !c.vercelToken || !c.pgService
     || !(c.blobToken || c.blobAbsentVerified === true)) throw Error('configuration');
 }
@@ -51,10 +59,17 @@ export async function blobs(dir,token,sdk={list,get}) {
 export async function protect(dir,dest,recipient) {
   const archive=join(dir,'snapshot.tar');
   run('tar',['-cf',archive,'-C',join(dir,'data'),'.'],dir);
-  const enc=new Encrypter();
-  enc.addRecipient(recipient);
-  const stream=await enc.encrypt(Readable.toWeb(createReadStream(archive)));
-  await pipeline(stream,createWriteStream(dest,{flags:'wx',mode:0o600}));
+  if(recipientKind(recipient)==='pq') {
+    // Existing private work area; do not log native stderr or fall back to a weaker key.
+    const nativeOutput=join(dir,'snapshot.native.age');
+    run('age',['--encrypt','--recipient',recipient,'--output',nativeOutput,archive],dir);
+    await pipeline(createReadStream(nativeOutput),createWriteStream(dest,{flags:'wx',mode:0o600}));
+  } else {
+    const enc=new Encrypter();
+    enc.addRecipient(recipient);
+    const stream=await enc.encrypt(Readable.toWeb(createReadStream(archive)));
+    await pipeline(stream,createWriteStream(dest,{flags:'wx',mode:0o600}));
+  }
   if(!(await stat(dest)).size) throw Error('empty');
   return digest(dest);
 }
@@ -97,6 +112,12 @@ async function main() {
   try {
     const c=JSON.parse(await readFile(join(home,'settings.json'),'utf8'));
     validate(c);
+    if(recipientKind(c.recipient)==='pq') {
+      stage='native age compatibility';
+      const version=run('age',['--version'],home);
+      const match=/^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version);
+      if(!match || Number(match[1])!==1 || Number(match[2])<4) throw Error('age 1.4+ required');
+    }
     const out=resolve(c.destination);
     const id=new Date().toISOString().replace(/[:.]/g,'-');
     const reason=process.argv[2]==='weekly'?'weekly':'pre-update';
