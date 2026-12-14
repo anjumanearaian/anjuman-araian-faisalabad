@@ -9,6 +9,8 @@ import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
 import {buildOfficePacketRows} from "../lib/officePacketRows";
 import {officePdfHtml} from "../lib/officePdfHtml";
 import {renderOfficeUnicodePdf} from "../lib/officeUnicodePdf";
+import {renderOfficeUnicodeDocx} from "../lib/officeUnicodeDocx";
+import {buildCaseMinutesRows,cleanMinuteText,minuteChannels} from "../lib/caseReviewMinutes";
 import {verificationChangeError} from "../lib/matrimonialReleaseGuards";
 import {randomUUID} from "node:crypto";
 import {binding,ready,summarize,validChange,EventRow} from "../lib/familyIntro";
@@ -207,18 +209,24 @@ router.get("/published", requireMember, async (req, res, next) => {
 
 router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
-    if(req.query.view==="office_pdf"){
+    if(["office_pdf","office_docx","closure_pdf","closure_docx"].includes(String(req.query.view))){
       const parsed=z.string().uuid().safeParse(req.query.profileId);if(!parsed.success)return void res.sendStatus(400);
       const packet=await prisma.$transaction(async tx=>{
         const [p]=await tx.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE id=${parsed.data}`;if(!p)return null;
         const files=await tx.$queryRaw<{kind:string}[]>`SELECT kind FROM "MatrimonialOfficeEvidence" WHERE "profileId"=${parsed.data}`;
-        const reviews=await tx.$queryRaw<any[]>`SELECT "nextDate","nextStep",outcome,evidence,"createdAt" FROM "MatrimonialCaseReview" WHERE "profileId"=${parsed.data} ORDER BY id DESC`;
+        const reviews=await tx.$queryRaw<any[]>`SELECT rv.id::text AS version,rv."actorId",rv."nextDate",rv."nextStep",rv.outcome,rv.evidence,rv."createdAt",
+          (SELECT a.details FROM "MatrimonialAuditLog" a WHERE a."profileId"=rv."profileId" AND a.action='case_review_minutes_v1' AND a.details->>'reviewVersion'=rv.id::text ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1) AS minutes
+          FROM "MatrimonialCaseReview" rv WHERE rv."profileId"=${parsed.data} ORDER BY rv.id DESC`;
         return {p:fullProfile(p),files,reviews};
       },{isolationLevel:"RepeatableRead"});
       if(!packet)return void res.sendStatus(404);const {p,files,reviews}=packet;
-      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Confidential office file / "+profileCode(p.id),buildOfficePacketRows(p,files,reviews),"Authorized office use only. Do not share externally. Identity documents and images are excluded.");
-      const pdf=await renderOfficeUnicodePdf(html);await audit(req,"office_unicode_pdf_exported",p.id);
-      return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="office-file.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
+      const concise=String(req.query.view).startsWith("closure_"),word=String(req.query.view).endsWith("_docx");
+      const rows=concise?buildCaseMinutesRows(p,reviews):buildOfficePacketRows(p,files,reviews);
+      const html=officePdfHtml("Anjuman-e-Araian Faisalabad",(concise?"Case review and closure / کیس کا جائزہ":"Confidential office file")+" / "+profileCode(p.id),rows,"Authorized office use only / صرف مجاز دفتری استعمال۔ Do not share externally. Identity documents and images are excluded. Editable copies are not certified originals.");
+      const document=word?await renderOfficeUnicodeDocx(html):await renderOfficeUnicodePdf(html);
+      const filename=(concise?"case-closure":"office-file")+(word?".docx":".pdf");
+      await audit(req,word?"office_unicode_docx_exported":"office_unicode_pdf_exported",p.id,null,{view:concise?"closure":"detailed"});
+      return void res.set({"Cache-Control":"private, no-store","Content-Type":word?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"application/pdf","Content-Disposition":'attachment; filename="'+filename+'"',"X-Content-Type-Options":"nosniff"}).send(document);
     }
     if(req.query.view==="committee_pdf"){
       // No individual profile codes, names, contacts, reference records, or case details in shareable document.
@@ -235,7 +243,7 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
     if(req.query.view==="lawyer_directory"){if(!["admin","super_admin"].includes((req as any).user.role))return void res.sendStatus(403);return void res.set("Cache-Control","private, no-store").json(await legalDirectory(prisma));}
     if(req.query.view==="verification_registry"){const registry=await verificationRegistry(prisma);return void res.set("Cache-Control","private, no-store").json({...registry,canEdit:["admin","super_admin"].includes((req as any).user.role)});}
     const report=await prisma.$transaction(async tx=>{
-      const profiles=await tx.$queryRaw<any[]>`SELECT id,age,name,gender,education,profession,contact,"maritalStatus",city,"candidateConsent",email,"authUserId","verificationStatus","profileData","paymentStatus",status,"isActive","showOnPortal","profileCompleteness","feeAmount","applicationSource" FROM "Matrimonial" ORDER BY "createdAt" DESC`;
+      const profiles=await tx.$queryRaw<any[]>`SELECT id,age,name,gender,education,profession,contact,"maritalStatus",city,"candidateConsent","candidateConsentAt","relationToCandidate",email,"authUserId","verificationStatus","profileData","paymentStatus",status,"isActive","showOnPortal","profileCompleteness","feeAmount","applicationSource" FROM "Matrimonial" ORDER BY "createdAt" DESC`;
       const reviews=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",outcome,"nextStep",to_char("nextDate",'YYYY-MM-DD') due,"createdAt",id::text AS version FROM "MatrimonialCaseReview" ORDER BY "profileId","MatrimonialCaseReview".id DESC`;
       const latest=new Map(reviews.map(r=>[r.profileId,r]));
       const legalReviews=await tx.$queryRaw<any[]>`SELECT DISTINCT ON ("profileId") "profileId",id AS version,details FROM "MatrimonialAuditLog" WHERE action='legal_service_review_v1' AND "profileId" IS NOT NULL ORDER BY "profileId","createdAt" DESC,id DESC`;
@@ -259,7 +267,8 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
     res.set("Cache-Control","private, no-store").json(report);
   }catch(e){next(e);}
 });
-const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),version:z.string().max(25),authorised:z.literal(true)}).strict();
+const minuteText=z.string().trim().max(600).refine(cleanMinuteText,"Do not enter phone, identity or email details in minutes.");
+const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),version:z.string().max(25),authorised:z.literal(true),minutes:z.object({channel:z.enum(minuteChannels),summary:minuteText,decision:minuteText,followUp:minuteText}).strict().optional()}).strict();
 router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
     if(["lawyer_propose","lawyer_approve","lawyer_suspend"].includes(req.body?.action)){
@@ -306,21 +315,20 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
     }
     const parsed=reviewSchema.safeParse(req.body),id=String(req.params.id),actor=(req as any).user.id;
     if(!parsed.success||!validReview(parsed.data,new Date(Date.now()+18000000).toISOString().slice(0,10)))return void res.sendStatus(400);
-    const {outcome,nextStep,nextDate,evidence,version}=parsed.data;
+    const {outcome,nextStep,nextDate,evidence,version,minutes}=parsed.data;
     const saved=await prisma.$transaction(async tx=>{
       const [p]=await tx.$queryRaw<any[]>`SELECT id,"isActive","paymentStatus" FROM "Matrimonial" WHERE id=${id} FOR UPDATE`;
       const [last]=await tx.$queryRaw<any[]>`SELECT id::text AS version FROM "MatrimonialCaseReview" WHERE "profileId"=${id} ORDER BY id DESC LIMIT 1`;
       if(!p?.isActive||(last?.version||"")!==version)return false;
       const feePolicy=await readMatrimonialRates(tx);
       if(advanceFeeBlocksReview(feePolicy.mandatoryAdvance,feePolicy.advanceStage,p.paymentStatus,outcome,nextStep))throw Object.assign(new Error("Approved advance collection policy requires finance clearance before this office review. Document submission, payment review, consent and closure remain available."),{status:409});
-      if(outcome==="married_confirmed"){
-        const [proof]=await tx.$queryRaw<any[]>`SELECT id FROM "MatrimonialOfficeEvidence" WHERE "profileId"=${id} AND kind='supporting' AND id=${evidence}`;
-        if(!proof)return false;
-      }
-      await tx.$executeRaw`INSERT INTO "MatrimonialCaseReview" ("profileId","actorId","nextDate","nextStep",outcome,evidence) VALUES (${id},${actor},${nextDate||null}::date,${nextStep},${outcome},${evidence})`;
+      if(outcome==="married_confirmed")throw Object.assign(new Error("Independent candidate confirmation and reviewed evidence are not yet integrated. Record the outcome as reported, not confirmed."),{status:409});
+      const [savedReview]=await tx.$queryRaw<{version:string}[]>`INSERT INTO "MatrimonialCaseReview" ("profileId","actorId","nextDate","nextStep",outcome,evidence) VALUES (${id},${actor},${nextDate||null}::date,${nextStep},${outcome},${evidence}) RETURNING id::text AS version`;
+      const details={reviewVersion:savedReview.version,officerRole:String((req as any).user.role),...(minutes||{}),outcome,nextStep};
+      await tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" ("profileId",action,"actorId","actorRole",details) VALUES (${id},'case_review_minutes_v1',${actor},${(req as any).user.role},${JSON.stringify(details)}::jsonb)`;
       if(outcome!=="follow_up"){
         await tx.$executeRaw`UPDATE "Matrimonial" SET "isActive"=false,"showOnPortal"=false,"updatedAt"=now() WHERE id=${id}`;
-        await tx.matrimonialMatchRequest.updateMany({where:{OR:[{requesterProfileId:id},{targetProfileId:id}],status:{in:["pending_admin","awaiting_target","accepted"]}},data:{status:"closed"}});
+        await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET status='closed',"photoAccessStatus"='locked',"contactAccessStatus"='locked',"updatedAt"=now() WHERE ("requesterProfileId"=${id} OR "targetProfileId"=${id}) AND status IN ('pending_admin','awaiting_target','accepted')`;
       }
       return true;
     });

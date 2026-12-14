@@ -1,11 +1,12 @@
 import {isAdultCandidateAge} from "./matrimonialBaselinePolicy";
+import {recordedAdultSelfConsent} from "./matrimonialConsentGate";
 export const outcomes=["follow_up","withdrawn","no_suitable_match","married_reported","married_confirmed","privacy_request","other","undisclosed"] as const;
 export const steps=["check_documents","verify_payment","obtain_consent","review_preferences","contact_candidate","review_introduction","confirm_outcome","closed"] as const;
 export function requirements(p:any){
   const missing:string[]=[];
   if(!isAdultCandidateAge(p.age))missing.push("Adult age check");
   if(![p.name,p.gender,p.education,p.profession,p.contact,p.maritalStatus,p.city].every(v=>String(v||"").trim()))missing.push("Core details");
-  if(!p.candidateConsent)missing.push("Consent");
+  if(!recordedAdultSelfConsent(p))missing.push("Adult self-consent record / delegation review");
   if(!p.email?.trim()||!p.authUserId)missing.push("Email / account link");
   if(!["identity_checked","committee_verified"].includes(p.verificationStatus))missing.push("Identity review");
   const refs=p.profileData?.references;

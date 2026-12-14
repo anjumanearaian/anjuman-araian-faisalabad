@@ -72,7 +72,7 @@ export function AdminMatrimonialPrintPage(){
     {id&&<OfficePdfExport key={id} profileId={id}/>}
     <article className="print-sheet" style={sheet}>
       <header style={{borderBottom:`3px solid ${GOLD}`,paddingBottom:16,marginBottom:20,display:"flex",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}><div><div style={{color:GREEN,fontSize:24,fontWeight:800}}>Anjuman-e-Araian Faisalabad</div><div style={{fontSize:14,color:"#555",marginTop:3}}>Confidential Matrimonial Candidate Form</div><div lang="ur" dir="rtl" style={{fontSize:15,color:GREEN,lineHeight:1.8}}>خفیہ امیدوار ریکارڈ | ازدواجی معاونت مرکز</div><div style={{fontSize:10,color:"#888",marginTop:5}}>Authorized private matching document · not for public distribution</div></div><div style={{textAlign:"right"}}><div style={{fontWeight:800,color:GREEN}}>{profile.profileCode}</div><div style={{fontSize:10,color:"#777",marginTop:4}}>Printed: {new Date().toLocaleString()}</div></div></header>
-      <div style={{background:"#f5f8f6",border:`1px solid #d9e6dd`,padding:10,borderRadius:6,fontSize:10,color:"#56615a",marginBottom:18}}><ShieldCheck size={13} style={{verticalAlign:"-3px",marginRight:5}}/>Contains private candidate and reference information. Handle only within the authorized matrimonial process and according to recorded candidate/guardian consent.</div>
+      <div style={{background:"#f5f8f6",border:`1px solid #d9e6dd`,padding:10,borderRadius:6,fontSize:10,color:"#56615a",marginBottom:18}}><ShieldCheck size={13} style={{verticalAlign:"-3px",marginRight:5}}/>Contains private candidate and reference information. Handle only within the authorized matrimonial process and according to independently verified adult candidate consent. This document is internal only.</div>
       <div style={{display:"flex",gap:18,breakInside:"avoid",alignItems:"center"}}>
         <div style={{width:175,border:"1px solid #c4cfc4",textAlign:"center"}}>
           <div style={{background:"#184735",color:"white",fontSize:11,padding:6}}>
@@ -101,14 +101,15 @@ export function AdminMatrimonialPrintPage(){
       <footer style={footer}><span>Confidential · Anjuman-e-Araian Faisalabad Matrimonial Service</span><span>{profile.profileCode}</span></footer>
     </article>
 
-    <Annexure title="Annexure A · Candidate / Guardian Information & Consent Declaration" code={profile.profileCode}>
-      <Lead icon={<FileSignature size={19}/>} text="This annexure records the candidate/guardian's acknowledgement about the information supplied to the matrimonial service."/>
-      <Clause n="1" text="I confirm that I am the adult candidate, or I am authorized by the adult candidate to submit/manage this profile and participate in the private matching process."/>
+    <Annexure title="Annexure A · Adult candidate declaration / بالغ امیدوار کا بیان" code={profile.profileCode}>
+      <Lead icon={<FileSignature size={19}/>} text="Unsigned draft AEA-MAT-V5.1-DRAFT-01. Separate adult candidate and representative declarations; legal approval required."/>
+      <Clause n="1" text="I am the adult candidate and I personally make this declaration. A representative cannot sign or consent for me."/>
       <Clause n="2" text="I confirm that the information, documents, photographs, family details, education, employment and marital-status information supplied by me/us is, to the best of my/our knowledge, true and not deliberately misleading."/>
       <Clause n="3" text="I will promptly inform the matrimonial manager if any material information changes, including marital status, residence, contact information or availability for matching."/>
       <Clause n="4" text="I understand that compatibility percentages are computer-assisted decision support based on supplied profile/preferences. They are not a psychological assessment, background verification, recommendation or guarantee of marriage suitability or success."/>
       <Clause n="5" text="I consent to the use of the supplied information for private matching, committee/manager review and consent-controlled introductions in accordance with the selected privacy settings."/>
       <SignatureBlock/>
+      <h3>Separate representative declaration / نمائندے کا الگ بیان</h3><p>I declare my relationship and authority accurately. My declaration does not replace the adult candidate’s independent consent.</p><p dir="rtl" lang="ur">میں اپنے رشتے اور اختیار کے بارے میں درست بیان دیتا یا دیتی ہوں۔ میری اجازت بالغ امیدوار کی آزادانہ رضامندی کا متبادل نہیں۔</p><Line label="Representative ID / relationship / authorization reference"/><Line label="Representative signature / date"/>
     </Annexure>
 
     <Annexure title="Annexure B · Matching, Introduction, Privacy & Responsibility Acknowledgement" code={profile.profileCode}>
@@ -127,7 +128,7 @@ export function AdminMatrimonialPrintPage(){
     <Annexure title="Annexure C · Verification & Introduction Record" code={profile.profileCode}>
       <Lead icon={<CheckSquare2 size={19}/>} text="Office checklist for documenting what was actually checked and how consent/introduction was recorded."/>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:9,marginTop:14}}>{[
-        "Candidate / guardian consent recorded","Candidate photo on file","Identity document checked (if applicable)","Two references recorded","Education claim checked (if applicable)","Employment/business claim checked (if applicable)","Payment / service fee status recorded","Privacy settings explained","Match percentage shown to client","Other side reviewed anonymized basics","Consent method documented","Contact/photo release follows privacy settings",
+        "Independent adult candidate consent evidence checked","Candidate photo on file","Identity document checked (if applicable)","Two references recorded","Education claim checked (if applicable)","Employment/business claim checked (if applicable)","Payment / service fee status recorded","Privacy settings explained","Match percentage shown to client","Other side reviewed anonymized basics","Consent method documented","Contact/photo release follows privacy settings",
       ].map(x=><div key={x} style={checkRow}>□ {x}</div>)}</div>
       <div style={{marginTop:18}}><Line label="Verification / consent notes" wide/><Line label="Match / request reference"/><Line label="Consent method (portal / phone / office / signed form / family meeting)" wide/><Line label="Date & time"/><Line label="Matrimonial manager / authorized officer"/><Line label="Officer signature"/></div>
       <div style={{marginTop:18,padding:11,border:`1px solid ${GOLD}`,background:"#fff9ec",fontSize:9,lineHeight:1.55,color:"#655b43"}}><strong>Record rule:</strong> tick or complete only items actually checked. A blank item must not be treated as verified.</div>

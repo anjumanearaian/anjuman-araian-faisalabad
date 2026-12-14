@@ -1,19 +1,20 @@
 import {buildRows} from "./matrimonialPdf";
 import type {PdfRow} from "./officePdfHtml";
+import {buildCaseMinutesRows} from "./caseReviewMinutes";
 // GOV-03/09/11: server packet includes existing office sections and annexures.
 // Attachment content is intentionally never read or embedded.
 const annexures=[
   {
-    "title": "Annexure A · Candidate / Guardian Information & Consent Declaration",
+    "title": "Annexure A · Adult candidate declaration / بالغ امیدوار کا بیان",
     "clauses": [
-      "I confirm that I am the adult candidate, or I am authorized by the adult candidate to submit/manage this profile and participate in the private matching process.",
+      "I am the adult candidate and I personally make this declaration. A representative may not sign or give consent on my behalf.",
       "I confirm that the information, documents, photographs, family details, education, employment and marital-status information supplied by me/us is, to the best of my/our knowledge, true and not deliberately misleading.",
       "I will promptly inform the matrimonial manager if any material information changes, including marital status, residence, contact information or availability for matching.",
       "I understand that compatibility percentages are computer-assisted decision support based on supplied profile/preferences. They are not a psychological assessment, background verification, recommendation or guarantee of marriage suitability or success.",
       "I consent to the use of the supplied information for private matching, committee/manager review and consent-controlled introductions in accordance with the selected privacy settings."
     ],
     "lines": [
-      "Candidate / Guardian Name",
+      "Adult candidate name / بالغ امیدوار کا نام",
       "Relationship to Candidate",
       "CNIC / ID No. (if recorded for verification)",
       "Mobile / Contact",
@@ -59,7 +60,7 @@ const annexures=[
       "Officer signature"
     ],
     "checklist": [
-      "Candidate / guardian consent recorded",
+      "Independent adult candidate consent evidence checked",
       "Candidate photo on file",
       "Identity document checked (if applicable)",
       "Two references recorded",
@@ -140,14 +141,15 @@ export function buildOfficePacketRows(profile:Record<string,any>,files:{kind:str
  if(!refs.length)add("References","Not recorded");
  for(const [i,a] of annexures.entries()){
   rows.push({kind:"annexure",value:a.title});
-  if(i===0||i===1)note("Status","Unsigned declaration template. It does not establish consent or legal acceptance. Complete only through the authorized office workflow.");
+  if(i===0||i===1)note("Status","Unsigned declaration template, version AEA-MAT-V5.1-DRAFT-01. It does not establish consent or legal acceptance. Legal review and independently verified candidate consent are required.");
+  if(i===0){note("Separate representative declaration / نمائندے کا الگ بیان","I declare my relationship and authority accurately. I understand that my declaration cannot replace the adult candidate’s consent. / میں اپنے رشتے اور اختیار کے بارے میں درست بیان دیتا یا دیتی ہوں۔ میری اجازت بالغ امیدوار کی آزادانہ رضامندی کا متبادل نہیں۔");line("Representative ID / relationship / authorization reference");line("Representative signature / date (separate from candidate)");}
   for(const [j,clause] of a.clauses.entries())note("Clause "+(j+1),clause);
   for(const item of a.checklist)add("Unchecked checklist item",item);
   if(i===2)note("Record rule","Complete only items actually checked. Blank items are not verified.");
   if(i===3){add("Recorded quote (PKR)",profile.feeAmount);add("Recorded payment status",profile.paymentStatus);note("Not a financial receipt","Only the reconciled finance ledger can establish a payment receipt.");note("Voluntary declaration (unsigned)",voluntary);note("اردو بیان (غیر دستخط شدہ)",voluntaryUr);}
   if(i===4){
     add("Latest recorded outcome",reviews[0]?.outcome);
-    for(const review of reviews){add("Recorded review",[(review.createdAt?new Date(review.createdAt).toISOString().slice(0,10):""),review.outcome,review.nextStep,review.nextDate?new Date(review.nextDate).toISOString().slice(0,10):"",review.evidence].filter(Boolean).join(" | "));}
+    rows.push(...buildCaseMinutesRows(profile,reviews,true));
     note("Closure rule","A reported outcome is not a confirmed outcome. Record the evidence and permissions separately.");
   }
   if(i===1)note("Legal review","The acknowledgement does not exclude responsibilities that cannot lawfully be excluded. Binding legal wording requires authorized legal review.");
