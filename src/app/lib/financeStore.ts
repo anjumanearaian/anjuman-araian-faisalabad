@@ -198,7 +198,7 @@ export interface PaymentSubmissionInput {
 export type FinanceLedgerView = "active" | "archived" | "all";
 export type PaymentSubmissionStatus = "pending" | "approved" | "rejected" | "all";
 
-export const fetchFinanceMembers = () => apiClient<FinanceMember[]>("/finance/members");
+export const fetchFinanceMembers = () => apiClient<FinanceMember[]>("/finance/members", { cache: "no-store" });
 export const fetchFinanceOfficers = () => apiClient<FinanceOfficer[]>("/finance/officers");
 export const fetchFinanceHeads = (kind = "all") => apiClient<FinanceHead[]>(`/finance/heads?kind=${encodeURIComponent(kind)}`);
 export const createFinanceHead = (data: Pick<FinanceHead, "name" | "kind"> & { defaultAmount?: number | null; notes?: string | null; displayOrder?: number }) => apiClient<FinanceHead>("/finance/heads", { method: "POST", body: JSON.stringify(data) });
