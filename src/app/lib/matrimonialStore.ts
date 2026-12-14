@@ -145,6 +145,16 @@ export async function fetchAllMatrimonials(page: number = 1, limit: number = 10)
   return { data: (res.profiles || []).map((profile: MatrimonialProfile) => normalizeProfile(profile)), total: res.pagination?.total || 0, totalPages: res.pagination?.totalPages || 0 };
 }
 
+// GOV-02/03/09: authorized direct lookup, never scan or expose unrelated candidates.
+export async function fetchAdminMatrimonial(id: string): Promise<MatrimonialProfile> {
+  const response = await apiClient<{ profiles: MatrimonialProfile[] }>(
+    `/matrimonial?id=${encodeURIComponent(id)}`, { cache: "no-store" }
+  );
+  const profile = response.profiles?.find(p => p.id === id);
+  if (!profile) throw new Error("Candidate profile not found.");
+  return normalizeProfile(profile);
+}
+
 export async function fetchMemberDirectoryProfiles() {
   return apiClient<{
     profiles: MatrimonialProfile[];
