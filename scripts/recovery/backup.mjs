@@ -33,8 +33,34 @@ export function recipientKind(value) {
 export function validate(c) {
   recipientKind(c.recipient);
   if(!/^prj_[\w-]+$/.test(c.project)
-    || !/^team_[\w-]+$/.test(c.team) || !c.vercelToken || !c.pgService
+    || !/^team_[\w-]+$/.test(c.team) || !c.pgService
     || !(c.blobToken || c.blobAbsentVerified === true)) throw Error('configuration');
+  if(c.vercelSnapshotVerified === true) {
+    if(c.vercelToken || c.blobToken || c.blobAbsentVerified !== true) throw Error('snapshot mode requires no tokens and confirmed absent Blob store');
+  } else if(typeof c.vercelToken !== 'string' || !c.vercelToken.trim()) throw Error('configuration');
+}
+// Manually reviewed metadata is not live API verification. Fixed local path and strict
+// allowlist prevent archiving arbitrary configuration or secret-valued environment fields.
+export function validateVercelSnapshot(p,c,now=Date.now()) {
+  const fields=['id','accountId','name','framework','nodeVersion','regions','aliases','environmentNames','deployed','capturedAt','blobAbsentVerified'];
+  if(!p || typeof p!=='object' || Array.isArray(p) || Object.keys(p).some(k=>!fields.includes(k))
+    || fields.some(k=>!Object.hasOwn(p,k))
+    || p.id!==c.project || p.accountId!==c.team || p.blobAbsentVerified!==true
+    || typeof p.deployed!=='string' || !/^[a-f0-9]{40}$/.test(p.deployed)) throw Error('snapshot identity or fields');
+  const captured=Date.parse(p.capturedAt);
+  if(typeof p.capturedAt!=='string' || !Number.isFinite(captured) || captured>now+300000 || now-captured>8*86400000)
+    throw Error('snapshot stale or invalid timestamp');
+  if(!/^[a-z0-9][a-z0-9-]{0,99}$/.test(p.name) || !/^[a-z0-9-]{1,40}$/.test(p.framework)
+    || !/^\d{1,2}\.x$/.test(p.nodeVersion)) throw Error('snapshot project settings');
+  const listOf=(v,re,max)=>Array.isArray(v)&&v.length<=max&&v.every(x=>typeof x==='string'&&re.test(x))&&new Set(v).size===v.length;
+  if(!listOf(p.regions,/^[a-z]{2,4}\d{1,2}$/,50) || !p.regions.length
+    || !listOf(p.aliases,/^[a-z0-9][a-z0-9.-]{0,252}$/i,100) || !p.aliases.length
+    || !listOf(p.environmentNames,/^[A-Za-z_][A-Za-z0-9_]{0,255}$/,500))
+    throw Error('snapshot lists');
+  return {...Object.fromEntries(fields.map(k=>[k,p[k]])),metadataSource:'operator-reviewed-local-snapshot',liveVerification:false};
+}
+export function assertSnapshotHead(snapshot,head) {
+  if(snapshot.deployed!==head) throw Error('snapshot deployment differs from main; reconcile and refresh');
 }
 export async function blobs(dir,token,sdk={list,get}) {
   const files=[];
@@ -112,6 +138,13 @@ async function main() {
   try {
     const c=JSON.parse(await readFile(join(home,'settings.json'),'utf8'));
     validate(c);
+    let snapshot;
+    if(c.vercelSnapshotVerified===true) {
+      stage='reviewed Vercel metadata snapshot';
+      const raw=await readFile(join(home,'vercel-metadata.json'),'utf8');
+      if(Buffer.byteLength(raw)>65536) throw Error('snapshot size');
+      snapshot=validateVercelSnapshot(JSON.parse(raw),c);
+    }
     if(recipientKind(c.recipient)==='pq') {
       stage='native age compatibility';
       const version=run('age',['--version'],home);
@@ -146,28 +179,37 @@ async function main() {
     git('bundle','create',join(dir,'source.bundle'),'--all');
     git('bundle','verify',join(dir,'source.bundle'));
     stage='deployment settings';
-    const r=await fetch('https://api.vercel.com/v9/projects/'+c.project+'?teamId='+c.team,
-      {headers:{Authorization:'Bearer '+c.vercelToken},signal:AbortSignal.timeout(30000),redirect:'error'});
-    if(!r.ok) throw Error('project');
-    const p=await r.json();
-    const deployed=p.targets?.production?.meta?.githubCommitSha || p.targets?.production?.gitSource?.sha;
-    if(p.id!==c.project || p.accountId!==c.team || !/^[a-f0-9]{40}$/.test(deployed)) throw Error('production');
-    git('cat-file','-e',deployed+'^{commit}');
-    const fields=['id','name','framework','buildCommand','installCommand','outputDirectory','rootDirectory','nodeVersion','regions','serverlessFunctionRegion','devCommand','link'];
-    await save(join(dir,'project.json'),{...Object.fromEntries(fields.map(k=>[k,p[k]])),deployed,
-      aliases:p.targets.production.alias,environmentNames:(p.env||[]).map(e=>e.key)});
+    let deployed;
+    if(snapshot) {
+      assertSnapshotHead(snapshot,head);
+      deployed=snapshot.deployed;
+      git('cat-file','-e',deployed+'^{commit}');
+      await save(join(dir,'project.json'),snapshot);
+    } else {
+      const r=await fetch('https://api.vercel.com/v9/projects/'+c.project+'?teamId='+c.team,
+        {headers:{Authorization:'Bearer '+c.vercelToken},signal:AbortSignal.timeout(30000),redirect:'error'});
+      if(!r.ok) throw Error('project');
+      const p=await r.json();
+      deployed=p.targets?.production?.meta?.githubCommitSha || p.targets?.production?.gitSource?.sha;
+      if(p.id!==c.project || p.accountId!==c.team || !/^[a-f0-9]{40}$/.test(deployed)) throw Error('production');
+      git('cat-file','-e',deployed+'^{commit}');
+      const fields=['id','name','framework','buildCommand','installCommand','outputDirectory','rootDirectory','nodeVersion','regions','serverlessFunctionRegion','devCommand','link'];
+      await save(join(dir,'project.json'),{...Object.fromEntries(fields.map(k=>[k,p[k]])),deployed,
+        aliases:p.targets.production.alias,environmentNames:(p.env||[]).map(e=>e.key)});
+    }
     stage='public uploads';
     const count=c.blobToken?await blobs(dir,c.blobToken):'no store declared by operator';
+    const metadataSource=snapshot?'operator-reviewed-local-snapshot':'live-api';
     stage='manifest';
     const hashes={};
     for(const file of ['database.dump','source.bundle','project.json',...(c.blobToken?['objects.json']:[])])
       hashes[file]=await digest(join(dir,file));
-    await save(join(dir,'manifest.json'),{id,reason,info,head,deployed,count,hashes});
+    await save(join(dir,'manifest.json'),{id,reason,info,head,deployed,count,hashes,metadataSource});
     stage='encryption';
     const path=join(out,id+'-'+reason+'.tar.age');
     const sha256=await protect(work,path+'.partial',c.recipient);
     await rename(path+'.partial',path);
-    await save(path+'.json',{id,reason,head,deployed,count,sha256,finished:new Date().toISOString(),restoreTest:'pending'});
+    await save(path+'.json',{id,reason,head,deployed,count,metadataSource,sha256,finished:new Date().toISOString(),restoreTest:'pending'});
     console.log('Archive saved. Check receipt and restore test before release.',path);
   } catch {
     console.error('Backup failed at '+stage+'. Stop release. No credentials logged.');
