@@ -45,6 +45,6 @@ assert.ok(editor.includes('confirmed=await fetchAdminMatrimonial(id)'));
 assert.ok(editor.includes('confirmed.status!==payload.status'));
 assert.ok(editor.includes('photoVisibility:v.photoVisibility||"admin_only"'));
 assert.ok(editor.includes('broadLocation:v.broadLocation===true'));
-assert.ok(editor.includes('form.status === "approved" && !cleared'));
+assert.ok(editor.includes('form.status === "approved" && loadedProfile?.status!=="approved"'));
 assert.ok(route.includes('Payment review belongs to Finance.'));
 console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains required.");

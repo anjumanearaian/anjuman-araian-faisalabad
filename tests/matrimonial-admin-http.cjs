@@ -11,12 +11,12 @@ const start=Date.parse("2026-12-14T00:00:00Z");
 let record, audits=[], sent=[], failAudit=false, sequence=0;
 const copy=value=>structuredClone(value);
 const reset=(patch={})=>{
-  record={id,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{},preferenceData:{},privacyData:{},...patch};
+  record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{},preferenceData:{},privacyData:{},...patch};
   audits=[];sent=[];failAudit=false;sequence=0;
 };
 reset();
 const db={
-  admin:{findUnique:async({where})=>where.id==="officer-fixture"?{role:"matrimonial_manager"}:null},
+  admin:{findUnique:async({where})=>where.id==="admin-fixture"?{role:"admin"}:where.id==="officer-fixture"?{role:"matrimonial_manager"}:null},
   authUser:{findUnique:async()=>({email:"synthetic@example.invalid"})},
   matrimonial:{update:async({where,data})=>{
     assert.equal(where.id,id);
@@ -27,6 +27,8 @@ const db={
   $queryRaw:async(strings,...args)=>{
     const sql=strings.join("?");
     if(sql.includes('SELECT * FROM "Matrimonial" WHERE "id"='))return args[0]===id?[copy(record)]:[];
+    if(sql.includes("service_fee_adjusted"))return [];
+    if(sql.includes("sum(f.amount)"))return [{paid:0,invalid:0}];
     throw new Error("Unexpected synthetic query");
   },
   $executeRaw:async(strings,...args)=>{
@@ -85,14 +87,16 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     reset({applicationSource:"admin_manual"});eq((await decide()).status,409);
     reset({verificationStatus:"pending"});eq((await decide()).status,409);
     reset({paymentStatus:"pending"});eq((await decide()).status,409);
+    eq((await decide({},token("admin","admin-fixture"))).status,200);
+    eq(record.paymentStatus,"pending");eq(record.status,"approved");eq(record.showOnPortal,false);
     reset({isActive:false});eq((await decide()).status,409);
     reset({age:"17"});eq((await decide()).status,409);
     reset();eq((await request("PUT","/"+id,{status:"approved",expectedUpdatedAt:record.updatedAt.toISOString()})).status,409);
     const saved=await request("PUT","/"+id,{adminNote:"Changed internal note",expectedUpdatedAt:record.updatedAt.toISOString()});
     eq(saved.status,200);eq(record.status,"pending");eq(record.paymentStatus,"verified");eq(record.candidateConsent,true);eq(record.applicationSource,"self_service");
     reset({showOnPortal:true});failAudit=true;eq((await decide()).status,500);eq(record.status,"pending");eq(sent.length,0);eq(audits.length,0);
-    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,false);eq(audits.length,1);eq(sent.length,2);
-    const replay=await decide();eq(replay.status,200);eq(audits.length,1);eq(sent.length,2);
+    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,false);eq(audits.length,2);eq(sent.length,2);
+    const replay=await decide();eq(replay.status,200);eq(audits.length,2);eq(sent.length,2);
     eq((await request("GET","?id="+id)).data.profiles[0].status,"approved");
     console.log("PASS: "+passed+" matrimonial administrative HTTP assertions (real router/JWT; mock DB/SMTP; not production acceptance).");
   }finally{

@@ -30,6 +30,7 @@ const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Other family
 type Layer = { primary: string; secondary: string; acceptable: string; importance: string };
 type FormState = {
   profileId: string;
+  shareGroup?:boolean;shareInstitution?:boolean;sharePreferences?:boolean;shareAgeRange?:boolean;page?:number; timing?:"now"|"later"; personality?:string; familyValues?:string; region?:string;
   legalAssistanceRequested?: boolean;
   legalAssistanceExisting?: boolean;
   name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string;
@@ -68,7 +69,7 @@ function fromProfile(p: MatrimonialProfile): FormState {
   const privacy = p.privacyData || {};
   const legacyTimeline = parseLegacyTimeline(profile.marriageTimeline);
   return {
-    ...blank(), legalAssistanceExisting: profile.legalAssistanceRequested === true, profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "",
+    ...blank(),shareGroup:p.privacyData?.shareGroup===true,shareInstitution:p.privacyData?.shareInstitution===true,sharePreferences:p.privacyData?.sharePreferences===true,shareAgeRange:p.privacyData?.shareAgeRange===true,personality:profile.personality||"",familyValues:profile.familyValues||"",region:profile.region||"", legalAssistanceExisting: profile.legalAssistanceRequested === true, profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "",
     maritalStatus: p.maritalStatus || profile.maritalStatus || "Never Married", country: p.country || "Pakistan", province: p.province || "", city: p.city || "", nationality: p.nationality || profile.nationality || "", residenceStatus: p.residenceStatus || profile.residenceStatus || "",
     education: p.education || "", profession: p.profession || "", employmentType: p.employmentType || profile.employmentType || "", employerType: p.employerType || profile.employerType || "", incomeBand: p.incomeBand || profile.incomeBand || "Prefer not to say", currency: p.currency || "PKR",
     contact: p.contact || "", familySetup: profile.familySetup || "", sect: profile.sect || "Prefer not to specify", languages: Array.isArray(profile.languages) ? profile.languages.join(", ") : "", hobbies: profile.hobbies || "", familyNotes: profile.familyNotes || p.familyBackground || "", relocation: profile.relocation || "",
@@ -95,6 +96,19 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const [initializing, setInitializing] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
+  const [quote,setQuote]=useState<{fee:number;paid:number;due:number}|null>(null);
+  const [truth,sign]=useState(false),[obligation,acceptFee]=useState(false);
+  const page=Number.isInteger(form.page)&&form.page!>=1&&form.page!<=6?form.page!:1;
+  const go=(n:number)=>{setForm(old=>({...old,page:n}));window.scrollTo({top:160,behavior:"smooth"});};
+  useEffect(()=>{sign(false);acceptFee(false)},[form,quote]);
+  useEffect(()=>{
+    if(!authenticated)return;
+    let cancelled=false;
+    setQuote(null);
+    apiClient<{fee:number;paid:number;due:number}>("/matrimonial/service-quote"+(requestedId?"?id="+encodeURIComponent(requestedId):""))
+      .then(q=>{if(!cancelled)setQuote(q)}).catch(()=>{if(!cancelled)setQuote(null)});
+    return ()=>{cancelled=true};
+  },[authenticated,requestedId]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState("");
   const [submitted, setSubmitted] = useState<MatrimonialProfile | null>(null);
@@ -194,6 +208,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     else if (!form.candidateConsent) next.candidateConsent = "The adult candidate must personally confirm consent.";
     if (form.ageMin && form.ageMax && Number(form.ageMin) > Number(form.ageMax)) next.ageMax = "Maximum preferred age must be greater than minimum age.";
     if (form.heightMin && form.heightMax && Number(form.heightMin) > Number(form.heightMax)) next.heightMax = "Maximum preferred height must be greater than minimum height.";
+    if(!form.timing||!truth||!obligation||!quote)next.form="Review your fee, select payment timing and sign both declarations.";
+    if(Object.keys(next).length)go(next.name||next.age||next.contact?1:next.city||next.education||next.profession?2:next.ageMax||next.heightMax?4:next.photoUrl?5:6);
     setErrors(next);
     if (Object.keys(next).length) window.setTimeout(() => document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
     return Object.keys(next).length === 0;
@@ -206,6 +222,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     setSaving(true); setErrors({});
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
+      declaration:{timing:form.timing,fee:quote?.fee,truth,obligation},
+      personality:form.personality,familyValues:form.familyValues,region:form.region,
       familySetup: form.familySetup, sect: form.sect, languages: splitValues(form.languages), hobbies: form.hobbies, familyNotes: form.familyNotes,
       relocation: form.relocation, employmentType: form.employmentType, employerType: form.employerType, incomeBand: form.incomeBand, nationality: form.nationality, residenceStatus: form.residenceStatus,
       marriageTimeline:timelineLabel(form.timelineValue,form.timelineUnit,form.timelineFlexibility), marriageTimelineValue:Number(form.timelineValue||0)||undefined, marriageTimelineUnit:form.timelineUnit, marriageTimelineDays:timelineDays||undefined, marriageTimelineFlexibility:form.timelineFlexibility,
@@ -228,7 +246,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         incomeBand: form.incomeBand, currency: form.currency, contact: form.contact.trim(), relationToCandidate: form.relationToCandidate,
         familyBackground, requirements, profileData, preferenceData,
         legalAssistanceRequested: form.legalAssistanceRequested,
-        privacyData: { profileVisibility: "matches_only", photoVisibility: form.photoVisibility, contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
+        privacyData: { shareGroup:!!form.shareGroup,shareInstitution:!!form.shareInstitution,sharePreferences:!!form.sharePreferences,shareAgeRange:!!form.shareAgeRange,profileVisibility: "matches_only", photoVisibility: form.photoVisibility, contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
         candidateConsent: form.candidateConsent, applicationSource: form.relationToCandidate === "Self" ? "self_service" : "guardian_service",
         photoUrl: form.photoUrl, additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
       });
@@ -249,10 +267,21 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     <section style={{ maxWidth: 1000, margin: "0 auto", padding: "30px 20px 72px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}><Link to="/matrimonial" style={{ color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14}/> Dashboard</Link><span role="status" style={{ color: "#778078", fontSize: 11 }}>{saveState}</span></div>
       {draftError&&<div role="alert" style={errorBox}>{draftError}<div><button type="button" style={primaryButton} onClick={()=>{draftFailed.current=false;setDraftError("");setDraftRetry(v=>v+1);}}>Retry save</button> <button type="button" style={primaryButton} onClick={()=>{if(window.confirm("Reload saved data? Unsaved changes on this screen may be lost."))window.location.reload()}}>Reload saved draft</button></div></div>}
+      <button type="button" style={secondaryLink} onClick={async()=>{
+        const url=location.origin+"/matrimonial/new";
+        try{if(navigator.share)await navigator.share({title:"Matrimonial Help Desk",url});
+        else {await navigator.clipboard.writeText(url);setSaveState("Blank form link copied")}}
+        catch{setSaveState("Sharing cancelled or unavailable")}
+      }}>Share blank registration link · خالی فارم شیئر کریں</button>
       <ReadinessPanel readiness={readiness} title="Your Profile & Match Readiness"/>
       <div style={{ background: "#f0f7f3", border: "1px solid #d7e7dc", borderRadius: 11, padding: 13, marginBottom: 16, display: "flex", gap: 9 }}><ShieldCheck size={18} color={GREEN}/><div style={{ color: "#526159", fontSize: 12, lineHeight: 1.65 }}><strong>Privacy rule:</strong> candidate photographs, names and contacts are not public. The matching engine initially uses anonymized profile codes. Photo/contact release follows the privacy setting and mutual-consent workflow.</div></div>
       {errors.form && <div style={errorBox}>{errors.form}</div>}
-      <form onSubmit={submit} style={card}>
+      <form noValidate onSubmit={e=>{if(page===6)void submit(e);else e.preventDefault()}} style={card}>
+        <nav aria-label="Registration steps" style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
+          {["Profile · تعارف","Career · تعلیم","Family · خاندان","Preferences · ترجیحات","Privacy · رازداری","Review · اقرار"].map((name,i)=><button key={i} type="button" aria-current={page===i+1?"step":undefined} style={{...primaryButton,minHeight:44,background:page===i+1?GREEN:"#ecf4ef",color:page===i+1?"white":GREEN}} onClick={()=>go(i+1)}>{i+1} {name}</button>)}
+        </nav>
+        <progress style={{width:"100%",accentColor:GREEN}} value={page} max={6}/>
+        <div hidden={page!==1}>
         <Section n="1" title="Candidate & Guardian" subtitle="Who is the profile for, and who is managing it?"/>
         <div className="grid2" style={grid2}>
           <Field label="Profile managed for *"><select style={input} value={form.relationToCandidate} onChange={(e) => set("relationToCandidate", e.target.value)}>{RELATIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
@@ -261,12 +290,13 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Field label="Age *" error={errors.age}><input type="number" min={18} max={80} style={inputError(errors.age)} value={form.age} onChange={(e) => set("age", e.target.value)}/></Field>
           <Field label="Date of Birth (optional)"><input type="date" style={input} value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)}/></Field>
           <Field label="Height cm"><input type="number" min={120} max={230} style={input} value={form.heightCm} onChange={(e) => set("heightCm", e.target.value)}/></Field>
-          <Field label="Marital Status"><select style={input} value={form.maritalStatus} onChange={(e) => set("maritalStatus", e.target.value)}>{MARITAL_STATUS_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Height · قد (ft / in)"><select style={input} value={form.heightCm?Math.round(Number(form.heightCm)/2.54):""} onChange={e=>set("heightCm",e.target.value?String(Math.round(Number(e.target.value)*2.54)):"")}><option value="">Select</option>{Array.from({length:44},(_,i)=>i+47).map(n=><option key={n} value={n}>{Math.floor(n/12)} ft {n%12} in</option>)}</select></Field>
           <Field label="Private Contact / WhatsApp *" error={errors.contact}><input inputMode="tel" style={inputError(errors.contact)} value={form.contact} onChange={(e) => set("contact", e.target.value)}/></Field>
         </div>
-        <Consent error={errors.candidateConsent} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
-        <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
 
+
+
+        </div><div hidden={page!==2}>
         <Section n="2" title="Location, Education & Career" subtitle="For Pakistan-based and overseas candidates across education and professional backgrounds."/>
         <div className="grid2" style={grid2}>
           <Field label="Country"><select style={input} value={form.country} onChange={(e) => set("country", e.target.value)}>{COMMON_COUNTRIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
@@ -282,6 +312,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Field label="Currency"><select style={input} value={form.currency} onChange={(e) => set("currency", e.target.value)}>{["PKR","AED","SAR","QAR","OMR","BHD","KWD","GBP","USD","CAD","AUD","EUR"].map((x) => <option key={x}>{x}</option>)}</select></Field>
         </div>
 
+        </div><div hidden={page!==3}>
         <Section n="3" title="Family, Lifestyle & Marriage Intentions" subtitle="Short structured details improve compatibility without making the form unnecessarily complicated."/>
         <div className="grid2" style={grid2}>
           <Field label="Family Setup"><select style={input} value={form.familySetup} onChange={(e) => set("familySetup", e.target.value)}><option value="">Select</option>{FAMILY_SETUP_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
@@ -294,7 +325,13 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         </div>
         <div style={{marginTop:11}}><BehaviorQuestionnaire answers={form.behaviorAnswers} onChange={setBehavior}/></div>
 
+        <details style={detailsBox}><summary style={summaryStyle}>Family values and personality · اختیاری</summary>
+          <Field label="Household, values and responsibilities"><textarea style={input} maxLength={500} value={form.familyValues||""} onChange={e=>set("familyValues",e.target.value)}/></Field>
+          <Field label="Personality, communication and goals"><textarea style={input} maxLength={500} value={form.personality||""} onChange={e=>set("personality",e.target.value)}/></Field>
+          <p>Keep medical and identifying information out of this introduction.</p></details>
+        </div><div hidden={page!==4}>
         <Section n="4" title="Partner Preferences" subtitle="Use Primary → Secondary → Acceptable choices. This creates explainable two-way compatibility percentages."/>
+        <Field label="Preferred region · مطلوبہ علاقہ"><select style={input} value={form.region||""} onChange={e=>set("region",e.target.value)}>{["","All Pakistan","All Punjab","Selected cities","Overseas","No preference"].map(v=><option key={v} value={v}>{v||"Select"}</option>)}</select></Field>
         <div className="grid2" style={grid2}>
           <RangePreference title="Preferred Age" min={form.ageMin} max={form.ageMax} importance={form.ageImportance} onMin={(v:string) => set("ageMin", v)} onMax={(v:string) => set("ageMax", v)} onImportance={(v:string) => set("ageImportance", v)} error={errors.ageMax}/>
           <RangePreference title="Preferred Height (cm)" min={form.heightMin} max={form.heightMax} importance={form.heightImportance} onMin={(v:string) => set("heightMin", v)} onMax={(v:string) => set("heightMax", v)} onImportance={(v:string) => set("heightImportance", v)} error={errors.heightMax}/>
@@ -306,6 +343,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <details style={detailsBox}><summary style={summaryStyle}><ChevronDown size={14}/>More matching criteria · مزید میچنگ شرائط</summary><PreferenceLayer title="Marital Status" value={form.maritalPref} onChange={(k,v) => setLayer("maritalPref", k, v)}/><PreferenceLayer title="Residence Status" value={form.residencePref} onChange={(k,v) => setLayer("residencePref", k, v)}/><PreferenceLayer title="Family Setup" value={form.familyPref} onChange={(k,v) => setLayer("familyPref", k, v)}/><PreferenceLayer title="Sect" value={form.sectPref} onChange={(k,v) => setLayer("sectPref", k, v)}/><PreferenceLayer title="Relocation" value={form.relocationPref} onChange={(k,v) => setLayer("relocationPref", k, v)}/><div className="grid2" style={grid2}><Field label="Minimum Monthly Income"><input inputMode="numeric" style={input} value={form.incomeMinimum} onChange={(e) => set("incomeMinimum", e.target.value.replace(/[^0-9]/g, ""))}/></Field><Importance value={form.incomeImportance} onChange={(v) => set("incomeImportance", v)}/></div></details>
         <Field label="Other Partner Expectations"><textarea rows={3} style={{ ...input, resize: "vertical" }} value={form.partnerNotes} onChange={(e) => set("partnerNotes", e.target.value)} placeholder="Add expectations that are not covered by structured criteria."/></Field>
 
+        </div><div hidden={page!==5}>
         <Section n="5" title="Privacy, Photo & Documents" subtitle="Sensitive media is uploaded for verification but never placed in the public profile."/>
         <div className="grid2" style={grid2}>
           <Field label="Photo Privacy"><select style={input} value={form.photoVisibility} onChange={(e) => set("photoVisibility", e.target.value)}>{PHOTO_PRIVACY_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
@@ -313,14 +351,43 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Toggle label="Allow broad city/region on anonymized match card" checked={form.broadLocation} onChange={(v) => set("broadLocation", v)}/>
           <Toggle label="Allow height on anonymized match card" checked={form.showHeight} onChange={(v) => set("showHeight", v)}/>
           <UploadBox title="Candidate Photo *" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} error={errors.photoUrl} image/>
-          <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
-          <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
+
+
         </div>
         <div style={{ marginTop: 12 }}><MultiImageUpload label="Additional Candidate Documents / Photos (private)" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
 
 
+        <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
+        <fieldset><legend>Anonymous introductions · اختیاری اجازت</legend>
+          <Toggle label="Allow an anonymized summary in WhatsApp groups" checked={!!form.shareGroup} onChange={v=>set("shareGroup",v)}/>
+          <Toggle label="Allow an anonymized summary with approved institutions" checked={!!form.shareInstitution} onChange={v=>set("shareInstitution",v)}/>
+          <Toggle label="Include preferred age range" checked={!!form.shareAgeRange} onChange={v=>set("shareAgeRange",v)}/>
+          <Toggle label="Include preferred education, profession and region" checked={!!form.sharePreferences} onChange={v=>set("sharePreferences",v)}/>
+          <p>Withdraw permission to stop future exports. External copies cannot be recalled.</p>
+        </fieldset>
+        <div id="reference-step"/>
+        </div><div hidden={page!==6}>
+        <Section n="6" title="Review & declaration · تصدیق اور اقرار" subtitle="Select any step above to correct the information before signing."/>
+        <p>{form.name} · {form.age} · {form.gender} · {form.maritalStatus} · {form.city}</p>
+        <p>{form.education} · {form.profession} · {form.hobbies}</p>
+        <p>{form.familySetup} {form.familyValues} {form.personality}</p>
+        <p>Partner preferences · {form.ageMin||"Any"} to {form.ageMax||"Any"} · {form.educationPref.primary} · {form.professionPref.primary} · {form.region} {form.cityPref.primary}</p>
+        {quote?<p>PKR · Fee {quote.fee.toLocaleString()} · Verified {quote.paid.toLocaleString()} · Due {quote.due.toLocaleString()}</p>:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
+        <fieldset><legend>Payment timing · فیس کی ادائیگی</legend>
+        {(["now","later"] as const).map(v=><label key={v} style={{display:"block",padding:10}}><input type="radio" name="timing" checked={form.timing===v} onChange={()=>set("timing",v)}/>{v==="now"?" Pay now · ابھی":" Pay later · بعد میں"}</label>)}
+        {form.timing==="now"&&<div>          <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
+          <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/></div>}</fieldset>
+        <Consent error={errors.candidateConsent} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
+        <Toggle label="I declare my information is accurate and will report changes. میری معلومات درست ہیں اور میں تبدیلی سے آگاہ کروں گا یا گی۔" checked={truth} onChange={sign}/>
+        <Toggle label="I accept the fee and will settle the balance before case closure. میں کیس بند ہونے سے پہلے بقایا فیس ادا کرنے کا پابند ہوں۔" checked={obligation} onChange={acceptFee}/>
         <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 11, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Compatibility scores are decision support, not a guarantee of suitability. Timeline and behavior answers are soft matching signals. Unknown information lowers confidence rather than automatically counting as a mismatch.</div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22, flexWrap: "wrap" }}><Link to="/matrimonial" style={secondaryLink}>Cancel</Link><button type="submit" disabled={saving || draftInFlight || Boolean(draftError) || Object.values(uploading).some(Boolean)} style={{ ...primaryButton, opacity: saving ? .6 : 1 }}>{saving ? <><Loader2 size={14} className="spin"/> Saving...</> : <><Heart size={14}/> Save & Submit for Review</>}</button></div>
+        </div>
+        <div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:18}}>
+        {page>1&&<button type="button" style={primaryButton} onClick={()=>go(page-1)}>Previous · واپس</button>}
+        {page<6&&<button type="button" style={primaryButton} onClick={()=>go(page+1)}>Next · آگے</button>}
+        {loadedForm.current===form&&!draftInFlight&&!draftError&&<Link style={secondaryLink} to="/matrimonial">Exit · محفوظ</Link>}
+        </div>
       </form>
     </section>
     <Responsive/>

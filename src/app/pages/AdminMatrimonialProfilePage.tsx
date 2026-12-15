@@ -1,3 +1,4 @@
+import {apiClient} from "../lib/apiClient";
 import {FamilySummary} from "./FamilySummary";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
@@ -127,10 +128,6 @@ export function AdminMatrimonialProfilePage() {
     if (form.status === "approved" && loadedProfile?.status!=="approved") { setError("Use the separate approval action for a saved profile."); return; }
     if(form.privateIntro&&(!form.candidateConsent||Number(form.age)<18||form.contactVisibility!=="mutual_interest")){setError("Private introductions require adult consent and mutual contact privacy.");return;}
     const cleared = ["received", "verified"].includes(form.paymentStatus);
-    if (form.status === "approved" && !cleared) {
-      setError("Save the profile as pending. Finance must verify payment before approval.");
-      return;
-    }
     const paymentStatus = !cleared && form.paymentProofUrl && form.paymentStatus === "pending"
       ? "submitted" : form.paymentStatus;
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
@@ -220,6 +217,19 @@ export function AdminMatrimonialProfilePage() {
         <div><strong>Consent record</strong><br/>{loadedProfile?.candidateConsent?"Recorded; independent review required":"Not recorded"}</div>
       </div>
       <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. <Link to="/admin/finance">Finance review</Link></p>
+      {loadedProfile&&<div>
+        <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
+        {["admin","super_admin"].includes(String(role))&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
+          const fee=Number(window.prompt("Revised service fee, PKR",String(loadedProfile.feeAmount)));
+          if(!Number.isSafeInteger(fee)||fee<=0)return;
+          const reason=window.prompt("Reason for revision. This will return the case to review and disable visibility.");
+          if(!reason||reason.trim().length<5)return;
+          setSaving(true);
+          try{await apiClient("/matrimonial/"+loadedProfile.id+"/service-fee",{method:"PATCH",body:JSON.stringify({fee,reason,expectedUpdatedAt:loadedProfile.updatedAt})});window.location.reload()}
+          catch(e:any){setError(e.message);setSaving(false)}
+        }}>Revise service fee</button>}
+        {!["verified","received"].includes(loadedProfile.paymentStatus||"")&&<p>Approval leaves the fee outstanding. Record the reason in official remarks. Finance must verify receipts separately.</p>}
+      </div>}
       {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
         <h3 style={{fontSize:15,color:GREEN}}>Review and approve saved record</h3>
         {Array.isArray(loadedProfile.approvalBlockers) ? (loadedProfile.approvalBlockers.length

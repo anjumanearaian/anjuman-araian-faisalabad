@@ -13,7 +13,7 @@ export function recordedAdultSelfConsent(p: any): boolean {
 export function adultMatchReviewAllowed(p: any): boolean {
   return recordedAdultSelfConsent(p) && p.isActive === true &&
     p.status === "approved" && p.showOnPortal === true &&
-    ["received","verified"].includes(p.paymentStatus) &&
+
     ["identity_checked","committee_verified"].includes(p.verificationStatus);
 }
 export function adultPairReviewAllowed(a: any,b: any): boolean {

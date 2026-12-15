@@ -9,7 +9,7 @@ const people=["a","b"].map((x,i)=>({
  profileData:{familySetup:"Nuclear",languages:["Urdu","Punjabi"],references:[1,2].map(n=>({name:"Ref"+x+n,profession:"Teacher",phone:"PRIVATE",city:"Lahore",address:"PRIVATE"}))},
  preferenceData:{age:{min:i?28:25,max:i?33:29,importance:"must"},household:{brothers:"1",sisters:"2",father:"Teacher",mother:"Homemaker"}},
  privacyData:{privateIntro:true,contactVisibility:"mutual_interest",photoVisibility:"mutual_interest",shareGroup:true,shareInstitution:true},
- candidateConsent:true,isActive:true,showOnPortal:true,status:"approved",paymentStatus:"verified",verificationStatus:"identity_checked"
+ candidateConsentAt:new Date(),applicationSource:"self_service",relationToCandidate:"Self",candidateConsent:true,isActive:true,showOnPortal:true,status:"approved",paymentStatus:"verified",verificationStatus:"identity_checked"
 }));
 const calls=[],events=[];let row;
 const db={authUser:{findUnique:async({where})=>people.find(p=>p.authUserId===where.id)},
@@ -28,7 +28,7 @@ function mock(path,exports){const id=require.resolve("../backend/dist/lib/"+path
 mock("prisma",db);mock("email",{MASTER_EMAIL:"admin@example.invalid",sendEmail:async(to,subject,body)=>{calls.push({to,body});return {sent:true}},emailFrame:(title,body)=>body});
 const router=require("../backend/dist/routes/matrimonial").default;
 async function call(path,user,body,method="post",status=200){
- const handler=router.stack.find(s=>s.route.path===path&&s.route.methods[method]).route.stack.at(-1).handle;
+ const handler=router.stack.find(s=>s.route?.path===path&&s.route.methods[method]).route.stack.at(-1).handle;
  let result,code=200;
  const res={set(){return this},status(c){code=c;return this},sendStatus(c){code=c},json(x){result=x}};
  await handler({body,headers:{},get:()=>"",user:{id:user},params:{id:path.startsWith("/:id")?people[0].id:"pair"}},res,e=>{throw e});
