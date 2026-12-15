@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { Heart, LockKeyhole, ShieldCheck, UserPlus, Users, Globe2, BadgeCheck, ArrowRight, LogIn } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
+import {LegacyConsentAcknowledgement} from "../components/admin/LegacyConsentEvidence";
 import { fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatrimonialProfile, MatrimonialPublicStats } from "../lib/matrimonialStore";
 
 const GREEN = "#1a4d2e";
@@ -60,7 +61,7 @@ export function MatrimonialMemberOnlyPage() {
               <p style={body}>Pakistan-based and overseas applicants may use the service. A verified email account is required before creating a candidate profile or viewing anonymized matches. Anjuman membership can be linked where available, but it is not required simply to start a matrimonial application.</p>
               <div style={{ display: "grid", gap: 9, marginTop: 18 }}>
                 <Step n="1" text="Verify email or Google account"/>
-                <Step n="2" text="Create a candidate profile for self or an authorized family member"/>
+                <Step n="2" text="Adults only: submit your own profile; family assistance remains a draft"/>
                 <Step n="3" text="Set layered partner preferences and privacy controls"/>
                 <Step n="4" text="Receive compatibility scores and send interest without exposing contact details"/>
               </div>
@@ -74,6 +75,7 @@ export function MatrimonialMemberOnlyPage() {
               <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link>
             </div>
 
+            <LegacyConsentAcknowledgement/>
             {loading ? <div style={{ padding: 36, textAlign: "center", color: "#777" }}>Loading candidate records...</div> : profiles.length ? (
               <div style={{ display: "grid", gap: 14 }}>
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>

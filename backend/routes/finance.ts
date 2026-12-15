@@ -686,7 +686,7 @@ router.patch("/custodians/:id",requireSuperAdmin,async(req,res,next)=>{
 router.get("/custody-summary", requireFinanceAdmin, async (_req, res, next) => {
   try {
     const [custodians, transactions, transfers] = await Promise.all([
-      prisma.financeCustodian.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+      prisma.financeCustodian.findMany({ orderBy: [{ isActive:"desc" },{ name:"asc" }] }),
       prisma.financeTransaction.findMany({
         where: { status: "posted" },
         select: { custodianId: true, direction: true, amount: true },

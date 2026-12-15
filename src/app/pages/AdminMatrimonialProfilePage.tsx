@@ -1,5 +1,6 @@
 import {apiClient} from "../lib/apiClient";
 import {FamilySummary} from "./FamilySummary";
+import {LegacyConsentOffice} from "../components/admin/LegacyConsentEvidence";
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CheckCircle, FileCheck2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
@@ -232,6 +233,7 @@ export function AdminMatrimonialProfilePage() {
         }}>Revise service fee</button>}
         {!["verified","received"].includes(loadedProfile.paymentStatus||"")&&<p>Approval leaves the fee outstanding. Record the reason in official remarks. Finance must verify receipts separately.</p>}
       </div>}
+      {loadedProfile&&loadedProfile.applicationSource!=="self_service"&&<LegacyConsentOffice key={loadedProfile.id+loadedProfile.updatedAt} profile={loadedProfile} canManage={role==="super_admin"&&!unsaved}/>}
       {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
         <h3 style={{fontSize:17,color:GREEN}}>Approval checklist</h3>{loadedProfile.applicationSource!=="self_service"&&<div role="status" style={{background:"#fff6de",padding:12,borderRadius:8,marginBottom:10}}><strong>Legacy office/family case: consent reconciliation required</strong><p>Keep the original case ID and history. Verify the adult candidate’s own account and independent consent through the office reconciliation process. A checkbox, copied email, or changing the source is not sufficient; the existing case cannot be approved by bypassing this check.</p></div>}<p>1. Confirm the adult candidate’s own recorded consent. 2. Complete official identity verification and save. 3. Enter decision remarks and approve. A reported office or representative checkbox is not independent consent.</p><a href="#case-verification" style={secondary}>Open verification section</a>
         {Array.isArray(loadedProfile.approvalBlockers) ? (loadedProfile.approvalBlockers.length
