@@ -1,8 +1,8 @@
 import {useState} from "react";
 import {apiClient} from "../lib/apiClient";
-export function FamilySummary({id}:{id:string}){
+export function FamilySummary({id,initialChannel="institution"}:{id:string;initialChannel?:"institution"|"group"}){
   const [text,setText]=useState(""),[msg,setMsg]=useState("");
-  const [channel,setChannel]=useState("institution"),[lang,setLang]=useState("ur");
+  const [channel,setChannel]=useState(initialChannel),[lang,setLang]=useState("ur");
   async function run(action:string){
     try{
       const res=await apiClient<{text:string}>("/matrimonial/"+id+"/summary",{method:"POST",body:JSON.stringify({channel,action,lang})});
@@ -44,9 +44,9 @@ export function FamilySummary({id}:{id:string}){
     <select aria-label="Language" value={lang} onChange={e=>{setLang(e.target.value);setText("");}}><option value="ur">اردو</option><option value="en">English</option></select>
     <button type="button" style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700}} onClick={()=>run("preview")}>Check permission & preview</button>
     {!text&&<p>WhatsApp / PDF sharing becomes available after the server confirms the saved approval and permission for the selected audience.</p>}
+    <button type="button" disabled={!text} style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700,opacity:text?1:.5}} onClick={()=>run("share")}>Share / WhatsApp</button>
     {text&&<><p dir={lang==="ur"?"rtl":"ltr"} style={{whiteSpace:"pre-line"}}>{text}</p>
       <button type="button" onClick={()=>run("copy")}>Copy message</button>
-      <button type="button" style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700}} onClick={()=>run("share")}>Share / WhatsApp</button>
       <button type="button" onClick={()=>run("image")}>Download PNG</button> · <button type="button" onClick={()=>run("print")}>Print / Save PDF</button></>}
     <p role="status">{msg}</p></section>;
 }
