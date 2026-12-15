@@ -38,14 +38,15 @@ export function FamilySummary({id}:{id:string}){
       page.textContent=text;w.document.body.append(page);w.print();
     }catch{setText("");setMsg("Check saved approval, sharing consent and browser permissions.");}
   }
-  return <details style={{padding:16,background:"white",marginBottom:16}}><summary>Saved profile · WhatsApp / institution / PDF</summary>
+  return <section style={{padding:16,background:"#f6f9f6",border:"1px solid #dce6df",borderRadius:10,marginBottom:16,fontSize:14,lineHeight:1.6}}><h3 style={{color:"#194b35",marginTop:0}}>External summary · WhatsApp / PDF</h3>
     <p>Save permissions first. Check the preview for identifying details. External copies cannot be recalled.</p>
     <select aria-label="Audience" value={channel} onChange={e=>{setChannel(e.target.value);setText("");}}><option value="institution">Institution</option><option value="group">WhatsApp group</option></select>
     <select aria-label="Language" value={lang} onChange={e=>{setLang(e.target.value);setText("");}}><option value="ur">اردو</option><option value="en">English</option></select>
-    <button type="button" onClick={()=>run("preview")}> · Preview</button>
+    <button type="button" style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700}} onClick={()=>run("preview")}>Check permission & preview</button>
+    {!text&&<p>WhatsApp / PDF sharing becomes available after the server confirms the saved approval and permission for the selected audience.</p>}
     {text&&<><p dir={lang==="ur"?"rtl":"ltr"} style={{whiteSpace:"pre-line"}}>{text}</p>
       <button type="button" onClick={()=>run("copy")}>Copy message</button>
-      <button type="button" onClick={()=>run("share")}>Share / WhatsApp</button>
+      <button type="button" style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700}} onClick={()=>run("share")}>Share / WhatsApp</button>
       <button type="button" onClick={()=>run("image")}>Download PNG</button> · <button type="button" onClick={()=>run("print")}>Print / Save PDF</button></>}
-    <p role="status">{msg}</p></details>;
+    <p role="status">{msg}</p></section>;
 }

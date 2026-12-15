@@ -19,6 +19,10 @@ function getAuthToken(endpoint: string) {
   const memberToken = typeof window !== "undefined" ? localStorage.getItem("araian_member_token") : null;
   const onAdminScreen = typeof window !== "undefined" && window.location.pathname.startsWith("/admin");
 
+  // GOV-03/09: read-only self metadata must never inherit an admin session.
+  const [pathname,query=""] = endpoint.split("?",2);
+  if (pathname === "/matrimonial-lifecycle" && new URLSearchParams(query).get("action")==="self_meta") return memberToken || null;
+
   // On admin screens always prefer the scoped admin session, especially for
   // confidential matrimonial file uploads where audit attribution matters.
   if (onAdminScreen && adminToken) return adminToken;
