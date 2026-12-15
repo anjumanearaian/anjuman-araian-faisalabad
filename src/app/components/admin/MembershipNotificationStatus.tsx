@@ -5,6 +5,10 @@ import { apiClient } from "../../lib/apiClient";
 type Outcome = { outcome: string; count: number };
 type Status = {
   gates?: Record<string,boolean>;
+  interest?: number|null;
+  registrationStats?: {attemptedAccounts:number;optedOut:number;limitReached:number;lastAttemptAt:string|null}|null;
+  profileStats?: {attemptedProfiles:number;optedOut:number;lastAttemptAt:string|null}|null;
+  observedAt?: string;
   stages?: {stage:string;payment:string;count:number}[];
   previews?: string[];
   history?: {attempted:string;outcome:string;count:number}[] | null;
@@ -15,7 +19,8 @@ type Status = {
   evidence: string;
 };
 
-const count = (n: number | undefined) => n === undefined ? "Unavailable" : n.toLocaleString("en-PK");
+const count = (n: number | null | undefined) => n == null ? "Unavailable" : n.toLocaleString("en-PK");
+const datePKT=(value:string|null|undefined)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString("en-PK",{timeZone:"Asia/Karachi"})+" PKT":"No recorded attempt";
 const outcomeLabel = (value: string) => value === "sent" ? "SMTP accepted" : value === "mailbox_full" ? "Mailbox full — check provider retries" : value.replace(/_/g," ");
 const configRows = [
   ["SMTP configured","Email delivery"],
@@ -34,6 +39,7 @@ export function MembershipNotificationStatus() {
   const [loading, setLoading] = useState(false);
   const [updated, setUpdated] = useState<string|null>(null);
   const [advanced,setAdvanced] = useState(false);
+  const [historyFilter,setHistoryFilter]=useState("all");
   const stagesRef=useRef<HTMLElement>(null),historyRef=useRef<HTMLElement>(null),previewsRef=useRef<HTMLElement>(null);
   const inFlight=useRef(false);
   async function refresh() {
@@ -51,6 +57,9 @@ export function MembershipNotificationStatus() {
   const disabled=data?controls.filter(x=>x.on===false).length:undefined;
   const schedulerReady=gates?.["SMTP configured"]===true&&gates?.["Cron secret configured"]===true;
   const configured=Boolean(data&&schedulerReady&&controls.some(x=>x.on===true&&x.ready));
+  const stageCount=data?.stages?.reduce((sum,row)=>sum+row.count,0);
+  const filteredHistory=data?.history?.filter(row=>historyFilter==="all"||row.outcome===historyFilter);
+  const historyOptions=Array.from(new Set((data?.history||[]).map(row=>row.outcome)));
   const completed=(status:string)=>data?data.completion.filter(x=>x.status.toLowerCase()===status).reduce((sum,row)=>sum+row.count,0):undefined;
   const stageTotal=(stage:string,payment?:string)=>data?.stages?data.stages.filter(x=>x.stage.toLowerCase()===stage&&(!payment||x.payment.toLowerCase()===payment)).reduce((sum,row)=>sum+row.count,0):undefined;
   const moveTo=(target:HTMLElement|null)=>{target?.focus({preventScroll:true});target?.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});};
@@ -58,6 +67,7 @@ export function MembershipNotificationStatus() {
     <style>{`
       .mn-dashboard{--mn-green:#194b35;--mn-muted:#52645a;--mn-border:#d8e3da;--mn-cream:#f8f7f1;color:#21382a;background:#fff;border:1px solid #e2d9bd;border-radius:16px;padding:clamp(12px,2vw,24px);font-size:15px;line-height:1.5;margin-bottom:16px;box-sizing:border-box}
       .mn-dashboard *{box-sizing:border-box;min-width:0}.mn-dashboard h2,.mn-dashboard h3,.mn-dashboard p{margin:0}.mn-dashboard h2{font-size:clamp(20px,2.4vw,28px);line-height:1.25;color:var(--mn-green)}.mn-dashboard h3{font-size:18px;color:var(--mn-green)}.mn-dashboard p{color:var(--mn-muted)}.mn-dashboard .mn-head{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:20px}.mn-dashboard .mn-title{display:flex;align-items:center;gap:14px;flex:1 1 440px}.mn-dashboard .mn-hero-icon{display:grid;place-items:center;background:#edf4e8;color:var(--mn-green);width:58px;height:58px;flex:0 0 58px;border-radius:14px}.mn-dashboard .mn-status{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mn-dashboard .mn-tag{display:inline-flex;gap:7px;align-items:center;border:1px solid var(--mn-border);border-radius:9px;background:#f1f5ee;padding:8px 11px;font-size:13px;font-weight:700}.mn-dashboard .mn-tag.warn{background:#fff7e6;color:#805510;border-color:#e5d3a6}.mn-dashboard .mn-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:18px}.mn-dashboard .mn-metric{background:#f5f8f3;border:1px solid var(--mn-border);border-radius:11px;padding:13px;display:flex;gap:9px;align-items:flex-start}.mn-dashboard .mn-metric.attention{background:#fff7eb;border-color:#ead6b7}.mn-dashboard .mn-metric svg{color:var(--mn-green);flex-shrink:0;margin-top:3px}.mn-dashboard .mn-metric small{display:block;color:#53665a;font-weight:600;font-size:12px}.mn-dashboard .mn-number{display:block;color:var(--mn-green);font-size:clamp(19px,2vw,27px);font-weight:800;line-height:1.35;overflow-wrap:anywhere}.mn-dashboard .mn-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:15px;margin-bottom:15px;align-items:start}.mn-dashboard .mn-panel{border:1px solid var(--mn-border);border-radius:12px;padding:14px;background:#fff;scroll-margin-top:15px}.mn-dashboard .mn-panel:focus{outline:2px solid #bd9b4d;outline-offset:3px}.mn-dashboard .mn-panel-head{display:flex;gap:10px;align-items:flex-start;padding:11px 12px;background:#eff4ea;border-radius:8px;margin-bottom:12px;color:var(--mn-green)}.mn-dashboard .mn-panel-head svg{flex:0 0 auto;margin-top:3px}.mn-dashboard .mn-panel-head p{font-size:13px;margin-top:3px}.mn-dashboard .mn-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e6ece6;padding:10px 2px;flex-wrap:wrap}.mn-dashboard .mn-row:last-child{border:0}.mn-dashboard .mn-state{font-size:12px;font-weight:700;border-radius:20px;padding:4px 10px;color:#47574e;background:#edf0ed}.mn-dashboard .mn-state.on{color:#18572e;background:#e3f3de}.mn-dashboard .mn-state.off{color:#82510d;background:#fff1d9}.mn-dashboard .mn-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}.mn-dashboard button{font:inherit;font-size:14px;font-weight:700;min-height:44px;border:1px solid var(--mn-green);border-radius:8px;padding:9px 12px;display:flex;align-items:center;justify-content:center;gap:8px;background:white;color:var(--mn-green);cursor:pointer;text-align:left}.mn-dashboard button svg{flex-shrink:0}.mn-dashboard button.mn-primary{background:var(--mn-green);color:#fff}.mn-dashboard button:disabled{cursor:not-allowed;border-color:#d5ddd6;background:#f3f4f3;color:#67746a}.mn-dashboard button:not(:disabled):hover{filter:brightness(.95)}.mn-dashboard button:focus-visible,.mn-dashboard summary:focus-visible{outline:3px solid #c8a04a;outline-offset:3px}.mn-dashboard .mn-note{background:#f8f7ef;border:1px solid #e7e0ca;border-radius:8px;padding:12px;margin-top:12px;font-size:13px}.mn-dashboard .mn-preview{border:1px solid var(--mn-border);border-radius:8px;background:#fafbf8;margin:8px 0;padding:11px}.mn-dashboard .mn-preview summary{cursor:pointer;font-weight:700;color:var(--mn-green);list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px}.mn-dashboard .mn-preview summary::-webkit-details-marker{display:none}.mn-dashboard .mn-preview[open] summary svg{transform:rotate(180deg)}.mn-dashboard .mn-copy{margin-top:10px;padding-top:10px;border-top:1px solid var(--mn-border);overflow-wrap:anywhere}.mn-dashboard .mn-copy p{margin:0 0 8px;font-size:14px;white-space:pre-wrap}.mn-dashboard .mn-table-wrap{overflow-x:auto}.mn-dashboard table{border-collapse:collapse;width:100%;font-size:14px}.mn-dashboard th{background:#edf4e8;color:var(--mn-green);text-align:left;padding:9px}.mn-dashboard td{padding:9px;border-bottom:1px solid #e6ece6;overflow-wrap:anywhere}.mn-dashboard .mn-count{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}.mn-dashboard .mn-footer{display:flex;gap:10px;align-items:flex-start;background:#eff4ea;color:var(--mn-green);padding:12px;border-radius:9px;font-size:13px}.mn-dashboard .mn-footer svg{flex-shrink:0}.mn-dashboard .mn-error{background:#fff1ef;border:1px solid #ecc9c3;color:#8b2720;padding:12px;border-radius:8px;margin-bottom:12px}.mn-dashboard .mn-advanced{margin-top:13px}.mn-dashboard .mn-advanced ul{padding-left:22px;margin:8px 0}.mn-dashboard .mn-empty{padding:10px 0;font-size:14px}.mn-dashboard .mn-subtitle{font-size:13px;color:var(--mn-muted);margin:10px 0 5px}
+      .mn-dashboard .mn-data-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:10px}.mn-dashboard .mn-data-cell{background:#f8faf6;border:1px solid var(--mn-border);border-radius:9px;padding:12px}.mn-dashboard .mn-data-cell small{display:block;font-size:13px;color:var(--mn-muted)}.mn-dashboard .mn-data-cell strong{display:block;font-size:20px;color:var(--mn-green);overflow-wrap:anywhere}.mn-dashboard .mn-breakdown{margin:12px 0}.mn-dashboard .mn-breakdown .mn-row{border:0;padding:7px 0}.mn-dashboard .mn-track{height:9px;border-radius:8px;background:#e8eee6;overflow:hidden}.mn-dashboard .mn-track>div{height:100%;background:var(--mn-green);border-radius:8px}.mn-dashboard .mn-filter{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;font-weight:600}.mn-dashboard .mn-filter select{font:inherit;font-size:14px;border:1px solid var(--mn-border);border-radius:8px;padding:10px;min-height:44px;background:#fff;color:var(--mn-green)}@media(max-width:760px){.mn-dashboard .mn-data-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
       @media(max-width:1100px){.mn-dashboard .mn-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:760px){.mn-dashboard .mn-grid{grid-template-columns:1fr}.mn-dashboard .mn-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.mn-dashboard .mn-title{align-items:flex-start}.mn-dashboard .mn-hero-icon{width:44px;height:44px;flex-basis:44px}}@media(max-width:380px){.mn-dashboard .mn-actions{grid-template-columns:1fr}.mn-dashboard .mn-metrics{grid-template-columns:1fr 1fr}.mn-dashboard .mn-metric{padding:9px;gap:5px}.mn-dashboard .mn-metric svg{width:16px}.mn-dashboard .mn-number{font-size:17px}}
     `}</style>
     <header className="mn-head">
@@ -65,7 +75,7 @@ export function MembershipNotificationStatus() {
       <div className="mn-status"><span className={"mn-tag "+(configured?"":"warn")}><Bell size={16} aria-hidden="true"/>{!data?"Status unavailable":configured?"Automation configured":"Automation not ready / disabled"}</span><span className="mn-tag"><CalendarClock size={16} aria-hidden="true"/>09:00 PKT</span></div>
     </header>
     {error&&<div className="mn-error" role="alert">{error}</div>}
-    <p role="status" className="mn-subtitle">{loading?"Loading latest status…":updated?"Last refreshed: "+new Date(updated).toLocaleString("en-PK",{timeZone:"Asia/Karachi"})+" PKT":"No current evidence loaded."}</p>
+    <p role="status" className="mn-subtitle">{loading?"Loading latest status…":updated?"Last refreshed: "+datePKT(data?.observedAt||updated):"No current evidence loaded."}</p>
     <div className="mn-metrics">
       {[
         {label:"Incomplete forms",value:completed("incomplete"),Icon:FileText,attention:true},
@@ -76,6 +86,22 @@ export function MembershipNotificationStatus() {
         {label:"Ready to submit",value:stageTotal("ready to submit"),Icon:CheckCircle2}
       ].map(({label,value,Icon,attention})=><div className={"mn-metric"+(attention?" attention":"")} key={label}><Icon size={20} aria-hidden="true"/><div><small>{label}</small><strong className="mn-number">{count(value)}</strong></div></div>)}
     </div>
+    <section className="mn-panel" style={{marginBottom:15}} aria-label="Database follow-up summary">
+      <div className="mn-panel-head"><Database size={24} aria-hidden="true"/><div><h3>Follow-up database summary</h3><p>Live aggregate records, separate from form totals and mail delivery.</p></div></div>
+      <div className="mn-data-grid">
+        {[
+          ["Pending interest accounts",data?.interest],
+          ["Accounts with a reminder attempt",data?.registrationStats?.attemptedAccounts],
+          ["Registration opt-outs",data?.registrationStats?.optedOut],
+          ["Accounts at two-attempt limit",data?.registrationStats?.limitReached],
+          ["Profiles with a reminder attempt",data?.profileStats?.attemptedProfiles],
+          ["Profile opt-outs",data?.profileStats?.optedOut]
+        ].map(([label,value])=><div className="mn-data-cell" key={String(label)}><small>{label}</small><strong>{count(value as number|null|undefined)}</strong></div>)}
+      </div>
+      <div className="mn-row"><span>Last registration reminder attempt</span><strong>{data?.registrationStats?datePKT(data.registrationStats.lastAttemptAt):"Ledger unavailable"}</strong></div>
+      <div className="mn-row"><span>Last profile reminder attempt</span><strong>{data?.profileStats?datePKT(data.profileStats.lastAttemptAt):"Ledger unavailable"}</strong></div>
+      <p className="mn-note">Pending interest is a count from the existing interest view, not an eligible sending queue. Registration and profile totals may overlap; do not add them to calculate unique recipients. Missing data is not counted as zero.</p>
+    </section>
     <div className="mn-grid">
       <section className="mn-panel">
         <div className="mn-panel-head"><Settings size={24} aria-hidden="true"/><div><h3>System configuration</h3><p>Services required for automated reminders.</p></div></div>
@@ -108,13 +134,15 @@ export function MembershipNotificationStatus() {
       <section ref={stagesRef} tabIndex={-1} className="mn-panel" aria-label="Registration outcomes">
         <div className="mn-panel-head"><ClipboardList size={24} aria-hidden="true"/><div><h3>Registration outcomes</h3><p>Saved membership forms by stage and payment status.</p></div></div>
         {data?.stages?.length?<div className="mn-table-wrap"><table><thead><tr><th scope="col">Stage</th><th scope="col">Payment</th><th scope="col" className="mn-count">Count</th></tr></thead><tbody>{data.stages.map(row=><tr key={row.stage+":"+row.payment}><td>{row.stage}</td><td>{row.payment}</td><td className="mn-count">{count(row.count)}</td></tr>)}</tbody></table></div>:<p className="mn-empty">{data?.stages?"No stages recorded.":"Stage data unavailable."}</p>}
+        {stageCount!==undefined&&stageCount>0&&<div className="mn-breakdown" aria-label="Form stage proportions">{Array.from(new Set(data?.stages?.map(row=>row.stage)||[])).map(stage=>{const n=stageTotal(stage.toLowerCase())||0;return <div key={stage}><div className="mn-row"><span>{stage}</span><strong>{count(n)} · {(100*n/stageCount).toFixed(1)}%</strong></div><div className="mn-track" aria-hidden="true"><div style={{width:(100*n/stageCount)+"%"}}/></div></div>})}</div>}
         <h4 className="mn-subtitle">Overall draft status (separate grouping)</h4>
         {data?.completion?.length?data.completion.map(row=><div className="mn-row" key={row.status}><span>{row.status}</span><strong>{count(row.count)}</strong></div>):<p className="mn-empty">No completion totals available.</p>}
       </section>
     </div>
     <section ref={historyRef} tabIndex={-1} className="mn-panel" style={{marginBottom:15}} aria-label="Reminder history">
       <div className="mn-panel-head"><History size={24} aria-hidden="true"/><div><h3>Reminder history &amp; delivery outcomes</h3><p>Recorded attempts, not inferred inbox deliveries.</p></div></div>
-      {data?.history==null?<p className="mn-empty">{data?"History requires the registration ledger upgrade.":"History unavailable."}</p>:!data.history.length?<p className="mn-empty">No new outcomes recorded.</p>:<div className="mn-table-wrap"><table><thead><tr><th scope="col">Attempt (PKT)</th><th scope="col">Outcome</th><th scope="col" className="mn-count">Count</th></tr></thead><tbody>{data.history.map((row,i)=><tr key={i}><td>{new Date(row.attempted).toLocaleString("en-PK",{timeZone:"Asia/Karachi"})}</td><td>{outcomeLabel(row.outcome)}</td><td className="mn-count">{count(row.count)}</td></tr>)}</tbody></table></div>}
+      <label className="mn-filter">Filter recent outcomes <select value={historyFilter} onChange={e=>setHistoryFilter(e.target.value)}><option value="all">All outcomes</option>{historyOptions.map(value=><option key={value} value={value}>{outcomeLabel(value)}</option>)}</select></label>
+      {data?.history==null?<p className="mn-empty">{data?"History requires the registration ledger upgrade.":"History unavailable."}</p>:!filteredHistory?.length?<p className="mn-empty">No outcomes in this selection.</p>:<div className="mn-table-wrap"><table><thead><tr><th scope="col">Attempt (PKT)</th><th scope="col">Outcome</th><th scope="col" className="mn-count">Count</th></tr></thead><tbody>{filteredHistory?.map((row,i)=><tr key={i}><td>{new Date(row.attempted).toLocaleString("en-PK",{timeZone:"Asia/Karachi"})}</td><td>{outcomeLabel(row.outcome)}</td><td className="mn-count">{count(row.count)}</td></tr>)}</tbody></table></div>}
       <div className="mn-grid" style={{margin:"15px 0 0"}}>
         {([{title:"Registration reminder outcomes",rows:data?.registration},{title:"Profile reminder outcomes",rows:data?.profile}]).map(({title,rows})=><div key={title} className="mn-panel"><h3>{title}</h3>{rows==null?<p className="mn-empty">{rows===null?"Ledger is awaiting installation.":"Unavailable."}</p>:rows.length?rows.map(row=><div className="mn-row" key={row.outcome}><span>{outcomeLabel(row.outcome)}</span><strong>{count(row.count)}</strong></div>):<p className="mn-empty">No attempts recorded.</p>}</div>)}
       </div>

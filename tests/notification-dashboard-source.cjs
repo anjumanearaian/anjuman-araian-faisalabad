@@ -13,3 +13,10 @@ assert.ok(src.includes('SMTP accepted'));
 assert.doesNotMatch(src,/method:\s*["'](?:POST|PATCH|DELETE|PUT)["']/);
 assert.doesNotMatch(src,/Daily Automation Active/);
 console.log("PASS notification dashboard source contract; runtime QA remains required.");
+
+const route=fs.readFileSync("backend/routes/members.ts","utf8");
+assert.ok(route.includes('count(DISTINCT "authUserId")::int AS count FROM public."PendingMembershipInterest"'));
+assert.ok(route.includes('observedAt:new Date().toISOString()'));
+assert.ok(src.includes('n == null ? "Unavailable"'));
+assert.ok(src.includes('data?.registrationStats?.attemptedAccounts'));
+assert.ok(src.includes('filteredHistory?.map'));
