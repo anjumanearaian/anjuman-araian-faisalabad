@@ -163,3 +163,12 @@ assert.ok(page.includes('<ProtectedSummaryActions autoPrepare'));
 const documentActions=fs.readFileSync("src/app/components/admin/ProtectedSummaryActions.tsx","utf8");
 assert.ok(documentActions.includes('disabled={!file||busy}'));
 assert.ok(documentActions.includes('if(!file||!allowShare)return'));
+
+// GOV-03/09/11: default declaration-only A4 view and separate consent-controlled sharing.
+assert.ok(officePrint.includes('useState<"declaration"|"full">("declaration")'));
+assert.ok(officePrint.includes('Print declaration / Save PDF'));
+assert.ok(officePrint.includes('className={"mat-office-print "+(printMode==="declaration"'));
+assert.ok(officePrint.includes('declaration-only .annexure{page-break-before:auto'));
+assert.ok(officePrint.includes('initialChannel="group"'));
+assert.ok(officePrint.includes('allowShare={false}'));
+assert.ok(officePrint.includes('Unsigned draft AEA-MAT-V5.1-DRAFT-01'));

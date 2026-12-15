@@ -188,6 +188,21 @@ router.get("/notification-status", requireWelfareAdmin, async (_req, res, next) 
       SELECT entry->>'at' AS attempted, entry->>'outcome' AS outcome, count(*)::int AS count
       FROM public."RegistrationReminderLedger", LATERAL jsonb_array_elements("attemptHistory") entry
       GROUP BY 1,2 ORDER BY 1 DESC LIMIT 50` : null;
+    // GOV-09/10/12: report counts only, never select applicant contact information.
+    // NULL means the supporting relation is absent, not zero.
+    const interest = ready[0]?.interest ? (await prisma.$queryRaw<Array<{count:number}>>`
+      SELECT count(DISTINCT "authUserId")::int AS count FROM public."PendingMembershipInterest"`)[0]?.count ?? 0 : null;
+    const registrationStats = ready[0]?.registration ? (await prisma.$queryRaw<Array<{attemptedAccounts:number;optedOut:number;limitReached:number;lastAttemptAt:Date|null}>>`
+      SELECT count(*) FILTER (WHERE "lastAttemptAt" IS NOT NULL)::int AS "attemptedAccounts",
+             count(*) FILTER (WHERE "optedOut")::int AS "optedOut",
+             count(*) FILTER (WHERE "noticeCount">=2)::int AS "limitReached",
+             max("lastAttemptAt") AS "lastAttemptAt"
+      FROM public."RegistrationReminderLedger"`)[0] : null;
+    const profileStats = ready[0]?.profile ? (await prisma.$queryRaw<Array<{attemptedProfiles:number;optedOut:number;lastAttemptAt:Date|null}>>`
+      SELECT count(*) FILTER (WHERE "lastAttemptAt" IS NOT NULL)::int AS "attemptedProfiles",
+             count(*) FILTER (WHERE "optedOut")::int AS "optedOut",
+             max("lastAttemptAt") AS "lastAttemptAt"
+      FROM public."ProfileCompletionReminderLedger"`)[0] : null;
     const gates = {
       "Registration ledger upgraded": !!ready[0]?.upgraded,
       "Profile ledger": !!ready[0]?.profile,
@@ -197,8 +212,9 @@ router.get("/notification-status", requireWelfareAdmin, async (_req, res, next) 
       "Draft reminders enabled": process.env.REGISTRATION_REMINDERS_ENABLED==="true",
       "Interest reminders enabled": process.env.MEMBERSHIP_INTEREST_ENABLED==="true"
     };
-    res.json({ registration, profile, completion, stages, gates, history,
+    res.json({ registration, profile, completion, stages, gates, history, interest, registrationStats, profileStats, observedAt:new Date().toISOString(),
       previews: [undefined,34,100].map(progress=>invitation(null,progress).text),
+      reminderSubject: invitation(null).subject,
       profileRemindersEnabled: process.env.PROFILE_COMPLETION_REMINDERS_ENABLED === "true",
       evidence: "sent means SMTP accepted, not confirmed inbox delivery; counts describe latest outcomes, not historical attempts" });
   } catch (error) { next(error); }
