@@ -155,3 +155,11 @@ assert.ok(route.includes("Historical signed declaration recorded"));
 // GOV-03/09/11: shared custom choices in all three active business form routes.
 for(const name of ["BusinessSubmitVerifiedPage","AdminBusinessCreatePage","AdminBusinessCenterPage"]){const src=fs.readFileSync("src/app/pages/"+name+".tsx","utf8");assert.ok(src.includes('<OtherChoice label="Business category"'));assert.ok(src.includes("unresolvedOther"));}
 const businessChoiceRoute=fs.readFileSync("backend/routes/businesses.ts","utf8");assert.ok(businessChoiceRoute.includes("function businessOtherMissing"));assert.ok(businessChoiceRoute.includes("businessOtherMissing(req.body,previous)"));
+
+// GOV-03/09/11: focused admin workspaces and visible document actions.
+assert.ok(editor.includes('hidden={editing&&(caseTab==="review"||caseTab==="documents")}'));
+assert.ok(editor.includes('id="case-documents"'));
+assert.ok(page.includes('<ProtectedSummaryActions autoPrepare'));
+const documentActions=fs.readFileSync("src/app/components/admin/ProtectedSummaryActions.tsx","utf8");
+assert.ok(documentActions.includes('disabled={!file||busy}'));
+assert.ok(documentActions.includes('if(!file||!allowShare)return'));

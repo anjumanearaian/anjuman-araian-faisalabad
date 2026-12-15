@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {apiClient} from "../../lib/apiClient";
 import type {Member} from "../../lib/memberStore";
 const panel={border:"1px solid #dce6df",borderRadius:10,padding:14,margin:"14px 0",background:"#f6f9f6"};
@@ -16,12 +16,20 @@ export function MemberFeeReview({member,canCorrect,onSaved}:{member:Member;canCo
  {canCorrect&&type!==member.membershipType&&<><label style={{display:"block",marginTop:10}}>Official reason<input style={field} value={reason} onChange={e=>setReason(e.target.value)} maxLength={500}/></label><button type="button" disabled={busy||!review||reason.trim().length<5} style={button} onClick={()=>void correct()}>Save category correction for review</button></>}
  {error&&<p role="alert">{error}</p>}</section>
 }
-export function ProtectedSummaryActions({endpoint,allowShare=true}:{endpoint:string;allowShare?:boolean}){
+export function ProtectedSummaryActions({endpoint,allowShare=true,autoPrepare=false}:{endpoint:string;allowShare?:boolean;autoPrepare?:boolean}){
  const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
- useEffect(()=>{setFile(null);setMessage("")},[endpoint]);
- async function prepare(){setBusy(true);setMessage("");try{const x=await apiClient<{filename:string;pdfBase64:string}>(endpoint,{cache:"no-store"});setFile(new File([Uint8Array.from(atob(x.pdfBase64),c=>c.charCodeAt(0))],x.filename,{type:"application/pdf"}));}catch(e:any){setMessage(e.message||"PDF unavailable")}finally{setBusy(false)}}
+ const revision=useRef(0);
+ async function prepare(){
+   const generation=++revision.current;setBusy(true);setFile(null);setMessage("");
+   try{const x=await apiClient<{filename:string;pdfBase64:string}>(endpoint,{cache:"no-store"});
+     if(generation!==revision.current)return;
+     setFile(new File([Uint8Array.from(atob(x.pdfBase64),c=>c.charCodeAt(0))],x.filename,{type:"application/pdf"}));setMessage("PDF ready. Choose View, Download or Share.");
+   }catch(e:any){if(generation===revision.current)setMessage(e.message||"PDF unavailable");}
+   finally{if(generation===revision.current)setBusy(false)}
+ }
+ useEffect(()=>{revision.current++;setFile(null);setMessage("");setBusy(false);if(autoPrepare)void prepare();return()=>{revision.current++}},[endpoint,autoPrepare]);
  function preview(){if(!file)return;const url=URL.createObjectURL(file);window.open(url,"_blank","noopener,noreferrer");setTimeout(()=>URL.revokeObjectURL(url),60000);}
  function download(){if(!file)return;const url=URL.createObjectURL(file),a=document.createElement("a");a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
- async function share(){if(!file)return;try{if(!navigator.share||!navigator.canShare?.({files:[file]})){download();setMessage("Attach the downloaded PDF manually in WhatsApp.");return;}await navigator.share({files:[file],title:"Anjuman document summary"});setMessage("Share dialog completed; delivery is not verified.");}catch(e:any){setMessage(e.name==="AbortError"?"Share cancelled.":"Share unavailable. Download and attach manually.")}}
- return <section style={panel}><h3 style={{color:"#194b35",marginTop:0}}>PDF & document sharing</h3><p style={{fontSize:13}}>Limited summary only. Private identity documents are excluded. {allowShare?"Check recipient and permission before sharing.":"Office copy: external sharing uses the separate consent-controlled summary."}</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" style={button} disabled={busy} onClick={()=>void prepare()}>Prepare summary PDF</button>{file&&<><button type="button" style={button} onClick={preview}>View PDF</button><button type="button" style={button} onClick={download}>Download PDF</button>{allowShare&&<button type="button" style={button} onClick={()=>void share()}>Share PDF / WhatsApp</button>}</>}</div><p role="status">{message}</p></section>
+ async function share(){if(!file||!allowShare)return;try{if(!navigator.share||!navigator.canShare?.({files:[file]})){download();setMessage("Attach the downloaded PDF manually in WhatsApp.");return;}await navigator.share({files:[file],title:"Anjuman document summary"});setMessage("Share dialog completed; delivery is not verified.");}catch(e:any){setMessage(e.name==="AbortError"?"Share cancelled.":"Share unavailable. Download and attach manually.")}}
+ return <section style={panel}><h3 style={{color:"#194b35",margin:"0 0 8px",fontSize:18}}>PDF & documents · دستاویزات</h3><p style={{fontSize:14,lineHeight:1.6}}>Private identity documents are excluded. {allowShare?"Share only with a trusted recipient.":"Office copy: external sharing requires the separate consent-controlled summary."}</p><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" style={button} disabled={busy} onClick={()=>void prepare()}>{busy?"Preparing PDF…":file?"Refresh PDF":"Prepare PDF"}</button><button type="button" style={{...button,opacity:file?1:.5}} disabled={!file||busy} onClick={preview}>View PDF</button><button type="button" style={{...button,opacity:file?1:.5}} disabled={!file||busy} onClick={download}>Download PDF</button>{allowShare&&<button type="button" style={{...button,opacity:file?1:.5}} disabled={!file||busy} onClick={()=>void share()}>Share PDF / WhatsApp</button>}</div><p role="status" style={{fontSize:14,lineHeight:1.6}}>{message||(!file&&!busy?"Prepare the PDF first to enable document actions.":"")}</p></section>
 }
