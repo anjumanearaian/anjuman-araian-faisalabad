@@ -214,6 +214,7 @@ router.get("/notification-status", requireWelfareAdmin, async (_req, res, next) 
     };
     res.json({ registration, profile, completion, stages, gates, history, interest, registrationStats, profileStats, observedAt:new Date().toISOString(),
       previews: [undefined,34,100].map(progress=>invitation(null,progress).text),
+      reminderSubject: invitation(null).subject,
       profileRemindersEnabled: process.env.PROFILE_COMPLETION_REMINDERS_ENABLED === "true",
       evidence: "sent means SMTP accepted, not confirmed inbox delivery; counts describe latest outcomes, not historical attempts" });
   } catch (error) { next(error); }

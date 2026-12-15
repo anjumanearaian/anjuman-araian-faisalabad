@@ -30,8 +30,12 @@ export function invitation(name?: string|null, progress?: number, guide=false) {
     "To opt out, sign in and choose Stop registration reminders."];
   const escape=(v:string)=>v.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
   const paragraphs=(lines:string[])=>lines.map(line=>"<p>"+escape(line)+"</p>").join("");
-  return {text:[...ur,link,...en].join("\n\n"),html:emailFrame("انجمن آرائیاں فیصل آباد",
-    '<div dir="rtl" lang="ur">'+paragraphs(ur)+'</div><a href="'+link+'">'+link+'</a>'+paragraphs(en))};
+  return {subject:SUBJECT,text:[...ur,link,...en].join("\n\n"),html:emailFrame("انجمن آرائیاں فیصل آباد",
+    '<div dir="rtl" lang="ur" style="font-size:16px;line-height:1.9;text-align:right">'+paragraphs(ur)+'</div>'+
+    '<div style="text-align:center;background:#f2f6ef;border:1px solid #d9e4d6;border-radius:10px;padding:18px;margin:20px 0">'+
+    '<a href="'+link+'" style="display:inline-block;background:#194b35;color:#ffffff;border-radius:7px;padding:13px 20px;font-size:16px;font-weight:bold;text-decoration:none">Open membership application / درخواست کھولیں</a>'+
+    '<p style="font-size:13px;word-break:break-all;margin:12px 0 0">'+link+'</p></div>'+
+    '<div lang="en" dir="ltr" style="font-size:15px;line-height:1.7">'+paragraphs(en)+'</div>')};
 }
 function failure(error:unknown) {
   const e=error as {response?:string,message?:string};
@@ -109,7 +113,7 @@ export async function runRegistrationReminders(startedAt=Date.now(),now=new Date
          const withGuide=guide.length===1;
          const attachments=withGuide?[{filename:"Anjuman-Membership-Registration-Guide.pdf",content:registrationGuidePdf(),contentType:"application/pdf"}]:[];
          const mail=invitation(claim[0].name,claim[0].completion,withGuide);
-         outcome=(await sendEmail(claim[0].email,SUBJECT,mail.html,attachments,mail.text)).sent?"sent":"failed";
+         outcome=(await sendEmail(claim[0].email,mail.subject,mail.html,attachments,mail.text)).sent?"sent":"failed";
          if(withGuide&&outcome==="sent")stats.guideAttached++;
        }catch(error){outcome=failure(error);}
      }
@@ -148,7 +152,7 @@ export async function runInterestReminders(startedAt:number, now:Date) {
         AND l."lastAttemptAt"=${now} AND l."lastOutcome"='claimed'`;
       if (current.length) {
         const mail=invitation(current[0].name);
-        outcome=(await sendEmail(email,SUBJECT,mail.html,[],mail.text)).sent?"sent":"failed";
+        outcome=(await sendEmail(email,mail.subject,mail.html,[],mail.text)).sent?"sent":"failed";
       }
     } catch(error) { outcome=failure(error); }
     counts[outcome]++;

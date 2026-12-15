@@ -20,3 +20,12 @@ assert.ok(route.includes('observedAt:new Date().toISOString()'));
 assert.ok(src.includes('n == null ? "Unavailable"'));
 assert.ok(src.includes('data?.registrationStats?.attemptedAccounts'));
 assert.ok(src.includes('filteredHistory?.map'));
+
+assert.ok(src.includes("Copy reminder letter"));
+assert.ok(src.includes("reminderSubject"));
+assert.ok(src.includes("Preview and copy do not send email."));
+assert.ok(route.includes("reminderSubject: invitation(null).subject"));
+const reminderSource=fs.readFileSync("backend/serverless/registrationReminders.ts","utf8");
+assert.ok(reminderSource.includes("subject:SUBJECT"));
+assert.ok(reminderSource.includes("sendEmail(email,mail.subject,mail.html"));
+assert.ok(reminderSource.includes("Open membership application / درخواست کھولیں"));
