@@ -455,6 +455,28 @@ async function updateSourcePaymentStatus(sourceType: string, sourceRecordId: str
   }
 }
 
+// GOV-04/09. Include closed receivables. No names, references or private notes.
+router.get("/matrimonial-balances",requireFinanceAdmin,async(req,res,next)=>{
+  try{
+    const page=Math.max(1,Math.min(100000,Math.floor(Number(req.query.page)||1)));
+    const rows=await prisma.$queryRaw<any[]>`
+      SELECT m.id, m."feeAmount" AS fee, m."isActive" AS active,
+        m."profileData"->'declaration'->>'timing' AS timing,
+        m."paymentStatus" AS status,COALESCE(x.paid,0)::float8 AS paid,
+        EXISTS(SELECT 1 FROM "PaymentSubmission" s WHERE s."sourceType"='matrimonial'
+            AND s."sourceRecordId"=m.id AND s.status='pending') AS pending
+      FROM "Matrimonial" m LEFT JOIN (
+        SELECT s."sourceRecordId",sum(f.amount) AS paid FROM "PaymentSubmission" s
+        JOIN "FinanceTransaction" f ON f.id=s."financeTransactionId"
+        WHERE s."sourceType"='matrimonial' AND s.status='approved' AND f.status='posted' AND f.direction='credit'
+        GROUP BY s."sourceRecordId"
+      ) x ON x."sourceRecordId"=m.id
+      WHERE m."paymentStatus" NOT IN ('received','verified') AND COALESCE(x.paid,0)<m."feeAmount"
+      ORDER BY pending DESC,(m."profileData"->'declaration'->>'timing'='now') DESC NULLS LAST,m."createdAt",m.id
+      LIMIT 26 OFFSET ${(page-1)*25}`;
+    res.set("Cache-Control","private, no-store").json({items:rows.slice(0,25),more:rows.length>25});
+  }catch(e){next(e)}
+});
 router.get("/members", requireFinanceAdmin, async (_req, res, next) => {
   try {
     const archived = await prisma.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "Member" WHERE "isArchived" = true`;
@@ -829,8 +851,8 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
           if(existing.status==="pending"&&existing.amount===data.amount&&existing.senderName===data.senderName&&existing.proofUrl===data.proofUrl&&existing.submittedByAdminId===who.id)return existing;
           throw Object.assign(new Error("An office cash slip already exists. Review the existing submission before further action."),{status:409});
         }
-        const [other]=await tx.$queryRaw<any[]>`SELECT id FROM "PaymentSubmission" WHERE "sourceType"='matrimonial' AND "sourceRecordId"=${data.profileId} AND status='pending' LIMIT 1`;
-        if(other)throw Object.assign(new Error("A pending payment exists for this case. Use the existing verification queue."),{status:409});
+        const [other]=await tx.$queryRaw<any[]>`SELECT id FROM "PaymentSubmission" WHERE "sourceType"='matrimonial' AND "sourceRecordId"=${data.profileId} AND (status='pending' OR (status='approved' AND "proofUrl"=${data.proofUrl})) LIMIT 1`;
+        if(other)throw Object.assign(new Error("A pending payment or previously posted proof exists for this case. Use the existing verification queue."),{status:409});
         const slipId=randomUUID(),reference=`CASH-PENDING-${slipId.toUpperCase()}`;
         const [row]=await tx.$queryRaw<PaymentSubmissionRow[]>`INSERT INTO "PaymentSubmission" ("id","sourceType","sourceRecordId","sourceKey","payerName","senderName","category","amount","currency","paymentMethod","transactionReference","proofUrl","supportingDocuments","description","status","submittedByAdminId","submittedByName","submittedByRole") VALUES (${slipId},'matrimonial',${data.profileId},${key},${profile.name},${data.senderName},'Matrimonial Application Fee',${data.amount},'PKR','cash',${reference},${data.proofUrl},'[]',${data.remarks},'pending',${who.id},${who.name},${who.role}) RETURNING *`;
         await tx.$executeRaw`INSERT INTO "PaymentSubmissionAuditLog" ("submissionId","action","actorAdminId","actorName","actorRole","afterData") VALUES (${row.id},'office_cash_intake_pending',${who.id},${who.name},${who.role},${JSON.stringify({caseId:data.profileId,amount:data.amount,reference})}::jsonb)`;

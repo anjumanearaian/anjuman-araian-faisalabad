@@ -172,7 +172,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
       if(draftBusy.current||draftFailed.current||submitting.current)return;
       draftBusy.current=true;setDraftInFlight(true);
       const draftType = `matrimonial:${requestedId || "new"}`;
-      apiClient<{updatedAt:string}>(`/forms/${encodeURIComponent(draftType)}`, { method: "PUT", body: JSON.stringify({ data: form, expectedRevision:draftRevision.current, completion, currentStep: completion < 55 ? 1 : 2, status: "incomplete", paymentStatus: form.paymentProofUrl ? "submitted" : "pending" }) })
+      apiClient<{updatedAt:string}>(`/forms/${encodeURIComponent(draftType)}`, { method: "PUT", body: JSON.stringify({ data: form, expectedRevision:draftRevision.current, completion, currentStep: page, status: "incomplete", paymentStatus: form.paymentProofUrl ? "submitted" : "pending" }) })
         .then(result=>{if(typeof result.updatedAt!=="string")throw Error("Save revision missing");draftRevision.current=result.updatedAt;loadedForm.current=form;setSaveState("Draft saved securely");})
         .catch((e:any)=>{draftFailed.current=true;setDraftError(e?.status===409?"Draft changed in another session. Reload before editing or submitting.":"Draft save could not be confirmed. Retry safely before submitting.");setSaveState("Draft save paused");})
         .finally(()=>{draftBusy.current=false;setDraftInFlight(false);});
