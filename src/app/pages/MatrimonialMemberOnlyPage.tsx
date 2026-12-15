@@ -36,7 +36,7 @@ export function MatrimonialMemberOnlyPage() {
 
   return (
     <div>
-      <PageHeader title="Matrimonial Help Desk" subtitle="Verified profiles, compatibility matching and consent-controlled introductions" breadcrumb={["Home", "Matrimonial"]}/>
+      <PageHeader title="Matrimonial Help Desk" subtitle="Private application status, official review and consent-controlled access" breadcrumb={["Home", "Matrimonial"]}/>
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 74px" }}>
         <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 14, padding: 18, display: "flex", gap: 12, marginBottom: 22 }}>
           <ShieldCheck size={22} color={GREEN} style={{ flexShrink: 0 }}/>
@@ -70,7 +70,7 @@ export function MatrimonialMemberOnlyPage() {
         ) : (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 18 }}>
-              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>You can manage more than one candidate, for example Self, Son, Daughter, Brother or Sister, under the same verified account.</p></div>
+              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>Review your own submitted files and their current status. Family-prepared information is a draft only until the adult candidate independently signs in and consents.</p></div>
               <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link>
             </div>
 
@@ -79,8 +79,9 @@ export function MatrimonialMemberOnlyPage() {
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
                     <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#777", fontSize: 12, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/></div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/><Badge text={`Finance: ${p.paymentStatus||"pending"}`}/></div>
                   </div>
+                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
                   <ServiceBalance id={p.id}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>

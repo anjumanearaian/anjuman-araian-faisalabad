@@ -115,3 +115,13 @@ assert.ok(financePage.includes('View account'));
 assert.ok(!registry.includes('setViewing(p)'));
 assert.ok(editor.includes('aria-label="Case sections"'));
 assert.ok(editor.includes("Approval blocked: complete the listed checks."));
+
+// GOV-03/04/05/09/11: consolidated account controls and truthful registration status.
+assert.ok(centralFinanceRoute.includes('router.patch("/custodians/:id",requireSuperAdmin'));
+assert.ok(centralFinanceRoute.includes("Account has linked transactions or transfers."));
+assert.ok(!centralFinanceRoute.includes("financeCustodian.upsert("));
+assert.ok(financePage.includes('accountAction==="archive"&&'));
+assert.ok(financePage.includes('Save account details'));
+assert.ok(editor.includes("Legacy office/family case: consent reconciliation required"));
+assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes("Do not create a duplicate application."));
+assert.ok(fs.readFileSync("src/app/pages/MatrimonialPage.tsx","utf8").includes('aria-label="Registration progress"'));

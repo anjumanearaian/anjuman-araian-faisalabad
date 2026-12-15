@@ -14,7 +14,7 @@ import { uploadFile } from "../lib/upload";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import {
   cancelFinanceInternalTransfer, confirmFinanceInternalTransfer, createFinanceCustodian, createFinanceHead,
-  createFinanceInternalTransfer, createFinanceTransaction, createPaymentSubmission, fetchFinanceAudit,
+  createFinanceInternalTransfer, createFinanceTransaction, createPaymentSubmission, fetchFinanceAudit, changeFinanceCustodian,
   fetchFinanceCustodians, fetchFinanceCustodySummary, fetchFinanceHeads, fetchFinanceInternalTransfers,
   fetchFinanceLedger, fetchFinanceMembers, fetchFinanceOfficers, fetchFinanceSummary, fetchPaymentSubmissions,
   financeReceiptUrl, FinanceAuditRow, FinanceCustodian, FinanceCustodySummary, FinanceHead, FinanceInternalTransfer,
@@ -123,7 +123,8 @@ export function AdminFinancePage() {
   const [custodySummary, setCustodySummary] = useState<FinanceCustodySummary>({ rows: [], unassigned: 0, total: 0 });
   const [transfers, setTransfers] = useState<FinanceInternalTransfer[]>([]);
   const [paymentCustodianIds, setPaymentCustodianIds] = useState<Record<string,string>>({});
-  const [accountAction,setAccountAction]=useState<"list"|"create"|"transfer"|"history">("list");
+  const [accountAction,setAccountAction]=useState<"list"|"create"|"transfer"|"history"|"archive"|"edit">("list");
+  const [accountReason,setAccountReason]=useState("");
   const [selectedAccountId,setSelectedAccountId]=useState("");
   const [newCustodian, setNewCustodian] = useState({ name: "", kind: "person" as FinanceCustodian["kind"], accountLabel: "" });
   const [transferForm, setTransferForm] = useState({ fromCustodianId: "", toCustodianId: "", amount: "", paymentMethod: "Bank Transfer", externalReference: "", remarks: "" });
@@ -163,6 +164,7 @@ export function AdminFinancePage() {
   const selectedLedgerRows = useMemo(() => ledger.filter((row) => selectedLedgerIds.includes(row.id)), [ledger, selectedLedgerIds]);
   const selectedPayment=payments.find(row=>row.id===selectedPaymentId);
   const selectedAccount=custodySummary.rows.find(row=>row.id===selectedAccountId);
+  const editingAccount=custodians.find(row=>row.id===selectedAccountId);
   const workspaceTitle:Record<string,string>={"finance-overview":"Overview","finance-accounts":"Accounts & transfers","finance-queue":"Payment verification","finance-entry":"Receipts & vouchers","finance-ledger":"Ledger & reports"};
   function drillLedger(direction:"all"|"credit"|"debit"){setLedgerQuery("");setLedgerType("all");setLedgerView("active");setLedgerDirection(direction);openWorkspace("finance-ledger");}
   function openPending(){setPaymentQuery("");setPaymentStatus("pending");setSelectedPaymentId("");openWorkspace("finance-queue");}
@@ -434,6 +436,20 @@ export function AdminFinancePage() {
     URL.revokeObjectURL(url);
   }
 
+  async function changeAccount(action:"edit"|"archive"|"restore",row:FinanceCustodian){
+    if(!isSuperAdmin||saving)return;
+    setError("");
+    if(!row.updatedAt){setError("Account revision unavailable; refresh records.");return;}
+    const reason=action==="edit"?accountReason:window.prompt("Official reason for "+action+" (minimum 5 characters):");
+    if(!reason||reason.trim().length<5){setError("Record an official reason of at least five characters.");return;}
+    if(action!=="edit"&&!window.confirm(action==="archive"?"Archive this unused account? No records will be deleted.":"Restore this account?"))return;
+    setSaving(true);
+    try{
+      const common={reason:reason.trim(),expectedUpdatedAt:row.updatedAt};
+      await changeFinanceCustodian(row.id,action==="edit"?{...common,action,name:newCustodian.name.trim(),kind:newCustodian.kind,accountLabel:newCustodian.accountLabel.trim()||null}:{...common,action});
+      setSelectedAccountId("");setAccountReason("");setAccountAction(action==="archive"?"archive":"list");await load(false);flash("Account record updated.");
+    }catch(error:any){setError(error?.message||"Account update failed.");}finally{setSaving(false);}
+  }
   async function saveCustodian() {
     setError("");
     try {
@@ -525,12 +541,14 @@ export function AdminFinancePage() {
           <div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 4px"}}>Funds by Account / Custodian</h2><p style={{margin:0,color:"#777",fontSize:12}}>This is the official custody view. Internal transfers move money between holders/accounts only and never change Anjuman's total funds.</p></div>
           <div style={{fontSize:12,color:custodySummary.total===summary?.balance?GREEN:"#9a6700",fontWeight:800}}>Custody total: {money(custodySummary.total)} · Ledger balance: {summary ? money(summary.balance) : "Unavailable"}</div>
         </div>
-        <nav aria-label="Account actions" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>{([["list","Accounts list"],["create","Add account"],["transfer","New transfer"],["history","Transfer history"]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={accountAction===id} style={accountAction===id?primary:secondary} onClick={()=>{setAccountAction(id);setSelectedAccountId("")}}>{label}</button>)}</nav>
+        <nav aria-label="Account actions" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>{([["list","Accounts list"],["create","Add account"],["transfer","New transfer"],["history","Transfer history"],["archive","Archived accounts"]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={accountAction===id} style={accountAction===id?primary:secondary} onClick={()=>{setAccountAction(id);setSelectedAccountId("")}}>{label}</button>)}</nav>
         {accountAction==="list"&&<><div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:12,marginBottom:12}}>
           {custodySummary.rows.map((row)=><div key={row.id} style={{border:`1px solid ${BORDER}`,borderRadius:10,padding:12,background:BG}}><strong style={{color:GREEN,fontSize:12}}>{row.name}</strong><small style={{display:"block",color:"#888",marginTop:2}}>{row.accountLabel||row.kind.replace(/_/g," ")}</small><div style={{fontSize:23,fontWeight:800,color:"#26382d",marginTop:7}}>{money(row.balance)}</div><button type="button" style={{...secondary,marginTop:12}} onClick={()=>setSelectedAccountId(row.id)}>View account</button></div>)}
           {Math.abs(custodySummary.unassigned)>0.005&&<div style={{border:"1px solid #e9cc83",borderRadius:10,padding:12,background:"#fff9e9"}}><strong style={{color:"#8a6500",fontSize:12}}>Unassigned / needs allocation</strong><small style={{display:"block",color:"#8a6d22",marginTop:2}}>Verified ledger money not yet linked to a holder/account</small><div style={{fontSize:18,fontWeight:900,color:"#8a6500",marginTop:7}}>{money(custodySummary.unassigned)}</div></div>}
         </div>
-        {selectedAccount&&<section style={{...panel,marginTop:12}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><h3 style={{margin:0,color:GREEN}}>{selectedAccount.name}</h3><button type="button" style={secondary} onClick={()=>setSelectedAccountId("")}>Close details</button></div><p>Account type: {selectedAccount.kind.replace(/_/g," ")} · {selectedAccount.isActive?"Active":"Inactive"}</p><p>Recorded label: {selectedAccount.accountLabel||"Not recorded"}</p><strong>{money(selectedAccount.balance)}</strong><div style={{marginTop:14}}><button type="button" style={secondary} onClick={()=>{setTransferForm(v=>({...v,fromCustodianId:selectedAccount.id}));setAccountAction("transfer")}}>Open transfer form</button></div></section>}</>}
+        {selectedAccount&&<section style={{...panel,marginTop:12}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><h3 style={{margin:0,color:GREEN}}>{selectedAccount.name}</h3><button type="button" style={secondary} onClick={()=>setSelectedAccountId("")}>Close details</button></div><p>Account type: {selectedAccount.kind.replace(/_/g," ")} · {selectedAccount.isActive?"Active":"Inactive"}</p><p>Recorded label: {selectedAccount.accountLabel||"Not recorded"}</p><strong>{money(selectedAccount.balance)}</strong><div style={{marginTop:14}}><div style={{display:"flex",flexWrap:"wrap",gap:8}}><button type="button" style={secondary} onClick={()=>{setTransferForm(v=>({...v,fromCustodianId:selectedAccount.id}));setAccountAction("transfer")}}>Open transfer form</button>{isSuperAdmin&&editingAccount&&<><button type="button" style={secondary} onClick={()=>{setNewCustodian({name:editingAccount.name,kind:editingAccount.kind,accountLabel:editingAccount.accountLabel||""});setAccountReason("");setAccountAction("edit")}}>Edit account</button><button type="button" disabled={saving} style={secondary} onClick={()=>void changeAccount("archive",editingAccount)}>Archive account</button></>}</div></div></section>}</>}
+        {accountAction==="archive"&&<section style={panel}><h3 style={{color:GREEN}}>Archived accounts</h3>{custodians.filter(x=>!x.isActive).length===0?<p>No archived accounts.</p>:custodians.filter(x=>!x.isActive).map(row=><div key={row.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",padding:12,borderBottom:`1px solid ${BORDER}`}}><span>{row.name} · {row.accountLabel||row.kind}</span>{isSuperAdmin&&<button type="button" disabled={saving} style={secondary} onClick={()=>void changeAccount("restore",row)}>Restore</button>}</div>)}</section>}
+        {accountAction==="edit"&&editingAccount&&isSuperAdmin&&<section style={{...panel,maxWidth:620}}><h3 style={{color:GREEN}}>Edit account details</h3><div style={{display:"grid",gap:10}}><Field title="Account name"><input style={field} value={newCustodian.name} onChange={x=>setNewCustodian(v=>({...v,name:x.target.value}))}/></Field><Field title="Account type"><select style={field} value={newCustodian.kind} onChange={x=>setNewCustodian(v=>({...v,kind:x.target.value as FinanceCustodian["kind"]}))}>{["person","organization_account","cash","wallet","other"].map(k=><option key={k} value={k}>{k.replace(/_/g," ")}</option>)}</select></Field><Field title="Account label (not credentials)"><input style={field} value={newCustodian.accountLabel} onChange={x=>setNewCustodian(v=>({...v,accountLabel:x.target.value}))}/></Field><Field title="Official reason"><textarea style={field} value={accountReason} onChange={x=>setAccountReason(x.target.value)}/></Field><div style={{display:"flex",gap:8}}><button type="button" disabled={saving} style={primary} onClick={()=>void changeAccount("edit",editingAccount)}>Save account details</button><button type="button" style={secondary} onClick={()=>setAccountAction("list")}>Cancel</button></div></div></section>}
         {accountAction==="create"&&<div style={{background:BG,borderRadius:10,padding:16,border:`1px solid ${BORDER}`,maxWidth:620}}>
             <strong style={{color:GREEN,fontSize:12}}>Add account / custodian</strong>
             <div style={{display:"grid",gap:7,marginTop:8}}><input style={field} placeholder="e.g. Finance Secretary / Bank Account" value={newCustodian.name} onChange={(e)=>setNewCustodian({...newCustodian,name:e.target.value})}/><select style={field} value={newCustodian.kind} onChange={(e)=>setNewCustodian({...newCustodian,kind:e.target.value as any})}><option value="person">Person / Custodian</option><option value="organization_account">Organization Bank Account</option><option value="cash">Cash in Hand</option><option value="wallet">Wallet</option><option value="other">Other</option></select><input style={field} placeholder="Account label / last digits (optional)" value={newCustodian.accountLabel} onChange={(e)=>setNewCustodian({...newCustodian,accountLabel:e.target.value})}/><button style={primary} onClick={()=>void saveCustodian()}><Plus size={13}/> Save Custodian</button></div>
