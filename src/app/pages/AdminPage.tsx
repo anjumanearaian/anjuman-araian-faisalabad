@@ -170,7 +170,7 @@ function Dashboard() {
       <summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700 }}>View form</summary>
       <p>Read only · {draft.status}</p>
       <div>Updated {shownFormDate(draft.updatedAt)}</div>
-      {draft.finalRecord && <div>Member {draft.finalRecord.memberNo} · {draft.finalRecord.status}</div>}
+      {draft.finalRecord && <div>Member {draft.finalRecord.memberNo} · {draft.finalRecord.status} <Link to={"/admin/members?q="+encodeURIComponent(draft.finalRecord.memberNo)}>Open member record</Link></div>}
       <div>Payment status · {draft.finalRecord?.paymentStatus || "Unconfirmed"}</div>
       {draft.paymentReviewStatus && <div>Latest review · {draft.paymentReviewStatus}</div>}
       <dl>{Object.entries(draft.data || {}).map(([key, value]) =>

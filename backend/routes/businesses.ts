@@ -186,6 +186,17 @@ router.get("/published", async (req: Request, res: Response, next: NextFunction)
   } catch (err) { next(err); }
 });
 
+// GOV-03/09: share only a limited profile summary.
+router.get("/:id/share-summary",requireWelfareAdmin,async(req,res,next)=>{
+ res.set("Cache-Control","private, no-store");
+ try{
+ const id=z.string().uuid().parse(req.params.id);
+ const row=await prisma.business.findUnique({where:{id},select:{businessName:true,category:true,city:true,productsServices:true,status:true}});
+ if(!row)return void res.sendStatus(404);
+ const pdf=createApplicationPacketPdf({title:"BUSINESS PROFILE SUMMARY",status:row.status,rows:[["Business",row.businessName],["Category",row.category],["City",row.city],["Products / services",row.productsServices],["Notice","Summary only; not a receipt or publication permission."]]});
+ res.json({filename:"Business-profile-summary.pdf",pdfBase64:pdf.toString("base64")});
+ }catch(e){next(e);}
+});
 router.get("/:id/audit", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = String(req.params.id);

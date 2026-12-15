@@ -30,9 +30,8 @@ function escapeHtml(value: unknown) {
 async function findMembershipPayment(m: Member): Promise<FinanceLedgerRow | null> {
   try {
     const rows = await fetchFinanceLedger(m.memberNo || m.fullName || "", "all");
-    const normalizedName = String(m.fullName || "").trim().toLowerCase();
     const candidates = rows.filter((row) => {
-      const sameMember = row.memberId === m.id || row.member?.id === m.id || String(row.member?.memberNo || "") === String(m.memberNo || "") || String(row.partyName || "").trim().toLowerCase() === normalizedName;
+      const sameMember = row.source==="ledger"&&(row.memberId===m.id||row.member?.id===m.id);
       const membershipLike = /membership|member|annual|life|lifetime|subscription/i.test(String(row.category || ""));
       return sameMember && row.direction === "credit" && row.status !== "void" && membershipLike;
     });
@@ -48,10 +47,9 @@ export async function printMemberFormV2(m: Member) {
   const logoUrl = new URL(logo, window.location.origin).href;
   const payment = await findMembershipPayment(m);
   const membershipLabel = membershipTypeLabel(m.membershipType);
-  const standardFee = membershipStandardFee(m.membershipType);
   const money = (value?: number | null) => value == null ? "—" : `Rs. ${Number(value).toLocaleString("en-PK")}`;
   const paymentNo = payment?.receiptNo || payment?.transactionNo || "Not linked";
-  const paymentAmount = payment ? money(payment.amount) : (standardFee ? money(standardFee) : "See Finance Ledger");
+  const paymentAmount = payment ? money(payment.amount) : "No linked posted receipt";
   const receivedBy = payment ? [payment.handledByName || payment.issuedByName, payment.handledByRole || payment.issuedByRole].filter(Boolean).join(" · ") : "________________";
   const paymentDate = payment?.transactionDate ? new Date(payment.transactionDate).toLocaleDateString("en-PK") : "—";
   const approvedDate = m.approvedAt ? new Date(m.approvedAt).toLocaleDateString("en-PK") : "Pending";
@@ -92,7 +90,7 @@ export async function printMemberFormV2(m: Member) {
     <div class="grid">${field("Name / نام", m.fullName, "wide")}${field("Father / Husband", m.fatherName, "wide")}${field("CNIC", m.cnic)}${field("Date of Birth", m.dob)}${field("Gender", m.gender)}${field("Blood Group", m.bloodGroup)}${field("Education", [edu.base, edu.detail].filter(Boolean).join(" · "), "wide")}${field("Profession / Designation", [occ.base, m.designation].filter(Boolean).join(" · "), "wide")}${field("Mobile", m.phone)}${field("WhatsApp", m.whatsapp)}${field("Email", m.email, "wide")}${field("City / Area", [m.city, m.localArea].filter(Boolean).join(" · "), "wide")}${field("Address", m.address, "full")}</div>
     <div class="declaration"><div class="declabel">اقرار و حلفیہ بیان<br><span>DECLARATION & UNDERTAKING</span></div><div class="decltext">${escapeHtml(undertaking)}</div></div>
     <div class="payment-title">Membership & Payment Record</div>
-    <div class="paygrid">${field("Receipt / Slip No.", paymentNo)}${field("Membership Fee", paymentAmount)}${field("Payment Date", paymentDate)}${field("Payment Status", m.paymentStatus)}${field("Received By", receivedBy, "wide")}${field("Payment Head", membershipLabel, "wide")}</div>
+    <div class="paygrid">${field("Receipt / Slip No.", paymentNo)}${field("Linked receipt amount", paymentAmount)}${field("Payment Date", paymentDate)}${field("Payment Status", m.paymentStatus)}${field("Received By", receivedBy, "wide")}${field("Payment Head", membershipLabel, "wide")}</div>
     ${officeRecord ? `<div class="office-verify"><div><span>Community Cell</span><b>${escapeHtml(communityCell)}</b></div><div><span>Organization / Business</span><b>${escapeHtml(organization || "Not provided")}</b></div><div><span>Referrer</span><b>${escapeHtml(referrer)}</b></div><div class="docs"><span>Document Checklist</span><b>${escapeHtml(documentStatus)}</b></div></div>` : ""}
     <div class="copy-note">${officeRecord ? `<b>Office Record Reference:</b> Internal Form Serial ${escapeHtml(m.formNo || "—")}. Retain this copy after document review, payment verification and signatures.` : `Member copy. Valid subject to the Constitution, rules and current membership status of Anjuman-e-Araian Faisalabad.`}</div>
     <div class="signature-title">Signatures & Authorization</div>
