@@ -93,3 +93,6 @@ assert.ok(centralPage.includes("<MatrimonialFeePolicy/>"));
 assert.ok(financePage.includes('hidden={workspace!=="finance-queue"}'));
 assert.ok(financePage.includes('entryMode==="matrimonial"&&!editingId?<MatrimonialCashIntake'));
 assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceReview(slip.row.id)'));
+
+assert.ok(centralFinanceRoute.includes("Use the existing case-linked matrimonial payment workflow, not general revenue."));
+assert.ok(cashUI.includes("No payment means no slip."));

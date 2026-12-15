@@ -896,6 +896,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
       return void res.status(201).json(paymentView(slip.row));
     }
     const data = PaymentSubmissionSchema.parse(req.body);
+    if(data.sourceType==="manual_revenue"&&/^matrimonial(?:\s|$)/i.test(data.category.trim()))return void res.status(400).json({error:"Use the existing case-linked matrimonial payment workflow, not general revenue."});
     await validateLinkedMember(data.memberId);
     const who = await actor(req);
     const sourceKey = data.sourceKey || `manual-payment:${randomUUID()}`;

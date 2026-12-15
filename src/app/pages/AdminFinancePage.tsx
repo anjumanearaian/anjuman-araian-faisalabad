@@ -102,7 +102,7 @@ export function AdminFinancePage() {
   const isAdmin = ["admin", "super_admin", "finance_secretary", "assistant_finance_secretary"].includes(role || "");
   const isSuperAdmin = role === "super_admin";
   const sections=["finance-overview","finance-accounts","finance-queue","finance-entry","finance-ledger"];
-  const requestedSection=()=>{const hash=window.location.hash.slice(1);return new URLSearchParams(window.location.search).has("matrimonialCaseId")&&(!hash||hash==="matrimonial-intake")?"finance-entry":sections.includes(hash)?hash:"finance-overview"};
+  const requestedSection=()=>{const hash=window.location.hash.slice(1);return hash==="matrimonial-intake"||(new URLSearchParams(window.location.search).has("matrimonialCaseId")&&!hash)?"finance-entry":sections.includes(hash)?hash:"finance-overview"};
   const [workspace,setWorkspace]=useState(requestedSection);
   const [entryMode,setEntryMode]=useState<"general"|"matrimonial">(()=>new URLSearchParams(window.location.search).has("matrimonialCaseId")||window.location.hash==="#matrimonial-intake"?"matrimonial":"general");
   useEffect(()=>{const change=()=>{setWorkspace(requestedSection());if(window.location.hash==="#matrimonial-intake")setEntryMode("matrimonial")};window.addEventListener("hashchange",change);return()=>window.removeEventListener("hashchange",change)},[]);
@@ -268,6 +268,7 @@ export function AdminFinancePage() {
       const amount = Number(form.amount);
       if (!form.partyName.trim()) throw new Error("Enter payer / payee name.");
       if (!form.category.trim()) throw new Error("Select a finance head.");
+      if(!editingId&&form.type==="revenue"&&/^matrimonial(?:\s|$)/i.test(form.category.trim()))throw new Error("Select Matrimonial case payment · Credit and link the existing case before submitting a matrimonial fee.");
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter a valid amount greater than zero.");
       if (form.category.trim().toLowerCase() === "contribution" && form.description.trim().length < 3) throw new Error("For Contribution, write its purpose in Remarks / Purpose.");
       if (!editingId && !form.proofUrl) throw new Error(form.type === "expense" ? "Upload expense proof / voucher before posting." : "Upload the payment slip/proof before submitting it for verification.");
@@ -291,7 +292,7 @@ export function AdminFinancePage() {
           supportingDocuments: form.supportingDocuments,
           description: form.description || null,
         });
-        resetForm(); setPaymentStatus("pending"); await load();
+        resetForm(); setPaymentStatus("pending"); setPaymentQuery(""); openWorkspace("finance-queue"); await load();
         flash("Payment submitted to Verification Queue. It has NOT been added to ledger totals. Finance approval is required first.");
         return;
       }

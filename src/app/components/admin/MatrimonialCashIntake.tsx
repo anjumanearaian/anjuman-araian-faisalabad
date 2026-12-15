@@ -33,7 +33,7 @@ export function MatrimonialCashIntake({onSaved,onReview}:{onSaved:()=>void;onRev
     <p lang="ur" dir="rtl">صرف حقیقی وصول شدہ نقد رقم اور متعلقہ ثبوت درج کریں۔ یہ زیر تصدیق سلپ ہے، باقاعدہ رسید نہیں۔ حتمی رسید مجاز مالیاتی افسر کی منظوری کے بعد جاری ہوگی۔</p>
     <form style={{display:"grid",gap:9,maxWidth:650}} onSubmit={async e=>{
       e.preventDefault();if(busy||slip)return;setBusy(true);setError("");
-      try{if(!file&&!proof)throw Error("Upload supporting evidence.");const proofUrl=proof||await uploadFile(file!,"finance-payment-proof");setProof(proofUrl);
+      try{if(!profileId)throw Error("Select the existing case before recording a payment.");if(!Number.isSafeInteger(Number(amount))||Number(amount)<=0)throw Error("Enter actual positive cash received. No payment means no slip.");if(!file&&!proof)throw Error("Upload supporting evidence.");const proofUrl=proof||await uploadFile(file!,"finance-payment-proof");setProof(proofUrl);
         const result=await apiClient<Slip>("/finance/payment-submissions",{method:"POST",body:JSON.stringify({action:"matrimonial_cash_intake",profileId:profileId.trim(),amount:Number(amount),senderName:sender.trim(),proofUrl,remarks:remarks.trim()})});setSlip(result);onSaved();
       }catch(e:any){setError(e?.message||"Cash slip could not be recorded.");}finally{setBusy(false);}
     }}>
