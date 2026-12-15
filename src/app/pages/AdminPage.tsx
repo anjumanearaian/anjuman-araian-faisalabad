@@ -1,4 +1,6 @@
 import { openDocument, isStoredDocument } from "../lib/openDocument";
+import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
+import { MatrimonialFeePolicy } from "../components/admin/MatrimonialFeePolicy";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useAdmin } from "../context/AdminContext";
@@ -375,6 +377,7 @@ function Dashboard() {
   };
 
   useEffect(() => {
+    if (tab==="dashboard"&&role==="super_admin") return;
     if (["dashboard", "news", "events", "members", "businesses", "matrimonial"].includes(tab)) {
       void loadContent();
     }
@@ -780,7 +783,7 @@ return (
             <Shield size={18} color={GREEN} />
           </div>
           <div>
-            <p style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 16, fontWeight: 700, margin: 0, lineHeight: 1.2 }}>Admin Panel</p>
+            <p style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 16, fontWeight: 700, margin: 0, lineHeight: 1.2 }}>{role==="super_admin"?"Central Administration":"Admin Panel"}</p>
             <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 11, margin: 0, textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 2 }}>
               {role?.replace("_", " ")}
             </p>
@@ -796,6 +799,7 @@ return (
             <Shield size={18} color={GOLD} /> Governance & Operations
           </button>
         )}
+        {role==="super_admin"&&<><Link to="/admin/finance" style={{display:"flex",alignItems:"center",gap:12,padding:"12px 16px",color:GREEN,fontWeight:700,textDecoration:"none"}}><DollarSign size={18}/> Finance & Accounts</Link><Link to="/admin#central-notifications" style={{display:"flex",alignItems:"center",gap:12,padding:"12px 16px",color:GREEN,fontWeight:700,textDecoration:"none"}}><Mail size={18}/> Notifications</Link></>}
         {(() => {
           const all = [
             ["dashboard", "Dashboard", <LayoutDashboard size={18} />],
@@ -899,7 +903,7 @@ return (
       {/* Top Header */}
       <header className="admin-main-header" style={{ backgroundColor: "white", padding: "18px 32px", borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 5 }}>
         <h1 style={{ color: "#333", fontSize: 18, fontWeight: 700, margin: 0, textTransform: "capitalize" }}>
-          {tab === "dashboard" ? "Dashboard Overview" : tab.replace("-", " ")}
+          {tab === "dashboard" ? (role==="super_admin"?"Central Administration":"Dashboard Overview") : tab.replace("-", " ")}
         </h1>
         <div style={{ fontSize: 12, color: "#888", fontWeight: 600 }}>
           Welcome back, {role?.replace("_", " ")}
@@ -909,7 +913,8 @@ return (
       <div className="admin-main-content" style={{ padding: "32px", flex: 1, maxWidth: 1400, margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
         
         {/* ── DASHBOARD TAB ── */}
-        {tab === "dashboard" && (
+        {tab === "dashboard" && role==="super_admin" && <CentralAdminOverview/>}
+        {tab === "dashboard" && role!=="super_admin" && (
           <div>
             <div style={{ marginBottom: 24 }}>
               <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, margin: 0 }}>System Overview</h2>
@@ -2431,6 +2436,7 @@ function PDFUploadField({
 }
 
 function SettingsTab() {
+  const {role}=useAdmin();
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -2439,6 +2445,7 @@ function SettingsTab() {
   useEffect(() => {
     fetchSiteSettings().then(setSettings).catch(console.error);
   }, []);
+  useEffect(()=>{if(settings&&window.location.hash==="#matrimonial-rate-list")document.getElementById("matrimonial-rate-list")?.scrollIntoView({block:"start"})},[settings]);
 
   const handleSave = async () => {
     if (!settings || saving) return;
@@ -2619,9 +2626,11 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <Star size={18} /> Matrimonial Packages
+          <Star size={18} /> Matrimonial Rate List
         </h3>
-        <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Configure the pricing and features for Matrimonial profiles. Featured packages will appear at the top of the directory with a VIP badge.</p>
+        <div id="matrimonial-rate-list" style={{scrollMarginTop:90}}>{role==="super_admin"?<MatrimonialFeePolicy/>:<p>Service rates are managed by Super Admin.</p>}</div>
+        <details style={{border:"1px solid #eee",padding:12,borderRadius:8}}><summary style={{fontWeight:700,color:GREEN}}>Legacy package settings (separate from current case fees)</summary>
+        <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Historical package configuration is retained for compatibility. The approved rate schedule above, not this legacy package list, controls new case fees.</p>
 
         <div style={{ display: "grid", gap: 16 }}>
           {(settings.matrimonialPackages || []).map((pkg, idx) => (
@@ -2678,7 +2687,7 @@ function SettingsTab() {
           >
             <Plus size={14} /> Add Matrimonial Package
           </button>
-        </div>
+        </div></details>
       </div>
     </div>
   );

@@ -73,3 +73,26 @@ const rateUI=fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx"
 assert.ok(rateUI.includes("state.pending.canApprove&&"));
 const cashUI=fs.readFileSync("src/app/components/admin/MatrimonialCashIntake.tsx","utf8");
 assert.ok(cashUI.includes('id="matrimonial-intake"'));
+
+// GOV-03/04/09/12: central navigation and aggregate-only monitoring source contract.
+const centralAdmin=fs.readFileSync("src/app/components/admin/CentralAdminOverview.tsx","utf8");
+const centralFinanceRoute=fs.readFileSync("backend/routes/finance.ts","utf8");
+const centralPage=fs.readFileSync("src/app/pages/AdminPage.tsx","utf8");
+assert.ok(centralFinanceRoute.includes('router.get("/central-overview", requireSuperAdmin'));
+assert.ok(centralFinanceRoute.includes('singleSuperAdminMode:singleSuperAdminMode(),members,matrimonial,business,forms,payments,matMail,financeMail'));
+assert.ok(centralPage.includes('role==="super_admin" && <CentralAdminOverview/>'));
+assert.ok(centralAdmin.includes('id="central-notifications"'));
+assert.ok(centralAdmin.includes('SMTP acceptance does not confirm inbox delivery'));
+assert.ok(centralAdmin.includes('rows==null?null:'));
+
+// GOV-02/04/09/12: canonical rate placement and one receipt mode per entry.
+const financePage=fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8");
+assert.ok(!financePage.includes("<MatrimonialFeePolicy"));
+assert.ok(centralPage.includes('id="matrimonial-rate-list"'));
+assert.ok(centralPage.includes("<MatrimonialFeePolicy/>"));
+assert.ok(financePage.includes('hidden={workspace!=="finance-queue"}'));
+assert.ok(financePage.includes('entryMode==="matrimonial"&&!editingId?<MatrimonialCashIntake'));
+assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceReview(slip.row.id)'));
+
+assert.ok(centralFinanceRoute.includes("Use the existing case-linked matrimonial payment workflow, not general revenue."));
+assert.ok(cashUI.includes("No payment means no slip."));
