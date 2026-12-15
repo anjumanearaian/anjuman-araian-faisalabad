@@ -92,3 +92,16 @@ const second = account('two', 'Test Wallet Two', 'TEST33334444');
     fs.rmSync(bundle, { force: true });
   }
 })().catch((error) => { console.error(error); process.exitCode = 1; });
+
+// Finance member picker regression: independent source wiring and explicit failure/retry state.
+// Browser acceptance remains required; these source assertions do not simulate the live session.
+const financePageSource=fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8");
+const financeStoreSource=fs.readFileSync("src/app/lib/financeStore.ts","utf8");
+assert.ok(financePageSource.includes("const directory = loadMembers();"));
+assert.ok(!financePageSource.includes("fetchFinanceMembers(), fetchFinanceHeads()"));
+assert.ok(financePageSource.includes("request === memberRequest.current"));
+assert.ok(financePageSource.includes("Member directory unavailable. Retry search without clearing this form."));
+assert.ok(financePageSource.includes("!memberLoading&&!memberError"));
+assert.ok(financePageSource.includes('setForm(old=>({...old,memberId:""}))'));
+assert.ok(financeStoreSource.includes('"/finance/members", { cache: "no-store" }'));
+console.log("PASS: finance member search source contracts (browser acceptance pending)");
