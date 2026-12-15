@@ -365,6 +365,32 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
 });
 router.get("/public-stats",async(_req,res,next)=>{try{const rows=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))='pakistan')::int pakistan,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))<>'pakistan')::int overseas,COUNT(*) FILTER(WHERE "verificationStatus" IN('verified','committee_verified','identity_checked'))::int verified FROM "Matrimonial" WHERE "isActive"=true AND "status"='approved' AND "showOnPortal"=true`;const r=rows[0]||{};res.json({total:Number(r.total||0),pakistan:Number(r.pakistan||0),overseas:Number(r.overseas||0),verified:Number(r.verified||0),privacy:"Individual profiles, names, photos and contacts are never public."});}catch(e){next(e);}});
 router.get("/manager",requireMatrimonialAdmin,async(_req,res,next)=>{try{const r=await prisma.$queryRaw<any[]>`SELECT "id","name","phone","email","notificationMode","publicContact","isActive","updatedAt" FROM "MatrimonialManagerSetting" WHERE "id"='primary' LIMIT 1`;res.json(r[0]||null);}catch(e){next(e);}});
+// GOV-03/09/11: internal office acceptance is not candidate approval.
+// No profile, consent, payment, visibility, or account mutation.
+async function officeProcessingState(tx:Prisma.TransactionClient,id:string,updatedAt:unknown){
+  const [row]=await tx.$queryRaw<any[]>`SELECT "createdAt",details FROM "MatrimonialAuditLog" WHERE "profileId"=${id} AND action='office_processing_accepted_v1' ORDER BY "createdAt" DESC,id DESC LIMIT 1`;
+  return {accepted:Boolean(row&&sameCandidateRevision(row.details?.revision,updatedAt)),at:row?.createdAt||null};
+}
+router.get("/:id/office-processing",requireMatrimonialAdmin,async(req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{const id=z.string().uuid().parse(req.params.id),p=await rawProfile(id);if(!p)return void res.sendStatus(404);res.json(await officeProcessingState(prisma,id,p.updatedAt));}catch(e){next(e)}
+});
+router.post("/:id/office-processing",requireMatrimonialAdmin,async(req,res,next)=>{
+  try{
+    if(!["admin","super_admin"].includes((req as any).user.role))return void res.sendStatus(403);
+    const id=z.string().uuid().parse(req.params.id),input=z.object({expectedUpdatedAt:z.string().datetime(),reason:z.string().trim().min(5).max(500)}).strict().parse(req.body);
+    const outcome=await prisma.$transaction(async tx=>{
+      const p=await rawProfile(id,tx,true);
+      if(!p||!p.isActive||p.status!=="pending"||!isAdultCandidateAge(p.age)||!sameCandidateRevision(input.expectedUpdatedAt,p.updatedAt))throw caseConflict("Current active adult pending case required. Refresh the record.");
+      const state=await officeProcessingState(tx,id,p.updatedAt);
+      if(state.accepted)return state;
+      await audit(req,"office_processing_accepted_v1",id,null,{revision:new Date(p.updatedAt).toISOString(),reason:input.reason,approvalGranted:false,matchingGranted:false,financeCleared:false},tx);
+      return await officeProcessingState(tx,id,p.updatedAt);
+    });
+    res.json(outcome);
+  }catch(e:any){if(e?.status===409)return void res.status(409).json({error:e.message});next(e)}
+});
+
 // GOV-03/04/09/11: the read-only approval checklist and locked decision share the same rules.
 async function currentApprovalBlockers(tx:Prisma.TransactionClient,id:string,current:any,role:string):Promise<string[]>{
   const issues=storedApprovalBlockers(current,recordedAdultSelfConsent(current));

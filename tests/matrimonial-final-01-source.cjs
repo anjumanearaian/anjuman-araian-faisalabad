@@ -135,3 +135,9 @@ assert.ok(route.includes('candidate_consent_renewal_required'));
 assert.ok(route.includes('CASE WHEN ${existingOfficeEdit} THEN "applicationSource"'));
 assert.ok(route.includes('Legacy case ownership must be reconciled separately'));
 assert.ok(editor.includes('<LegacyConsentOffice'));
+
+// GOV-03/09/11: internal office decision remains independent of final approval.
+assert.ok(route.includes('router.post("/:id/office-processing",requireMatrimonialAdmin'));
+assert.ok(route.includes('approvalGranted:false,matchingGranted:false,financeCleared:false'));
+assert.ok(route.includes('if(state.accepted)return state'));
+assert.ok(editor.includes('Accept for office processing'));

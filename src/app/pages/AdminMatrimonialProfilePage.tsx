@@ -81,6 +81,10 @@ export function AdminMatrimonialProfilePage() {
   const [loadedProfile,setLoadedProfile] = useState<MatrimonialProfile|null>(null);
   const [saving,setSaving] = useState(false);
   const [approvalNote,setApprovalNote] = useState("");
+  const [officeAccepted,setOfficeAccepted]=useState<boolean|null>(null);
+  const [officeBusy,setOfficeBusy]=useState(false);
+  useEffect(()=>{let live=true;setOfficeAccepted(null);if(!loadedProfile||loadedProfile.status!=="pending")return;apiClient<{accepted:boolean}>("/matrimonial/"+encodeURIComponent(loadedProfile.id)+"/office-processing",{cache:"no-store"}).then(v=>{if(live)setOfficeAccepted(v.accepted)}).catch(()=>{});return()=>{live=false}},[loadedProfile?.id,loadedProfile?.updatedAt,loadedProfile?.status]);
+  async function acceptOfficeProcessing(){if(!loadedProfile||officeBusy||!["admin","super_admin"].includes(String(role))||!loadedProfile.updatedAt||approvalNote.trim().length<5)return;setOfficeBusy(true);setError("");try{const v=await apiClient<{accepted:boolean}>("/matrimonial/"+encodeURIComponent(loadedProfile.id)+"/office-processing",{method:"POST",body:JSON.stringify({expectedUpdatedAt:loadedProfile.updatedAt,reason:approvalNote.trim()})});setOfficeAccepted(v.accepted);}catch(e:any){setError(e?.message||"Unable to record office decision.");}finally{setOfficeBusy(false)}}
   const [uploading,setUploading] = useState<Record<string,boolean>>({});
   const [error,setError] = useState("");
   const [success,setSuccess] = useState("");
@@ -244,6 +248,12 @@ export function AdminMatrimonialProfilePage() {
         <p role="status" style={{fontSize:13,color:loadedProfile.approvalBlockers?.length?"#8a6500":GREEN}}>{!Array.isArray(loadedProfile.approvalBlockers)?"Approval checks unavailable.":loadedProfile.approvalBlockers.length?"Approval blocked: complete the listed checks.":unsaved?"Save changes before approval.":approvalNote.trim().length<5?"Enter at least five characters of decision remarks.":"Ready for an authorized officer’s decision."}</p>
         <label style={lbl} htmlFor="officialApprovalNote">Official decision remarks</label>
         <textarea id="officialApprovalNote" rows={2} maxLength={1500} style={input} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
+        {["admin","super_admin"].includes(String(role))&&loadedProfile.status==="pending"&&<div style={{border:"1px solid #dce6df",padding:12,borderRadius:8,marginTop:10}}>
+          <strong style={{color:GREEN}}>Internal office processing · دفتری کارروائی</strong>
+          <p role="status">{officeAccepted===true?"Accepted for office processing for this saved revision.":officeAccepted===false?"Office decision not yet recorded.":"Office decision status unavailable."}</p>
+          <p>Accept for internal processing without marking identity verified, consent confirmed, fees paid or the profile approved for matching. Final approval remains separate.</p>
+          <button type="button" style={secondary} disabled={officeBusy||saving||unsaved||officeAccepted!==false||!loadedProfile.updatedAt||approvalNote.trim().length<5} onClick={()=>void acceptOfficeProcessing()}>Accept for office processing · دفتری منظوری</button>
+        </div>}
         <button type="button" style={{...primary,minHeight:44,marginTop:8,opacity:saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5?.5:1}} disabled={saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5} onClick={()=>void approveStored()}>Approve saved record · منظوری</button>
       </div>}
     </section>
