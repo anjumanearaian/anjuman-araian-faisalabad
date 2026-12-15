@@ -13,6 +13,27 @@ import {canSingleOfficerReview,singleSuperAdminMode} from "../lib/matrimonialBas
 
 const router = Router();
 
+// GOV-03/04/09/12: aggregate-only operational evidence; never return candidate or recipient identities.
+router.get("/central-overview", requireSuperAdmin, async (_req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{
+    const safe=async<T,>(query:Promise<T[]>):Promise<T[]|null>=>{try{return await query}catch{return null}};
+    type Count={status:string;count:number};
+    type Mail={kind:string;outcome:string;count:number};
+    const [members,matrimonial,business,forms,payments,matMail,financeMail]=await Promise.all([
+      safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "Member" WHERE NOT COALESCE("isArchived",false) GROUP BY status`),
+      safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "Matrimonial" WHERE "isActive"=true GROUP BY status`),
+      safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "Business" GROUP BY status`),
+      safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "FormDraft" GROUP BY status`),
+      safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "PaymentSubmission" GROUP BY status`),
+      safe(prisma.$queryRaw<Mail[]>`SELECT action AS kind,CASE WHEN details->>'sent'='true' THEN 'SMTP accepted' WHEN details->>'configured'='false' THEN 'Not configured' ELSE 'Not accepted' END AS outcome,count(*)::int AS count FROM "MatrimonialAuditLog" WHERE action IN ('application_notification','profile_decision_notification') AND "createdAt">=now()-interval '30 days' GROUP BY 1,2 ORDER BY 1,2`),
+      safe(prisma.$queryRaw<Mail[]>`SELECT CASE WHEN action LIKE 'payment_receipt_email_%' THEN 'Receipt email' WHEN action LIKE 'payment_rejection_email_%' THEN 'Rejection email' ELSE 'Admin copy' END AS kind,CASE WHEN action LIKE '%_sent' THEN 'SMTP accepted' WHEN action LIKE '%_failed' THEN 'Failed' ELSE 'Skipped' END AS outcome,count(*)::int AS count FROM "PaymentSubmissionAuditLog" WHERE action IN ('payment_receipt_email_sent','payment_receipt_email_skipped','payment_receipt_email_failed','payment_rejection_email_sent','payment_rejection_email_skipped','payment_rejection_email_failed','payment_admin_copy_sent','payment_admin_copy_skipped','payment_admin_copy_failed') AND "createdAt">=now()-interval '30 days' GROUP BY 1,2 ORDER BY 1,2`)
+    ]);
+    res.json({at:new Date().toISOString(),singleSuperAdminMode:singleSuperAdminMode(),members,matrimonial,business,forms,payments,matMail,financeMail});
+  }catch(e){next(e)}
+});
+
+
 const StoredFileUrl = z.string().trim().min(1).max(2000).refine(
   (value) => value.startsWith("https://") || value.startsWith("http://") || value.startsWith("/uploads/") || value.startsWith("/api/files/"),
   { message: "A valid uploaded proof/document URL is required." },

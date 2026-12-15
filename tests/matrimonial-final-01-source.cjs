@@ -73,3 +73,14 @@ const rateUI=fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx"
 assert.ok(rateUI.includes("state.pending.canApprove&&"));
 const cashUI=fs.readFileSync("src/app/components/admin/MatrimonialCashIntake.tsx","utf8");
 assert.ok(cashUI.includes('id="matrimonial-intake"'));
+
+// GOV-03/04/09/12: central navigation and aggregate-only monitoring source contract.
+const centralAdmin=fs.readFileSync("src/app/components/admin/CentralAdminOverview.tsx","utf8");
+const centralFinanceRoute=fs.readFileSync("backend/routes/finance.ts","utf8");
+const centralPage=fs.readFileSync("src/app/pages/AdminPage.tsx","utf8");
+assert.ok(centralFinanceRoute.includes('router.get("/central-overview", requireSuperAdmin'));
+assert.ok(centralFinanceRoute.includes('singleSuperAdminMode:singleSuperAdminMode(),members,matrimonial,business,forms,payments,matMail,financeMail'));
+assert.ok(centralPage.includes('role==="super_admin" && <CentralAdminOverview/>'));
+assert.ok(centralAdmin.includes('id="central-notifications"'));
+assert.ok(centralAdmin.includes('SMTP acceptance does not confirm inbox delivery'));
+assert.ok(centralAdmin.includes('rows==null?null:'));
