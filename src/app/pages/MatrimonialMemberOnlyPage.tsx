@@ -82,6 +82,7 @@ export function MatrimonialMemberOnlyPage() {
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/></div>
                   </div>
                   <ServiceBalance id={p.id}/>
+                  {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
                     {p.status === "approved" && p.showOnPortal ? <Link to={`/matrimonial/matches?profileId=${encodeURIComponent(p.id)}`} style={primaryLink}>View Matches <ArrowRight size={14}/></Link> : <span style={{ ...secondaryLink, opacity: .7, cursor: "default" }}>Matching opens after approval</span>}
@@ -119,4 +120,29 @@ function ServiceBalance({id}:{id:string}){
     return ()=>{active=false};
   },[id]);
   return <p role="status">{label}</p>
+}
+function ReferralChoice({id}:{id:string}){
+  const [options,show]=useState<{id:string;name:string;version:string}[]|null>(null);
+  const [msg,report]=useState("");
+  const [choice,pick]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function save(revoke:boolean){
+    const lawyer=options?.find(o=>o.id===choice);
+    if(!revoke&&(!lawyer||!window.confirm("Allow the office to share only your contact number with "+lawyer.name+"? Professional fees are separate. No profile or document will be sent.")))return;
+    setBusy(true);
+    try{
+      const body=revoke?{action:"revoke",id}:{action:"allow",id,entry:lawyer?.id,version:lawyer?.version,separateFees:true,contactOnly:true};
+      await apiClient("/matrimonial/referral-choice",{method:"POST",body:JSON.stringify(body)});
+      report(revoke?"Permission withdrawn.":"Permission recorded. The office will review your request. No information was automatically sent.");
+    }catch{report("Unable to save. Check the request and reload the directory.")}
+    finally{setBusy(false)}
+  }
+  return <details onToggle={e=>{if(e.currentTarget.open)apiClient<NonNullable<typeof options>>("/matrimonial/referral-options").then(show).catch(()=>report("Directory unavailable."))}}>
+    <summary>Legal support · قانونی معاونت</summary>
+    <p dir="rtl">وکیل کی فیس الگ ہے۔ الگ اجازت پر صرف رابطہ نمبر دیا جا سکتا ہے۔</p>
+    {options?.length===0?<p>No verified lawyer is currently listed. Contact the office.</p>:<select aria-label="Verified lawyer" value={choice} onChange={e=>pick(e.target.value)}><option value="">Select a verified lawyer</option>{options?.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}
+    <button type="button" disabled={busy||!choice} onClick={()=>save(false)}>Allow contact only</button>
+    <button type="button" disabled={busy} onClick={()=>save(true)}>Withdraw permission</button>
+    <p role="status">{msg}</p>
+  </details>
 }

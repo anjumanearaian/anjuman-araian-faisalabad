@@ -17,7 +17,8 @@ const reset=(patch={})=>{
 reset();
 const db={
   admin:{findUnique:async({where})=>where.id==="admin-fixture"?{role:"admin"}:where.id==="officer-fixture"?{role:"matrimonial_manager"}:null},
-  authUser:{findUnique:async()=>({email:"synthetic@example.invalid"})},
+  authUser:{findUnique:async({where})=>({email:where.id+"@example.invalid",verifiedAt:new Date(start)})},
+  formDraft:{findUnique:async()=>({status:"incomplete",updatedAt:new Date(start),data:{relationToCandidate:"Daughter",name:"Synthetic",age:"26",contact:"SECRET",candidateConsent:true,photoUrl:"PRIVATE",paymentProofUrl:"PRIVATE",shareGroup:true}})},
   matrimonial:{update:async({where,data})=>{
     assert.equal(where.id,id);
     for(const [k,v] of Object.entries(data))if(v!==undefined)record[k]=v;
@@ -27,6 +28,16 @@ const db={
   $queryRaw:async(strings,...args)=>{
     const sql=strings.join("?");
     if(sql.includes('SELECT * FROM "Matrimonial" WHERE "id"='))return args[0]===id?[copy(record)]:[];
+    if(sql.includes("finance_secretary"))return [{email:"finance@example.invalid"}];
+    if(sql.includes("action='notice_retry'"))return audits.filter(a=>a[2]==="notice_retry");
+    if(sql.includes('SELECT id,details,"createdAt"')&&sql.includes("action=?")){
+      const row=audits.filter(a=>a[2]===args[1]).at(-1);
+      return row?[{id:"sent",details:JSON.parse(row.at(-1)),createdAt:new Date()}]:[{id:"old",details:{recipient:"finance",sent:false},createdAt:new Date()}];
+    }
+    if(sql.includes("lawyer_directory_v1"))return [{id:"V1",details:{entry:{id:"test-lawyer",status:"verified",reviewBy:new Date(Date.now()+86400000).toISOString().slice(0,10)}}}];
+    if(sql.includes("family_offer")||sql.includes("family_accepted")){
+      return audits.filter(a=>(sql.includes("family_offer")?a[2]==="family_offer":["family_accepted","family_revoked"].includes(a[2]))&&JSON.parse(a.at(-1)).key===args[0]).map(a=>({actorId:a[3],details:JSON.parse(a.at(-1))}));
+    }
     if(sql.includes("service_fee_adjusted"))return [];
     if(sql.includes("sum(f.amount)"))return [{paid:0,invalid:0}];
     throw new Error("Unexpected synthetic query");
@@ -47,6 +58,7 @@ const db={
 };
 global.__matDb=db;
 global.__matMail={MASTER_EMAIL:"office@example.invalid",emailConfigured:()=>true,emailFrame:(_,body)=>body,sendEmail:async(...args)=>{sent.push(args);return {sent:true}}};
+delete process.env.FINANCE_SECRETARY_EMAIL;
 process.env.JWT_SECRET="synthetic-admin-http-regression-only";
 const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>jwt.sign({id:actor,role},process.env.JWT_SECRET,{expiresIn});
 (async()=>{
@@ -69,9 +81,42 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
       const headers={"Content-Type":"application/json"};
       if(auth)headers.Authorization="Bearer "+auth;
       const response=await fetch(base+route,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
-      return {status:response.status,data:await response.json(),cache:response.headers.get("cache-control")};
+      return {status:response.status,data:response.headers.get("content-type")?.includes("json")?await response.json():await response.text(),cache:response.headers.get("cache-control")};
     };
     const decide=(body={},auth=token())=>request("PATCH","/"+id+"/status",{status:"approved",expectedUpdatedAt:record.updatedAt.toISOString(),adminNote:"Synthetic official review completed",...body},auth);
+    reset({profileData:{declaration:{timing:"now"}}});
+    const retry={version:"old",kind:"application_notification"};
+    const adminToken=token("admin","admin-fixture");
+    eq((await request("POST","/"+id+"/notices",retry)).status,403);
+    eq((await request("POST","/"+id+"/notices",retry,adminToken)).data.sent,true);
+    eq(sent[0][0],"finance@example.invalid");
+    eq((await request("POST","/"+id+"/notices",retry,adminToken)).status,409);
+    eq(sent.length,1);
+    reset();
+    const family=(who,body)=>request("POST","/family-draft",body,token("applicant",who));
+    const propose={action:"offer",email:"candidate@example.invalid",authorized:true};
+    const issued=await family("relative",propose);
+    eq(issued.status,200);
+    const use={action:"accept",code:issued.data.code};
+    eq((await family("other",use)).status,409);
+    const accepted=await family("candidate",use);
+    eq(accepted.status,200);
+    eq(accepted.data.fields,{name:"Synthetic",age:"26"});
+    eq((await family("candidate",use)).status,409);
+    const again=await family("relative",propose);
+    eq((await family("relative",{action:"revoke",code:again.data.code})).status,200);
+    eq((await family("candidate",{...use,code:again.data.code})).status,409);
+    eq((await family("relative",{...propose,authorized:false})).status,400);
+    reset({profileData:{legalAssistanceRequested:true}});
+    const refer=(who,body)=>request("POST","/referral-choice",body,token("applicant",who));
+    const law={action:"allow",id,entry:"test-lawyer",version:"V1",contactOnly:true,separateFees:true};
+    eq((await refer("other",law)).status,404);
+    eq((await refer("candidate-fixture",{...law,separateFees:false})).status,400);
+    eq((await refer("candidate-fixture",{...law,version:"expired"})).status,409);
+    eq((await refer("candidate-fixture",law)).status,200);
+    eq((await refer("candidate-fixture",{action:"revoke",id})).status,200);
+    eq(sent.length,0);
+    reset();
     eq((await request("GET","?id="+id,undefined,"")).status,401);
     eq((await request("GET","?id="+id,undefined,token("member","fixture-member"))).status,403);
     eq((await request("GET","?id="+id,undefined,token("matrimonial_manager","revoked"))).status,403);

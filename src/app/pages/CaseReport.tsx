@@ -5,7 +5,7 @@ import {VerificationRegistry} from "../components/admin/VerificationRegistry";
 import {LawyerDirectory} from "../components/admin/LawyerDirectory";
 import {OfficePdfExport} from "../components/admin/OfficePdfExport";
 import {useAdmin} from "../context/AdminContext";
-type Case={id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;paid:number;payment:string;verificationStatus?:string;verificationLabel?:{version:string;label:{id:string;canonical:string;en:string;ur:string;order:number;active:boolean}}|null;legalAssistanceRequested?:boolean;legalReview?:{version:string;state:string}|null;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
+type Case={lawyer?:string;id:string;code:string;source:string;active:boolean;approved:boolean;enabled:boolean;ready:boolean;pct:number;fee:number;paid:number;payment:string;verificationStatus?:string;verificationLabel?:{version:string;label:{id:string;canonical:string;en:string;ur:string;order:number;active:boolean}}|null;legalAssistanceRequested?:boolean;legalReview?:{version:string;state:string}|null;missing:string[];last?:{version:string;nextStep:string;outcome:string;due:string}};
 type Report={cases:Case[];drafts:number;advanceFee?:{mandatory:boolean;stage:string};pairs:{id:string;a:string;b:string;score:number;status:string;connection:string;event:string;reason:string}[]};
 const labels=(s:string)=>s.replace(/_/g," ");
 const button={background:"#12492e",color:"white",padding:"8px 12px",borderRadius:6};
@@ -71,7 +71,7 @@ export function CaseReport(){
  <td>{c.active&&<button style={button} onClick={()=>{select(c);setLegalCase(undefined);choose("follow_up")}}>Review</button>}{(c.legalAssistanceRequested===true||c.legalReview)&&<div>{c.active&&<Link to={"/admin/matrimonial/edit/"+c.id}>Open private intake</Link>}<br/><button type="button" style={button} onClick={()=>{setLegalCase(c);setLegalState("");select(undefined)}}>Legal service review</button></div>}</td></tr>)}</tbody></table></div>
  {legalCase&&<form key={"legal-"+legalCase.id} style={{display:"grid",gap:10,padding:14,border:"1px solid #ddd"}} onSubmit={e=>{e.preventDefault();void saveLegal(e.currentTarget)}}>
  <b>{legalCase.code} · Legal service administrative tracking</b>
- <p>Current: {labels(legalCase.legalReview?.state||"requested")}. This records office follow-up only. It does not assign a lawyer, authorize disclosure, or transmit documents.</p>
+ <p>Current: {legalCase.lawyer?"Contact-only consent for "+legalCase.lawyer+" · ":"No current named consent · "}{labels(legalCase.legalReview?.state||"requested")}. This records office follow-up only. It does not assign a lawyer, authorize disclosure, or transmit documents.</p>
  <label>Next status <select required value={legalState} onChange={e=>setLegalState(e.target.value)}><option value="">Choose status</option>{["consent_pending","contact_confirmed","in_progress","completed","declined","closed"].map(s=><option value={s} key={s}>{labels(s)}</option>)}</select></label>
  <label>Office evidence reference only (no names, phone numbers, CNIC or case details)<input name="officeReference" required minLength={3} maxLength={60}/></label>
  <label><input type="checkbox" name="confirmed"/> Independent contact or progress confirmed by the adult applicant; no documents shared through this system.</label>
