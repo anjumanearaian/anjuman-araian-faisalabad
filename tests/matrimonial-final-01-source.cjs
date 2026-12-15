@@ -135,3 +135,23 @@ assert.ok(route.includes('candidate_consent_renewal_required'));
 assert.ok(route.includes('CASE WHEN ${existingOfficeEdit} THEN "applicationSource"'));
 assert.ok(route.includes('Legacy case ownership must be reconciled separately'));
 assert.ok(editor.includes('<LegacyConsentOffice'));
+
+// GOV-03/09/11: internal office decision remains independent of final approval.
+assert.ok(route.includes('router.post("/:id/office-processing",requireMatrimonialAdmin'));
+assert.ok(route.includes('approvalGranted:false,matchingGranted:false,financeCleared:false'));
+assert.ok(route.includes('if(state.accepted)return state'));
+assert.ok(editor.includes('Accept for office processing'));
+
+// GOV-03/09/11: custom values, one height control, private summary document.
+assert.ok(page.includes("<OtherChoice"));
+assert.ok(editor.includes("<OtherChoice"));
+assert.ok(page.includes("<HeightFeetInches"));
+assert.ok(route.includes("function unspecifiedOther"));
+assert.ok(route.includes('router.get("/mine/:id/submission-summary",requireMember,candidateAccount'));
+assert.ok(route.includes('router.get("/:id/submission-summary",requireMatrimonialAdmin'));
+assert.ok(route.includes("p.authUserId!==actor.id"));
+assert.ok(route.includes("Historical signed declaration recorded"));
+
+// GOV-03/09/11: shared custom choices in all three active business form routes.
+for(const name of ["BusinessSubmitVerifiedPage","AdminBusinessCreatePage","AdminBusinessCenterPage"]){const src=fs.readFileSync("src/app/pages/"+name+".tsx","utf8");assert.ok(src.includes('<OtherChoice label="Business category"'));assert.ok(src.includes("unresolvedOther"));}
+const businessChoiceRoute=fs.readFileSync("backend/routes/businesses.ts","utf8");assert.ok(businessChoiceRoute.includes("function businessOtherMissing"));assert.ok(businessChoiceRoute.includes("businessOtherMissing(req.body,previous)"));

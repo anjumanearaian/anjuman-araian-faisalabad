@@ -357,9 +357,9 @@ export function MemberRegisterPage() {
 
           {step === 2 && <div><SectionHead icon={BookOpen} title="Education and Occupation" /><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="form-grid">
             <Field label="Highest Education"><select style={inputStyle} value={form.education} onChange={(e) => set("education", e.target.value)}>{educationLevels.map((x) => <option key={x}>{x}</option>)}</select></Field>
-            <Field label="Specialization / Degree"><input style={inputStyle} value={form.educationDetail} onChange={(e) => set("educationDetail", e.target.value)} placeholder="e.g. MBA, Computer Science" /></Field>
+            <Field label={form.education==="Other"?"Specify other qualification":"Specialization / Degree"}><input style={inputStyle} value={form.educationDetail} onChange={(e) => set("educationDetail", e.target.value)} placeholder="e.g. MBA, Computer Science" /></Field>
             <Field label="Occupation"><select style={inputStyle} value={form.occupation} onChange={(e) => set("occupation", e.target.value)}>{occupations.map((x) => <option key={x}>{x}</option>)}</select></Field>
-            <Field label="Occupation Field / Specialty"><input style={inputStyle} value={form.occupationDetail} onChange={(e) => set("occupationDetail", e.target.value)} placeholder="e.g. Poultry, Software, Trading" /></Field>
+            <Field label={form.occupation==="Other"?"Specify other occupation":"Occupation Field / Specialty"}><input style={inputStyle} value={form.occupationDetail} onChange={(e) => set("occupationDetail", e.target.value)} placeholder="e.g. Poultry, Software, Trading" /></Field>
             <Field label="Designation / Role"><input style={inputStyle} value={form.designation} onChange={(e) => set("designation", e.target.value)} /></Field>
             <Field label="Institute / Organization"><input style={inputStyle} value={form.institutionName} onChange={(e) => set("institutionName", e.target.value)} /></Field>
             <div style={{ gridColumn: "span 2" }}><Field label="Business Name (if applicable)"><input style={inputStyle} value={form.businessName} onChange={(e) => set("businessName", e.target.value)} /></Field></div>

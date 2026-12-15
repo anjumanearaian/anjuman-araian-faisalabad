@@ -20,6 +20,10 @@ const optionalStoredFileUrl = z.preprocess(
   storedFileUrl.nullable().optional(),
 );
 
+// GOV-03/09: actual custom metadata, not an unexplained placeholder.
+function businessOtherMissing(body:any,previous?:any){
+ return ["category","paymentMethod"].find(key=>typeof body[key]==="string"&&/^(other|others|other\s*\/\s*add new)$/i.test(body[key].trim())&&body[key]!==previous?.[key]);
+}
 const BusinessSchema = z.object({
   businessName: z.string().trim().min(2).max(150),
   ownerName: z.string().trim().min(2).max(100),
@@ -215,6 +219,7 @@ router.get("/:id/audit", requireWelfareAdmin, async (req: Request, res: Response
 
 router.post("/submit", validate(BusinessSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const missing=businessOtherMissing(req.body);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const {
       paymentSenderName, paymentMethod, paymentReference,
       additionalPhotos = [], paymentProofUrl, ...businessFields
@@ -262,6 +267,7 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
 
 router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const missing=businessOtherMissing(req.body);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const {
       paymentSenderName, paymentMethod, paymentReference,
       additionalPhotos = [], paymentProofUrl, status = "pending", paymentStatus = "pending", adminNote,
@@ -388,6 +394,7 @@ router.put("/:id", requireWelfareAdmin, validate(BusinessSchema.partial()), asyn
     const id = String(req.params.id);
     const previous = await prisma.business.findUnique({ where: { id } });
     if (!previous) return void res.status(404).json({ error: "Business not found" });
+    const missing=businessOtherMissing(req.body,previous);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const beforeFiles = [previous.logoUrl, previous.paymentProofUrl, ...parsePhotos(previous.additionalPhotos)];
     const { paymentSenderName, paymentMethod, paymentReference, ...editable } = req.body as any;
     const data = { ...editable } as any;

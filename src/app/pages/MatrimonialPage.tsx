@@ -1,3 +1,6 @@
+import {unresolvedOther} from "../components/ui/OtherChoice";
+import {OtherChoice, HeightFeetInches} from "../components/ui/OtherChoice";
+import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, CheckCircle, ChevronDown, FileCheck2, Heart, Loader2, LockKeyhole, Save, ShieldCheck, Upload } from "lucide-react";
@@ -215,8 +218,9 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     if (!form.name.trim()) next.name = "Candidate name is required.";
     if (!/^\d{2,3}$/.test(form.age.trim()) || Number(form.age) < 18 || Number(form.age) > 110) next.age = "Candidate must be an adult aged 18 or above.";
     if (!form.city.trim()) next.city = "City is required.";
-    if (!form.education) next.education = "Education is required.";
-    if (!form.profession) next.profession = "Profession is required.";
+    if (!form.education.trim()||unresolvedOther(form.education)) next.education = "Specify your education, including Other.";
+    if (!form.profession.trim()||unresolvedOther(form.profession)) next.profession = "Specify your profession, including Other.";
+    for(const key of ["country","employmentType","residenceStatus"] as const)if(unresolvedOther(form[key]))next[key]="Specify the selected Other value.";
     if (!form.contact.trim()) next.contact = "A private contact / WhatsApp number is required.";
     if (!form.photoUrl) next.photoUrl = "A candidate photograph is required for verification. It remains private under your photo setting.";
     if(form.relationToCandidate!=="Self") next.candidateConsent="Family registration is not yet authorized. Do not submit another person’s profile until their independent consent and delegation are verified.";
@@ -224,7 +228,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     if (form.ageMin && form.ageMax && Number(form.ageMin) > Number(form.ageMax)) next.ageMax = "Maximum preferred age must be greater than minimum age.";
     if (form.heightMin && form.heightMax && Number(form.heightMin) > Number(form.heightMax)) next.heightMax = "Maximum preferred height must be greater than minimum height.";
     if(!form.timing||!truth||!obligation||!quote)next.form="Review your fee, select payment timing and sign both declarations.";
-    if(Object.keys(next).length)go(next.name||next.age||next.contact?1:next.city||next.education||next.profession?2:next.ageMax||next.heightMax?4:next.photoUrl?5:6);
+    if(Object.keys(next).length)go(next.name||next.age||next.contact?1:next.city||next.education||next.profession||next.country||next.employmentType||next.residenceStatus?2:next.ageMax||next.heightMax?4:next.photoUrl?5:6);
     setErrors(next);
     if (Object.keys(next).length) window.setTimeout(() => document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
     return Object.keys(next).length === 0;
@@ -275,7 +279,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   if (!authenticated) return <div><PageHeader title="Matrimonial Candidate Profile" subtitle="Private verified registration" breadcrumb={["Home", "Matrimonial", "Profile"]}/><section style={{ maxWidth: 520, margin: "46px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={32} color={GOLD}/><h2 style={title}>Verify your account</h2><p style={muted}>Sign in with a verified email before entering private matrimonial information.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
   if (initializing) return <div><PageHeader title="Matrimonial Candidate Profile" breadcrumb={["Home", "Matrimonial", "Profile"]}/><div style={{ minHeight: 300, display: "grid", placeItems: "center", color: "#777" }}><Loader2 className="spin"/> Loading secure form...</div></div>;
   if (!hydrated.current) return <div><PageHeader title="Matrimonial Help Desk" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 600, margin: "40px auto", padding: "0 20px" }}><div role="alert" style={errorBox}>{errors.form || "The secure draft could not be loaded. Your saved data has not been replaced."}</div><button type="button" style={primaryButton} onClick={() => window.location.reload()}>Retry / دوبارہ کوشش کریں</button></section></div>;
-  if (submitted) return <div><PageHeader title="Profile Submitted" subtitle="Private matrimonial application" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 680, margin: "52px auto", padding: "0 20px" }}><div style={{ ...card, textAlign: "center" }}><CheckCircle size={48} color={GREEN}/><h2 style={title}>Candidate profile received</h2><p style={muted}>Reference <strong>{submitted.profileCode}</strong>. The profile remains hidden until review, payment clearance where applicable, consent checks and manager approval are complete.</p><div style={{ display: "flex", gap: 9, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}><Link to="/matrimonial" style={secondaryLink}>Matrimonial Dashboard</Link><button onClick={() => window.print()} style={primaryButton}><Save size={14}/> Print / Save Record</button></div></div></section></div>;
+  if (submitted) return <div><PageHeader title="Profile Submitted" subtitle="Private matrimonial application" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 680, margin: "52px auto", padding: "0 20px" }}><div style={{ ...card, textAlign: "center" }}><CheckCircle size={48} color={GREEN}/><h2 style={title}>Candidate profile received</h2><p style={muted}>Reference <strong>{submitted.profileCode}</strong>. Submission received; administrative approval, verification and payment review remain separate.</p><section style={{textAlign:"left",margin:"16px 0"}}><ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(submitted.id)+"/submission-summary"}/></section><div style={{ display: "flex", gap: 9, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}><Link to="/matrimonial" style={secondaryLink}>Matrimonial Dashboard</Link><button onClick={() => window.print()} style={primaryButton}><Save size={14}/> Print / Save Record</button></div></div></section></div>;
 
   return <div>
     <PageHeader title={form.profileId ? "Edit Candidate Profile" : "Create Candidate Profile"} subtitle="Structured profile, layered preferences and privacy-first matching" breadcrumb={["Home", "Matrimonial", form.profileId ? "Edit Profile" : "New Profile"]}/>
@@ -318,8 +322,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Field label="Gender *"><select style={input} value={form.gender} onChange={(e) => set("gender", e.target.value)}><option value="male">Male</option><option value="female">Female</option></select></Field>
           <Field label="Age *" error={errors.age}><input type="number" min={18} max={80} style={inputError(errors.age)} value={form.age} onChange={(e) => set("age", e.target.value)}/></Field>
           <Field label="Date of Birth (optional)"><input type="date" style={input} value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)}/></Field>
-          <Field label="Height cm"><input type="number" min={120} max={230} style={input} value={form.heightCm} onChange={(e) => set("heightCm", e.target.value)}/></Field>
-          <Field label="Height · قد (ft / in)"><select style={input} value={form.heightCm?Math.round(Number(form.heightCm)/2.54):""} onChange={e=>set("heightCm",e.target.value?String(Math.round(Number(e.target.value)*2.54)):"")}><option value="">Select</option>{Array.from({length:44},(_,i)=>i+47).map(n=><option key={n} value={n}>{Math.floor(n/12)} ft {n%12} in</option>)}</select></Field>
+          <Field label="Height · قد (ft / in)"><HeightFeetInches value={form.heightCm} onChange={v=>set("heightCm",v)}/></Field>
           <Field label="Private Contact / WhatsApp *" error={errors.contact}><input inputMode="tel" style={inputError(errors.contact)} value={form.contact} onChange={(e) => set("contact", e.target.value)}/></Field>
         </div>
 
@@ -328,14 +331,14 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         </div><div hidden={page!==2}>
         <Section n="2" title="Location, Education & Career" subtitle="For Pakistan-based and overseas candidates across education and professional backgrounds."/>
         <div className="grid2" style={grid2}>
-          <Field label="Country"><select style={input} value={form.country} onChange={(e) => set("country", e.target.value)}>{COMMON_COUNTRIES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Country" error={errors.country}><OtherChoice label="country" value={form.country} options={COMMON_COUNTRIES} onChange={v=>set("country",v)} maxLength={100}/></Field>
           {form.country === "Pakistan" ? <Field label="Province / Region"><select style={input} value={form.province} onChange={(e) => changeProvince(e.target.value)}>{PROVINCES.map((x) => <option key={x}>{x}</option>)}</select></Field> : <Field label="State / Province"><input style={input} value={form.province} onChange={(e) => set("province", e.target.value)}/></Field>}
           <Field label="City *" error={errors.city}>{form.country === "Pakistan" && pakistanCities.length ? <select style={inputError(errors.city)} value={form.city} onChange={(e) => set("city", e.target.value)}>{pakistanCities.map((x) => <option key={x}>{x}</option>)}</select> : <input style={inputError(errors.city)} value={form.city} onChange={(e) => set("city", e.target.value)}/>}</Field>
           <Field label="Nationality"><input style={input} value={form.nationality} onChange={(e) => set("nationality", e.target.value)}/></Field>
-          <Field label="Residence / Visa Status"><select style={input} value={form.residenceStatus} onChange={(e) => set("residenceStatus", e.target.value)}><option value="">Select</option>{RESIDENCE_STATUS_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Education *" error={errors.education}><select style={inputError(errors.education)} value={form.education} onChange={(e) => set("education", e.target.value)}><option value="">Select</option>{EDUCATION_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Profession / Sector *" error={errors.profession}><select style={inputError(errors.profession)} value={form.profession} onChange={(e) => set("profession", e.target.value)}><option value="">Select</option>{PROFESSION_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
-          <Field label="Employment Type"><select style={input} value={form.employmentType} onChange={(e) => set("employmentType", e.target.value)}><option value="">Select</option>{EMPLOYMENT_TYPE_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Residence / Visa Status" error={errors.residenceStatus}><OtherChoice label="residenceStatus" value={form.residenceStatus} options={RESIDENCE_STATUS_OPTIONS} onChange={v=>set("residenceStatus",v)} maxLength={120}/></Field>
+          <Field label="Education *" error={errors.education}><OtherChoice label="education" value={form.education} options={EDUCATION_OPTIONS} onChange={v=>set("education",v)} maxLength={150}/></Field>
+          <Field label="Profession / Sector *" error={errors.profession}><OtherChoice label="profession" value={form.profession} options={PROFESSION_OPTIONS} onChange={v=>set("profession",v)} maxLength={150}/></Field>
+          <Field label="Employment Type" error={errors.employmentType}><OtherChoice label="employmentType" value={form.employmentType} options={EMPLOYMENT_TYPE_OPTIONS} onChange={v=>set("employmentType",v)} maxLength={120}/></Field>
           <Field label="Employer / Organization Type"><input placeholder="Government department, private company, own business, university..." style={input} value={form.employerType} onChange={(e) => set("employerType", e.target.value)}/></Field>
           <Field label="Income Band"><select style={input} value={form.incomeBand} onChange={(e) => set("incomeBand", e.target.value)}>{INCOME_BANDS.map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Currency"><select style={input} value={form.currency} onChange={(e) => set("currency", e.target.value)}>{["PKR","AED","SAR","QAR","OMR","BHD","KWD","GBP","USD","CAD","AUD","EUR"].map((x) => <option key={x}>{x}</option>)}</select></Field>
@@ -397,11 +400,12 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <div id="reference-step"/>
         </div><div hidden={page!==6||relative}>
         <Section n="6" title="Review & declaration · تصدیق اور اقرار" subtitle="Select any step above to correct the information before signing."/>
-        <p>{form.name} · {form.age} · {form.gender} · {form.maritalStatus} · {form.city}</p>
-        <p>{form.education} · {form.profession} · {form.hobbies}</p>
-        <p>{form.familySetup} {form.familyValues} {form.personality}</p>
-        <p>Partner preferences · {form.ageMin||"Any"} to {form.ageMax||"Any"} · {form.educationPref.primary} · {form.professionPref.primary} · {form.region} {form.cityPref.primary}</p>
-        {quote?<p>PKR · Fee {quote.fee.toLocaleString()} · Verified {quote.paid.toLocaleString()} · Due {quote.due.toLocaleString()}</p>:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
+        <section style={{border:"1px solid #dce6df",borderRadius:10,padding:16,margin:"14px 0"}}>
+          <h3 style={{color:GREEN,margin:"0 0 12px"}}>Review information before signing</h3>
+          <div className="grid2" style={grid2}>{[["Candidate name",form.name],["Location",[form.city,form.province,form.country].filter(Boolean).join(", ")],["Education",form.education],["Profession",form.profession],["Employment",form.employmentType],["Organization type",form.employerType]].map(([label,value])=><div key={label} style={{background:"#f4f8f4",padding:12,borderRadius:8,overflowWrap:"anywhere"}}><small style={{color:"#526159"}}>{label}</small><div style={{fontWeight:700,marginTop:4}}>{value||"Not recorded"}</div></div>)}</div>
+          <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:12}}>{["Profile","Career","Family","Preferences","Privacy"].map((label,i)=><button key={label} type="button" style={secondaryLink} onClick={()=>go(i+1)}>Review {label}</button>)}</div>
+        </section>
+        {quote?<div className="grid2" style={{...grid2,marginBottom:16}}>{[["Service fee",quote.fee],["Verified receipts",quote.paid],["Outstanding",quote.due]].map(([label,value])=><div key={String(label)} style={{background:"#f4f8f4",padding:12,borderRadius:8}}><small>{label}</small><div style={{fontSize:18,fontWeight:700,color:GREEN}}>PKR {Number(value).toLocaleString("en-PK")}</div></div>)}</div>:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
         <fieldset><legend>Payment timing · فیس کی ادائیگی</legend>
         {(["now","later"] as const).map(v=><label key={v} style={{display:"block",padding:10}}><input type="radio" name="timing" checked={form.timing===v} onChange={()=>set("timing",v)}/>{v==="now"?" Pay now · ابھی":" Pay later · بعد میں"}</label>)}
         {form.timing==="now"&&<div>          <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
