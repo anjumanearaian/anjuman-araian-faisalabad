@@ -155,13 +155,13 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   return rows;
 }
 
-function pageContent(profile: MatrimonialPdfProfile, pageRows: ReturnType<typeof buildRows>, pageNo: number, totalPages: number) {
+function pageContent(profile: MatrimonialPdfProfile, pageRows: ReturnType<typeof buildRows>, pageNo: number, totalPages: number,statement=false) {
   const commands: string[] = [];
   commands.push(`${GREEN} rg 0 758 595 84 re f`);
   commands.push(`${GOLD} rg 0 754 595 4 re f`);
   commands.push(text("F2", 19, 42, 807, "ANJUMAN-E-ARAIAN FAISALABAD", "1 1 1"));
-  commands.push(text("F2", 11, 42, 787, "CONFIDENTIAL MATRIMONIAL CANDIDATE FILE", "0.90 0.76 0.38"));
-  commands.push(text("F1", 8, 42, 770, `${profile.profileCode || profileCode(profile.id)} | Authorized internal record`, "0.88 0.92 0.89"));
+  commands.push(text("F2", 11, 42, 787, statement?"MATRIMONIAL HELP DESK | FEE STATEMENT":"CONFIDENTIAL MATRIMONIAL CANDIDATE FILE", "0.90 0.76 0.38"));
+  commands.push(text("F1", 8, 42, 770, `${profile.profileCode || profileCode(profile.id)} | ${statement?"Private applicant copy":"Authorized internal record"}`, "0.88 0.92 0.89"));
   commands.push(text("F1", 8, 485, 770, `Page ${pageNo}/${totalPages}`, "0.88 0.92 0.89"));
 
   let y = 725;
@@ -197,7 +197,23 @@ function pageContent(profile: MatrimonialPdfProfile, pageRows: ReturnType<typeof
 }
 
 export function createMatrimonialProfilePdf(profile: MatrimonialPdfProfile): Buffer {
-  const rows = buildRows(profile);
+  return renderRows(profile,buildRows(profile),false);
+}
+
+// GOV-04/09. Only pass a case reference and ledger totals, never the office file.
+export function feeStatementPdf(code:string,totals:{fee:number;paid:number;due:number}){
+  const rows:ReturnType<typeof buildRows>=[
+    {kind:"section",value:"Profile approved"},
+    {kind:"row",label:"Service charge",value:"PKR "+totals.fee},
+    {kind:"row",label:"Verified receipts",value:"PKR "+totals.paid},
+    {kind:"row",label:"Balance due",value:"PKR "+totals.due},
+    {kind:"section",value:"Payment instructions"},
+    {kind:"row",label:"Next step",value:totals.due?"Sign in at anjumanearaian.org/matrimonial to review payment options. Settle the balance before normal case closure.":"No outstanding balance."},
+    {kind:"row",label:"Important",value:"Do not repeat a payment under review. This statement is not a receipt."}
+  ];
+  return renderRows({profileCode:code},rows,true);
+}
+function renderRows(profile:MatrimonialPdfProfile,rows:ReturnType<typeof buildRows>,statement:boolean):Buffer{
   const pages: typeof rows[] = [];
   let current: typeof rows = [];
   let units = 0;
@@ -224,7 +240,7 @@ export function createMatrimonialProfilePdf(profile: MatrimonialPdfProfile): Buf
     const contentObj = pageObj + 1;
     pageObjectNumbers.push(pageObj);
     contentObjectNumbers.push(contentObj);
-    const stream = pageContent(profile, pages[i], i + 1, pages.length);
+    const stream = pageContent(profile, pages[i], i + 1, pages.length,statement);
     objects.push(Buffer.from(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >> >> /Contents ${contentObj} 0 R >>`, "latin1"));
     objects.push(Buffer.concat([Buffer.from(`<< /Length ${stream.length} >>\nstream\n`, "latin1"), stream, Buffer.from("\nendstream", "latin1")]));
   }

@@ -22,8 +22,8 @@ assert.ok(fs.readFileSync("src/app/pages/AdminMatrimonialProfilePage.tsx","utf8"
 const caseReport=fs.readFileSync("src/app/pages/CaseReport.tsx","utf8");
 assert.ok(route.includes("legalAssistanceRequested:jsonValue(p.profileData).legalAssistanceRequested===true"));
 assert.ok(caseReport.includes('filter==="legal_requested"?c.active&&c.legalAssistanceRequested===true'));
-assert.ok(caseReport.includes('filter==="finance_review"?c.active&&!["received","verified"].includes(c.payment)'));
-assert.ok(caseReport.includes("Quoted fee: PKR"));
+assert.ok(caseReport.includes('filter==="finance_review"?c.paid<c.fee'));
+assert.ok(caseReport.includes("PKR {c.fee} · {c.payment}<br/>Paid {c.paid} · Due {c.fee-c.paid}"));
 assert.ok(caseReport.includes("A legal request is not a referral or permission to share data."));
 
 const draftRoute=fs.readFileSync("backend/routes/formDrafts.ts","utf8");
@@ -45,6 +45,6 @@ assert.ok(editor.includes('confirmed=await fetchAdminMatrimonial(id)'));
 assert.ok(editor.includes('confirmed.status!==payload.status'));
 assert.ok(editor.includes('photoVisibility:v.photoVisibility||"admin_only"'));
 assert.ok(editor.includes('broadLocation:v.broadLocation===true'));
-assert.ok(editor.includes('form.status === "approved" && !cleared'));
+assert.ok(editor.includes('form.status === "approved" && loadedProfile?.status!=="approved"'));
 assert.ok(route.includes('Payment review belongs to Finance.'));
 console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains required.");

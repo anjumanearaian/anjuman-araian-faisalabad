@@ -1,0 +1,21 @@
+const a=require('node:assert/strict');
+const {canPost,closureAllowed,validAmount,account}=require('../backend/dist/lib/matrimonialAccount');
+for(const value of [0,-1,1.1,NaN,'100',1e10])a.equal(validAmount(value),false);
+a.ok(canPost(15000,0,3000,'PKR'));
+a.ok(canPost(15000,3000,12000,'PKR'));
+for(const n of [0,-1,12001,1.5])a.ok(!canPost(15000,3000,n,'PKR'));
+a.ok(!canPost(15000,0,15000,'USD'));
+a.ok(!canPost(15000,15000,1,'PKR'));
+a.ok(closureAllowed(0,'admin',false,''));
+a.ok(!closureAllowed(1,'admin',true,'reason'));
+a.ok(!closureAllowed(1,'super_admin',false,'reason'));
+a.ok(!closureAllowed(1,'super_admin',true,''));
+a.ok(closureAllowed(1,'super_admin',true,'reason'));
+(async()=>{
+  const tx={$queryRaw:async()=>[{paid:3000,invalid:0}]};
+  const p={id:'fixture',feeAmount:15000,paymentStatus:'partial'};
+  a.deepEqual(await account(tx,p),{paid:3000,due:12000,fee:15000});
+  await a.rejects(account(tx,{...p,feeAmount:2000}));
+  await a.rejects(account(tx,{...p,paymentStatus:'verified'}));
+  console.log('PASS 22 account assertions');
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,3 +1,4 @@
+import {apiClient} from "../lib/apiClient";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Heart, LockKeyhole, ShieldCheck, UserPlus, Users, Globe2, BadgeCheck, ArrowRight, LogIn } from "lucide-react";
@@ -80,6 +81,7 @@ export function MatrimonialMemberOnlyPage() {
                     <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#777", fontSize: 12, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/></div>
                   </div>
+                  <ServiceBalance id={p.id}/>
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
                     {p.status === "approved" && p.showOnPortal ? <Link to={`/matrimonial/matches?profileId=${encodeURIComponent(p.id)}`} style={primaryLink}>View Matches <ArrowRight size={14}/></Link> : <span style={{ ...secondaryLink, opacity: .7, cursor: "default" }}>Matching opens after approval</span>}
@@ -106,3 +108,15 @@ const heading: React.CSSProperties = { color: GREEN, fontFamily: "'Playfair Disp
 const body: React.CSSProperties = { color: "#666", fontSize: 13, lineHeight: 1.75 };
 const primaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", borderRadius: 8, padding: "10px 14px", textDecoration: "none", fontSize: 12, fontWeight: 800 };
 const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d4ded7", borderRadius: 8, padding: "9px 13px", textDecoration: "none", fontSize: 12, fontWeight: 800 };
+
+function ServiceBalance({id}:{id:string}){
+  const [label,setLabel]=useState("Checking balance…");
+  useEffect(()=>{
+    let active=true;
+    apiClient<{fee:number;paid:number;due:number}>("/matrimonial/service-quote?id="+encodeURIComponent(id))
+      .then(x=>{if(active)setLabel("PKR "+x.fee+" · Verified / وصول "+x.paid+" · Due / بقایا "+x.due)})
+      .catch(()=>{if(active)setLabel("Contact Finance to confirm the balance.")});
+    return ()=>{active=false};
+  },[id]);
+  return <p role="status">{label}</p>
+}

@@ -6,7 +6,7 @@ for(const [q,a,c] of [[5000,1000,"PKR"],[5000,6000,"PKR"],[5000,5000,"USD"],[0,0
 const change=(requested,payment="verified",consent=true,adult=true,note="Office checked documents")=>verificationChangeError("pending",requested,payment,consent,adult,note,"Old note");
 assert.equal(change("identity_checked"),null);
 assert.equal(change("committee_verified"),null);
-assert.ok(change("identity_checked","submitted"));
+assert.equal(change("identity_checked","submitted"),null);
 assert.ok(change("committee_verified","verified",false));
 assert.ok(change("identity_checked","verified",true,false));
 assert.ok(change("identity_checked","verified",true,true,"Old note"));
@@ -38,7 +38,7 @@ assert.equal(sameCandidateRevision(revision,null),false);
 const stored={isActive:true,verificationStatus:"identity_checked",paymentStatus:"verified",name:"Synthetic adult",city:"Test city",education:"Test education",profession:"Test profession",contact:"03000000000"};
 assert.deepEqual(storedApprovalBlockers(stored,true),[]);
 assert.ok(storedApprovalBlockers(stored,false).some(x=>x.includes("self-consent")));
-assert.ok(storedApprovalBlockers({...stored,paymentStatus:"pending"},true).some(x=>x.includes("finance clearance")));
+assert.deepEqual(storedApprovalBlockers({...stored,paymentStatus:"pending"},true),[]);
 assert.ok(storedApprovalBlockers({...stored,verificationStatus:"pending"},true).some(x=>x.includes("identity verification")));
 assert.ok(storedApprovalBlockers({...stored,isActive:false},true).some(x=>x.includes("Active candidate")));
 assert.ok(storedApprovalBlockers({...stored,contact:""},true).some(x=>x.includes("private contact")));

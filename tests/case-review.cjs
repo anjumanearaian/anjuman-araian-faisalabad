@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict");
 const {requirements,validReview}=require("../backend/dist/lib/caseReview");
-const p={age:"29",name:"Demo",gender:"male",education:"Test",profession:"Test",contact:"private",maritalStatus:"single",city:"Test",candidateConsent:true,email:"x@example.invalid",authUserId:"a",verificationStatus:"identity_checked",profileData:{references:[1,2].map(n=>({name:"ref"+n,phone:"demo"+n,profession:"test",city:"demo",address:"office"}))},paymentStatus:"verified",status:"approved"};
+const p={applicationSource:"self_service",candidateConsentAt:"2026-12-12",relationToCandidate:"Self",age:"29",name:"Demo",gender:"male",education:"Test",profession:"Test",contact:"private",maritalStatus:"single",city:"Test",candidateConsent:true,email:"x@example.invalid",authUserId:"a",verificationStatus:"identity_checked",profileData:{references:[1,2].map(n=>({name:"ref"+n,phone:"demo"+n,profession:"test",city:"demo",address:"office"}))},paymentStatus:"verified",status:"approved"};
 assert.deepEqual(requirements(p),[]);
 for(const changes of [{age:"17"},{candidateConsent:false},{email:""},{profileData:{}},{paymentStatus:"pending"},{status:"pending"}])assert.ok(requirements({...p,...changes}).length);
 const check=(input)=>validReview({outcome:"follow_up",nextDate:"2026-12-16",nextStep:"contact_candidate",evidence:"",...input},"2026-12-14");

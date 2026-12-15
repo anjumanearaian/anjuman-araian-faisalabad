@@ -2,7 +2,7 @@ import { apiClient } from "./apiClient";
 import { normalizeMatrimonialDisplay, normalizeMatrimonialPayload, normalizeMatrimonialReference } from "./displayFormat";
 
 export type MatrimonialStatus = "pending" | "approved" | "rejected";
-export type MatrimonialPaymentStatus = "pending" | "received" | "verified" | "rejected" | "submitted";
+export type MatrimonialPaymentStatus = "partial" | "pending" | "received" | "verified" | "rejected" | "submitted";
 export type MatchRequestStatus = "pending_admin" | "awaiting_target" | "accepted" | "declined" | "rejected" | "closed";
 
 export interface MatrimonialReference {

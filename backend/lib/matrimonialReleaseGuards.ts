@@ -8,7 +8,7 @@ export function verificationChangeError(previous: unknown, requested: unknown, p
   if (requested === undefined || requested === previous) return null;
   if (!(VERIFICATION_STATES as readonly unknown[]).includes(requested)) return "Unknown verification status.";
   if (typeof note !== "string" || note.trim().length < 5 || note.trim() === String(previousNote ?? "").trim()) return "Record new official verification remarks before changing the status.";
-  if (["identity_checked","committee_verified"].includes(String(requested)) && (!["received","verified"].includes(String(payment)) || consent !== true || !adult)) return "Official verification requires cleared finance, adult eligibility and candidate consent.";
+  if (["identity_checked","committee_verified"].includes(String(requested)) && (consent !== true || !adult)) return "Official verification requires adult eligibility and candidate consent.";
   return null;
 }
 
@@ -21,10 +21,10 @@ export function sameCandidateRevision(expected: unknown, stored: unknown): boole
 }
 export function storedApprovalBlockers(profile: any, selfConsentRecorded: boolean): string[] {
   const issues:string[]=[];
+  if(!["pending","partial","submitted","received","verified","rejected"].includes(profile?.paymentStatus))issues.push("Resolve unknown financial state. No waiver permitted.");
   if (profile?.isActive !== true) issues.push("Active candidate record required.");
   if (!selfConsentRecorded) issues.push("Recorded adult candidate self-consent required. Representative or office-reported consent needs separate verification.");
   if (!["identity_checked","committee_verified"].includes(profile?.verificationStatus)) issues.push("Complete official identity verification first.");
-  if (!["received","verified"].includes(profile?.paymentStatus)) issues.push("Final finance clearance required. Advance collection OFF does not waive the existing quoted fee.");
   for (const [key,label] of [["name","name"],["city","city"],["education","education"],["profession","profession"],["contact","private contact"]]) {
     if (typeof profile?.[key]!=="string" || !profile[key].trim()) issues.push("Required "+label+" is missing.");
   }

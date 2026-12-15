@@ -1,10 +1,31 @@
-import {useState} from "react";
+import {useState,useEffect} from "react";
 import {apiClient} from "../../lib/apiClient";
 import {uploadFile} from "../../lib/upload";
 type Slip={id:string;transactionReference:string;amount:number;status:string};
 export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
   const [profileId,setId]=useState(()=>new URLSearchParams(window.location.search).get("matrimonialCaseId")||""),[amount,setAmount]=useState(""),[sender,setSender]=useState(""),[remarks,setRemarks]=useState(""),[file,setFile]=useState<File|null>(null),[proof,setProof]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[slip,setSlip]=useState<Slip|null>(null);
-  return <details style={{border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
+  const [page,setPage]=useState(1),[refresh,reload]=useState(0);
+  const [queue,setQueue]=useState<{items:{id:string;fee:number;paid:number;active:boolean;pending:boolean;timing:string;status:string}[];more:boolean}|null>(null);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    let active=true;setFailed(false);setQueue(null);
+    apiClient<NonNullable<typeof queue>>("/finance/matrimonial-balances?page="+page)
+      .then(q=>{if(active)setQueue(q)}).catch(()=>{if(active)setFailed(true)});
+    return ()=>{active=false};
+  },[page,refresh,slip]);
+  return <><details style={{padding:14,marginBottom:14,border:"1px solid #ddd"}}>
+    <summary>Matrimonial balances · واجب الادا فیس</summary>
+    <button type="button" onClick={()=>reload(x=>x+1)}>Refresh</button>
+    {failed?<p role="alert">Balance check failed. Refresh before collecting.</p>:!queue?<p>Loading…</p>:!queue.items.length?<p>No outstanding balances on this page.</p>:queue.items.map(x=>
+      <div key={x.id} style={{padding:12,borderBottom:"1px solid #ddd"}}>
+        <b>AAF-MAT-{x.id.replace(/-/g,"").slice(0,8).toUpperCase()}</b> · {x.active?"Active":"Closed / inactive"} · {x.timing==="now"?"Pay now":x.timing==="later"?"Deferred":"Awaiting choice"}
+        <p>PKR {x.fee} · Paid {x.paid} · Outstanding {x.fee-x.paid}</p>
+        {x.pending||x.status==="submitted"?"Check proof in verification queue before collection":
+          <a href={"?matrimonialCaseId="+encodeURIComponent(x.id)}>Open cash intake</a>}
+      </div>)}
+    <button type="button" disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
+    <button type="button" disabled={!queue?.more} onClick={()=>setPage(page+1)}>Next</button>
+  </details><details open={!!new URLSearchParams(window.location.search).get("matrimonialCaseId")} style={{border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
     <summary style={{fontWeight:800,cursor:"pointer",color:"#174a35"}}>Office cash intake / زیر تصدیق کیش سلپ</summary>
     <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. Another authorized finance officer must verify it before posting.</p>
     <p lang="ur" dir="rtl">صرف حقیقی وصول شدہ نقد رقم اور متعلقہ ثبوت درج کریں۔ یہ زیر تصدیق سلپ ہے، باقاعدہ رسید نہیں۔ حتمی رسید مجاز مالیاتی افسر کی منظوری کے بعد جاری ہوگی۔</p>
@@ -25,7 +46,7 @@ export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
       {error&&<p role="alert" style={{color:"#b91c1c"}}>{error}</p>}
       {slip&&<div role="status" style={{background:"#fff9e8",padding:12,overflowWrap:"anywhere"}}><strong>Pending slip / زیر تصدیق</strong><p>{slip.transactionReference}</p><p>PKR {slip.amount.toLocaleString("en-PK")} · {slip.status}</p><p>Not a ledger receipt. Review in the existing Finance Verification Queue.</p><button type="button" style={button} onClick={()=>{setSlip(null);setId("");setAmount("");setSender("");setRemarks("");setFile(null);setProof("");}}>New intake</button></div>}
     </form>
-  </details>;
+  </details></>;
 }
 const field={display:"block",width:"100%",boxSizing:"border-box" as const,minHeight:44,padding:9,border:"1px solid #cbd5cf",borderRadius:6,fontSize:16};
 const button={minHeight:44,padding:10,background:"#174a35",color:"white",border:0,borderRadius:6};
