@@ -96,3 +96,13 @@ assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceRevie
 
 assert.ok(centralFinanceRoute.includes("Use the existing case-linked matrimonial payment workflow, not general revenue."));
 assert.ok(cashUI.includes("No payment means no slip."));
+
+// GOV-03/04/09/11: ERP-style workspaces on the actual pages.
+assert.ok(financePage.includes('title="Pending verification"'));
+assert.ok(financePage.includes('onOpen={()=>drillLedger("credit")}'));
+assert.ok(financePage.includes('selectedPaymentId'));
+assert.ok(financePage.includes('Back to queue'));
+assert.ok(financePage.indexOf('{error&&')<financePage.indexOf('id="finance-overview"'));
+assert.ok(registry.includes('useState<"overview"|"profiles"|"requests"|"reports">("overview")'));
+assert.ok(registry.includes('onOpen={()=>openRegistry("pending")}'));
+assert.ok(registry.includes('tab==="reports"&&<CaseReport/>'));
