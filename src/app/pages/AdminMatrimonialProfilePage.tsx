@@ -210,6 +210,7 @@ export function AdminMatrimonialProfilePage() {
     {id&&<FamilySummary id={id}/>}
     <section aria-label="Stored approval status" style={{...card,marginBottom:14}}>
       <h2 style={{fontSize:18,color:GREEN,marginTop:0}}>Approval status · منظوری کی صورت حال</h2>
+      {error&&<div role="alert" style={errorBox}>{error}</div>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
         <div><strong>Profile status</strong><br/>{loadedProfile?.status||"pending"}</div>
         <div><strong>Finance status</strong><br/>{loadedProfile?.paymentStatus||"pending"}</div>
@@ -222,9 +223,9 @@ export function AdminMatrimonialProfilePage() {
         <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
         {["admin","super_admin"].includes(String(role))&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
           const fee=Number(window.prompt("Revised service fee, PKR",String(loadedProfile.feeAmount)));
-          if(!Number.isSafeInteger(fee)||fee<=0)return;
+          if(!Number.isSafeInteger(fee)||fee<=0){setError("Enter a positive whole-rupee service fee. Full fee waiver is not permitted.");return;}
           const reason=window.prompt("Reason for revision. This will return the case to review and disable visibility.");
-          if(!reason||reason.trim().length<5)return;
+          if(!reason||reason.trim().length<5){setError("Record an official reason of at least five characters.");return;}
           setSaving(true);
           try{await apiClient("/matrimonial/"+loadedProfile.id+"/service-fee",{method:"PATCH",body:JSON.stringify({fee,reason,expectedUpdatedAt:loadedProfile.updatedAt})});window.location.reload()}
           catch(e:any){setError(e.message);setSaving(false)}

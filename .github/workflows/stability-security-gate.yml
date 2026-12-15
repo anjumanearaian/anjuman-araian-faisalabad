@@ -57,6 +57,7 @@ jobs:
           node tests/matrimonial-reference-intake.cjs
           node tests/family-intro.cjs
           node tests/matrimonial-release-guards.cjs
+          node tests/matrimonial-admin-http.cjs
           node tests/matrimonial-fee-policy.cjs
           node tests/private-draft-revision.cjs
           node tests/legal-service-review.cjs

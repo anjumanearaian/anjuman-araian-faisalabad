@@ -55,3 +55,11 @@ assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
 assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
 assert.ok(registry.includes("Review / Approve · منظوری"));
 assert.ok(!registry.includes('target="_blank"'));
+
+// GOV-03/04/09/11: common server preflight and decision, scoped A4 rules.
+assert.ok(route.includes("approvalBlockers:await currentApprovalBlockers(prisma,id,profile"));
+assert.ok(route.includes("const blockers=await currentApprovalBlockers(tx,id,current"));
+const officePrint=fs.readFileSync("src/app/pages/AdminMatrimonialPrintPage.tsx","utf8");
+assert.ok(officePrint.includes("@page{size:A4;margin:12mm}"));
+assert.ok(officePrint.includes(".mat-office-print .print-sheet{box-shadow:none!important;width:100%!important"));
+assert.ok(fs.readFileSync(".github/workflows/stability-security-gate.yml","utf8").includes("node tests/matrimonial-admin-http.cjs"));
