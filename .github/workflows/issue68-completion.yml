@@ -11,6 +11,8 @@ on:
       - 'docs/ISSUE_68_COMPLETION_EVIDENCE.md'
       - 'src/app/**'
       - 'tests/issue68-completion.cjs'
+      - 'tests/professional-ui-source.cjs'
+      - 'src/styles/**'
       - 'scripts/office-db-preflight.cjs'
       - 'tests/office-db-preflight.cjs'
       - 'tests/office-evidence-case-review-isolated.sql'
@@ -35,6 +37,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: node tests/issue68-completion.cjs
+      - run: node tests/professional-ui-source.cjs
       - run: node tests/member-legacy-payment.cjs
       - run: npm ci --no-audit --no-fund
       - run: npm run check
