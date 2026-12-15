@@ -780,7 +780,7 @@ router.patch("/internal-transfers/:id/cancel", requireSuperAdmin, async (req, re
 // revenue, balance or receipts until a finance-authorized reviewer approves them.
 router.get("/payment-submissions", requireFinanceAdmin, async (req, res, next) => {
   try {
-    if(req.query.view==="matrimonial_fee_policy"){const state=await feePolicyState(prisma);return void res.set("Cache-Control","private, no-store").json(state);}
+    if(req.query.view==="matrimonial_fee_policy"){const state=await feePolicyState(prisma,await actor(req));return void res.set("Cache-Control","private, no-store").json(state);}
     const requested = String(req.query.status || "pending").toLowerCase();
     const status = ["pending", "approved", "rejected", "all"].includes(requested) ? requested : "pending";
     const q = String(req.query.q || "").trim();
@@ -799,7 +799,7 @@ router.get("/payment-submissions", requireFinanceAdmin, async (req, res, next) =
           ORDER BY ps."createdAt" DESC
         `;
     const filtered = rows.filter((row) => fuzzyMatch([
-      row.payerName, row.senderName, row.category, row.transactionReference, row.sourceType, row.memberNo, row.memberFullName,
+      row.payerName, row.senderName, row.category, row.transactionReference, row.sourceType, row.memberNo, row.memberFullName, row.sourceRecordId,
     ], q));
     res.json(filtered.map(paymentView));
   } catch (error) { next(error); }

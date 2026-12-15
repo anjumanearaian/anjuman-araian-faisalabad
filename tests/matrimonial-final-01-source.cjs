@@ -63,3 +63,13 @@ const officePrint=fs.readFileSync("src/app/pages/AdminMatrimonialPrintPage.tsx",
 assert.ok(officePrint.includes("@page{size:A4;margin:12mm}"));
 assert.ok(officePrint.includes(".mat-office-print .print-sheet{box-shadow:none!important;width:100%!important"));
 assert.ok(fs.readFileSync(".github/workflows/stability-security-gate.yml","utf8").includes("node tests/matrimonial-admin-http.cjs"));
+
+// GOV-03/04/09/11: single registry action and role-aware prospective fee review.
+assert.ok(!registry.includes('>Edit</Link>'));
+assert.ok(registry.includes("#matrimonial-intake"));
+assert.ok(editor.includes('id="case-approval"'));
+assert.ok(editor.includes('id="case-verification"'));
+const rateUI=fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx","utf8");
+assert.ok(rateUI.includes("state.pending.canApprove&&"));
+const cashUI=fs.readFileSync("src/app/components/admin/MatrimonialCashIntake.tsx","utf8");
+assert.ok(cashUI.includes('id="matrimonial-intake"'));

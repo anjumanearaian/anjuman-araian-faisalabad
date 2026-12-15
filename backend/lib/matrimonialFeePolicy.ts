@@ -19,12 +19,12 @@ export async function readMatrimonialRates(tx:Prisma.TransactionClient):Promise<
   if(row.details.mandatoryAdvance!==undefined&&typeof row.details.mandatoryAdvance!=="boolean")throw conflict("Invalid approved advance fee policy.");
   return {version:row.id,member:row.details.member,nonMember:row.details.nonMember,mandatoryAdvance:row.details.mandatoryAdvance===true,advanceStage:advanceFeeStage(row.details.advanceStage)};
 }
-export async function feePolicyState(tx:Prisma.TransactionClient){
+export async function feePolicyState(tx:Prisma.TransactionClient,who?:Officer){
   const enabled=await available(tx),active=await readMatrimonialRates(tx);
   if(!enabled)return {available:false,active,pending:null};
   const [row]=await tx.$queryRaw<Row[]>`SELECT id,"actorId",details FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1' ORDER BY "createdAt" DESC,id DESC LIMIT 1`;
   const d=row?.details;
-  const pending=row&&d?.baseVersion===active.version&&validMatrimonialRates(d?.member,d?.nonMember)?{id:row.id,member:d.member,nonMember:d.nonMember,mandatoryAdvance:typeof d.mandatoryAdvance==="boolean"?d.mandatoryAdvance:active.mandatoryAdvance,advanceStage:d.advanceStage===undefined?active.advanceStage:advanceFeeStage(d.advanceStage),reason:String(d.reason||""),baseVersion:d.baseVersion}:null;
+  const pending=row&&d?.baseVersion===active.version&&validMatrimonialRates(d?.member,d?.nonMember)?{id:row.id,member:d.member,nonMember:d.nonMember,mandatoryAdvance:typeof d.mandatoryAdvance==="boolean"?d.mandatoryAdvance:active.mandatoryAdvance,advanceStage:d.advanceStage===undefined?active.advanceStage:advanceFeeStage(d.advanceStage),reason:String(d.reason||""),baseVersion:d.baseVersion,canApprove:canApproveMatrimonialRate(who?.id||"",who?.role||"",row.actorId||"",d.baseVersion,active.version),approvalBlocker:!who?.id||!["super_admin","finance_secretary"].includes(who.role)?"Requires Finance Secretary or Super Admin.":who.id===row.actorId?"You submitted this proposal. A different authorized officer must approve.":null}:null;
   return {available:true,active,pending};
 }
 export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,input:{action:"matrimonial_fee_propose";member:number;nonMember:number;reason:string;baseVersion:string;mandatoryAdvance?:boolean;advanceStage?:AdvanceFeeStage}|{action:"matrimonial_fee_approve";proposalId:string;baseVersion:string}){
@@ -43,5 +43,5 @@ export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,inp
     const details={member:state.pending.member,nonMember:state.pending.nonMember,mandatoryAdvance:state.pending.mandatoryAdvance,advanceStage:state.pending.advanceStage,proposalId:proposal.id,baseVersion:state.active.version};
     await tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" (action,"actorId","actorName","actorRole",details,"createdAt") VALUES ('fee_policy_approved_v1',${who.id},${who.name},${who.role},${JSON.stringify(details)}::jsonb,clock_timestamp())`;
   }
-  return feePolicyState(tx);
+  return feePolicyState(tx,who);
 }

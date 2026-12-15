@@ -28,6 +28,9 @@ async function run(){
  assert.equal(result.active.mandatoryAdvance,false);
  assert.equal(result.pending.mandatoryAdvance,true);
  assert.equal(result.pending.member,6000);
+ assert.equal(result.pending.canApprove,false);
+ assert.equal((await feePolicyState(db,checker)).pending.canApprove,true);
+ assert.equal((await feePolicyState(db,{...maker,role:"super_admin"})).pending.canApprove,false);
  const approve={action:"matrimonial_fee_approve",proposalId:result.pending.id,baseVersion:"baseline-v1"};
  await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,{...maker,role:"super_admin"},approve)),e=>e.status===403);
  await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,{...alternate,role:"assistant_finance_secretary"},approve)),e=>e.status===403);
