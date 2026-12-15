@@ -3,6 +3,7 @@ import {account,closureAllowed,validAmount} from "../lib/matrimonialAccount";
 import {outcomes,steps,validReview,requirements} from "../lib/caseReview";
 import {legalReviewStates,legalReviewAllowed} from "../lib/legalServiceReview";
 import {isAdultCandidateAge} from "../lib/matrimonialBaselinePolicy";
+import {financeReviewRecipient} from "../lib/financeReviewRecipient";
 import {recordedAdultSelfConsent,adultMatchReviewAllowed,adultPairReviewAllowed,fieldReleaseAllowed} from "../lib/matrimonialConsentGate";
 import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview} from "../lib/advanceFeeControl";
@@ -505,13 +506,7 @@ router.patch("/:id/service-fee",requireMatrimonialAdmin,async(req,res,next)=>{
 const declaration=z.object({timing:z.enum(["now","later"]),fee:z.number().int().positive(),truth:z.literal(true),obligation:z.literal(true)}).strict();
 async function submissionNotice(req:Request,id:string,timing:string){
   const finance=timing==="now";
-  let address=finance?process.env.FINANCE_SECRETARY_EMAIL?.trim():MASTER_EMAIL;
-  if(finance&&!address){
-    const officers=await prisma.$queryRaw<{email:string}[]>`SELECT lower(a.username) AS email FROM "Admin" a
-      WHERE a.role='finance_secretary' AND EXISTS(SELECT 1 FROM "AuthUser" u WHERE lower(u.email)=lower(a.username) AND u."verifiedAt" IS NOT NULL)
-      LIMIT 2`.catch(()=>[]);
-    if(officers.length===1&&z.string().email().safeParse(officers[0].email).success)address=officers[0].email;
-  }
+  let address=finance?await financeReviewRecipient(prisma):MASTER_EMAIL;
   if(!z.string().email().safeParse(address).success)address=undefined;
   let sent=false;
   try{

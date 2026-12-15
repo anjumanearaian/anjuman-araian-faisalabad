@@ -10,6 +10,7 @@ import { paymentApprovedEmail, paymentRejectedEmail } from "../lib/paymentNotifi
 import {account,canPost} from "../lib/matrimonialAccount";
 import {feePolicyState,writeFeePolicy} from "../lib/matrimonialFeePolicy";
 import {canSingleOfficerReview,singleSuperAdminMode} from "../lib/matrimonialBaselinePolicy";
+import {financeReviewRecipient} from "../lib/financeReviewRecipient";
 
 const router = Router();
 
@@ -27,7 +28,7 @@ router.get("/central-overview", requireSuperAdmin, async (_req,res,next)=>{
       safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "FormDraft" GROUP BY status`),
       safe(prisma.$queryRaw<Count[]>`SELECT status,count(*)::int AS count FROM "PaymentSubmission" GROUP BY status`),
       safe(prisma.$queryRaw<Mail[]>`SELECT action AS kind,CASE WHEN details->>'sent'='true' THEN 'SMTP accepted' WHEN details->>'configured'='false' THEN 'Not configured' ELSE 'Not accepted' END AS outcome,count(*)::int AS count FROM "MatrimonialAuditLog" WHERE action IN ('application_notification','profile_decision_notification') AND "createdAt">=now()-interval '30 days' GROUP BY 1,2 ORDER BY 1,2`),
-      safe(prisma.$queryRaw<Mail[]>`SELECT CASE WHEN action LIKE 'payment_receipt_email_%' THEN 'Receipt email' WHEN action LIKE 'payment_rejection_email_%' THEN 'Rejection email' ELSE 'Admin copy' END AS kind,CASE WHEN action LIKE '%_sent' THEN 'SMTP accepted' WHEN action LIKE '%_failed' THEN 'Failed' ELSE 'Skipped' END AS outcome,count(*)::int AS count FROM "PaymentSubmissionAuditLog" WHERE action IN ('payment_receipt_email_sent','payment_receipt_email_skipped','payment_receipt_email_failed','payment_rejection_email_sent','payment_rejection_email_skipped','payment_rejection_email_failed','payment_admin_copy_sent','payment_admin_copy_skipped','payment_admin_copy_failed') AND "createdAt">=now()-interval '30 days' GROUP BY 1,2 ORDER BY 1,2`)
+      safe(prisma.$queryRaw<Mail[]>`SELECT CASE WHEN action LIKE 'payment_receipt_email_%' THEN 'Receipt email' WHEN action LIKE 'payment_rejection_email_%' THEN 'Rejection email' WHEN action LIKE 'payment_review_request_%' THEN 'Verification request' ELSE 'Admin copy' END AS kind,CASE WHEN action LIKE '%_sent' THEN 'SMTP accepted' WHEN action LIKE '%_failed' THEN 'Failed' ELSE 'Skipped' END AS outcome,count(*)::int AS count FROM "PaymentSubmissionAuditLog" WHERE action IN ('payment_receipt_email_sent','payment_receipt_email_skipped','payment_receipt_email_failed','payment_rejection_email_sent','payment_rejection_email_skipped','payment_rejection_email_failed','payment_admin_copy_sent','payment_admin_copy_skipped','payment_admin_copy_failed','payment_review_request_sent','payment_review_request_skipped','payment_review_request_failed') AND "createdAt">=now()-interval '30 days' GROUP BY 1,2 ORDER BY 1,2`)
     ]);
     res.json({at:new Date().toISOString(),singleSuperAdminMode:singleSuperAdminMode(),members,matrimonial,business,forms,payments,matMail,financeMail});
   }catch(e){next(e)}
@@ -210,6 +211,15 @@ async function recordPaymentEmailAudit(submissionId: string, action: string, det
   }
 }
 
+// GOV-04/09/12: notification only, after committed proof; no private identity in email.
+async function notifyFinanceReview(id:string){
+  let outcome="skipped";
+  try{
+    const address=await financeReviewRecipient(prisma);
+    if(address){const result=await sendEmail(address,"Payment verification required",emailFrame("Finance verification",'<p>A new payment proof is awaiting official verification. Open the protected finance queue to review the proof and receipt details.</p><p><a href="https://anjumanearaian.org/admin/finance#finance-queue">Open payment verification</a></p>'));outcome=result.sent?"sent":"failed";}
+  }catch{outcome="failed";}
+  await recordPaymentEmailAudit(id,"payment_review_request_"+outcome,{outcome});
+}
 async function actor(req: Request) {
   const user: any = (req as any).user || {};
   let username = "Admin";
@@ -872,7 +882,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
         const key=`matrimonial-cash:${data.profileId}:${balance.paid}`;
         const [existing]=await tx.$queryRaw<PaymentSubmissionRow[]>`SELECT * FROM "PaymentSubmission" WHERE "sourceKey"=${key} LIMIT 1`;
         if(existing){
-          if(existing.status==="pending"&&existing.amount===data.amount&&existing.senderName===data.senderName&&existing.proofUrl===data.proofUrl&&existing.submittedByAdminId===who.id)return existing;
+          if(existing.status==="pending"&&existing.amount===data.amount&&existing.senderName===data.senderName&&existing.proofUrl===data.proofUrl&&existing.submittedByAdminId===who.id)return {row:existing,created:false};
           throw Object.assign(new Error("An office cash slip already exists. Review the existing submission before further action."),{status:409});
         }
         const [other]=await tx.$queryRaw<any[]>`SELECT id FROM "PaymentSubmission" WHERE "sourceType"='matrimonial' AND "sourceRecordId"=${data.profileId} AND (status='pending' OR (status='approved' AND "proofUrl"=${data.proofUrl})) LIMIT 1`;
@@ -880,9 +890,10 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
         const slipId=randomUUID(),reference=`CASH-PENDING-${slipId.toUpperCase()}`;
         const [row]=await tx.$queryRaw<PaymentSubmissionRow[]>`INSERT INTO "PaymentSubmission" ("id","sourceType","sourceRecordId","sourceKey","payerName","senderName","category","amount","currency","paymentMethod","transactionReference","proofUrl","supportingDocuments","description","status","submittedByAdminId","submittedByName","submittedByRole") VALUES (${slipId},'matrimonial',${data.profileId},${key},${profile.name},${data.senderName},'Matrimonial Application Fee',${data.amount},'PKR','cash',${reference},${data.proofUrl},'[]',${data.remarks},'pending',${who.id},${who.name},${who.role}) RETURNING *`;
         await tx.$executeRaw`INSERT INTO "PaymentSubmissionAuditLog" ("submissionId","action","actorAdminId","actorName","actorRole","afterData") VALUES (${row.id},'office_cash_intake_pending',${who.id},${who.name},${who.role},${JSON.stringify({caseId:data.profileId,amount:data.amount,reference})}::jsonb)`;
-        return row;
+        return {row,created:true};
       });
-      return void res.status(201).json(paymentView(slip));
+      if(slip.created)await notifyFinanceReview(slip.row.id);
+      return void res.status(201).json(paymentView(slip.row));
     }
     const data = PaymentSubmissionSchema.parse(req.body);
     await validateLinkedMember(data.memberId);
@@ -901,6 +912,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
       )
       RETURNING *
     `;
+    await notifyFinanceReview(rows[0].id);
     res.status(201).json(paymentView(rows[0]));
   } catch (error: any) {
     if (error?.code === "P2010" || /unique|duplicate/i.test(String(error?.message || ""))) return void res.status(409).json({ error: "This payment proof is already in the verification queue." });

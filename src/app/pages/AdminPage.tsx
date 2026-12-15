@@ -1,5 +1,6 @@
 import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
+import { MatrimonialFeePolicy } from "../components/admin/MatrimonialFeePolicy";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useAdmin } from "../context/AdminContext";
@@ -2435,6 +2436,7 @@ function PDFUploadField({
 }
 
 function SettingsTab() {
+  const {role}=useAdmin();
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -2443,6 +2445,7 @@ function SettingsTab() {
   useEffect(() => {
     fetchSiteSettings().then(setSettings).catch(console.error);
   }, []);
+  useEffect(()=>{if(settings&&window.location.hash==="#matrimonial-rate-list")document.getElementById("matrimonial-rate-list")?.scrollIntoView({block:"start"})},[settings]);
 
   const handleSave = async () => {
     if (!settings || saving) return;
@@ -2623,9 +2626,11 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <Star size={18} /> Matrimonial Packages
+          <Star size={18} /> Matrimonial Rate List
         </h3>
-        <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Configure the pricing and features for Matrimonial profiles. Featured packages will appear at the top of the directory with a VIP badge.</p>
+        <div id="matrimonial-rate-list" style={{scrollMarginTop:90}}>{role==="super_admin"?<MatrimonialFeePolicy/>:<p>Service rates are managed by Super Admin.</p>}</div>
+        <details style={{border:"1px solid #eee",padding:12,borderRadius:8}}><summary style={{fontWeight:700,color:GREEN}}>Legacy package settings (separate from current case fees)</summary>
+        <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Historical package configuration is retained for compatibility. The approved rate schedule above, not this legacy package list, controls new case fees.</p>
 
         <div style={{ display: "grid", gap: 16 }}>
           {(settings.matrimonialPackages || []).map((pkg, idx) => (
@@ -2682,7 +2687,7 @@ function SettingsTab() {
           >
             <Plus size={14} /> Add Matrimonial Package
           </button>
-        </div>
+        </div></details>
       </div>
     </div>
   );

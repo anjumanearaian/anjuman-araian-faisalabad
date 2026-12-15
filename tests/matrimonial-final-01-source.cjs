@@ -84,3 +84,12 @@ assert.ok(centralPage.includes('role==="super_admin" && <CentralAdminOverview/>'
 assert.ok(centralAdmin.includes('id="central-notifications"'));
 assert.ok(centralAdmin.includes('SMTP acceptance does not confirm inbox delivery'));
 assert.ok(centralAdmin.includes('rows==null?null:'));
+
+// GOV-02/04/09/12: canonical rate placement and one receipt mode per entry.
+const financePage=fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8");
+assert.ok(!financePage.includes("<MatrimonialFeePolicy"));
+assert.ok(centralPage.includes('id="matrimonial-rate-list"'));
+assert.ok(centralPage.includes("<MatrimonialFeePolicy/>"));
+assert.ok(financePage.includes('hidden={workspace!=="finance-queue"}'));
+assert.ok(financePage.includes('entryMode==="matrimonial"&&!editingId?<MatrimonialCashIntake'));
+assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceReview(slip.row.id)'));
