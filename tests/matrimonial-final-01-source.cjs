@@ -53,7 +53,7 @@ console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains
 const registry=fs.readFileSync("src/app/pages/AdminMatrimonialPage.tsx","utf8");
 assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
 assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
-assert.ok(registry.includes("Review / Approve · منظوری"));
+assert.ok(registry.includes("Open case · فائل کھولیں"));
 assert.ok(!registry.includes('target="_blank"'));
 
 // GOV-03/04/09/11: common server preflight and decision, scoped A4 rules.
@@ -106,3 +106,12 @@ assert.ok(financePage.indexOf('{error&&')<financePage.indexOf('id="finance-overv
 assert.ok(registry.includes('useState<"overview"|"profiles"|"requests"|"reports">("overview")'));
 assert.ok(registry.includes('onOpen={()=>openRegistry("pending")}'));
 assert.ok(registry.includes('tab==="reports"&&<CaseReport/>'));
+
+// GOV-03/04/09/11: keep list, entry and history separate; no new deletion path.
+assert.ok(financePage.includes('accountAction==="create"&&'));
+assert.ok(financePage.includes('accountAction==="transfer"&&'));
+assert.ok(financePage.includes('accountAction==="history"&&'));
+assert.ok(financePage.includes('View account'));
+assert.ok(!registry.includes('setViewing(p)'));
+assert.ok(editor.includes('aria-label="Case sections"'));
+assert.ok(editor.includes("Approval blocked: complete the listed checks."));

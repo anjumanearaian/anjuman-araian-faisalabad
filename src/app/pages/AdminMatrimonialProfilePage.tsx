@@ -205,8 +205,8 @@ export function AdminMatrimonialProfilePage() {
   if (editing && loadedProfile?.id !== id) return <div style={{maxWidth:760,margin:"30px auto",padding:20}}><div role="alert" style={errorBox}>{error || "Candidate record unavailable. Reopen the record."}</div><Link to="/admin/matrimonial" style={secondary}>Return to Registry</Link></div>;
 
   return <div style={{minHeight:"100vh",background:"#f8f5ef",padding:"26px 20px 65px",fontFamily:"Lato, sans-serif"}}><div style={{maxWidth:980,margin:"0 auto"}}>
-    <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:18}}><div><h1 style={{color:GREEN,fontFamily:"'Playfair Display', serif",margin:0}}>{editing?"Edit Candidate Profile":"Add Client / Candidate"}</h1><p style={{margin:"5px 0 0",color:"#666",fontSize:12}}>Private manager form with structured matching, behavior and consent controls.</p></div><Link to="/admin/matrimonial" style={{color:GREEN,textDecoration:"none",fontWeight:800,fontSize:12,display:"inline-flex",gap:5,alignItems:"center"}}><ArrowLeft size={14}/>Matrimonial Control Center</Link></div>
-    {id&&<Link to={`/admin/matrimonial/print/${id}`} style={{display:"block",padding:12,color:GREEN,fontWeight:700}}>Office file · CNIC and confidential documents</Link>}
+    <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:18}}><div><h1 style={{color:GREEN,fontFamily:"'Playfair Display', serif",margin:0}}>{editing?"Candidate Case File":"Add Client / Candidate"}</h1><p style={{margin:"5px 0 0",color:"#666",fontSize:12}}>Private manager form with structured matching, behavior and consent controls.</p></div><Link to="/admin/matrimonial" style={{color:GREEN,textDecoration:"none",fontWeight:800,fontSize:12,display:"inline-flex",gap:5,alignItems:"center"}}><ArrowLeft size={14}/>Matrimonial Control Center</Link></div>
+    {id&&<nav aria-label="Case sections" style={{...card,display:"flex",gap:8,flexWrap:"wrap",marginBottom:14,padding:12}}><a href="#case-approval" style={secondary}>1. Review & decision</a><a href="#case-profile" style={secondary}>2. Profile details</a><a href="#case-verification" style={secondary}>3. Verification</a><Link to={`/admin/matrimonial/print/${id}`} style={secondary}>Office documents</Link>{["admin","super_admin"].includes(String(role))&&<Link to={`/admin/finance?matrimonialCaseId=${encodeURIComponent(id)}#matrimonial-intake`} style={secondary}>Finance record</Link>}</nav>}
     {id&&<FamilySummary id={id}/>}
     <section id="case-approval" aria-label="Stored approval status" style={{...card,marginBottom:14,scrollMarginTop:16}}>
       <h2 style={{fontSize:18,color:GREEN,marginTop:0}}>Approval status · منظوری کی صورت حال</h2>
@@ -217,7 +217,7 @@ export function AdminMatrimonialProfilePage() {
         <div><strong>Verification</strong><br/>{loadedProfile?.verificationStatus||"unverified"}</div>
         <div><strong>Consent record</strong><br/>{loadedProfile?.candidateConsent?"Recorded; independent review required":"Not recorded"}</div>
       </div>
-      <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. {["admin","super_admin"].includes(String(role))&&id&&<Link to={`/admin/finance?matrimonialCaseId=${encodeURIComponent(id)}#matrimonial-intake`}>Open this case in Finance</Link>}</p>
+      <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication.</p>
       {loadedProfile&&<div>
         <CaseNotifications key={loadedProfile.id+loadedProfile.updatedAt} id={loadedProfile.id} canRetry={["admin","super_admin"].includes(String(role))}/>
         <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
@@ -233,12 +233,13 @@ export function AdminMatrimonialProfilePage() {
         {!["verified","received"].includes(loadedProfile.paymentStatus||"")&&<p>Approval leaves the fee outstanding. Record the reason in official remarks. Finance must verify receipts separately.</p>}
       </div>}
       {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
-        <h3 style={{fontSize:15,color:GREEN}}>Review and approve saved record</h3><p>For an office-entered record, a reported consent checkbox is not independent candidate consent. Do not approve or publish until the adult candidate’s own verified consent is linked. Identity review is recorded separately below.</p><a href="#case-verification">Go to verification and save</a>
+        <h3 style={{fontSize:17,color:GREEN}}>Approval checklist</h3><p>1. Confirm the adult candidate’s own recorded consent. 2. Complete official identity verification and save. 3. Enter decision remarks and approve. A reported office or representative checkbox is not independent consent.</p><a href="#case-verification" style={secondary}>Open verification section</a>
         {Array.isArray(loadedProfile.approvalBlockers) ? (loadedProfile.approvalBlockers.length
           ? <ul style={{paddingInlineStart:20,lineHeight:1.6}}>{loadedProfile.approvalBlockers.map((reason)=><li key={reason}>{reason}</li>)}</ul>
           : <p>Stored preliminary checks passed. Authorized officer review is still required.</p>)
           : <p>Approval checks unavailable. Reopen the record before continuing.</p>}
         {unsaved&&<p role="status">Save and review the changes first.</p>}
+        <p role="status" style={{fontSize:13,color:loadedProfile.approvalBlockers?.length?"#8a6500":GREEN}}>{!Array.isArray(loadedProfile.approvalBlockers)?"Approval checks unavailable.":loadedProfile.approvalBlockers.length?"Approval blocked: complete the listed checks.":unsaved?"Save changes before approval.":approvalNote.trim().length<5?"Enter at least five characters of decision remarks.":"Ready for an authorized officer’s decision."}</p>
         <label style={lbl} htmlFor="officialApprovalNote">Official decision remarks</label>
         <textarea id="officialApprovalNote" rows={2} maxLength={1500} style={input} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
         <button type="button" style={{...primary,minHeight:44,marginTop:8,opacity:saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5?.5:1}} disabled={saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5} onClick={()=>void approveStored()}>Approve saved record · منظوری</button>
@@ -248,7 +249,7 @@ export function AdminMatrimonialProfilePage() {
     {error&&<div style={errorBox}>{error}</div>}{success&&<div style={successBox}><CheckCircle size={14} style={{verticalAlign:"-2px",marginRight:5}}/>{success}<div style={{marginTop:8}}><button onClick={()=>navigate("/admin/matrimonial")} style={secondary}>Return to Registry</button></div></div>}
     <form className="admin-mat-form" onSubmit={save} style={card}>
       {!editing&&<F label="Approved member number (optional, office-confirmed)"><input style={input} value={form.approvedMemberNo||""} maxLength={100} onChange={e=>set("approvedMemberNo",e.target.value)}/><p>Leave blank for the current non-member rate. The server validates approved membership before applying member pricing. The saved quote is retained on later edits.</p></F>}
-      <Section title="Candidate & Consent"/><div className="admin-mat-grid" style={grid}>
+      <div id="case-profile" style={{scrollMarginTop:16}}><Section title="Candidate & Consent"/></div><div className="admin-mat-grid" style={grid}>
         <F label="Managed For"><select style={input} value={form.relationToCandidate} onChange={e=>set("relationToCandidate",e.target.value)}>{RELATIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Candidate Name *"><input style={input} value={form.name} onChange={e=>set("name",e.target.value)}/></F>
         <F label="Gender"><select style={input} value={form.gender} onChange={e=>set("gender",e.target.value)}><option value="male">Male</option><option value="female">Female</option></select></F>
