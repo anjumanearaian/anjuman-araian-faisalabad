@@ -48,3 +48,10 @@ assert.ok(editor.includes('broadLocation:v.broadLocation===true'));
 assert.ok(editor.includes('form.status === "approved" && loadedProfile?.status!=="approved"'));
 assert.ok(route.includes('Payment review belongs to Finance.'));
 console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains required.");
+
+// GOV-03/09/11: registry access and review navigation, source assertions only.
+const registry=fs.readFileSync("src/app/pages/AdminMatrimonialPage.tsx","utf8");
+assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
+assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
+assert.ok(registry.includes("Review / Approve · منظوری"));
+assert.ok(!registry.includes('target="_blank"'));
