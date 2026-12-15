@@ -221,7 +221,7 @@ export function AdminMatrimonialProfilePage() {
       {loadedProfile&&<div>
         <CaseNotifications key={loadedProfile.id+loadedProfile.updatedAt} id={loadedProfile.id} canRetry={["admin","super_admin"].includes(String(role))}/>
         <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
-        {["admin","super_admin"].includes(String(role))&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
+        {role==="super_admin"&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
           const fee=Number(window.prompt("Revised service fee, PKR",String(loadedProfile.feeAmount)));
           if(!Number.isSafeInteger(fee)||fee<=0){setError("Enter a positive whole-rupee service fee. Full fee waiver is not permitted.");return;}
           const reason=window.prompt("Reason for revision. This will return the case to review and disable visibility.");

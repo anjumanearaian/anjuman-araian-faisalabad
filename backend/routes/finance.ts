@@ -9,6 +9,7 @@ import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
 import { paymentApprovedEmail, paymentRejectedEmail } from "../lib/paymentNotificationEmail";
 import {account,canPost} from "../lib/matrimonialAccount";
 import {feePolicyState,writeFeePolicy} from "../lib/matrimonialFeePolicy";
+import {canSingleOfficerReview,singleSuperAdminMode} from "../lib/matrimonialBaselinePolicy";
 
 const router = Router();
 
@@ -61,6 +62,7 @@ const PaymentReviewSchema = z.object({
   reviewNote: z.string().trim().max(1000).nullable().optional(),
   ledgerAmount: z.coerce.number().positive().max(1000000000).nullable().optional(),
   custodianId: z.string().uuid().nullable().optional(),
+  singleOfficerReason:z.string().trim().min(10).max(500).optional(),
 });
 
 const CustodianSchema = z.object({
@@ -780,6 +782,7 @@ router.patch("/internal-transfers/:id/cancel", requireSuperAdmin, async (req, re
 // revenue, balance or receipts until a finance-authorized reviewer approves them.
 router.get("/payment-submissions", requireFinanceAdmin, async (req, res, next) => {
   try {
+    if(req.query.view==="single_super_admin_mode"){const who=await actor(req);return void res.set("Cache-Control","private, no-store").json({enabled:singleSuperAdminMode()&&who.role==="super_admin"});}
     if(req.query.view==="matrimonial_fee_policy"){const state=await feePolicyState(prisma,await actor(req));return void res.set("Cache-Control","private, no-store").json(state);}
     const requested = String(req.query.status || "pending").toLowerCase();
     const status = ["pending", "approved", "rejected", "all"].includes(requested) ? requested : "pending";
@@ -822,7 +825,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
     if(["matrimonial_fee_propose","matrimonial_fee_approve"].includes(req.body?.action)){
       const schema=z.discriminatedUnion("action",[
         z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().positive().max(1000000000),nonMember:z.number().int().positive().max(1000000000),mandatoryAdvance:z.boolean().optional(),advanceStage:z.enum(["document_review","office_processing"]).optional(),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
-        z.object({action:z.literal("matrimonial_fee_approve"),proposalId:z.string().uuid(),baseVersion:z.string().max(100)}).strict()
+        z.object({action:z.literal("matrimonial_fee_approve"),proposalId:z.string().uuid(),baseVersion:z.string().max(100),singleOfficerReason:z.string().trim().min(10).max(500).optional()}).strict()
       ]);
       const parsed=schema.safeParse(req.body);
       if(!parsed.success)return void res.status(400).json({error:"Invalid fee policy request."});
@@ -959,6 +962,7 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
 
     const created = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       let finalPayment=false;
+      let singleOfficer=false;
       if(submission.sourceType==="matrimonial"){
         if(!submission.sourceRecordId)throw Object.assign(new Error("Missing case."),{status:409});
         const [profile]=await tx.$queryRaw<any[]>`SELECT id,"feeAmount","paymentStatus" FROM "Matrimonial" WHERE id=${submission.sourceRecordId} FOR UPDATE`;
@@ -968,7 +972,10 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
           (submission.paymentMethod==="cash"&&Number(submission.amount)!==ledgerAmount))
           throw Object.assign(new Error("Verify PKR amount against proof and outstanding balance."),{status:409});
         finalPayment=balance.due===ledgerAmount;
-        if(submission.submittedByAdminId===who.id)throw Object.assign(new Error("A different authorized finance officer must review this payment."),{status:409});
+        if(submission.submittedByAdminId===who.id){
+          singleOfficer=canSingleOfficerReview(who.id,who.role,submission.submittedByAdminId,review.singleOfficerReason);
+          if(!singleOfficer)throw Object.assign(new Error("A different authorized finance officer must review this payment, unless enabled single-Super-Admin mode is used with an official reason."),{status:409});
+        }
       }
       const [locked]=await tx.$queryRaw<PaymentSubmissionRow[]>`SELECT * FROM "PaymentSubmission" WHERE id=${id} FOR UPDATE`;
       if(!locked||locked.status!=="pending"||new Date(locked.updatedAt).getTime()!==new Date(submission.updatedAt).getTime())throw Object.assign(new Error("Payment changed during review. Refresh the queue."),{status:409});
@@ -1000,7 +1007,7 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
       if(updatedCount!==1)throw Object.assign(new Error("Payment changed during approval."),{status:409});
       await tx.$executeRaw`
         INSERT INTO "PaymentSubmissionAuditLog" ("submissionId", "action", "actorAdminId", "actorName", "actorRole", "beforeData", "afterData")
-        VALUES (${id}, 'approved_by_finance', ${who.id}, ${who.name}, ${who.role}, ${JSON.stringify(submission)}::jsonb, ${JSON.stringify({ financeTransactionId: row.id, ledgerAmount })}::jsonb)
+        VALUES (${id}, 'approved_by_finance', ${who.id}, ${who.name}, ${who.role}, ${JSON.stringify(submission)}::jsonb, ${JSON.stringify({ financeTransactionId: row.id, ledgerAmount, reviewMode:singleOfficer?"single_super_admin":"independent", ...(singleOfficer?{singleOfficerReason:review.singleOfficerReason}: {}) })}::jsonb)
       `;
       if(submission.sourceType==="matrimonial"&&submission.sourceRecordId){
         const profile=await tx.matrimonial.update({where:{id:submission.sourceRecordId},data:{paymentStatus:finalPayment?"verified":"partial"},select:{authUserId:true}});

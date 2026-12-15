@@ -29,7 +29,7 @@ export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
     <div style={{display:"flex",gap:8,alignItems:"center",marginTop:12}}><button type="button" style={button} disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page}</span><button type="button" style={button} disabled={!queue?.more} onClick={()=>setPage(page+1)}>Next</button></div>
   </details><details id="matrimonial-intake" open={intakeOpen} onToggle={e=>setIntakeOpen(e.currentTarget.open)} style={{scrollMarginTop:16,border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
     <summary style={{fontWeight:800,cursor:"pointer",color:"#174a35"}}>Office cash intake / زیر تصدیق کیش سلپ</summary>
-    <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. Another authorized finance officer must verify it before posting.</p>
+    <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. An authorized officer must verify it before posting; single-Super-Admin review requires an enabled mode and a separate recorded reason.</p>
     <p lang="ur" dir="rtl">صرف حقیقی وصول شدہ نقد رقم اور متعلقہ ثبوت درج کریں۔ یہ زیر تصدیق سلپ ہے، باقاعدہ رسید نہیں۔ حتمی رسید مجاز مالیاتی افسر کی منظوری کے بعد جاری ہوگی۔</p>
     <form style={{display:"grid",gap:9,maxWidth:650}} onSubmit={async e=>{
       e.preventDefault();if(busy||slip)return;setBusy(true);setError("");

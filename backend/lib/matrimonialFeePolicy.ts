@@ -1,6 +1,6 @@
 import {Prisma} from "@prisma/client";
 import {advanceFeeStage,AdvanceFeeStage} from "./advanceFeeControl";
-import {MATRIMONIAL_DEFAULT_FEE,validMatrimonialRates,canApproveMatrimonialRate} from "./matrimonialBaselinePolicy";
+import {MATRIMONIAL_DEFAULT_FEE,validMatrimonialRates,canApproveMatrimonialRate,singleSuperAdminMode,canSingleOfficerReview} from "./matrimonialBaselinePolicy";
 // GOV-04/05/09. Reuse the append-only audit table; general site-settings edits cannot change this policy.
 type Rate={version:string;member:number;nonMember:number;mandatoryAdvance:boolean;advanceStage:AdvanceFeeStage};
 type Row={id:string;actorId:string|null;details:any};
@@ -24,10 +24,11 @@ export async function feePolicyState(tx:Prisma.TransactionClient,who?:Officer){
   if(!enabled)return {available:false,active,pending:null};
   const [row]=await tx.$queryRaw<Row[]>`SELECT id,"actorId",details FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1' ORDER BY "createdAt" DESC,id DESC LIMIT 1`;
   const d=row?.details;
-  const pending=row&&d?.baseVersion===active.version&&validMatrimonialRates(d?.member,d?.nonMember)?{id:row.id,member:d.member,nonMember:d.nonMember,mandatoryAdvance:typeof d.mandatoryAdvance==="boolean"?d.mandatoryAdvance:active.mandatoryAdvance,advanceStage:d.advanceStage===undefined?active.advanceStage:advanceFeeStage(d.advanceStage),reason:String(d.reason||""),baseVersion:d.baseVersion,canApprove:canApproveMatrimonialRate(who?.id||"",who?.role||"",row.actorId||"",d.baseVersion,active.version),approvalBlocker:!who?.id||!["super_admin","finance_secretary"].includes(who.role)?"Requires Finance Secretary or Super Admin.":who.id===row.actorId?"You submitted this proposal. A different authorized officer must approve.":null}:null;
-  return {available:true,active,pending};
+  const singleOfficer=Boolean(singleSuperAdminMode()&&who?.id&&who.role==="super_admin"&&who.id===row?.actorId);
+  const pending=row&&d?.baseVersion===active.version&&validMatrimonialRates(d?.member,d?.nonMember)?{id:row.id,member:d.member,nonMember:d.nonMember,mandatoryAdvance:typeof d.mandatoryAdvance==="boolean"?d.mandatoryAdvance:active.mandatoryAdvance,advanceStage:d.advanceStage===undefined?active.advanceStage:advanceFeeStage(d.advanceStage),reason:String(d.reason||""),baseVersion:d.baseVersion,canApprove:singleOfficer||canApproveMatrimonialRate(who?.id||"",who?.role||"",row.actorId||"",d.baseVersion,active.version),requiresSingleOfficerReason:singleOfficer,approvalBlocker:singleOfficer?null:!who?.id||!["super_admin","finance_secretary"].includes(who.role)?"Requires Finance Secretary or Super Admin.":who.id===row.actorId?"You submitted this proposal. A different authorized officer must approve.":null}:null;
+  return {available:true,active,pending,singleSuperAdminMode:singleSuperAdminMode()&&who?.role==="super_admin"};
 }
-export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,input:{action:"matrimonial_fee_propose";member:number;nonMember:number;reason:string;baseVersion:string;mandatoryAdvance?:boolean;advanceStage?:AdvanceFeeStage}|{action:"matrimonial_fee_approve";proposalId:string;baseVersion:string}){
+export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,input:{action:"matrimonial_fee_propose";member:number;nonMember:number;reason:string;baseVersion:string;mandatoryAdvance?:boolean;advanceStage?:AdvanceFeeStage}|{action:"matrimonial_fee_approve";proposalId:string;baseVersion:string;singleOfficerReason?:string}){
   if(!who.id||!(await available(tx)))throw conflict("The fee policy audit store is unavailable.");
   await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(7261,1401)`;
   const state=await feePolicyState(tx);
@@ -39,8 +40,9 @@ export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,inp
   }else{
     if(!state.pending||state.pending.id!==input.proposalId)throw conflict("Proposal changed or has already been reviewed.");
     const [proposal]=await tx.$queryRaw<Row[]>`SELECT id,"actorId",details FROM "MatrimonialAuditLog" WHERE id=${input.proposalId} AND action='fee_policy_proposed_v1'`;
-    if(!proposal||!canApproveMatrimonialRate(who.id,who.role,proposal.actorId||"",proposal.details?.baseVersion,state.active.version))throw Object.assign(new Error("A different authorized finance secretary or Super Admin must approve the current proposal."),{status:403});
-    const details={member:state.pending.member,nonMember:state.pending.nonMember,mandatoryAdvance:state.pending.mandatoryAdvance,advanceStage:state.pending.advanceStage,proposalId:proposal.id,baseVersion:state.active.version};
+    const single=Boolean(proposal&&canSingleOfficerReview(who.id,who.role,proposal.actorId,input.singleOfficerReason)&&proposal.details?.baseVersion===state.active.version);
+    if(!proposal||(!single&&!canApproveMatrimonialRate(who.id,who.role,proposal.actorId||"",proposal.details?.baseVersion,state.active.version)))throw Object.assign(new Error("A different authorized finance secretary or Super Admin must approve the current proposal."),{status:403});
+    const details={member:state.pending.member,nonMember:state.pending.nonMember,mandatoryAdvance:state.pending.mandatoryAdvance,advanceStage:state.pending.advanceStage,proposalId:proposal.id,baseVersion:state.active.version,...(single?{reviewMode:"single_super_admin",singleOfficerReason:input.singleOfficerReason!.trim()}:{reviewMode:"independent"})};
     await tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" (action,"actorId","actorName","actorRole",details,"createdAt") VALUES ('fee_policy_approved_v1',${who.id},${who.name},${who.role},${JSON.stringify(details)}::jsonb,clock_timestamp())`;
   }
   return feePolicyState(tx,who);
