@@ -122,6 +122,21 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const [draftError,setDraftError]=useState("");
   const [draftRetry,setDraftRetry]=useState(0);
 
+  const [handoffCode,codeChange]=useState(""),[handoffEmail,emailChange]=useState(""),[handMessage,messageChange]=useState(""),[handBusy,busyChange]=useState(false);
+  const [authorized,authorize]=useState(false);
+  const relative=form.relationToCandidate!=="Self";
+  async function transfer(action:"offer"|"accept"|"revoke"){
+    if(handBusy||draftInFlight||draftError||saving)return;
+    if(action==="accept"&&!window.confirm("Replace the current new draft with family suggestions? Review all fields and provide your own consent."))return;
+    busyChange(true);
+    try{
+      const result=await apiClient<{code?:string;fields?:Partial<FormState>}>("/matrimonial/family-draft",{method:"POST",body:JSON.stringify(action==="offer"?{action,email:handoffEmail,authorized}:{action,code:handoffCode.trim()})});
+      codeChange(result.code||"");
+      if(result.fields)setForm({...blank(),...result.fields,relationToCandidate:"Self",candidateConsent:false,page:1});
+      messageChange(action==="offer"?"Copy the code and give it privately to the candidate. It expires in 24 hours or when you edit this draft.":action==="accept"?"Review each section. Add your own contact, documents and consent.":"Code revoked.");
+    }catch(e:any){messageChange(e.message||"Unable to transfer draft.")}
+    finally{busyChange(false)}
+  }
   const pakistanCities = useMemo(() => form.country === "Pakistan" ? citiesForProvince(form.province) : [], [form.country, form.province]);
   const readiness = useMemo(() => calculateMatrimonialReadiness(form as any), [form]);
   const completion = readiness.overall;
@@ -276,14 +291,28 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
       <ReadinessPanel readiness={readiness} title="Your Profile & Match Readiness"/>
       <div style={{ background: "#f0f7f3", border: "1px solid #d7e7dc", borderRadius: 11, padding: 13, marginBottom: 16, display: "flex", gap: 9 }}><ShieldCheck size={18} color={GREEN}/><div style={{ color: "#526159", fontSize: 12, lineHeight: 1.65 }}><strong>Privacy rule:</strong> candidate photographs, names and contacts are not public. The matching engine initially uses anonymized profile codes. Photo/contact release follows the privacy setting and mutual-consent workflow.</div></div>
       {errors.form && <div style={errorBox}>{errors.form}</div>}
-      <form noValidate onSubmit={e=>{if(page===6)void submit(e);else e.preventDefault()}} style={card}>
+      <form noValidate onSubmit={e=>{if(page===6&&!relative)void submit(e);else e.preventDefault()}} style={card}>
         <nav aria-label="Registration steps" style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
-          {["Profile · تعارف","Career · تعلیم","Family · خاندان","Preferences · ترجیحات","Privacy · رازداری","Review · اقرار"].map((name,i)=><button key={i} type="button" aria-current={page===i+1?"step":undefined} style={{...primaryButton,minHeight:44,background:page===i+1?GREEN:"#ecf4ef",color:page===i+1?"white":GREEN}} onClick={()=>go(i+1)}>{i+1} {name}</button>)}
+          {["Profile · تعارف","Career · تعلیم","Family · خاندان","Preferences · ترجیحات","Privacy · رازداری","Review · اقرار"].map((name,i)=><button key={i} type="button" disabled={relative&&i>=4} aria-current={page===i+1?"step":undefined} style={{...primaryButton,minHeight:44,background:page===i+1?GREEN:"#ecf4ef",color:page===i+1?"white":GREEN}} onClick={()=>go(i+1)}>{i+1} {name}</button>)}
         </nav>
+        {relative&&<p>Prepare steps 1–4. Return to step 1 to share a private code with the candidate. <button type="button" style={primaryButton} onClick={()=>go(1)}>Family code · کوڈ</button></p>}
         <progress style={{width:"100%",accentColor:GREEN}} value={page} max={6}/>
         <div hidden={page!==1}>
         <Section n="1" title="Candidate & Guardian" subtitle="Who is the profile for, and who is managing it?"/>
         <div className="grid2" style={grid2}>
+        {!requestedId&&<details open={relative} style={detailsBox}>
+          <summary style={summaryStyle}>Family draft · خاندان کی مدد سے فارم تیار کریں</summary>
+          <p dir="rtl">رشتہ دار ابتدائی معلومات تیار کر کے کوڈ صرف امیدوار کو دیں۔ امیدوار اپنے تصدیق شدہ اکاؤنٹ میں کوڈ درج کرکے معلومات چیک کرے اور خود درخواست جمع کروائے۔</p>
+          {relative&&<>
+            <p>Only basic profile, family, interests and general preferences are copied. Keep private contact, photos, references and payment details with the candidate.</p>
+            <Field label="Candidate's verified email"><input style={input} type="email" value={handoffEmail} onChange={e=>emailChange(e.target.value)}/></Field>
+            <Toggle checked={authorized} onChange={authorize} label="The adult candidate authorized me to prepare these details. I confirm they are accurate."/>
+            <button type="button" disabled={!authorized||handBusy||loadedForm.current!==form||!!draftError||!handoffEmail} style={primaryButton} onClick={()=>transfer("offer")}>Create private code</button>
+          </>}
+          <Field label="One-time code · نجی کوڈ"><input autoComplete="off" style={input} value={handoffCode} onChange={e=>codeChange(e.target.value)}/></Field>
+          <button type="button" style={primaryButton} disabled={handBusy||!handoffCode||draftInFlight||!!draftError} onClick={()=>transfer(relative?"revoke":"accept")}>{relative?"Revoke code":"Import family draft"}</button>
+          <p role="status">{handMessage}</p>
+        </details>}
           <Field label="Profile managed for *"><select style={input} value={form.relationToCandidate} onChange={(e) => set("relationToCandidate", e.target.value)}>{RELATIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Candidate Full Name *" error={errors.name}><input autoComplete="name" style={inputError(errors.name)} value={form.name} onChange={(e) => set("name", e.target.value)}/></Field>
           <Field label="Gender *"><select style={input} value={form.gender} onChange={(e) => set("gender", e.target.value)}><option value="male">Male</option><option value="female">Female</option></select></Field>
@@ -343,7 +372,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <details style={detailsBox}><summary style={summaryStyle}><ChevronDown size={14}/>More matching criteria · مزید میچنگ شرائط</summary><PreferenceLayer title="Marital Status" value={form.maritalPref} onChange={(k,v) => setLayer("maritalPref", k, v)}/><PreferenceLayer title="Residence Status" value={form.residencePref} onChange={(k,v) => setLayer("residencePref", k, v)}/><PreferenceLayer title="Family Setup" value={form.familyPref} onChange={(k,v) => setLayer("familyPref", k, v)}/><PreferenceLayer title="Sect" value={form.sectPref} onChange={(k,v) => setLayer("sectPref", k, v)}/><PreferenceLayer title="Relocation" value={form.relocationPref} onChange={(k,v) => setLayer("relocationPref", k, v)}/><div className="grid2" style={grid2}><Field label="Minimum Monthly Income"><input inputMode="numeric" style={input} value={form.incomeMinimum} onChange={(e) => set("incomeMinimum", e.target.value.replace(/[^0-9]/g, ""))}/></Field><Importance value={form.incomeImportance} onChange={(v) => set("incomeImportance", v)}/></div></details>
         <Field label="Other Partner Expectations"><textarea rows={3} style={{ ...input, resize: "vertical" }} value={form.partnerNotes} onChange={(e) => set("partnerNotes", e.target.value)} placeholder="Add expectations that are not covered by structured criteria."/></Field>
 
-        </div><div hidden={page!==5}>
+        </div><div hidden={page!==5||relative}>
         <Section n="5" title="Privacy, Photo & Documents" subtitle="Sensitive media is uploaded for verification but never placed in the public profile."/>
         <div className="grid2" style={grid2}>
           <Field label="Photo Privacy"><select style={input} value={form.photoVisibility} onChange={(e) => set("photoVisibility", e.target.value)}>{PHOTO_PRIVACY_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
@@ -366,7 +395,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <p>Withdraw permission to stop future exports. External copies cannot be recalled.</p>
         </fieldset>
         <div id="reference-step"/>
-        </div><div hidden={page!==6}>
+        </div><div hidden={page!==6||relative}>
         <Section n="6" title="Review & declaration · تصدیق اور اقرار" subtitle="Select any step above to correct the information before signing."/>
         <p>{form.name} · {form.age} · {form.gender} · {form.maritalStatus} · {form.city}</p>
         <p>{form.education} · {form.profession} · {form.hobbies}</p>
@@ -385,7 +414,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         </div>
         <div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:18}}>
         {page>1&&<button type="button" style={primaryButton} onClick={()=>go(page-1)}>Previous · واپس</button>}
-        {page<6&&<button type="button" style={primaryButton} onClick={()=>go(page+1)}>Next · آگے</button>}
+        {page<(relative?4:6)&&<button type="button" style={primaryButton} onClick={()=>go(page+1)}>Next · آگے</button>}
         {loadedForm.current===form&&!draftInFlight&&!draftError&&<Link style={secondaryLink} to="/matrimonial">Exit · محفوظ</Link>}
         </div>
       </form>

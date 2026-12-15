@@ -218,6 +218,7 @@ export function AdminMatrimonialProfilePage() {
       </div>
       <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. <Link to="/admin/finance">Finance review</Link></p>
       {loadedProfile&&<div>
+        <CaseNotifications key={loadedProfile.id+loadedProfile.updatedAt} id={loadedProfile.id} canRetry={["admin","super_admin"].includes(String(role))}/>
         <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
         {["admin","super_admin"].includes(String(role))&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
           const fee=Number(window.prompt("Revised service fee, PKR",String(loadedProfile.feeAmount)));
@@ -349,3 +350,30 @@ const successBox:React.CSSProperties = {background:"#dcfce7",color:"#166534",bor
 const details:React.CSSProperties = {border:"1px solid #e8e3da",borderRadius:9,padding:"0 10px",marginBottom:9};
 const summary:React.CSSProperties = {padding:"10px 0",cursor:"pointer",color:GREEN,fontWeight:800,fontSize:11};
 
+type MailOutcome={kind:string;version:string;recipient:string;configured:boolean;at:string;sent:boolean};
+function CaseNotifications({id,canRetry}:{id:string;canRetry:boolean}){
+  const [items,setItems]=useState<MailOutcome[]>([]),[message,report]=useState(""),[busy,setBusy]=useState(false);
+  const path="/matrimonial/"+encodeURIComponent(id)+"/notices";
+  useEffect(()=>{
+    let live=true;
+    apiClient<MailOutcome[]>(path).then(data=>{if(live)setItems(data)}).catch(()=>{if(live)report("Email history unavailable")});
+    return ()=>{live=false};
+  },[path]);
+  async function retry(item:MailOutcome){
+    if(!window.confirm("Retry the failed email to "+item.recipient+"?"))return;
+    setBusy(true);
+    try{
+      const updated=await apiClient<MailOutcome>(path,{method:"POST",body:JSON.stringify({version:item.version,kind:item.kind})});
+      setItems(list=>list.map(n=>n.version===item.version?updated:n));
+      report(updated.sent?"Accepted by email server.":"Email not accepted. Check mail configuration.");
+    }catch(e:any){report(e.message||"Retry failed. Refresh to check status.")}
+    finally{setBusy(false)}
+  }
+  return <details style={{padding:12,border:"1px solid #ddd"}}>
+    <summary>Email status · ای میل کی صورتحال</summary>
+    {!items.length&&<p>No recorded outcome</p>}
+    {items.map(n=><p key={n.version}>{n.recipient} · {new Date(n.at).toLocaleString()} · {n.sent?"SMTP accepted":!n.configured?"Recipient not configured":"Failed"}
+      {canRetry&&!n.sent&&<button type="button" disabled={busy} onClick={()=>retry(n)}>Retry email</button>}</p>)}
+    <p role="status">{message}</p>
+  </details>;
+}
