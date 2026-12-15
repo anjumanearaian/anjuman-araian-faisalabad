@@ -8,11 +8,11 @@ const express=require("express");
 const jwt=require("jsonwebtoken");
 const id="00000000-0000-4000-8000-000000000001";
 const start=Date.parse("2026-12-14T00:00:00Z");
-let record, audits=[], sent=[], failAudit=false, sequence=0;
+let record, audits=[], sent=[], failAudit=false, feeAckPending=false, sequence=0;
 const copy=value=>structuredClone(value);
 const reset=(patch={})=>{
   record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{},preferenceData:{},privacyData:{},...patch};
-  audits=[];sent=[];failAudit=false;sequence=0;
+  audits=[];sent=[];failAudit=false;feeAckPending=false;sequence=0;
 };
 reset();
 const db={
@@ -38,7 +38,7 @@ const db={
     if(sql.includes("family_offer")||sql.includes("family_accepted")){
       return audits.filter(a=>(sql.includes("family_offer")?a[2]==="family_offer":["family_accepted","family_revoked"].includes(a[2]))&&JSON.parse(a.at(-1)).key===args[0]).map(a=>({actorId:a[3],details:JSON.parse(a.at(-1))}));
     }
-    if(sql.includes("service_fee_adjusted"))return [];
+    if(sql.includes("service_fee_adjusted"))return feeAckPending?[{pending:1}]:[];
     if(sql.includes("sum(f.amount)"))return [{paid:0,invalid:0}];
     throw new Error("Unexpected synthetic query");
   },
@@ -132,6 +132,12 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     reset({applicationSource:"admin_manual"});eq((await decide()).status,409);
     reset({verificationStatus:"pending"});eq((await decide()).status,409);
     reset({paymentStatus:"pending"});eq((await decide()).status,409);
+    eq((await request("GET","?id="+id)).data.profiles[0].approvalBlockers,["Admin review required for an outstanding fee."]);
+    eq((await request("GET","?id="+id,undefined,adminToken)).data.profiles[0].approvalBlockers,[]);
+    feeAckPending=true;
+    eq((await request("GET","?id="+id,undefined,adminToken)).data.profiles[0].approvalBlockers,["Candidate must acknowledge the revised fee before approval."]);
+    eq((await decide({},adminToken)).status,409);
+    feeAckPending=false;
     eq((await decide({},token("admin","admin-fixture"))).status,200);
     eq(record.paymentStatus,"pending");eq(record.status,"approved");eq(record.showOnPortal,false);
     reset({isActive:false});eq((await decide()).status,409);

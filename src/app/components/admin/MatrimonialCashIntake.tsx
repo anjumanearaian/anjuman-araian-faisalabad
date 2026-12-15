@@ -7,6 +7,9 @@ export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
   const [page,setPage]=useState(1),[refresh,reload]=useState(0);
   const [queue,setQueue]=useState<{items:{id:string;fee:number;paid:number;active:boolean;pending:boolean;timing:string;status:string}[];more:boolean}|null>(null);
   const [failed,setFailed]=useState(false);
+  const [intakeOpen,setIntakeOpen]=useState(()=>Boolean(new URLSearchParams(window.location.search).get("matrimonialCaseId")));
+  const [selected,setSelected]=useState<{fee:number;paid:number}|null>(null);
+  function choose(x:{id:string;fee:number;paid:number}){if(busy||slip)return;setId(x.id);setSelected({fee:x.fee,paid:x.paid});setAmount("");setSender("");setRemarks("");setFile(null);setProof("");setError("");setIntakeOpen(true);requestAnimationFrame(()=>document.getElementById("matrimonial-intake")?.scrollIntoView({block:"start",behavior:"smooth"}));}
   useEffect(()=>{
     let active=true;setFailed(false);setQueue(null);
     apiClient<NonNullable<typeof queue>>("/finance/matrimonial-balances?page="+page)
@@ -15,19 +18,18 @@ export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
   },[page,refresh,slip]);
   return <><details style={{padding:14,marginBottom:14,border:"1px solid #ddd"}}>
     <summary>Matrimonial balances · واجب الادا فیس</summary>
-    <button type="button" onClick={()=>reload(x=>x+1)}>Refresh</button>
+    <button type="button" style={button} onClick={()=>reload(x=>x+1)}>Refresh balances</button>
     {failed?<p role="alert">Balance check failed. Refresh before collecting.</p>:!queue?<p>Loading…</p>:!queue.items.length?<p>No outstanding balances on this page.</p>:queue.items.map(x=>
       <div key={x.id} style={{padding:12,borderBottom:"1px solid #ddd"}}>
         <b>AAF-MAT-{x.id.replace(/-/g,"").slice(0,8).toUpperCase()}</b> · {x.active?"Active":"Closed / inactive"} · {x.timing==="now"?"Pay now":x.timing==="later"?"Deferred":"Awaiting choice"}
         <p>PKR {x.fee} · Paid {x.paid} · Outstanding {x.fee-x.paid}</p>
         {x.pending||x.status==="submitted"?"Check proof in verification queue before collection":
-          <a href={"?matrimonialCaseId="+encodeURIComponent(x.id)}>Open cash intake</a>}
+          <button type="button" disabled={busy||Boolean(slip)} style={button} onClick={()=>choose(x)}>Record actual payment</button>}
       </div>)}
-    <button type="button" disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button>
-    <button type="button" disabled={!queue?.more} onClick={()=>setPage(page+1)}>Next</button>
-  </details><details open={!!new URLSearchParams(window.location.search).get("matrimonialCaseId")} style={{border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
+    <div style={{display:"flex",gap:8,alignItems:"center",marginTop:12}}><button type="button" style={button} disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page}</span><button type="button" style={button} disabled={!queue?.more} onClick={()=>setPage(page+1)}>Next</button></div>
+  </details><details id="matrimonial-intake" open={intakeOpen} onToggle={e=>setIntakeOpen(e.currentTarget.open)} style={{scrollMarginTop:16,border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
     <summary style={{fontWeight:800,cursor:"pointer",color:"#174a35"}}>Office cash intake / زیر تصدیق کیش سلپ</summary>
-    <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. Another authorized finance officer must verify it before posting.</p>
+    <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. An authorized officer must verify it before posting; single-Super-Admin review requires an enabled mode and a separate recorded reason.</p>
     <p lang="ur" dir="rtl">صرف حقیقی وصول شدہ نقد رقم اور متعلقہ ثبوت درج کریں۔ یہ زیر تصدیق سلپ ہے، باقاعدہ رسید نہیں۔ حتمی رسید مجاز مالیاتی افسر کی منظوری کے بعد جاری ہوگی۔</p>
     <form style={{display:"grid",gap:9,maxWidth:650}} onSubmit={async e=>{
       e.preventDefault();if(busy||slip)return;setBusy(true);setError("");
@@ -36,7 +38,8 @@ export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
       }catch(e:any){setError(e?.message||"Cash slip could not be recorded.");}finally{setBusy(false);}
     }}>
       <fieldset disabled={busy||Boolean(slip)} style={{display:"grid",gap:8,border:0,padding:0}}>
-      <label>Case UUID (from authorized candidate record)<input required value={profileId} onChange={e=>setId(e.target.value)} style={field}/></label>
+      <label>Case UUID (from authorized candidate record)<input required value={profileId} onChange={e=>{setId(e.target.value);setSelected(null)}} style={field}/></label>
+      {selected&&<p>Selected case: PKR {selected.fee} · Verified receipts {selected.paid} · Outstanding {selected.fee-selected.paid}</p>}
       <label>Actual PKR cash amount<input required type="number" min={1} step={1} value={amount} onChange={e=>setAmount(e.target.value)} style={field}/></label>
       <label>Cash payer<input required maxLength={180} value={sender} onChange={e=>setSender(e.target.value)} style={field}/></label>
       <label>Office cash evidence (image/PDF)<input required={!proof} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{setFile(e.target.files?.[0]||null);setProof("");}} style={field}/></label>
@@ -44,7 +47,7 @@ export function MatrimonialCashIntake({onSaved}:{onSaved:()=>void}){
       <label><input type="checkbox" required/> I confirm the recorded amount was actually received and the evidence belongs to this case.</label>
       <button type="submit" style={button}>{busy?"Saving…":"Generate pending cash slip"}</button></fieldset>
       {error&&<p role="alert" style={{color:"#b91c1c"}}>{error}</p>}
-      {slip&&<div role="status" style={{background:"#fff9e8",padding:12,overflowWrap:"anywhere"}}><strong>Pending slip / زیر تصدیق</strong><p>{slip.transactionReference}</p><p>PKR {slip.amount.toLocaleString("en-PK")} · {slip.status}</p><p>Not a ledger receipt. Review in the existing Finance Verification Queue.</p><button type="button" style={button} onClick={()=>{setSlip(null);setId("");setAmount("");setSender("");setRemarks("");setFile(null);setProof("");}}>New intake</button></div>}
+      {slip&&<div role="status" style={{background:"#fff9e8",padding:12,overflowWrap:"anywhere"}}><strong>Pending slip / زیر تصدیق</strong><p>{slip.transactionReference}</p><p>PKR {slip.amount.toLocaleString("en-PK")} · {slip.status}</p><p>Not a ledger receipt. Review in the existing Finance Verification Queue.</p><button type="button" style={button} onClick={()=>{setSlip(null);setId("");setSelected(null);setAmount("");setSender("");setRemarks("");setFile(null);setProof("");}}>New intake</button></div>}
     </form>
   </details></>;
 }

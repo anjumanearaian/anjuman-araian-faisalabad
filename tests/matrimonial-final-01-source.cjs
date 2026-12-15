@@ -55,3 +55,21 @@ assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
 assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
 assert.ok(registry.includes("Review / Approve · منظوری"));
 assert.ok(!registry.includes('target="_blank"'));
+
+// GOV-03/04/09/11: common server preflight and decision, scoped A4 rules.
+assert.ok(route.includes("approvalBlockers:await currentApprovalBlockers(prisma,id,profile"));
+assert.ok(route.includes("const blockers=await currentApprovalBlockers(tx,id,current"));
+const officePrint=fs.readFileSync("src/app/pages/AdminMatrimonialPrintPage.tsx","utf8");
+assert.ok(officePrint.includes("@page{size:A4;margin:12mm}"));
+assert.ok(officePrint.includes(".mat-office-print .print-sheet{box-shadow:none!important;width:100%!important"));
+assert.ok(fs.readFileSync(".github/workflows/stability-security-gate.yml","utf8").includes("node tests/matrimonial-admin-http.cjs"));
+
+// GOV-03/04/09/11: single registry action and role-aware prospective fee review.
+assert.ok(!registry.includes('>Edit</Link>'));
+assert.ok(registry.includes("#matrimonial-intake"));
+assert.ok(editor.includes('id="case-approval"'));
+assert.ok(editor.includes('id="case-verification"'));
+const rateUI=fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx","utf8");
+assert.ok(rateUI.includes("state.pending.canApprove&&"));
+const cashUI=fs.readFileSync("src/app/components/admin/MatrimonialCashIntake.tsx","utf8");
+assert.ok(cashUI.includes('id="matrimonial-intake"'));

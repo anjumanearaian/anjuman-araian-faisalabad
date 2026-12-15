@@ -59,8 +59,8 @@ export function AdminMatrimonialPrintPage(){
   const d=profile.profileData||{}, pref=profile.preferenceData||{}, privacy=profile.privacyData||{}, behavior=d.behavior||{};
   const references=(Array.isArray(d.references)?d.references:[]) as MatrimonialReference[];
   const timeline=d.marriageTimeline||formatTimeline(d.marriageTimelineValue,d.marriageTimelineUnit,d.marriageTimelineFlexibility);
-  return <div style={{background:"#eee",minHeight:"100vh",padding:"20px",fontFamily:'"Noto Naskh Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif'}}>
-    <div className="print-actions" style={{maxWidth:900,margin:"0 auto 12px",display:"flex",justifyContent:"space-between",gap:8}}><Link to="/admin/matrimonial" style={btn}><ArrowLeft size={14}/>Control Center</Link><button onClick={async()=>{await document.fonts.ready;window.print()}} style={primary}><Printer size={14}/>Print Form + Undertakings / Save PDF</button></div>
+  return <div className="mat-office-print" style={{background:"#eee",minHeight:"100vh",padding:"20px",fontFamily:'"Noto Naskh Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif'}}>
+    <div className="print-actions" style={{maxWidth:900,margin:"0 auto 12px",display:"flex",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><Link to="/admin/matrimonial" style={btn}><ArrowLeft size={14}/>Control Center</Link><button onClick={async()=>{await document.fonts.ready;window.print()}} style={primary}><Printer size={14}/>Print Form + Undertakings / Save PDF</button></div>
     <div className="print-actions" style={{maxWidth:900,margin:"10px auto",background:"white",padding:16}}>
       <b>Restricted office attachments</b> · Copies are excluded from print and email.
       <div><select aria-label="Document category" value={kind} onChange={e=>setKind(e.target.value)}>
@@ -73,7 +73,7 @@ export function AdminMatrimonialPrintPage(){
     <article className="print-sheet" style={sheet}>
       <header style={{borderBottom:`3px solid ${GOLD}`,paddingBottom:16,marginBottom:20,display:"flex",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}><div><div style={{color:GREEN,fontSize:24,fontWeight:800}}>Anjuman-e-Araian Faisalabad</div><div style={{fontSize:14,color:"#555",marginTop:3}}>Confidential Matrimonial Candidate Form</div><div lang="ur" dir="rtl" style={{fontSize:15,color:GREEN,lineHeight:1.8}}>خفیہ امیدوار ریکارڈ | ازدواجی معاونت مرکز</div><div style={{fontSize:10,color:"#888",marginTop:5}}>Authorized private matching document · not for public distribution</div></div><div style={{textAlign:"right"}}><div style={{fontWeight:800,color:GREEN}}>{profile.profileCode}</div><div style={{fontSize:10,color:"#777",marginTop:4}}>Printed: {new Date().toLocaleString()}</div></div></header>
       <div style={{background:"#f5f8f6",border:`1px solid #d9e6dd`,padding:10,borderRadius:6,fontSize:10,color:"#56615a",marginBottom:18}}><ShieldCheck size={13} style={{verticalAlign:"-3px",marginRight:5}}/>Contains private candidate and reference information. Handle only within the authorized matrimonial process and according to independently verified adult candidate consent. This document is internal only.</div>
-      <div style={{display:"flex",gap:18,breakInside:"avoid",alignItems:"center"}}>
+      <div className="mat-office-identity" style={{display:"flex",gap:18,breakInside:"avoid",alignItems:"center"}}>
         <div style={{width:175,border:"1px solid #c4cfc4",textAlign:"center"}}>
           <div style={{background:"#184735",color:"white",fontSize:11,padding:6}}>
             {profile.candidateConsent&&profile.status==="approved"&&privacy.photoVisibility==="mutual_interest"?
@@ -153,7 +153,26 @@ export function AdminMatrimonialPrintPage(){
       <Line label="Evidence checked / reference only"/><Line label="Contact stopped / permissions reviewed / finance reconciled"/>
       <Line label="Retention review date and action"/><Line label="Officer and reviewing manager signatures / date"/>
     </Annexure>
-    <style>{`@media print{body{background:white!important}.print-actions{display:none!important}.print-sheet{box-shadow:none!important;max-width:none!important;padding:20px 25px!important}.annexure{page-break-before:always;box-shadow:none!important;max-width:none!important;padding:20px 25px!important}@page{size:A4;margin:12mm}}@media screen and (max-width:700px){.annexure-grid,.office-print-grid{grid-template-columns:1fr!important}}@media print{.office-print-grid>div{break-inside:avoid}h2,h3{break-after:avoid-page}.print-sheet{overflow-wrap:anywhere}}`}</style>
+    <style>{`@page{size:A4;margin:12mm}
+    .mat-office-print,.mat-office-print .print-sheet{box-sizing:border-box;overflow-wrap:anywhere}
+    @media screen and (max-width:700px){
+      .mat-office-print{padding:8px!important}
+      .mat-office-print .print-sheet{padding:16px!important}
+      .mat-office-print .print-sheet header{flex-wrap:wrap}
+      .mat-office-print .mat-office-identity{flex-wrap:wrap}
+      .mat-office-print .annexure-grid,.mat-office-print .office-print-grid{grid-template-columns:1fr!important}
+      .mat-office-print .print-actions button,.mat-office-print .print-actions a{min-height:44px;box-sizing:border-box}
+      .mat-office-print input[type=file]{max-width:100%}
+    }
+    @media print{
+      body,.mat-office-print{background:white!important}
+      .mat-office-print{padding:0!important;min-height:0!important}
+      .mat-office-print .print-actions{display:none!important}
+      .mat-office-print .print-sheet{box-shadow:none!important;width:100%!important;max-width:none!important;padding:0!important;margin:0!important;overflow-wrap:anywhere}
+      .mat-office-print .annexure{page-break-before:always;break-before:page}
+      .mat-office-print .office-print-grid>div,.mat-office-print header,.mat-office-print footer{break-inside:avoid}
+      .mat-office-print h2,.mat-office-print h3{break-after:avoid-page}
+    }`}</style>
   </div>;
 }
 function formatTimeline(value:any,unit:any,flexibility:any){if(!value)return "";const n=Number(value);const u=String(unit||"months");return `Within ${n} ${u}${flexibility==="flexible"?" (flexible)":""}`;}

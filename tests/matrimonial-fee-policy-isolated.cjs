@@ -28,6 +28,9 @@ async function run(){
  assert.equal(result.active.mandatoryAdvance,false);
  assert.equal(result.pending.mandatoryAdvance,true);
  assert.equal(result.pending.member,6000);
+ assert.equal(result.pending.canApprove,false);
+ assert.equal((await feePolicyState(db,checker)).pending.canApprove,true);
+ assert.equal((await feePolicyState(db,{...maker,role:"super_admin"})).pending.canApprove,false);
  const approve={action:"matrimonial_fee_approve",proposalId:result.pending.id,baseVersion:"baseline-v1"};
  await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,{...maker,role:"super_admin"},approve)),e=>e.status===403);
  await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,{...alternate,role:"assistant_finance_secretary"},approve)),e=>e.status===403);
@@ -48,6 +51,17 @@ async function run(){
  assert.equal(counts.n,1);
  await assert.rejects(db.$executeRaw`UPDATE "MatrimonialAuditLog" SET details='{}'::jsonb WHERE action='fee_policy_approved_v1'`);
  console.log("Disposable PostgreSQL: rate approval, audit immutability, concurrent approval and historical quote checks passed");
+ const ownProposal=await db.$transaction(tx=>writeFeePolicy(tx,alternate,{...propose,baseVersion:active.version}));
+ const ownApproval={action:"matrimonial_fee_approve",proposalId:ownProposal.pending.id,baseVersion:active.version,singleOfficerReason:"Synthetic single office operation"};
+ await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,alternate,ownApproval)),e=>e.status===403);
+ const priorMode=process.env.AEA_FINANCE_SINGLE_SUPER_ADMIN;
+ try{process.env.AEA_FINANCE_SINGLE_SUPER_ADMIN="true";
+ assert.equal((await feePolicyState(db,alternate)).pending.requiresSingleOfficerReason,true);
+ await assert.rejects(db.$transaction(tx=>writeFeePolicy(tx,alternate,{...ownApproval,singleOfficerReason:undefined})),e=>e.status===403);
+ const self=await db.$transaction(tx=>writeFeePolicy(tx,alternate,ownApproval));assert.equal(self.pending,null);
+ const [review]=await db.$queryRaw`SELECT details FROM "MatrimonialAuditLog" WHERE action='fee_policy_approved_v1' AND id=${self.active.version}`;
+ assert.equal(review.details.reviewMode,"single_super_admin");assert.equal(review.details.singleOfficerReason,ownApproval.singleOfficerReason);
+ }finally{if(priorMode===undefined)delete process.env.AEA_FINANCE_SINGLE_SUPER_ADMIN;else process.env.AEA_FINANCE_SINGLE_SUPER_ADMIN=priorMode;}
  const a={id:"fixture-office-a",role:"admin"},b={id:"fixture-office-b",role:"super_admin"};
  const checkDate=new Date(Date.now()+18000000).toISOString().slice(0,10),reviewBy=new Date(Date.now()+18000000+86400000).toISOString().slice(0,10);
  const initial=await legalDirectory(db);assert.equal(initial.entries.length,0);

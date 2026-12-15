@@ -208,23 +208,24 @@ export function AdminMatrimonialProfilePage() {
     <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:18}}><div><h1 style={{color:GREEN,fontFamily:"'Playfair Display', serif",margin:0}}>{editing?"Edit Candidate Profile":"Add Client / Candidate"}</h1><p style={{margin:"5px 0 0",color:"#666",fontSize:12}}>Private manager form with structured matching, behavior and consent controls.</p></div><Link to="/admin/matrimonial" style={{color:GREEN,textDecoration:"none",fontWeight:800,fontSize:12,display:"inline-flex",gap:5,alignItems:"center"}}><ArrowLeft size={14}/>Matrimonial Control Center</Link></div>
     {id&&<Link to={`/admin/matrimonial/print/${id}`} style={{display:"block",padding:12,color:GREEN,fontWeight:700}}>Office file · CNIC and confidential documents</Link>}
     {id&&<FamilySummary id={id}/>}
-    <section aria-label="Stored approval status" style={{...card,marginBottom:14}}>
+    <section id="case-approval" aria-label="Stored approval status" style={{...card,marginBottom:14,scrollMarginTop:16}}>
       <h2 style={{fontSize:18,color:GREEN,marginTop:0}}>Approval status · منظوری کی صورت حال</h2>
+      {error&&<div role="alert" style={errorBox}>{error}</div>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
         <div><strong>Profile status</strong><br/>{loadedProfile?.status||"pending"}</div>
         <div><strong>Finance status</strong><br/>{loadedProfile?.paymentStatus||"pending"}</div>
         <div><strong>Verification</strong><br/>{loadedProfile?.verificationStatus||"unverified"}</div>
         <div><strong>Consent record</strong><br/>{loadedProfile?.candidateConsent?"Recorded; independent review required":"Not recorded"}</div>
       </div>
-      <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. <Link to="/admin/finance">Finance review</Link></p>
+      <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication. {["admin","super_admin"].includes(String(role))&&id&&<Link to={`/admin/finance?matrimonialCaseId=${encodeURIComponent(id)}#matrimonial-intake`}>Open this case in Finance</Link>}</p>
       {loadedProfile&&<div>
         <CaseNotifications key={loadedProfile.id+loadedProfile.updatedAt} id={loadedProfile.id} canRetry={["admin","super_admin"].includes(String(role))}/>
         <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
-        {["admin","super_admin"].includes(String(role))&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
+        {role==="super_admin"&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
           const fee=Number(window.prompt("Revised service fee, PKR",String(loadedProfile.feeAmount)));
-          if(!Number.isSafeInteger(fee)||fee<=0)return;
+          if(!Number.isSafeInteger(fee)||fee<=0){setError("Enter a positive whole-rupee service fee. Full fee waiver is not permitted.");return;}
           const reason=window.prompt("Reason for revision. This will return the case to review and disable visibility.");
-          if(!reason||reason.trim().length<5)return;
+          if(!reason||reason.trim().length<5){setError("Record an official reason of at least five characters.");return;}
           setSaving(true);
           try{await apiClient("/matrimonial/"+loadedProfile.id+"/service-fee",{method:"PATCH",body:JSON.stringify({fee,reason,expectedUpdatedAt:loadedProfile.updatedAt})});window.location.reload()}
           catch(e:any){setError(e.message);setSaving(false)}
@@ -232,7 +233,7 @@ export function AdminMatrimonialProfilePage() {
         {!["verified","received"].includes(loadedProfile.paymentStatus||"")&&<p>Approval leaves the fee outstanding. Record the reason in official remarks. Finance must verify receipts separately.</p>}
       </div>}
       {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
-        <h3 style={{fontSize:15,color:GREEN}}>Review and approve saved record</h3>
+        <h3 style={{fontSize:15,color:GREEN}}>Review and approve saved record</h3><p>For an office-entered record, a reported consent checkbox is not independent candidate consent. Do not approve or publish until the adult candidate’s own verified consent is linked. Identity review is recorded separately below.</p><a href="#case-verification">Go to verification and save</a>
         {Array.isArray(loadedProfile.approvalBlockers) ? (loadedProfile.approvalBlockers.length
           ? <ul style={{paddingInlineStart:20,lineHeight:1.6}}>{loadedProfile.approvalBlockers.map((reason)=><li key={reason}>{reason}</li>)}</ul>
           : <p>Stored preliminary checks passed. Authorized officer review is still required.</p>)
@@ -240,7 +241,7 @@ export function AdminMatrimonialProfilePage() {
         {unsaved&&<p role="status">Save and review the changes first.</p>}
         <label style={lbl} htmlFor="officialApprovalNote">Official decision remarks</label>
         <textarea id="officialApprovalNote" rows={2} maxLength={1500} style={input} value={approvalNote} onChange={e=>setApprovalNote(e.target.value)}/>
-        <button type="button" style={{...primary,minHeight:44,marginTop:8}} disabled={saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5} onClick={()=>void approveStored()}>Approve saved record · منظوری</button>
+        <button type="button" style={{...primary,minHeight:44,marginTop:8,opacity:saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5?.5:1}} disabled={saving||unsaved||!loadedProfile.updatedAt||!Array.isArray(loadedProfile.approvalBlockers)||loadedProfile.approvalBlockers.length>0||approvalNote.trim().length<5} onClick={()=>void approveStored()}>Approve saved record · منظوری</button>
       </div>}
     </section>
     <ReadinessPanel readiness={readiness} title="Candidate Profile & Match Readiness"/>
@@ -312,21 +313,21 @@ export function AdminMatrimonialProfilePage() {
       <label><input type="checkbox" checked={form.shareInstitution} onChange={e=>set("shareInstitution",e.target.checked)}/> Institutions · ادارے</label>
       <br/><label><input type="checkbox" checked={form.shareAgeRange} onChange={e=>set("shareAgeRange",e.target.checked)}/> Include preferred age range · مطلوبہ عمر کی اشاعت کی اجازت</label>
       </details>
-      <Section title="Privacy, Media & Approval"/><div className="admin-mat-grid" style={grid}>
+      <div id="case-verification" style={{scrollMarginTop:16}}><Section title="Privacy, media & verification"/></div><div className="admin-mat-grid" style={grid}>
         <F label="Photo Privacy"><select style={input} value={form.photoVisibility} onChange={e=>set("photoVisibility",e.target.value)}>{PHOTO_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
         <F label="Contact Privacy"><select style={input} value={form.contactVisibility} onChange={e=>set("contactVisibility",e.target.value)}>{CONTACT_PRIVACY_OPTIONS.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></F>
         <UploadBox title="Candidate Photo" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} image/>
         <UploadBox title="Payment Receipt / Proof" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
-        <F label="Profile Status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review</option><option value="approved" disabled={loadedProfile?.status!=="approved"}>Approved (separate review)</option><option value="rejected">Rejected</option></select></F>
+        <F label="Review disposition (save changes)"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review / Return for correction</option>{loadedProfile?.status==="approved"&&<option value="approved">Retain existing approval</option>}<option value="rejected">Rejected</option></select>{editing&&<p><a href="#case-approval">Approve saved record above</a></p>}</F>
         <F label="Verification"><select style={input} value={form.verificationStatus} onChange={e=>set("verificationStatus",e.target.value)}>{!["unverified","pending","identity_checked","committee_verified","unable_to_verify","rejected"].includes(form.verificationStatus)&&<option value={form.verificationStatus}>Historical: {form.verificationStatus}</option>}<option value="unverified">Unverified · غیر تصدیق شدہ</option><option value="pending">Under Verification · زیر تصدیق</option><option value="identity_checked">Identity Checked</option><option value="committee_verified">Committee Verified</option><option value="unable_to_verify">Unable to Verify</option><option value="rejected">Rejected</option></select></F>
-        <label style={checkBox}><input type="checkbox" checked={form.showOnPortal} onChange={e=>set("showOnPortal",e.target.checked)}/><span><strong>Enable for private matching</strong><br/><small>Never means public name/photo display.</small></span></label>
+        <label style={checkBox}><input type="checkbox" checked={form.showOnPortal} disabled={!form.showOnPortal&&form.status!=="approved"} onChange={e=>set("showOnPortal",e.target.checked)}/><span><strong>Enable for private matching</strong><br/><small>Never means public name/photo display.</small></span></label>
         <label style={checkBox}><input type="checkbox" checked={form.isFeatured} onChange={e=>set("isFeatured",e.target.checked)}/><span><strong>Priority / Featured</strong><br/><small>Used only in private ranking.</small></span></label>
         <div style={{gridColumn:"span 2"}}><F label="Admin / Manager Note (new remarks required for verification changes)"><textarea rows={3} style={input} value={form.adminNote} onChange={e=>set("adminNote",e.target.value)}/></F></div>
       </div>
       <p>شناختی کارڈ صرف پروفائل محفوظ کرنے کے بعد Office File میں جمع کریں۔</p>
       <MultiImageUpload label="Private Supporting Documents / Additional Photos" images={form.additionalPhotos} onChange={imgs=>set("additionalPhotos",imgs)}/>
       <div style={{background:"#eef6ff",border:"1px solid #cfe4fb",borderRadius:9,padding:11,color:"#315f7d",fontSize:11,lineHeight:1.7,marginTop:16}}><ShieldCheck size={13} style={{verticalAlign:"-2px",marginRight:4}}/>Timeline and behavior answers improve matching but do not replace family judgment, verification or consent. Finance payment verification remains separate.</div>
-      <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:20,flexWrap:"wrap"}}><Link to="/admin/matrimonial" style={{...secondary,textDecoration:"none"}}>Cancel</Link><button type="submit" disabled={saving||Object.values(uploading).some(Boolean)} style={{...primary,opacity:saving?.6:1}}>{saving?<><Loader2 size={13} className="spin"/>Saving...</>:<><Save size={13}/>Save Candidate Profile</>}</button></div>
+      <div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:20,flexWrap:"wrap"}}>{editing&&<a href="#case-approval" style={secondary}>Review approval status</a>}<Link to="/admin/matrimonial" style={{...secondary,textDecoration:"none"}}>Cancel</Link><button type="submit" disabled={saving||Object.values(uploading).some(Boolean)} style={{...primary,opacity:saving?.6:1}}>{saving?<><Loader2 size={13} className="spin"/>Saving...</>:<><Save size={13}/>Save Candidate Profile</>}</button></div>
     </form>
   </div><style>{`@keyframes spin{to{transform:rotate(360deg)}}.spin{animation:spin .9s linear infinite}@media(max-width:760px){.admin-mat-grid,.layer-grid,.timeline-grid,.readiness-grid{grid-template-columns:1fr!important}.admin-mat-grid>[style*="span 2"]{grid-column:span 1!important}.admin-mat-form{padding:16px!important}.admin-mat-form input,.admin-mat-form select,.admin-mat-form textarea{font-size:16px!important;min-height:44px!important}.admin-mat-form label,.admin-mat-form strong,.admin-mat-form small,.admin-mat-form summary{font-size:13px!important;line-height:1.5!important}.admin-mat-form button,.admin-mat-form a{font-size:14px!important;min-height:44px!important}.admin-mat-form h3{font-size:19px!important}.admin-mat-form [style*="width:160"]{width:100%!important}}`}</style></div>;
 }

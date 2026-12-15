@@ -364,7 +364,19 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
 });
 router.get("/public-stats",async(_req,res,next)=>{try{const rows=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))='pakistan')::int pakistan,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))<>'pakistan')::int overseas,COUNT(*) FILTER(WHERE "verificationStatus" IN('verified','committee_verified','identity_checked'))::int verified FROM "Matrimonial" WHERE "isActive"=true AND "status"='approved' AND "showOnPortal"=true`;const r=rows[0]||{};res.json({total:Number(r.total||0),pakistan:Number(r.pakistan||0),overseas:Number(r.overseas||0),verified:Number(r.verified||0),privacy:"Individual profiles, names, photos and contacts are never public."});}catch(e){next(e);}});
 router.get("/manager",requireMatrimonialAdmin,async(_req,res,next)=>{try{const r=await prisma.$queryRaw<any[]>`SELECT "id","name","phone","email","notificationMode","publicContact","isActive","updatedAt" FROM "MatrimonialManagerSetting" WHERE "id"='primary' LIMIT 1`;res.json(r[0]||null);}catch(e){next(e);}});
-router.get("/",requireMatrimonialAdmin,async(req,res,next)=>{try{if(req.query.id!==undefined){const id=req.query.id;if(typeof id!=="string"||!id.trim()||id.length>128)return void res.status(400).json({error:"Invalid candidate reference."});const profile=await rawProfile(id);if(!profile)return void res.status(404).json({error:"Candidate profile not found."});return void res.json({profiles:[{...profile,approvalBlockers:storedApprovalBlockers(profile,recordedAdultSelfConsent(profile))}],pagination:{total:1,page:1,limit:1,totalPages:1}});}const page=Math.max(1,parseInt(String(req.query.page||"1"))||1),limit=Math.min(100,Math.max(1,parseInt(String(req.query.limit||"20"))||20)),offset=(page-1)*limit;const rows=await prisma.$queryRaw<any[]>`SELECT * FROM "Matrimonial" ORDER BY "createdAt" DESC LIMIT ${limit} OFFSET ${offset}`;const c=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total FROM "Matrimonial"`;const total=Number(c[0]?.total||0);res.json({profiles:rows.map(fullProfile),pagination:{total,page,limit,totalPages:Math.ceil(total/limit)}});}catch(e){next(e);}});
+// GOV-03/04/09/11: the read-only approval checklist and locked decision share the same rules.
+async function currentApprovalBlockers(tx:Prisma.TransactionClient,id:string,current:any,role:string):Promise<string[]>{
+  const issues=storedApprovalBlockers(current,recordedAdultSelfConsent(current));
+  if(!paymentCleared(current.paymentStatus)&&!["admin","super_admin"].includes(role))
+    issues.push("Admin review required for an outstanding fee.");
+  if(!validAmount(current.feeAmount))issues.push("Valid positive service fee required.");
+  const [change]=await tx.$queryRaw<any[]>`SELECT 1 FROM "MatrimonialAuditLog" a WHERE a."profileId"=${id} AND a.action='service_fee_adjusted'
+    AND NOT EXISTS(SELECT 1 FROM "MatrimonialAuditLog" d WHERE d."profileId"=a."profileId" AND d.action='candidate_declaration'
+      AND d."createdAt">a."createdAt" AND d.details->>'fee'=${String(current.feeAmount)}) LIMIT 1`;
+  if(change)issues.push("Candidate must acknowledge the revised fee before approval.");
+  return issues;
+}
+router.get("/",requireMatrimonialAdmin,async(req,res,next)=>{try{if(req.query.id!==undefined){const id=req.query.id;if(typeof id!=="string"||!id.trim()||id.length>128)return void res.status(400).json({error:"Invalid candidate reference."});const profile=await rawProfile(id);if(!profile)return void res.status(404).json({error:"Candidate profile not found."});return void res.json({profiles:[{...profile,approvalBlockers:await currentApprovalBlockers(prisma,id,profile,(req as any).user.role)}],pagination:{total:1,page:1,limit:1,totalPages:1}});}const page=Math.max(1,parseInt(String(req.query.page||"1"))||1),limit=Math.min(100,Math.max(1,parseInt(String(req.query.limit||"20"))||20)),offset=(page-1)*limit;const rows=await prisma.$queryRaw<any[]>`SELECT * FROM "Matrimonial" ORDER BY "createdAt" DESC LIMIT ${limit} OFFSET ${offset}`;const c=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total FROM "Matrimonial"`;const total=Number(c[0]?.total||0);res.json({profiles:rows.map(fullProfile),pagination:{total,page,limit,totalPages:Math.ceil(total/limit)}});}catch(e){next(e);}});
 router.get("/mine",requireMember,candidateAccount,async(req,res,next)=>{try{const profiles=await rawProfilesByUser((req as any).user.id);res.json({profiles,profile:profiles[0]||null});}catch(e){next(e);}});
 
 router.get("/matches",requireMember,candidateAccount,async(req,res,next)=>{try{const user=(req as any).user,id=cleanText(req.query.profileId);if(!id)return void res.status(400).json({error:"Select a candidate profile before viewing matches."});const own=await rawProfile(id);if(!own||own.authUserId!==user.id)return void res.status(403).json({error:"This candidate profile does not belong to your account."});
@@ -827,14 +839,7 @@ router.patch("/:id/status",requireMatrimonialAdmin,validate(AdminStatusSchema),a
       if(status==="approved"&&transitioned){
         if(!sameCandidateRevision(expectedUpdatedAt,current.updatedAt))throw caseConflict("Review the latest stored record before approval.");
         if(verificationStatus!==undefined&&verificationStatus!==current.verificationStatus)throw caseConflict("Save and review verification separately before approval.");
-        if(!paymentCleared(current.paymentStatus)&&!["admin","super_admin"].includes((req as any).user.role))
-          throw caseConflict("Admin review required for an outstanding fee.");
-        if(!validAmount(current.feeAmount))throw caseConflict("Valid positive service fee required.");
-        const [change]=await tx.$queryRaw<any[]>`SELECT 1 FROM "MatrimonialAuditLog" a WHERE a."profileId"=${id} AND a.action='service_fee_adjusted'
-          AND NOT EXISTS(SELECT 1 FROM "MatrimonialAuditLog" d WHERE d."profileId"=a."profileId" AND d.action='candidate_declaration'
-            AND d."createdAt">a."createdAt" AND d.details->>'fee'=${String(current.feeAmount)}) LIMIT 1`;
-        if(change)throw caseConflict("Candidate must acknowledge the revised fee before approval.");
-        const blockers=storedApprovalBlockers(current,recordedAdultSelfConsent(current));
+        const blockers=await currentApprovalBlockers(tx,id,current,(req as any).user.role);
         if(blockers.length)throw caseConflict(blockers.join(" "));
         if(typeof adminNote!=="string"||adminNote.trim().length<5||adminNote.trim()===String(current.adminNote||"").trim())throw caseConflict("Record new official approval remarks.");
       }

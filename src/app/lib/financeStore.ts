@@ -220,7 +220,7 @@ export const fetchFinanceAudit = (id: string) => apiClient<FinanceAuditRow[]>(`/
 
 export const fetchPaymentSubmissions = (status: PaymentSubmissionStatus = "pending", q = "") => apiClient<PaymentSubmission[]>(`/finance/payment-submissions?status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`);
 export const createPaymentSubmission = (data: PaymentSubmissionInput) => apiClient<PaymentSubmission>("/finance/payment-submissions", { method: "POST", body: JSON.stringify(data) });
-export const reviewPaymentSubmission = (id: string, data: { action: "approve" | "reject"; cashBookNo?: string | null; reviewNote?: string | null; ledgerAmount?: number | null; custodianId?: string | null }) => apiClient<any>(`/finance/payment-submissions/${id}/review`, { method: "PATCH", body: JSON.stringify(data) });
+export const reviewPaymentSubmission = (id: string, data: { action: "approve" | "reject"; cashBookNo?: string | null; reviewNote?: string | null; ledgerAmount?: number | null; custodianId?: string | null; singleOfficerReason?:string }) => apiClient<any>(`/finance/payment-submissions/${id}/review`, { method: "PATCH", body: JSON.stringify(data) });
 export const fetchPaymentSubmissionAudit = (id: string) => apiClient<FinanceAuditRow[]>(`/finance/payment-submissions/${id}/audit`);
 
 export function financeReceiptUrl(id: string) {

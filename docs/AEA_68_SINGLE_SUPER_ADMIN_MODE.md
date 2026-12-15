@@ -1,0 +1,6 @@
+# AEA #68 | Temporary central Super Admin finance mode
+15 December 2026 | GOV-01/04/09/11/12/13
+
+Owner direction: a single Super Admin currently performs office, administrative and finance responsibilities. Retain separate future roles and existing accounts/IDs. No credentials should be shared. The mode is restricted to the verified Super Admin role and only the specific matrimonial rate and payment self-review paths. Existing separate reviewer path remains available.
+
+Server configuration: AEA_FINANCE_SINGLE_SUPER_ADMIN=true enables the exception after authorized review and release. Unset or false restores independent reviewer requirement. No environment change performed by this PR. Review the exception when a separate Finance Secretary is appointed, and disable then. Owner must periodically reconcile receipts and independent audit of the single-officer period. No zero fee, fabricated receipt, waiver, bypass of identity or candidate consent. Actual payments need evidence, positive amount, reconciliation, unique reference and explicit reason. Rate changes are prospective only. Audit distinguishes review mode and reason. No migration or historic data rewrite. No AI financial approval. Verify both modes and role denial in synthetic CI, then authorized browser acceptance. Rollback by disabling flag and reverting reviewed code if necessary.

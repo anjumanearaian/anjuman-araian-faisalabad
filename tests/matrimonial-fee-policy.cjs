@@ -10,3 +10,11 @@ assert.ok(!canApproveMatrimonialRate("b","assistant_finance_secretary","a","v1",
 assert.ok(!canApproveMatrimonialRate("b","finance_secretary","a","v1","v2"));
 assert.ok(!canApproveMatrimonialRate("","super_admin","a","v1","v1"));
 console.log("14 rate policy assertions passed");
+
+const {canSingleOfficerReview}=require("../backend/dist/lib/matrimonialBaselinePolicy.js");
+assert.ok(canSingleOfficerReview("a","super_admin","a","Temporary single office",true));
+assert.ok(!canSingleOfficerReview("a","admin","a","Temporary single office",true));
+assert.ok(!canSingleOfficerReview("a","finance_secretary","a","Temporary single office",true));
+assert.ok(!canSingleOfficerReview("a","super_admin","a","short",true));
+assert.ok(!canSingleOfficerReview("a","super_admin","a","Temporary single office",false));
+assert.ok(!canSingleOfficerReview("a","super_admin","b","Temporary single office",true));

@@ -16,3 +16,9 @@ export function validMatrimonialRates(member: unknown, nonMember: unknown): bool
 export function canApproveMatrimonialRate(actorId: string, role: string, proposerId: string, proposedBase: string, currentBase: string): boolean {
   return Boolean(actorId && proposerId && actorId!==proposerId && ["super_admin","finance_secretary"].includes(role) && proposedBase===currentBase);
 }
+
+// GOV-04/09/11: temporary single-office operation; disabled unless explicitly configured.
+export function singleSuperAdminMode():boolean { return process.env.AEA_FINANCE_SINGLE_SUPER_ADMIN==="true"; }
+export function canSingleOfficerReview(actorId:string|null,role:string,submitterId:string|null,reason:unknown,enabled=singleSuperAdminMode()):boolean {
+  return Boolean(enabled&&actorId&&submitterId&&actorId===submitterId&&role==="super_admin"&&typeof reason==="string"&&reason.trim().length>=10&&reason.trim().length<=500);
+}
