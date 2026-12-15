@@ -38,10 +38,10 @@ export function ContactPage() {
   };
 
   return (
-    <div>
+    <div className="aea-form-page">
       <PageHeader title="Contact Us" subtitle="Official contact information for Anjuman-e-Araian Faisalabad" breadcrumb={["Home", "Contact"]} />
 
-      <div style={{ width: "100%", minHeight: 210, backgroundColor: "#fce8e6", display: "flex", alignItems: "center", justifyContent: "center", borderBottom: `3px solid ${GOLD}`, padding: "28px 20px", boxSizing: "border-box" }}>
+      <div style={{ width: "100%", minHeight: 210, backgroundColor: "#f0f5ee", display: "flex", alignItems: "center", justifyContent: "center", borderBottom: `3px solid ${GOLD}`, padding: "28px 20px", boxSizing: "border-box" }}>
         <div style={{ textAlign: "center", maxWidth: 760 }}>
           <MapPin size={36} color={GREEN} style={{ margin: "0 auto 8px" }} />
           <p style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: "0 0 14px" }}>Faisalabad</p>
@@ -98,12 +98,12 @@ export function ContactPage() {
               <>
                 <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>Send a Message</h3>
                 <form onSubmit={submit}>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+                  <div className="aea-form-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 16, marginBottom: 16 }}>
                     {[{ key: "name", label: "Full Name *", type: "text", placeholder: "Ch. Muhammad Ali" }, { key: "email", label: "Email *", type: "email", placeholder: "you@example.com" }].map(({ key, label, type, placeholder }) => (
                       <div key={key}>
                         <label style={{ display: "block", color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 6 }}>{label}</label>
                         <input required type={type} placeholder={placeholder} value={form[key as keyof typeof form]} onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
-                          style={{ width: "100%", padding: "10px 14px", border: `1px solid rgba(26,77,46,0.2)`, borderRadius: 7, fontSize: 14, boxSizing: "border-box" }} />
+                          style={{ width: "100%", padding: "10px 14px", border: `1px solid rgba(26,77,46,0.2)`, borderRadius: 7, fontSize: 15, minHeight:44, boxSizing: "border-box" }} />
                       </div>
                     ))}
                   </div>

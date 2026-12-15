@@ -11,7 +11,7 @@ export function PageHeader({ title, subtitle, breadcrumb }: PageHeaderProps) {
   return (
     <div
       style={{
-        background: `linear-gradient(135deg, ${GREEN} 0%, #c0392b 100%)`,
+        background: `linear-gradient(135deg, ${GREEN} 0%, #103c28 100%)`,
         padding: "48px 24px 40px",
         textAlign: "center",
         position: "relative",
@@ -37,7 +37,7 @@ export function PageHeader({ title, subtitle, breadcrumb }: PageHeaderProps) {
       />
 
       {breadcrumb && (
-        <p style={{ color: "rgba(255,255,255,0.6)", fontFamily: "'Poppins', sans-serif", fontSize: 13, marginBottom: 8 }}>
+        <p style={{ color: "rgba(255,255,255,0.88)", fontFamily: "var(--aea-font-ui)", fontSize: 13, marginBottom: 8 }}>
           {breadcrumb.join(" › ")}
         </p>
       )}
@@ -45,7 +45,7 @@ export function PageHeader({ title, subtitle, breadcrumb }: PageHeaderProps) {
         {title}
       </h1>
       {subtitle && (
-        <p style={{ color: "rgba(255,255,255,0.75)", fontFamily: "'Poppins', sans-serif", fontSize: 15, marginTop: 10 }}>
+        <p style={{ color: "rgba(255,255,255,0.94)", fontFamily: "var(--aea-font-ui)", fontSize: 15, marginTop: 10 }}>
           {subtitle}
         </p>
       )}

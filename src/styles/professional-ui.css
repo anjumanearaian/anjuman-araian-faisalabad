@@ -1,0 +1,15 @@
+/* AEA-UI-UX-001 | GOV-02/09: shared visual baseline, no workflow changes. */
+:root{--aea-green:#1a4d2e;--aea-gold:#c8a04a;--aea-cream:#f8f5ef;--aea-ink:#26352d;--aea-muted:#526159;--aea-radius:10px;--aea-font-ui:'Lato',Arial,sans-serif;--aea-font-urdu:'Amiri',serif}
+body{font-family:var(--aea-font-ui);line-height:1.6}
+:where([lang="ur"],[dir="rtl"]){font-family:var(--aea-font-urdu),var(--aea-font-ui)}
+:where(button,input,select,textarea){font-family:inherit}
+:where(button,a,input,select,textarea,summary):focus-visible{outline:3px solid #a77b26;outline-offset:3px}
+:where(button[disabled],input[disabled],select[disabled],textarea[disabled]){cursor:not-allowed}
+.aea-form-page :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="hidden"]),select,textarea){min-height:44px;font-size:15px;max-width:100%;box-sizing:border-box}
+.aea-form-page :where(label){line-height:1.5}
+.aea-form-page :where(button:not([aria-label])){min-height:44px}
+.aea-save-status{display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:var(--aea-green);font-size:14px;padding:10px 12px;border:1px solid #d8e4d9;background:#eff5ed;border-radius:var(--aea-radius);margin-bottom:12px}
+.aea-retry{min-height:44px;border:1px solid var(--aea-green);background:white;color:var(--aea-green);border-radius:var(--aea-radius);padding:8px 14px;font-weight:700;cursor:pointer}
+.aea-form-shell{background:#fff;border:1px solid #d8e4d9;border-radius:14px;color:var(--aea-ink)}
+@media(max-width:640px){.aea-form-grid{grid-template-columns:1fr!important}.aea-form-page :where(input:not([type="checkbox"]):not([type="radio"]),select,textarea){font-size:16px}.aea-save-status{font-size:14px}}
+@media(prefers-reduced-motion:reduce){.aea-form-page *{scroll-behavior:auto!important}}

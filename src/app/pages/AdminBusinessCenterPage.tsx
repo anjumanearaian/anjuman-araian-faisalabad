@@ -27,7 +27,7 @@ const GOLD = "#c8a04a";
 const BG = "#f8f5ef";
 const BORDER = "#e8e2d7";
 const field: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "10px 12px", border: `1px solid ${BORDER}`, borderRadius: 8, fontSize: 13, background: "white" };
-const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 12, fontWeight: 800, marginBottom: 6 };
+const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 14, fontWeight: 800, marginBottom: 6 };
 
 function apiErrorText(error: any, fallback: string) {
   const details = error?.details && typeof error.details === "object"
@@ -323,7 +323,7 @@ const small: React.CSSProperties = { display: "block", color: "#888", fontSize: 
 const pill = (bg: string, color: string): React.CSSProperties => ({ display: "inline-block", background: bg, color, borderRadius: 20, padding: "5px 8px", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" });
 const logoPlaceholder: React.CSSProperties = { width: 38, height: 38, display: "grid", placeItems: "center", borderRadius: 7, background: "#f3f5f4", color: GREEN };
 const miniButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid #d9dfdb", background: "white", color: GREEN, borderRadius: 7, padding: "6px 8px", fontSize: 10, fontWeight: 800, cursor: "pointer" };
-const primaryButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "9px 13px", fontSize: 11, fontWeight: 800, cursor: "pointer" };
+const primaryButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "9px 13px", fontSize: 14, fontWeight: 800, cursor: "pointer" };
 const secondaryButton: React.CSSProperties = { ...primaryButton, background: "white", color: GREEN, border: "1px solid #d5ded8" };
 const primaryBtn: React.CSSProperties = { ...primaryButton, textDecoration: "none" };
 const secondaryBtn: React.CSSProperties = { ...secondaryButton, textDecoration: "none" };
