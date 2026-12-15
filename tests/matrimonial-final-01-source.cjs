@@ -151,3 +151,7 @@ assert.ok(route.includes('router.get("/mine/:id/submission-summary",requireMembe
 assert.ok(route.includes('router.get("/:id/submission-summary",requireMatrimonialAdmin'));
 assert.ok(route.includes("p.authUserId!==actor.id"));
 assert.ok(route.includes("Historical signed declaration recorded"));
+
+// GOV-03/09/11: shared custom choices in all three active business form routes.
+for(const name of ["BusinessSubmitVerifiedPage","AdminBusinessCreatePage","AdminBusinessCenterPage"]){const src=fs.readFileSync("src/app/pages/"+name+".tsx","utf8");assert.ok(src.includes('<OtherChoice label="Business category"'));assert.ok(src.includes("unresolvedOther"));}
+const businessChoiceRoute=fs.readFileSync("backend/routes/businesses.ts","utf8");assert.ok(businessChoiceRoute.includes("function businessOtherMissing"));assert.ok(businessChoiceRoute.includes("businessOtherMissing(req.body,previous)"));

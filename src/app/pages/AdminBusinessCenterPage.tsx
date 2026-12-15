@@ -1,3 +1,4 @@
+import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { openDocument } from "../lib/openDocument";
 import { useEffect, useMemo, useState } from "react";
 import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
@@ -146,6 +147,7 @@ export function AdminBusinessCenterPage() {
 
   const saveEdit = async () => {
     if (!editing || !editForm) return;
+    if(unresolvedOther(editForm.category)||unresolvedOther(editForm.paymentMethod)){setError("Specify the selected Other category or payment method.");return;}
     if (!editForm.businessName.trim() || !editForm.ownerName.trim() || !editForm.category.trim() || !editForm.city.trim() || !editForm.address.trim() || !editForm.phone.trim()) {
       setError("Business name, owner/contact name, category, city, address and phone are required.");
       return;
@@ -285,7 +287,7 @@ export function AdminBusinessCenterPage() {
         <div className="edit-grid" style={editGrid}>
           <Field title="Business Name *"><input style={field} value={editForm.businessName} onChange={(e) => setEdit("businessName", e.target.value)}/></Field>
           <Field title="Owner / Contact *"><input style={field} value={editForm.ownerName} onChange={(e) => setEdit("ownerName", e.target.value)}/></Field>
-          <Field title="Category *"><select style={field} value={editForm.category} onChange={(e) => setEdit("category", e.target.value)}><option value="">Select category</option>{businessCategories.map((x) => <option key={x}>{x}</option>)}</select></Field>
+          <Field title="Category *"><OtherChoice label="Business category" value={editForm.category} options={businessCategories} onChange={v=>setEdit("category",v)} maxLength={100}/></Field>
           <Field title="City *"><input style={field} value={editForm.city} onChange={(e) => setEdit("city", e.target.value)}/></Field>
           <Field title="Phone *"><input style={field} value={editForm.phone} onChange={(e) => setEdit("phone", e.target.value)}/></Field>
           <Field title="Email"><input type="email" style={field} value={editForm.email} onChange={(e) => setEdit("email", e.target.value)}/></Field>
@@ -295,7 +297,7 @@ export function AdminBusinessCenterPage() {
           <UploadEdit title="Payment Slip / Receipt" value={editForm.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={uploadEdit("paymentProofUrl")}/>
         </div>
         <details style={detailsBox}><summary style={summaryStyle}>More profile details</summary><div className="edit-grid" style={editGrid}><Field title="WhatsApp"><input style={field} value={editForm.whatsapp} onChange={(e) => setEdit("whatsapp", e.target.value)}/></Field><Field title="Website"><input style={field} value={editForm.website} onChange={(e) => setEdit("website", e.target.value)}/></Field><div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={field} value={editForm.productsServices} onChange={(e) => setEdit("productsServices", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Member Offer"><input style={field} value={editForm.discountOffer} onChange={(e) => setEdit("discountOffer", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={field} value={editForm.socialLinks} onChange={(e) => setEdit("socialLinks", e.target.value)}/></Field></div><UploadEdit title="Business Logo" value={editForm.logoUrl} loading={uploading} accept="image/*" onChange={uploadEdit("logoUrl")} image/></div><MultiImageUpload label="Business Photos / Supporting Documents" images={editForm.additionalPhotos} onChange={(images) => setEdit("additionalPhotos", images)}/></details>
-        <details style={{ ...detailsBox, marginTop: 10 }}><summary style={summaryStyle}>Accounts reconciliation details (optional)</summary><div className="edit-grid" style={editGrid}><Field title="Payment Method"><select style={field} value={editForm.paymentMethod} onChange={(e) => setEdit("paymentMethod", e.target.value)}><option value="">Not specified</option><option>Bank Transfer</option><option>JazzCash</option><option>Easypaisa</option><option>Cheque</option><option>Cash</option><option>Other</option></select></Field><Field title="Sender / Account Name"><input style={field} value={editForm.paymentSenderName} onChange={(e) => setEdit("paymentSenderName", e.target.value)}/></Field><Field title="Reference ID"><input style={field} value={editForm.paymentReference} onChange={(e) => setEdit("paymentReference", e.target.value)}/></Field></div></details>
+        <details style={{ ...detailsBox, marginTop: 10 }}><summary style={summaryStyle}>Accounts reconciliation details (optional)</summary><div className="edit-grid" style={editGrid}><Field title="Payment Method"><OtherChoice label="Payment method" value={editForm.paymentMethod} options={["Bank Transfer","JazzCash","Easypaisa","Cheque","Cash","Other"]} onChange={v=>setEdit("paymentMethod",v)} maxLength={80}/></Field><Field title="Sender / Account Name"><input style={field} value={editForm.paymentSenderName} onChange={(e) => setEdit("paymentSenderName", e.target.value)}/></Field><Field title="Reference ID"><input style={field} value={editForm.paymentReference} onChange={(e) => setEdit("paymentReference", e.target.value)}/></Field></div></details>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}><button style={secondaryButton} onClick={() => { setEditing(null); setEditForm(null); }}>Cancel</button><button disabled={busyId === editing.id || uploading} style={primaryButton} onClick={() => void saveEdit()}>{busyId === editing.id ? "Saving..." : "Save Changes"}</button></div>
       </Modal>}
 

@@ -25,6 +25,7 @@ export function BusinessPage() {
 
   // Get list of unique cities for filters
   const cities = Array.from(new Set(businesses.map((b) => b.city))).filter(Boolean);
+  const availableCategories=Array.from(new Set([...businessCategories,...businesses.map(b=>b.category).filter(Boolean)]));
 
   const filtered = businesses.filter((b) => {
     const matchesSearch =
@@ -173,7 +174,7 @@ export function BusinessPage() {
             }}
           >
             <option value="">All Categories</option>
-            {businessCategories.map((cat) => (
+            {availableCategories.map((cat) => (
               <option key={cat} value={cat}>{cat}</option>
             ))}
           </select>

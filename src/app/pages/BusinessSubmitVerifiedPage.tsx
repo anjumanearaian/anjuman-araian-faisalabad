@@ -1,3 +1,4 @@
+import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, Briefcase, CheckCircle, ChevronDown, DollarSign, FileCheck2, Save, Upload } from "lucide-react";
@@ -143,7 +144,7 @@ export function BusinessSubmitVerifiedPage() {
     const next: Record<string, string> = {};
     if (!form.businessName.trim()) next.businessName = "Business name is required.";
     if (!form.ownerName.trim()) next.ownerName = "Contact person is required.";
-    if (!form.category.trim()) next.category = "Please select a category.";
+    if (!form.category.trim()||unresolvedOther(form.category)) next.category = "Select a category or specify Other.";
     if (!form.city.trim()) next.city = "City is required.";
     if (!form.address.trim()) next.address = "Business address is required.";
     if (!form.phone.trim()) next.phone = "Phone is required.";
@@ -251,7 +252,7 @@ export function BusinessSubmitVerifiedPage() {
           <div className="form-grid" style={grid}>
             <Field title="Business Name *" error={errors.businessName}><input autoComplete="organization" style={errorInput(errors.businessName)} value={form.businessName} onChange={(e) => set("businessName", e.target.value)}/></Field>
             <Field title="Contact Person *" error={errors.ownerName}><input autoComplete="name" style={errorInput(errors.ownerName)} value={form.ownerName} onChange={(e) => set("ownerName", e.target.value)}/></Field>
-            <Field title="Category *" error={errors.category}><select style={errorInput(errors.category)} value={form.category} onChange={(e) => set("category", e.target.value)}><option value="">Select category</option>{businessCategories.map((x) => <option key={x}>{x}</option>)}</select></Field>
+            <Field title="Category *" error={errors.category}><OtherChoice label="Business category" value={form.category} options={businessCategories} onChange={v=>set("category",v)} maxLength={100}/></Field>
             <Field title="City *" error={errors.city}><input autoComplete="address-level2" style={errorInput(errors.city)} value={form.city} onChange={(e) => set("city", e.target.value)}/></Field>
             <Field title="Phone *" error={errors.phone}><input inputMode="tel" autoComplete="tel" style={errorInput(errors.phone)} value={form.phone} onChange={(e) => set("phone", e.target.value)}/></Field>
             <Field title="Email (optional)"><input type="email" autoComplete="email" style={input} value={form.email} onChange={(e) => set("email", e.target.value)}/></Field>

@@ -1,3 +1,4 @@
+import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { Briefcase, CheckCircle, ChevronDown, FileCheck2, Save, Upload } from "lucide-react";
@@ -98,6 +99,7 @@ export function AdminBusinessCreatePage() {
       return;
     }
 
+    if(unresolvedOther(form.category)||unresolvedOther(form.paymentMethod)){setError("Specify the selected Other category or payment method.");return;}
     const paymentStatus = form.status === "approved" ? "received" : form.paymentProofUrl ? "submitted" : "pending";
     setSaving(true); setError("");
     try {
@@ -143,7 +145,7 @@ export function AdminBusinessCreatePage() {
           <div className="admin-business-grid" style={grid}>
             <Field title="Business Name *"><input autoComplete="organization" style={input} value={form.businessName} onChange={(e) => set("businessName", e.target.value)}/></Field>
             <Field title="Owner / Contact Name *"><input autoComplete="name" style={input} value={form.ownerName} onChange={(e) => set("ownerName", e.target.value)}/></Field>
-            <Field title="Category *"><select style={input} value={form.category} onChange={(e) => set("category", e.target.value)}><option value="">Select category</option>{businessCategories.map((x) => <option key={x}>{x}</option>)}</select></Field>
+            <Field title="Category *"><OtherChoice label="Business category" value={form.category} options={businessCategories} onChange={v=>set("category",v)} maxLength={100}/></Field>
             <Field title="City *"><input style={input} value={form.city} onChange={(e) => set("city", e.target.value)}/></Field>
             <Field title="Phone *"><input inputMode="tel" style={input} value={form.phone} onChange={(e) => set("phone", e.target.value)}/></Field>
             <Field title="Email"><input type="email" style={input} value={form.email} onChange={(e) => set("email", e.target.value)}/></Field>
@@ -176,7 +178,7 @@ export function AdminBusinessCreatePage() {
             <summary style={summaryStyle}><ChevronDown size={15}/>Accounts details (optional)</summary>
             <p style={{ margin: "0 0 12px", color: "#777", fontSize: 11, lineHeight: 1.6 }}>Normally the uploaded slip is enough. Fill these fields only when the office needs extra reconciliation information.</p>
             <div className="admin-business-grid" style={grid}>
-              <Field title="Payment Method"><select style={input} value={form.paymentMethod} onChange={(e) => set("paymentMethod", e.target.value)}><option value="">Not specified</option><option>Bank Transfer</option><option>JazzCash</option><option>Easypaisa</option><option>Cheque</option><option>Cash</option><option>Other</option></select></Field>
+              <Field title="Payment Method"><OtherChoice label="Payment method" value={form.paymentMethod} options={["Bank Transfer","JazzCash","Easypaisa","Cheque","Cash","Other"]} onChange={v=>set("paymentMethod",v)} maxLength={80}/></Field>
               <Field title="Sender / Account Name"><input style={input} value={form.paymentSenderName} onChange={(e) => set("paymentSenderName", e.target.value)} placeholder="Defaults to owner/contact name"/></Field>
               <Field title="Transaction / Reference ID"><input style={input} value={form.paymentReference} onChange={(e) => set("paymentReference", e.target.value)} placeholder="Optional"/></Field>
               <div style={{ gridColumn: "span 2" }}><Field title="Admin Note"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.adminNote} onChange={(e) => set("adminNote", e.target.value)}/></Field></div>
