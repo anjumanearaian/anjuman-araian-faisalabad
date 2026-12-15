@@ -1,3 +1,5 @@
+import {OtherChoice, HeightFeetInches} from "../components/ui/OtherChoice";
+import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import {apiClient} from "../lib/apiClient";
 import {FamilySummary} from "./FamilySummary";
 import {LegacyConsentOffice} from "../components/admin/LegacyConsentEvidence";
@@ -213,6 +215,7 @@ export function AdminMatrimonialProfilePage() {
     <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:18}}><div><h1 style={{color:GREEN,fontFamily:"'Playfair Display', serif",margin:0}}>{editing?"Candidate Case File":"Add Client / Candidate"}</h1><p style={{margin:"5px 0 0",color:"#666",fontSize:12}}>Private manager form with structured matching, behavior and consent controls.</p></div><Link to="/admin/matrimonial" style={{color:GREEN,textDecoration:"none",fontWeight:800,fontSize:12,display:"inline-flex",gap:5,alignItems:"center"}}><ArrowLeft size={14}/>Matrimonial Control Center</Link></div>
     {id&&<nav aria-label="Case sections" style={{...card,display:"flex",gap:8,flexWrap:"wrap",marginBottom:14,padding:12}}><a href="#case-approval" style={secondary}>1. Review & decision</a><a href="#case-profile" style={secondary}>2. Profile details</a><a href="#case-verification" style={secondary}>3. Verification</a><Link to={`/admin/matrimonial/print/${id}`} style={secondary}>Office documents</Link>{["admin","super_admin"].includes(String(role))&&<Link to={`/admin/finance?matrimonialCaseId=${encodeURIComponent(id)}#matrimonial-intake`} style={secondary}>Finance record</Link>}</nav>}
     {id&&<FamilySummary id={id}/>}
+    {id&&loadedProfile&&<ProtectedSummaryActions endpoint={"/matrimonial/"+encodeURIComponent(id)+"/submission-summary"} allowShare={false}/>}
     <section id="case-approval" aria-label="Stored approval status" style={{...card,marginBottom:14,scrollMarginTop:16}}>
       <h2 style={{fontSize:18,color:GREEN,marginTop:0}}>Approval status · منظوری کی صورت حال</h2>
       {error&&<div role="alert" style={errorBox}>{error}</div>}
@@ -267,7 +270,7 @@ export function AdminMatrimonialProfilePage() {
         <F label="Gender"><select style={input} value={form.gender} onChange={e=>set("gender",e.target.value)}><option value="male">Male</option><option value="female">Female</option></select></F>
         <F label="Age *"><input type="number" min={18} max={80} style={input} value={form.age} onChange={e=>set("age",e.target.value)}/></F>
         <F label="Date of Birth (optional)"><input type="date" style={input} value={form.dateOfBirth} onChange={e=>set("dateOfBirth",e.target.value)}/></F>
-        <F label="Height cm"><input type="number" min={120} max={230} style={input} value={form.heightCm} onChange={e=>set("heightCm",e.target.value)}/></F>
+        <F label="Height · قد (ft / in)"><HeightFeetInches value={form.heightCm} onChange={v=>set("heightCm",v)}/></F>
         <F label="Marital Status"><select style={input} value={form.maritalStatus} onChange={e=>set("maritalStatus",e.target.value)}>{MARITAL_STATUS_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Private Contact *"><input style={input} value={form.contact} onChange={e=>set("contact",e.target.value)}/></F>
         <label style={checkBox}><input type="checkbox" checked={form.candidateConsent} onChange={e=>set("candidateConsent",e.target.checked)}/><span><strong>Candidate consent reported (not independently verified)</strong><br/><small>A representative or office checkbox does not establish independent consent.</small></span></label>
@@ -275,14 +278,14 @@ export function AdminMatrimonialProfilePage() {
 
       <LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/>
       <details style={details}><summary style={summary}>Location, Education & Career · مقام، تعلیم اور پیشہ</summary><div className="admin-mat-grid" style={grid}>
-        <F label="Country"><select style={input} value={form.country} onChange={e=>set("country",e.target.value)}>{COUNTRIES.map(x=><option key={x}>{x}</option>)}</select></F>
+        <F label="Country"><OtherChoice label="country" value={form.country} options={COUNTRIES} onChange={v=>set("country",v)} maxLength={100}/></F>
         <F label="Province / State">{form.country==="Pakistan"?<select style={input} value={form.province} onChange={e=>set("province",e.target.value)}>{PROVINCES.map(x=><option key={x}>{x}</option>)}</select>:<input style={input} value={form.province} onChange={e=>set("province",e.target.value)}/>}</F>
         <F label="City *">{form.country==="Pakistan"&&cities.length?<select style={input} value={form.city} onChange={e=>set("city",e.target.value)}>{cities.map(x=><option key={x}>{x}</option>)}</select>:<input style={input} value={form.city} onChange={e=>set("city",e.target.value)}/>}</F>
         <F label="Nationality"><input style={input} value={form.nationality} onChange={e=>set("nationality",e.target.value)}/></F>
-        <F label="Residence / Visa"><select style={input} value={form.residenceStatus} onChange={e=>set("residenceStatus",e.target.value)}><option value="">Select</option>{RESIDENCE_STATUS_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
-        <F label="Education *"><select style={input} value={form.education} onChange={e=>set("education",e.target.value)}><option value="">Select</option>{EDUCATION_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
-        <F label="Profession *"><select style={input} value={form.profession} onChange={e=>set("profession",e.target.value)}><option value="">Select</option>{PROFESSION_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
-        <F label="Employment Type"><select style={input} value={form.employmentType} onChange={e=>set("employmentType",e.target.value)}><option value="">Select</option>{EMPLOYMENT_TYPE_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></F>
+        <F label="Residence / Visa"><OtherChoice label="residenceStatus" value={form.residenceStatus} options={RESIDENCE_STATUS_OPTIONS} onChange={v=>set("residenceStatus",v)} maxLength={120}/></F>
+        <F label="Education *"><OtherChoice label="education" value={form.education} options={EDUCATION_OPTIONS} onChange={v=>set("education",v)} maxLength={150}/></F>
+        <F label="Profession *"><OtherChoice label="profession" value={form.profession} options={PROFESSION_OPTIONS} onChange={v=>set("profession",v)} maxLength={150}/></F>
+        <F label="Employment Type"><OtherChoice label="employmentType" value={form.employmentType} options={EMPLOYMENT_TYPE_OPTIONS} onChange={v=>set("employmentType",v)} maxLength={120}/></F>
         <F label="Employer Type"><input style={input} placeholder="Government / Private / Own business" value={form.employerType} onChange={e=>set("employerType",e.target.value)}/></F>
         <F label="Income Band"><select style={input} value={form.incomeBand} onChange={e=>set("incomeBand",e.target.value)}>{INCOME_BANDS.map(x=><option key={x}>{x}</option>)}</select></F>
         <F label="Currency"><select style={input} value={form.currency} onChange={e=>set("currency",e.target.value)}>{["PKR","AED","SAR","QAR","OMR","BHD","KWD","GBP","USD","CAD","AUD","EUR"].map(x=><option key={x}>{x}</option>)}</select></F>

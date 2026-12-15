@@ -141,3 +141,13 @@ assert.ok(route.includes('router.post("/:id/office-processing",requireMatrimonia
 assert.ok(route.includes('approvalGranted:false,matchingGranted:false,financeCleared:false'));
 assert.ok(route.includes('if(state.accepted)return state'));
 assert.ok(editor.includes('Accept for office processing'));
+
+// GOV-03/09/11: custom values, one height control, private summary document.
+assert.ok(page.includes("<OtherChoice"));
+assert.ok(editor.includes("<OtherChoice"));
+assert.ok(page.includes("<HeightFeetInches"));
+assert.ok(route.includes("function unspecifiedOther"));
+assert.ok(route.includes('router.get("/mine/:id/submission-summary",requireMember,candidateAccount'));
+assert.ok(route.includes('router.get("/:id/submission-summary",requireMatrimonialAdmin'));
+assert.ok(route.includes("p.authUserId!==actor.id"));
+assert.ok(route.includes("Historical signed declaration recorded"));

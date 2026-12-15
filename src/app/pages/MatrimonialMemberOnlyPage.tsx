@@ -1,3 +1,4 @@
+import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import {apiClient} from "../lib/apiClient";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -85,6 +86,7 @@ export function MatrimonialMemberOnlyPage() {
                   </div>
                   <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
                   <ServiceBalance id={p.id}/>
+                  <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
