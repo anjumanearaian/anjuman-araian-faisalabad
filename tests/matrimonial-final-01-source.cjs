@@ -53,7 +53,7 @@ console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains
 const registry=fs.readFileSync("src/app/pages/AdminMatrimonialPage.tsx","utf8");
 assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
 assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
-assert.ok(registry.includes("Review / Approve · منظوری"));
+assert.ok(registry.includes("Open case · فائل کھولیں"));
 assert.ok(!registry.includes('target="_blank"'));
 
 // GOV-03/04/09/11: common server preflight and decision, scoped A4 rules.
@@ -96,3 +96,42 @@ assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceRevie
 
 assert.ok(centralFinanceRoute.includes("Use the existing case-linked matrimonial payment workflow, not general revenue."));
 assert.ok(cashUI.includes("No payment means no slip."));
+
+// GOV-03/04/09/11: ERP-style workspaces on the actual pages.
+assert.ok(financePage.includes('title="Pending verification"'));
+assert.ok(financePage.includes('onOpen={()=>drillLedger("credit")}'));
+assert.ok(financePage.includes('selectedPaymentId'));
+assert.ok(financePage.includes('Back to queue'));
+assert.ok(financePage.indexOf('{error&&')<financePage.indexOf('id="finance-overview"'));
+assert.ok(registry.includes('useState<"overview"|"profiles"|"requests"|"reports">("overview")'));
+assert.ok(registry.includes('onOpen={()=>openRegistry("pending")}'));
+assert.ok(registry.includes('tab==="reports"&&<CaseReport/>'));
+
+// GOV-03/04/09/11: keep list, entry and history separate; no new deletion path.
+assert.ok(financePage.includes('accountAction==="create"&&'));
+assert.ok(financePage.includes('accountAction==="transfer"&&'));
+assert.ok(financePage.includes('accountAction==="history"&&'));
+assert.ok(financePage.includes('View account'));
+assert.ok(!registry.includes('setViewing(p)'));
+assert.ok(editor.includes('aria-label="Case sections"'));
+assert.ok(editor.includes("Approval blocked: complete the listed checks."));
+
+// GOV-03/04/05/09/11: consolidated account controls and truthful registration status.
+assert.ok(centralFinanceRoute.includes('router.patch("/custodians/:id",requireSuperAdmin'));
+assert.ok(centralFinanceRoute.includes("Account has linked transactions or transfers."));
+assert.ok(!centralFinanceRoute.includes("financeCustodian.upsert("));
+assert.ok(financePage.includes('accountAction==="archive"&&'));
+assert.ok(financePage.includes('Save account details'));
+assert.ok(editor.includes("Legacy office/family case: consent reconciliation required"));
+assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes("Do not create a duplicate application."));
+assert.ok(fs.readFileSync("src/app/pages/MatrimonialPage.tsx","utf8").includes('aria-label="Registration progress"'));
+
+// GOV-03/04/09/11: evidence-only legacy consent and immutable origin on office edits.
+assert.ok(route.includes('router.post("/legacy-consent/acknowledge",requireMember,candidateAccount'));
+assert.ok(route.includes('ownershipGranted:false,approvalGranted:false'));
+assert.ok(route.includes('latest?.id!==offer.id'));
+assert.ok(route.includes('sameCandidateRevision(offer.details.revision,p.updatedAt)'));
+assert.ok(route.includes('candidate_consent_renewal_required'));
+assert.ok(route.includes('CASE WHEN ${existingOfficeEdit} THEN "applicationSource"'));
+assert.ok(route.includes('Legacy case ownership must be reconciled separately'));
+assert.ok(editor.includes('<LegacyConsentOffice'));

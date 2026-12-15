@@ -1,5 +1,6 @@
 import { openDocument } from "../lib/openDocument";
 import { useEffect, useMemo, useState } from "react";
+import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
 import { Link, Navigate } from "react-router";
 import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
@@ -274,6 +275,7 @@ export function AdminBusinessCenterPage() {
       {selected && <Modal title={selected.businessName} onClose={() => setSelected(null)}>
         <div style={{ display: "grid", gap: 15 }}>
           <div style={summaryGrid}><Info title="Owner / Contact" value={selected.ownerName}/><Info title="Category" value={selected.category}/><Info title="City" value={selected.city}/><Info title="Phone" value={selected.phone}/><Info title="Email" value={selected.email || "-"}/><Info title="Website" value={selected.website || "-"}/><Info title="Package" value={sponsorshipPackages[selected.sponsorshipPackage]?.name || selected.sponsorshipPackage}/><Info title="Created" value={fmtDate(selected.createdAt)}/></div>
+          <ProtectedSummaryActions endpoint={"/businesses/"+encodeURIComponent(selected.id)+"/share-summary"}/>
           <Info title="Address" value={selected.address}/><Info title="Description" value={selected.description || "-"}/>{selected.productsServices && <Info title="Products / Services" value={selected.productsServices}/>} {selected.discountOffer && <Info title="Member Offer" value={selected.discountOffer}/>} 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{selected.paymentProofUrl && <a onClick={e => { e.preventDefault(); void openDocument(selected.paymentProofUrl!); }} href="#" target="_blank" rel="noreferrer" style={proofLink}><FileText size={13}/>Payment Proof</a>}<button style={secondaryButton} onClick={() => { setSelected(null); openEdit(selected); }}><Edit2 size={13}/>Edit</button><button style={secondaryButton} onClick={() => void openAudit(selected)}><History size={13}/>Audit History</button>{selected.status === "pending" && <button style={primaryBtn as React.CSSProperties} onClick={() => void approve(selected)}><UserCheck size={13}/>Approve Listing</button>}<button style={{ ...secondaryButton, color: "#9b2c2c", borderColor: "#e7b8b8" }} onClick={() => void remove(selected)}><Trash2 size={13}/>Delete</button></div>
         </div>

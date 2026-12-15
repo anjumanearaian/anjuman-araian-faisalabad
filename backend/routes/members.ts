@@ -85,6 +85,56 @@ const defaultTiers = [
   { type: "overseas", name: "Overseas Member", fee: "$100 / year" },
 ];
 
+
+ // GOV-03/04/09: exact member-linked receipts only. No inferred installment allocation.
+async function membershipFeeReview(db:any,id:string,type:string){
+ const settings=await db.siteSettings.findUnique({where:{id:"settings"}});
+ const tiers=Array.isArray(settings?.membershipTiers)&&settings.membershipTiers.length?settings.membershipTiers:defaultTiers;
+ const tier=tiers.find((x:any)=>x.type===type)||defaultTiers.find(x=>x.type===type);
+ const fee=type==="overseas"?null:parseAmount(tier?.fee||"");
+ const rows=await db.financeTransaction.findMany({where:{memberId:id,status:"posted",direction:"credit",type:"revenue",category:{in:["Annual Membership Fee","Life Membership Fee","Patron Membership Fee","Overseas Membership Fee"]}},orderBy:[{transactionDate:"desc"},{createdAt:"desc"}],take:20,select:{id:true,amount:true,category:true,receiptNo:true,transactionDate:true}});
+ const latest=rows[0]||null,matching=rows.find((x:any)=>x.category===membershipPayment(type).category)||null;
+ return {label:tier?.name||type,fee:fee&&Number.isFinite(fee)?fee:null,currency:type==="overseas"?"USD":"PKR",latest,matching,exactFull:Boolean(fee&&matching&&Number(matching.amount)===fee)};
+}
+router.get("/:id/fee-review",requireWelfareAdmin,async(req,res,next)=>{
+ res.set("Cache-Control","private, no-store");
+ try{
+ const id=z.string().uuid().parse(req.params.id);
+ const member=await prisma.member.findUnique({where:{id},select:{membershipType:true,status:true,paymentStatus:true,updatedAt:true}});
+ if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
+ const type=z.enum(["ordinary","life","patron","overseas"]).parse(req.query.type||member.membershipType);
+ res.json({...await membershipFeeReview(prisma,id,type),member});
+ }catch(e){next(e);}
+});
+router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
+ try{
+ const id=z.string().uuid().parse(req.params.id);
+ const input=z.object({type:z.enum(["ordinary","life","patron","overseas"]),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime()}).strict().parse(req.body);
+ if((await archiveState(id))?.isArchived)return void res.sendStatus(409);
+ const who=await adminActor(req);
+ const saved=await prisma.$transaction(async tx=>{
+ const current=await tx.member.findUnique({where:{id}});
+ if(!current||current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()||current.membershipType===input.type||!["pending","approved"].includes(current.status))return false;
+ const result=await tx.member.updateMany({where:{id,updatedAt:current.updatedAt,membershipType:current.membershipType},data:{membershipType:input.type,status:"pending",paymentStatus:"pending",showOnWeb:false,showOnPortal:false}});
+ if(result.count!==1)return false;
+ await appendMemberAudit(id,"membership_category_corrected",who,current.membershipType+" to "+input.type+"; prior status "+current.status+" / "+current.paymentStatus+"; "+input.reason,tx);
+ return true;
+ });
+ if(!saved)return void res.status(409).json({error:"Refresh the active member record before correction."});
+ res.json({saved:true});
+ }catch(e){next(e);}
+});
+router.get("/:id/share-summary",requireWelfareAdmin,async(req,res,next)=>{
+ res.set("Cache-Control","private, no-store");
+ try{
+ const id=z.string().uuid().parse(req.params.id);
+ const member=await prisma.member.findUnique({where:{id},select:{memberNo:true,fullName:true,membershipType:true,status:true,paymentStatus:true}});
+ if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
+ const pdf=createApplicationPacketPdf({title:"MEMBERSHIP SUMMARY - NOT A RECEIPT",reference:member.memberNo,status:member.status,rows:[["Name",member.fullName],["Category",member.membershipType],["Payment status",member.paymentStatus],["Notice","Administrative summary only. Refer to Finance for actual receipts."]]});
+ res.json({filename:"Membership-summary.pdf",pdfBase64:pdf.toString("base64")});
+ }catch(e){next(e);}
+});
+
 type ArchiveRow = { id: string; isArchived: boolean; archivedAt: Date | null; archivedByName: string | null; archiveReason: string | null };
 
 async function archivedIds() {
@@ -445,6 +495,11 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const amount = parseAmount(tier?.fee || "0");
     const isRenewal = status === "approved" && current.status === "expired";
     const historicalPayment = current.paymentStatus === "recorded";
+    if(status==="approved"&&current.status==="approved")return void res.json(current);
+    if(status==="approved"&&!historicalPayment&&current.membershipType!=="overseas"){
+      const review=await membershipFeeReview(prisma,id,current.membershipType);
+      if(!review.exactFull)return void res.status(409).json({error:"A matching posted receipt for this category's configured fee is required. Review Fee & category; installments require separate reconciliation."});
+    }
     if (historicalPayment && isRenewal) return void res.status(409).json({ error: "A historical payment cannot renew an expired membership. Verify the renewal separately." });
     const renewalStamp = new Date().toISOString().slice(0, 10).replace(/-/g, "");
     const reference = isRenewal ? `membership:${current.id}:renewal:${renewalStamp}` : `membership:${current.id}`;
@@ -853,7 +908,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied. You can only update your own profile." });
     if (!["admin", "super_admin", "welfare_manager", "member", "applicant"].includes(user.role)) return void res.status(403).json({ error: "Access denied" });
 
-    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
+    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, membershipType:true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
     if (!current) return void res.status(404).json({ error: "Member not found" });
     if (user.role === "applicant" && current.authUserId !== user.id) return void res.status(403).json({ error: "This application does not belong to your account" });
 
@@ -873,6 +928,10 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       "visibility", "isFeatured", "isFeaturedPortal"]);
     const updates: Record<string, any> = Object.fromEntries(Object.entries(rawUpdates)
       .filter(([key]) => (adminLike ? adminEditableFields : memberEditableFields).has(key)));
+    if(Object.prototype.hasOwnProperty.call(updates,"membershipType")){
+      if(updates.membershipType!==current.membershipType)return void res.status(409).json({error:"Use the dedicated Fee & category correction action."});
+      delete updates.membershipType;
+    }
     if (passwordHash) updates.password = passwordHash;
     for (const field of ["memberNo", "formNo", "cnic", "email"]) {
       if (!(field in updates)) continue;

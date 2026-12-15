@@ -643,37 +643,50 @@ router.get("/custodians", requireFinanceAdmin, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post("/custodians", requireFinanceAdmin, async (req, res, next) => {
+// GOV-04/05/09/11: immutable account ID; no silent upsert or deletion.
+router.post("/custodians", requireFinanceAdmin, async (req,res,next)=>{
   try {
-    const data = CustodianSchema.parse(req.body);
-    const who = await actor(req);
-    const row = await prisma.financeCustodian.upsert({
-      where: { name: data.name },
-      update: {
-        kind: data.kind,
-        accountLabel: data.accountLabel || null,
-        notes: data.notes || null,
-        isActive: data.isActive ?? true,
-      },
-      create: {
-        name: data.name,
-        kind: data.kind,
-        accountLabel: data.accountLabel || null,
-        notes: data.notes || null,
-        isActive: data.isActive ?? true,
-      },
-    });
-    await prisma.financeAuditLog.create({
-      data: { action: "custodian_saved", actorAdminId: who.id, actorName: who.name, afterData: row as any },
+    const data=CustodianSchema.parse(req.body),who=await actor(req);
+    if(data.isActive===false)return void res.status(400).json({error:"Create active accounts; use audited archive for existing records."});
+    const row=await prisma.$transaction(async tx=>{
+      const created=await tx.financeCustodian.create({data:{name:data.name,kind:data.kind,accountLabel:data.accountLabel||null,notes:data.notes||null,isActive:true}});
+      await tx.financeAuditLog.create({data:{action:"custodian_created",actorAdminId:who.id,actorName:who.name,afterData:created as any}});
+      return created;
     });
     res.status(201).json(row);
-  } catch (error) { next(error); }
+  }catch(error:any){if(error?.code==="P2002")return void res.status(409).json({error:"Account name already exists. Open the existing account instead."});next(error);}
+});
+const CustodianChange=z.discriminatedUnion("action",[
+  z.object({action:z.literal("edit"),name:z.string().trim().min(2).max(180),kind:z.enum(["person","organization_account","cash","wallet","other"]),accountLabel:z.string().trim().max(180).nullable(),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime()}).strict(),
+  z.object({action:z.enum(["archive","restore"]),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime()}).strict()
+]);
+router.patch("/custodians/:id",requireSuperAdmin,async(req,res,next)=>{
+  try{
+    const id=z.string().uuid().parse(req.params.id),input=CustodianChange.parse(req.body),who=await actor(req);
+    const conflict=(message:string)=>Object.assign(new Error(message),{status:409,statusCode:409});
+    const row=await prisma.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT id FROM "FinanceCustodian" WHERE id=${id} FOR UPDATE`;
+      const before=await tx.financeCustodian.findUnique({where:{id}});
+      if(!before)throw Object.assign(new Error("Account not found."),{status:404,statusCode:404});
+      if(before.updatedAt.toISOString()!==input.expectedUpdatedAt)throw conflict("Account changed. Refresh the record before continuing.");
+      if(input.action==="archive"){
+        // Conservative initial archive gate: retain accounts with any linked historical records until reconciliation and concurrency acceptance.
+        const [linked,transfers]=await Promise.all([tx.financeTransaction.count({where:{custodianId:id}}),tx.financeInternalTransfer.count({where:{OR:[{fromCustodianId:id},{toCustodianId:id}]}})]);
+        if(linked||transfers)throw conflict("Account has linked transactions or transfers. Keep it active until historical-account reconciliation is verified.");
+      }
+      if(input.action==="archive"&&!before.isActive||input.action==="restore"&&before.isActive)throw conflict("Account already has the requested status.");
+      const after=await tx.financeCustodian.update({where:{id},data:input.action==="edit"?{name:input.name,kind:input.kind,accountLabel:input.accountLabel||null}:{isActive:input.action==="restore"}});
+      await tx.financeAuditLog.create({data:{action:"custodian_"+(input.action==="edit"?"edited":input.action==="archive"?"archived":"restored"),actorAdminId:who.id,actorName:who.name,beforeData:before as any,afterData:{...after,reason:input.reason} as any}});
+      return after;
+    },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
+    res.json(row);
+  }catch(error:any){if(error?.code==="P2002")return void res.status(409).json({error:"Account name already exists."});if(error?.code==="P2034")return void res.status(409).json({error:"Concurrent account change. Refresh and review."});if(error?.status===409||error?.status===404)return void res.status(error.status).json({error:error.message});next(error);}
 });
 
 router.get("/custody-summary", requireFinanceAdmin, async (_req, res, next) => {
   try {
     const [custodians, transactions, transfers] = await Promise.all([
-      prisma.financeCustodian.findMany({ where: { isActive: true }, orderBy: { name: "asc" } }),
+      prisma.financeCustodian.findMany({ orderBy: [{ isActive:"desc" },{ name:"asc" }] }),
       prisma.financeTransaction.findMany({
         where: { status: "posted" },
         select: { custodianId: true, direction: true, amount: true },

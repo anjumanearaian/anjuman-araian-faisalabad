@@ -25,7 +25,7 @@ function getAuthToken(endpoint: string) {
 
   const memberFirst =
     ["/members/me", "/members/register", "/members/login", "/matrimonial/submit", "/matrimonial/mine"].includes(endpoint) ||
-    endpoint.startsWith("/matrimonial/family-draft") || endpoint.startsWith("/matrimonial/service-quote") || endpoint.startsWith("/matrimonial/referral-") ||
+    endpoint.startsWith("/matrimonial/legacy-consent/acknowledge") || endpoint.startsWith("/matrimonial/family-draft") || endpoint.startsWith("/matrimonial/service-quote") || endpoint.startsWith("/matrimonial/referral-") ||
     endpoint.startsWith("/matrimonial/published") ||
     endpoint.startsWith("/matrimonial/matches") ||
     endpoint.startsWith("/matrimonial/private-upload") ||

@@ -114,6 +114,7 @@ export interface FinanceCustodian {
   accountLabel?: string | null;
   notes?: string | null;
   isActive: boolean;
+  updatedAt?: string;
 }
 
 export interface FinanceCustodySummary {
@@ -206,6 +207,7 @@ export const updateFinanceHead = (id: string, data: Partial<FinanceHead>) => api
 export const fetchFinanceSummary = () => apiClient<FinanceSummary>("/finance/summary");
 export const fetchFinanceCustodians = () => apiClient<FinanceCustodian[]>("/finance/custodians");
 export const createFinanceCustodian = (data: { name: string; kind?: FinanceCustodian["kind"]; accountLabel?: string | null; notes?: string | null; isActive?: boolean }) => apiClient<FinanceCustodian>("/finance/custodians", { method: "POST", body: JSON.stringify(data) });
+export const changeFinanceCustodian=(id:string,data:({action:"edit";name:string;kind:FinanceCustodian["kind"];accountLabel:string|null}|{action:"archive"|"restore"})&{reason:string;expectedUpdatedAt:string})=>apiClient<FinanceCustodian>(`/finance/custodians/${encodeURIComponent(id)}`,{method:"PATCH",body:JSON.stringify(data)});
 export const fetchFinanceCustodySummary = () => apiClient<FinanceCustodySummary>("/finance/custody-summary");
 export const fetchFinanceInternalTransfers = (status = "all") => apiClient<FinanceInternalTransfer[]>(`/finance/internal-transfers?status=${encodeURIComponent(status)}`);
 export const createFinanceInternalTransfer = (data: { fromCustodianId: string; toCustodianId: string; amount: number; paymentMethod?: string | null; externalReference?: string | null; proofUrl?: string | null; remarks?: string | null; transferDate?: string | Date }) => apiClient<FinanceInternalTransfer>("/finance/internal-transfers", { method: "POST", body: JSON.stringify(data) });
