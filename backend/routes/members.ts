@@ -944,6 +944,179 @@ function memberWriteFailure(res: Response, err: any, action: "HISTORICAL_RECORD_
 }
 
 // GOV-01/03/04/05/09: historical status only; no posting or new receipt.
+router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id);
+    const parsed = z.object({ confirmedHistorical: z.literal(true), reason: z.string().trim().min(5).max(500) }).safeParse(req.body);
+    if (!parsed.success) return void res.status(400).json({ error: "Confirm the fee was paid before the online system and enter a short register reference or note." });
+    const who = await adminActor(req);
+    if (!who.id || !["admin", "super_admin"].includes(who.role)) return void res.status(403).json({ error: "Admin access required." });
+    const result = await prisma.$transaction(async (tx) => {
+      const [current] = await tx.$queryRaw<Array<{ id: string; paymentStatus: string; isArchived: boolean; status: string }>>`SELECT "id","paymentStatus","isArchived","status" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
+      if (!current) return { code: 404, error: "Member not found." };
+      if (current.isArchived || current.status !== "approved") return { code: 409, error: "Only active approved historical members can be marked Recorded." };
+      if (current.paymentStatus === "recorded") return { code: 200, paymentStatus: "recorded" };
+      const submitted = current.paymentStatus === "submitted";
+      // AEA-068-SUPERADMIN-SUBMITTED-01: individual, explicitly evidenced legacy correction only.
+      // The bulk route remains Pending-only. Never reclassify a linked online submission.
+      if (submitted && who.role !== "super_admin") return { code: 403, error: "Only Super Admin can correct a Submitted historical record." };
+      if (!submitted && current.paymentStatus !== "pending") return { code: 409, error: "Only Pending or individually reviewed Submitted historical records may be marked Recorded. Other statuses require the existing finance workflow." };
+      if (!(await historicalGuardReady(tx, submitted))) return { code: 503, error: submitted
+        ? "Historical correction is not available: database migration AEA-068-SUPERADMIN-SUBMITTED-01 has not been activated. No changes saved."
+        : HISTORICAL_SCHEMA_NOT_READY };
+      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT (EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND (${submitted} OR "status" IN ('pending','approved'))) OR EXISTS (SELECT 1 FROM "Member" WHERE id=${id} AND length(trim(coalesce("paymentProofUrl",'')))>0)) AS "exists"`;
+      if (online?.exists) return { code: 409, error: "A payment proof or linked online payment exists. Reconcile the evidence before recording a historical payment; nothing was changed." };
+      await appendMemberAudit(id, "historical_payment_recorded", who, parsed.data.reason, tx);
+      await tx.member.update({ where: { id }, data: { paymentStatus: "recorded" } });
+      return { code: 200, paymentStatus: "recorded" };
+    });
+    if (result.code !== 200) return void res.status(result.code).json({ error: result.error });
+    res.json({ paymentStatus: result.paymentStatus });
+  } catch (err: any) {
+    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Historical payment authorization was not accepted by the database. Verify the migration and payment evidence." });
+    // Production-safe operational diagnostics: never return SQL or private member data.
+    return memberWriteFailure(res, err, "HISTORICAL_RECORD_FAILED");
+  }
+});
+
+router.patch("/:id", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id);
+    if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived members are locked. Super Admin must restore the record before editing." });
+    const user = (req as any).user;
+    if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied. You can only update your own profile." });
+    if (!["admin", "super_admin", "welfare_manager", "member", "applicant"].includes(user.role)) return void res.status(403).json({ error: "Access denied" });
+
+    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, membershipType:true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
+    if (!current) return void res.status(404).json({ error: "Member not found" });
+    if (user.role === "applicant" && current.authUserId !== user.id) return void res.status(403).json({ error: "This application does not belong to your account" });
+
+    const rawUpdates = { ...req.body };
+    const adminLike = ["admin", "super_admin", "welfare_manager"].includes(String(user.role));
+    let passwordHash: string | undefined;
+    if (adminLike && typeof rawUpdates.password === "string" && rawUpdates.password.trim()) {
+      if (rawUpdates.password.trim().length < 8) return void res.status(400).json({ error: "Temporary password must be at least 8 characters." });
+      passwordHash = await bcrypt.hash(rawUpdates.password.trim(), 12);
+    }
+    const memberEditableFields = new Set(["fullName", "fatherName", "dob", "gender", "bloodGroup", "phone", "whatsapp", "whatsappPublic", "address", "localArea", "city", "district", "province", "occupation", "education", "designation", "institutionName", "businessName", "familyInfoPublic", "photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos"]);
+    const identityFields = ["fullName", "fatherName", "cnic", "dob", "gender", "bloodGroup"];
+    if (current.status === "pending") memberEditableFields.add("cnic");
+    else for (const key of identityFields) memberEditableFields.delete(key);
+    const adminEditableFields = new Set([...memberEditableFields, ...identityFields, "email", "adminNote", "membershipType", "memberCell", "memberNo",
+      "formNo", "paymentStatus", "referrerMemberId", "referralStatus", "showOnWeb", "showOnPortal",
+      "visibility", "isFeatured", "isFeaturedPortal"]);
+    const updates: Record<string, any> = Object.fromEntries(Object.entries(rawUpdates)
+      .filter(([key]) => (adminLike ? adminEditableFields : memberEditableFields).has(key)));
+    if(Object.prototype.hasOwnProperty.call(updates,"membershipType")){
+      if(updates.membershipType!==current.membershipType)return void res.status(409).json({error:"Use the dedicated Fee & category correction action."});
+      delete updates.membershipType;
+    }
+    if (passwordHash) updates.password = passwordHash;
+    for (const field of ["memberNo", "formNo", "cnic", "email"]) {
+      if (!(field in updates)) continue;
+      const value = String(updates[field] ?? "").trim();
+      if (!value) { delete updates[field]; continue; }
+      const duplicate = await prisma.member.findFirst({
+        where: { id: { not: id }, [field]: field === "email" ? { equals: value, mode: "insensitive" } : value },
+        select: { id: true },
+      });
+      if (duplicate) return void res.status(409).json({ error: "Member identity already in use" });
+      updates[field] = value;
+    }
+    const familyInput = rawUpdates.familyInfo;
+    const family = RegisterSchema.shape.familyInfo.safeParse(familyInput && typeof familyInput === "object"
+      ? Object.fromEntries(Object.entries(familyInput).filter(([, value]) => value !== null)) : undefined);
+    const children = z.array(ChildSchema.extend({ id: z.string().optional() })).max(20).optional().safeParse(rawUpdates.children);
+    if (!family.success || !children.success) return void res.status(400).json({ error: "Invalid family information" });
+    if ("paymentStatus" in updates) {
+      if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus;
+      else if (!["super_admin", "admin"].includes(user.role)) return void res.status(403).json({ error: "Finance review required" });
+      else if (updates.paymentStatus === "recorded") return void res.status(409).json({ error: "Use the authorized Recorded historical payment action." });
+      // GOV-04/14: routine profile edits must not undo a historical payment classification.
+      else if (current.paymentStatus === "recorded") return void res.status(409).json({ error: "Historical payment is already Recorded. Use the designated historical correction workflow; no profile changes were saved." });
+    }
+    if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
+    if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
+    if (typeof updates.district === "string") updates.district = canonicalLocation(updates.district);
+    if (typeof updates.designation === "string") updates.designation = canonicalDesignation(updates.designation);
+    if (Array.isArray(updates.additionalPhotos)) updates.additionalPhotos = JSON.stringify(updates.additionalPhotos);
+
+    const paymentProofChangedByApplicant = !adminLike
+      && Object.prototype.hasOwnProperty.call(updates, "paymentProofUrl")
+      && Boolean(updates.paymentProofUrl)
+      && updates.paymentProofUrl !== current.paymentProofUrl;
+
+    const who = adminLike ? await adminActor(req) : null;
+    const updated = await prisma.$transaction(async (tx) => {
+      if (Object.prototype.hasOwnProperty.call(updates, "paymentStatus")) {
+        const [locked] = await tx.$queryRaw<Array<{ paymentStatus: string; isArchived: boolean }>>`SELECT "paymentStatus","isArchived" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
+        if (!locked || locked.isArchived || locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded") throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
+      }
+      const record = await tx.member.update({
+        where: { id }, data: updates,
+        select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
+      });
+      if (family.data) {
+        const details = { ...family.data, ...(children.data ? { childrenCount: String(children.data.length) } : {}) };
+        await tx.familyInfo.upsert({ where: { memberId: id }, update: details, create: { memberId: id, ...details } });
+      }
+      if (children.data) {
+        const previous = await tx.memberChild.findMany({ where: { memberId: id }, select: { id: true } });
+        const remaining = new Set(previous.map(row => row.id));
+        for (const { id: childId, ...child } of children.data) {
+          if (!childId) await tx.memberChild.create({ data: { memberId: id, ...child } });
+          else {
+            if (!remaining.delete(childId)) throw new Error("CHILD_REMOVAL_REQUIRES_REVIEW");
+            await tx.memberChild.update({ where: { id: childId, memberId: id }, data: child });
+          }
+        }
+        if (remaining.size) throw new Error("CHILD_REMOVAL_REQUIRES_REVIEW");
+      }
+      if (who) await appendMemberAudit(id, "admin_correction", who, undefined, tx);
+      return record;
+    });
+    // GOV-01: historical submissions and audit snapshots may still reference replaced files.
+    if (paymentProofChangedByApplicant) {
+      try {
+        await sendEmail(
+          MASTER_EMAIL,
+          `ACTION REQUIRED · Membership payment proof submitted: ${updated.memberNo || updated.fullName}`,
+          emailFrame("Membership payment proof submitted", `<p><strong>${updated.fullName}</strong> has uploaded or replaced a membership payment proof.</p><p>Member No: <strong>${updated.memberNo || "Pending"}</strong><br>Email: ${updated.email}<br>Status: ${updated.status}</p><p>Please review the payment in Finance Verification before approving or renewing membership.</p>`),
+        );
+      } catch (emailError) {
+        console.error("[MEMBERSHIP_PAYMENT_ADMIN_EMAIL_FAILED]", emailError);
+      }
+    }
+    res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
+  } catch (err: any) {
+    if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
+    if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
+    if (/Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Use the authorized historical payment action. No changes were saved." });
+    if (err.message === "CHILD_REMOVAL_REQUIRES_REVIEW") return void res.status(409).json({ error: "Removing family records requires review." });
+    if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
+    if (err.code === "P2002") return void res.status(409).json({ error: "A member identity value is already in use. Review the record." });
+    if (err.code === "P2003") return void res.status(400).json({ error: "A linked record is invalid. Review the member references." });
+    return memberWriteFailure(res, err, "MEMBER_UPDATE_FAILED");
+  }
+});
+
+router.post("/:id/change-password", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id); const user = (req as any).user;
+    if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived member accounts are locked." });
+    if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied" });
+    if (!["admin", "super_admin", "member"].includes(user.role)) return void res.status(403).json({ error: "Use email or Google sign-in for this account" });
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword || String(newPassword).length < 8) return void res.status(400).json({ error: "Current password and a new password of at least 8 characters are required" });
+    const member = await prisma.member.findUnique({ where: { id } });
+    if (!member) return void res.status(404).json({ error: "Member not found" });
+    const matches = member.password ? await bcrypt.compare(currentPassword, member.password) : false;
+    if (!matches) return void res.status(401).json({ error: "Current password is incorrect" });
+    await prisma.member.update({ where: { id }, data: { password: await bcrypt.hash(newPassword, 12) } });
+    res.json({ success: true });
+  } catch (err) { next(err); }
+});
+
 // GOV-01/03/04/05/09/11/14 | AEA-068-HISTORICAL-RECOVERY-02
 // An explicit, individual human-reviewed recovery, not new payment approval.
 router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Request, res: Response) => {
@@ -1404,179 +1577,6 @@ export default router;
     if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({error:"Historical reactivation did not pass the database evidence checks; no changes saved."});
     return memberWriteFailure(res,err,"HISTORICAL_REACTIVATION_FAILED");
   }
-});
-
-router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = String(req.params.id);
-    const parsed = z.object({ confirmedHistorical: z.literal(true), reason: z.string().trim().min(5).max(500) }).safeParse(req.body);
-    if (!parsed.success) return void res.status(400).json({ error: "Confirm the fee was paid before the online system and enter a short register reference or note." });
-    const who = await adminActor(req);
-    if (!who.id || !["admin", "super_admin"].includes(who.role)) return void res.status(403).json({ error: "Admin access required." });
-    const result = await prisma.$transaction(async (tx) => {
-      const [current] = await tx.$queryRaw<Array<{ id: string; paymentStatus: string; isArchived: boolean; status: string }>>`SELECT "id","paymentStatus","isArchived","status" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
-      if (!current) return { code: 404, error: "Member not found." };
-      if (current.isArchived || current.status !== "approved") return { code: 409, error: "Only active approved historical members can be marked Recorded." };
-      if (current.paymentStatus === "recorded") return { code: 200, paymentStatus: "recorded" };
-      const submitted = current.paymentStatus === "submitted";
-      // AEA-068-SUPERADMIN-SUBMITTED-01: individual, explicitly evidenced legacy correction only.
-      // The bulk route remains Pending-only. Never reclassify a linked online submission.
-      if (submitted && who.role !== "super_admin") return { code: 403, error: "Only Super Admin can correct a Submitted historical record." };
-      if (!submitted && current.paymentStatus !== "pending") return { code: 409, error: "Only Pending or individually reviewed Submitted historical records may be marked Recorded. Other statuses require the existing finance workflow." };
-      if (!(await historicalGuardReady(tx, submitted))) return { code: 503, error: submitted
-        ? "Historical correction is not available: database migration AEA-068-SUPERADMIN-SUBMITTED-01 has not been activated. No changes saved."
-        : HISTORICAL_SCHEMA_NOT_READY };
-      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT (EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND (${submitted} OR "status" IN ('pending','approved'))) OR EXISTS (SELECT 1 FROM "Member" WHERE id=${id} AND length(trim(coalesce("paymentProofUrl",'')))>0)) AS "exists"`;
-      if (online?.exists) return { code: 409, error: "A payment proof or linked online payment exists. Reconcile the evidence before recording a historical payment; nothing was changed." };
-      await appendMemberAudit(id, "historical_payment_recorded", who, parsed.data.reason, tx);
-      await tx.member.update({ where: { id }, data: { paymentStatus: "recorded" } });
-      return { code: 200, paymentStatus: "recorded" };
-    });
-    if (result.code !== 200) return void res.status(result.code).json({ error: result.error });
-    res.json({ paymentStatus: result.paymentStatus });
-  } catch (err: any) {
-    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Historical payment authorization was not accepted by the database. Verify the migration and payment evidence." });
-    // Production-safe operational diagnostics: never return SQL or private member data.
-    return memberWriteFailure(res, err, "HISTORICAL_RECORD_FAILED");
-  }
-});
-
-router.patch("/:id", requireMember, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = String(req.params.id);
-    if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived members are locked. Super Admin must restore the record before editing." });
-    const user = (req as any).user;
-    if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied. You can only update your own profile." });
-    if (!["admin", "super_admin", "welfare_manager", "member", "applicant"].includes(user.role)) return void res.status(403).json({ error: "Access denied" });
-
-    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, membershipType:true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
-    if (!current) return void res.status(404).json({ error: "Member not found" });
-    if (user.role === "applicant" && current.authUserId !== user.id) return void res.status(403).json({ error: "This application does not belong to your account" });
-
-    const rawUpdates = { ...req.body };
-    const adminLike = ["admin", "super_admin", "welfare_manager"].includes(String(user.role));
-    let passwordHash: string | undefined;
-    if (adminLike && typeof rawUpdates.password === "string" && rawUpdates.password.trim()) {
-      if (rawUpdates.password.trim().length < 8) return void res.status(400).json({ error: "Temporary password must be at least 8 characters." });
-      passwordHash = await bcrypt.hash(rawUpdates.password.trim(), 12);
-    }
-    const memberEditableFields = new Set(["fullName", "fatherName", "dob", "gender", "bloodGroup", "phone", "whatsapp", "whatsappPublic", "address", "localArea", "city", "district", "province", "occupation", "education", "designation", "institutionName", "businessName", "familyInfoPublic", "photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos"]);
-    const identityFields = ["fullName", "fatherName", "cnic", "dob", "gender", "bloodGroup"];
-    if (current.status === "pending") memberEditableFields.add("cnic");
-    else for (const key of identityFields) memberEditableFields.delete(key);
-    const adminEditableFields = new Set([...memberEditableFields, ...identityFields, "email", "adminNote", "membershipType", "memberCell", "memberNo",
-      "formNo", "paymentStatus", "referrerMemberId", "referralStatus", "showOnWeb", "showOnPortal",
-      "visibility", "isFeatured", "isFeaturedPortal"]);
-    const updates: Record<string, any> = Object.fromEntries(Object.entries(rawUpdates)
-      .filter(([key]) => (adminLike ? adminEditableFields : memberEditableFields).has(key)));
-    if(Object.prototype.hasOwnProperty.call(updates,"membershipType")){
-      if(updates.membershipType!==current.membershipType)return void res.status(409).json({error:"Use the dedicated Fee & category correction action."});
-      delete updates.membershipType;
-    }
-    if (passwordHash) updates.password = passwordHash;
-    for (const field of ["memberNo", "formNo", "cnic", "email"]) {
-      if (!(field in updates)) continue;
-      const value = String(updates[field] ?? "").trim();
-      if (!value) { delete updates[field]; continue; }
-      const duplicate = await prisma.member.findFirst({
-        where: { id: { not: id }, [field]: field === "email" ? { equals: value, mode: "insensitive" } : value },
-        select: { id: true },
-      });
-      if (duplicate) return void res.status(409).json({ error: "Member identity already in use" });
-      updates[field] = value;
-    }
-    const familyInput = rawUpdates.familyInfo;
-    const family = RegisterSchema.shape.familyInfo.safeParse(familyInput && typeof familyInput === "object"
-      ? Object.fromEntries(Object.entries(familyInput).filter(([, value]) => value !== null)) : undefined);
-    const children = z.array(ChildSchema.extend({ id: z.string().optional() })).max(20).optional().safeParse(rawUpdates.children);
-    if (!family.success || !children.success) return void res.status(400).json({ error: "Invalid family information" });
-    if ("paymentStatus" in updates) {
-      if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus;
-      else if (!["super_admin", "admin"].includes(user.role)) return void res.status(403).json({ error: "Finance review required" });
-      else if (updates.paymentStatus === "recorded") return void res.status(409).json({ error: "Use the authorized Recorded historical payment action." });
-      // GOV-04/14: routine profile edits must not undo a historical payment classification.
-      else if (current.paymentStatus === "recorded") return void res.status(409).json({ error: "Historical payment is already Recorded. Use the designated historical correction workflow; no profile changes were saved." });
-    }
-    if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
-    if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
-    if (typeof updates.district === "string") updates.district = canonicalLocation(updates.district);
-    if (typeof updates.designation === "string") updates.designation = canonicalDesignation(updates.designation);
-    if (Array.isArray(updates.additionalPhotos)) updates.additionalPhotos = JSON.stringify(updates.additionalPhotos);
-
-    const paymentProofChangedByApplicant = !adminLike
-      && Object.prototype.hasOwnProperty.call(updates, "paymentProofUrl")
-      && Boolean(updates.paymentProofUrl)
-      && updates.paymentProofUrl !== current.paymentProofUrl;
-
-    const who = adminLike ? await adminActor(req) : null;
-    const updated = await prisma.$transaction(async (tx) => {
-      if (Object.prototype.hasOwnProperty.call(updates, "paymentStatus")) {
-        const [locked] = await tx.$queryRaw<Array<{ paymentStatus: string; isArchived: boolean }>>`SELECT "paymentStatus","isArchived" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
-        if (!locked || locked.isArchived || locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded") throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
-      }
-      const record = await tx.member.update({
-        where: { id }, data: updates,
-        select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
-      });
-      if (family.data) {
-        const details = { ...family.data, ...(children.data ? { childrenCount: String(children.data.length) } : {}) };
-        await tx.familyInfo.upsert({ where: { memberId: id }, update: details, create: { memberId: id, ...details } });
-      }
-      if (children.data) {
-        const previous = await tx.memberChild.findMany({ where: { memberId: id }, select: { id: true } });
-        const remaining = new Set(previous.map(row => row.id));
-        for (const { id: childId, ...child } of children.data) {
-          if (!childId) await tx.memberChild.create({ data: { memberId: id, ...child } });
-          else {
-            if (!remaining.delete(childId)) throw new Error("CHILD_REMOVAL_REQUIRES_REVIEW");
-            await tx.memberChild.update({ where: { id: childId, memberId: id }, data: child });
-          }
-        }
-        if (remaining.size) throw new Error("CHILD_REMOVAL_REQUIRES_REVIEW");
-      }
-      if (who) await appendMemberAudit(id, "admin_correction", who, undefined, tx);
-      return record;
-    });
-    // GOV-01: historical submissions and audit snapshots may still reference replaced files.
-    if (paymentProofChangedByApplicant) {
-      try {
-        await sendEmail(
-          MASTER_EMAIL,
-          `ACTION REQUIRED · Membership payment proof submitted: ${updated.memberNo || updated.fullName}`,
-          emailFrame("Membership payment proof submitted", `<p><strong>${updated.fullName}</strong> has uploaded or replaced a membership payment proof.</p><p>Member No: <strong>${updated.memberNo || "Pending"}</strong><br>Email: ${updated.email}<br>Status: ${updated.status}</p><p>Please review the payment in Finance Verification before approving or renewing membership.</p>`),
-        );
-      } catch (emailError) {
-        console.error("[MEMBERSHIP_PAYMENT_ADMIN_EMAIL_FAILED]", emailError);
-      }
-    }
-    res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
-  } catch (err: any) {
-    if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
-    if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
-    if (/Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Use the authorized historical payment action. No changes were saved." });
-    if (err.message === "CHILD_REMOVAL_REQUIRES_REVIEW") return void res.status(409).json({ error: "Removing family records requires review." });
-    if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
-    if (err.code === "P2002") return void res.status(409).json({ error: "A member identity value is already in use. Review the record." });
-    if (err.code === "P2003") return void res.status(400).json({ error: "A linked record is invalid. Review the member references." });
-    return memberWriteFailure(res, err, "MEMBER_UPDATE_FAILED");
-  }
-});
-
-router.post("/:id/change-password", requireMember, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = String(req.params.id); const user = (req as any).user;
-    if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived member accounts are locked." });
-    if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied" });
-    if (!["admin", "super_admin", "member"].includes(user.role)) return void res.status(403).json({ error: "Use email or Google sign-in for this account" });
-    const { currentPassword, newPassword } = req.body || {};
-    if (!currentPassword || !newPassword || String(newPassword).length < 8) return void res.status(400).json({ error: "Current password and a new password of at least 8 characters are required" });
-    const member = await prisma.member.findUnique({ where: { id } });
-    if (!member) return void res.status(404).json({ error: "Member not found" });
-    const matches = member.password ? await bcrypt.compare(currentPassword, member.password) : false;
-    if (!matches) return void res.status(401).json({ error: "Current password is incorrect" });
-    await prisma.member.update({ where: { id }, data: { password: await bcrypt.hash(newPassword, 12) } });
-    res.json({ success: true });
-  } catch (err) { next(err); }
 });
 
 // DELETE is deliberately implemented as a reversible archive. Physical deletion
