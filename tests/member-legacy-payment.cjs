@@ -99,3 +99,8 @@ assert.match(portal,/Your original member number/);
 assert.match(ui,/Resubmit for Review/);
 assert.match(routes,/MEMBER_PAYMENT_NOT_IN_QUEUE/);
 console.log("Ordinary resubmission source contracts passed; API transaction acceptance still required.");
+
+assert.match(retry,/payments.length===0 && member.paymentStatus==="pending" && !member.paymentProofUrl/);
+assert.match(retry,/status:"pending",rejectionReason:null/);
+assert.match(routes,/MEMBER_HISTORICAL_PROOF_LOCKED/);
+console.log("Document-only resubmission and historical proof protection source contracts passed.");
