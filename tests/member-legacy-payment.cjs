@@ -47,3 +47,24 @@ assert.match(adminPage,/<option value="matrimonial_manager">Matrimonial Manager/
 assert.match(permissionChart,/apiClient<AuthorityMatrix>\("\/auth\/admin\/authority-matrix"/);
 assert.match(permissionChart,/not a blanket override or individual action editor/);
 console.log("Current server role chart source contract passed.");
+
+
+const recovery=routes.split('router.post("/:id/historical-reactivation",')[1].split('// DELETE is deliberately implemented')[0];
+assert.match(recovery,/requireSuperAdmin/);
+assert.match(recovery,/confirmedHistorical: z.literal\(true\)/);
+assert.match(recovery,/confirmedStatusCorrection: z.literal\(true\)/);
+assert.match(recovery,/FOR UPDATE/);
+assert.match(recovery,/conflict\?\.duplicate/);
+assert.match(recovery,/conflict\?\.payment/);
+assert.match(recovery,/isolationLevel:"Serializable"/);
+assert.match(recovery,/historical_membership_reactivated/);
+assert.doesNotMatch(recovery,/revenueRecord|financeTransaction\.(create|update|delete)|sendEmail/);
+assert.match(ui,/Historical Reactivation/);
+assert.match(ui,/restored\.status!=="approved" \|\| restored\.paymentStatus!=="recorded"/);
+assert.match(store,/historical-reactivation/);
+const recoverySql=read("backend/prisma/migrations/20261220093000_historical_membership_recovery/migration.sql");
+assert.match(recoverySql,/AEA-068-HISTORICAL-RECOVERY-02/);
+assert.match(recoverySql,/event.xmin = pg_current_xact_id\(\)::xid/);
+assert.match(recoverySql,/p\."financeTransactionId" IS NOT NULL/);
+assert.match(recoverySql,/NEW\."approvedAt" = \(history\."beforeData"->>'approvedAt'\)::timestamp/);
+console.log("Historical reactivation source contract passed; disposable database and API/UI QA required.");
