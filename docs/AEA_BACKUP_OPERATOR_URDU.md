@@ -25,3 +25,7 @@ Reviewed kit کی permanent directory میں Windows PowerShell 5.1 سے `Instal
 6. حساس backup کے لیے کم از کم ایک disconnected encrypted copy اور دو الگ offline recovery key copies رکھیں۔ 8 weekly اور 12 month-end copies اور pre-change backups مجوزہ retention ہیں؛ کوئی automatic delete نہیں۔ ہر ہفتے status.mjs/receipt verify، ماہانہ isolated restore drill اور تبدیلی سے پہلے تازہ backup۔ ہفتہ وار backup کا مطلب ممکنہ طور پر آخری سات دن کی تبدیلیوں کا خسارہ ہے؛ اہم entries کے بعد دستی backup لیں۔
 
 یہ archive public application schema، Git source، منتخب Vercel metadata اور eligible public uploads تک محدود ہے؛ external secrets، provider-managed auth/storage (اگر scope بدلے)، DNS/MFA recovery، private external assets اور GitHub issue discussions الگ محفوظ inventory چاہتی ہیں۔
+
+
+## E Drive candidate (2026-12-20)
+`E:\Anjuman-Recovery` is the proposed fixed private Windows installation and staging root; `E:\Anjuman-Backup` remains the encrypted archive root. C: and E: are partitions on Disk 0 per custodian screenshot. See the E-only Windows install section of the recovery README. No settings or data have been moved. Retain the old installation until verified acceptance.

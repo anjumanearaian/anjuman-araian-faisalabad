@@ -1,11 +1,12 @@
 # AEA-BK-03 GOV-01/05/09/10/11. Run from a verified, permanent private installation.
 $ErrorActionPreference='Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop') {throw 'Use Windows PowerShell 5.1.'}
-$private=Join-Path $HOME '.aea-recovery'
+$private='E:\Anjuman-Recovery'
 if (!(Test-Path -LiteralPath "$private\settings.json")) {throw 'Private settings required first. See README.md.'}
-if ($PSScriptRoot -ne (Join-Path $private 'kit')) {throw 'Use the protected folder %USERPROFILE%\.aea-recovery\kit.'}
+if ($PSScriptRoot -ne (Join-Path $private 'kit')) {throw 'Use the protected folder E:\Anjuman-Recovery\kit.'}
 if ((Get-TimeZone).Id -ne 'Pakistan Standard Time') {throw 'Check Pakistan time zone.'}
 . "$PSScriptRoot\Tools.ps1"
+Initialize-AeaRecoveryLocation
 Initialize-AeaRecoveryTools
 if (([version](& node.exe -p 'process.versions.node')) -lt [version]'22.18.0') { throw 'Node 22.18+ required' }
 $settings=Get-Content -LiteralPath "$private\settings.json" -Raw | ConvertFrom-Json

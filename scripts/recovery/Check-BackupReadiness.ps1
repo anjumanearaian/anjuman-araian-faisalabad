@@ -1,6 +1,6 @@
 # AEA-BK-03 / GOV-01/05/09/10/11/12: read-only local readiness, never outputs secrets.
 [CmdletBinding()]
-param([string]$RecoveryHome = (Join-Path $HOME '.aea-recovery'))
+param([string]$RecoveryHome = 'E:\Anjuman-Recovery')
 $ErrorActionPreference='Stop'
 $settingsFile=Join-Path $RecoveryHome 'settings.json'
 $settingsPresent=Test-Path -LiteralPath $settingsFile -PathType Leaf
@@ -57,8 +57,8 @@ $pg=[bool](Get-Command pg_dump.exe -CommandType Application -ErrorAction Silentl
     (Test-Path -LiteralPath (Join-Path $env:ProgramFiles 'PostgreSQL\18\bin\pg_dump.exe'))
 [pscustomobject]@{
   Status='READINESS_ONLY_NOT_BACKUP_CERTIFICATION'
-  SettingsPresent=$settingsPresent; SettingsDestinationValid=$configValid
-  DestinationDrive=$drive; DestinationDrivePresent=$drivePresent; DestinationFolderPresent=$targetExists
+  RecoveryHomeOnApprovedE=($RecoveryHome -ieq 'E:\Anjuman-Recovery'); SettingsPresent=$settingsPresent; SettingsDestinationValid=$configValid
+  DestinationMatchesApprovedE=($target -ieq 'E:\Anjuman-Backup'); DestinationDrive=$drive; DestinationDrivePresent=$drivePresent; DestinationFolderPresent=$targetExists
   DestinationMarkerValid=$markerValid; DestinationEncryption=$targetProtection; SystemDriveEncryption=$systemProtection
   KeyRecipientConfigured=$recipientConfigured; BackupServiceNameConfigured=$pgServiceReady; MetadataModeConfigured=$metadataConfigured
   KitPresent=(Test-Path -LiteralPath (Join-Path $RecoveryHome 'kit\backup.mjs') -PathType Leaf)

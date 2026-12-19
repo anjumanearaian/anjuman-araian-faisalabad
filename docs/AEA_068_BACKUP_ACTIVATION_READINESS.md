@@ -15,3 +15,7 @@ GOV-01/05/09/10/11/12. **BLOCKED for production activation**. This change adds a
 2. Under an approved quiet window and credential setup, create and verify a protected current archive using the reviewed local kit; test restoration in isolation and maintain a separate recovery inventory for excluded settings and assets. No production restoration.
 3. Review role denials, local fixed protocol confirmation/cancel, archive and receipt, schedule and mobile fallback. Obtain independent security review and explicit release approval.
 4. Only then set the build flag for Production and redeploy the reviewed revision. Verify real behavior as Super Admin and denied roles. Roll back by disabling flag and redeploying, not by deleting backup data.
+
+
+## E-drive relocation candidate (2026-12-20)
+Custodian screenshot confirmed Disk 0 partitions C: and E:. Move the private Windows workspace, staging, npm cache and approved libpq configuration to E:\Anjuman-Recovery and retain E:\Anjuman-Backup as the archive destination. This does not move Windows, installed tool binaries, Task Scheduler or protocol registry; reinstall and re-register those after Windows replacement. No deletion or credential movement by this change. Verify private ACLs, actual signed-in task permissions, approved credential paths, free space, separate offline copy, first full archive and an independent isolated restore before activation; same physical disk remains a risk. All existing migration and release gates remain.

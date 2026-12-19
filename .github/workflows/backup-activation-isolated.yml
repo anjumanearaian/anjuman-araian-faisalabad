@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - 'scripts/recovery/managed-scope-review.sql'
-      - 'scripts/recovery/Check-BackupReadiness.ps1'
+      - 'scripts/recovery/**'
       - 'tests/backup-managed-scope-isolated.sql'
       - '.github/workflows/backup-activation-isolated.yml'
 permissions:
@@ -64,3 +64,27 @@ jobs:
           $bad=& $script -RecoveryHome $fixture | ConvertFrom-Json
           if ($bad.DestinationMarkerValid) {throw 'Bad marker accepted'}
           Write-Host 'PASS: Windows readiness redaction and fail-closed destination checks'
+
+      - name: Parse reviewed Windows entrypoints without executing them
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Get-ChildItem -LiteralPath 'scripts\recovery' -Filter '*.ps1' | ForEach-Object {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) {throw ('PowerShell syntax errors in '+$_.Name)}
+          }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: E-only path regression (no production settings or access)
+        shell: bash
+        run: |
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict';
+          import {recoveryHome,verifyWindowsDestination,windowsArchive,windowsHome} from './scripts/recovery/location.mjs';
+          assert.equal(recoveryHome('win32','C:\\Users\\fixture'),windowsHome);
+          assert.equal(windowsHome,'E:\\Anjuman-Recovery');
+          verifyWindowsDestination(windowsArchive);
+          for(const path of ['C:\\Anjuman-Backup','E:\\Other',undefined]) assert.throws(()=>verifyWindowsDestination(path));
+          NODE

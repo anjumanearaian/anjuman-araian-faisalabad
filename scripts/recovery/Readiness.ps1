@@ -33,7 +33,7 @@ foreach ($cmd in 'node.exe','npm.cmd','git.exe','tar.exe','psql.exe','pg_dump.ex
   else {Write-Host "MISSING $cmd"; $missing++}
 }
 if ((Get-TimeZone).Id -ne 'Pakistan Standard Time') { Write-Host 'CHECK: Windows time zone'; $missing++ }
-if (!(Test-Path -LiteralPath "$HOME\.aea-recovery\settings.json")) { Write-Host 'MISSING private settings. Do not share credentials.'; $missing++ }
+if (!(Test-Path -LiteralPath "E:\Anjuman-Recovery\settings.json")) { Write-Host 'MISSING private settings. Do not share credentials.'; $missing++ }
 if (!(Test-Path -LiteralPath 'E:\Anjuman-Backup\AEA-DESTINATION.txt')) { Write-Host 'MISSING approved destination marker'; $missing++ }
 if (Get-ScheduledTask -TaskName 'AEA-Weekly-Backup' -ErrorAction SilentlyContinue) {
   Write-Host 'Task registered. Verify its most recent receipt separately.'
