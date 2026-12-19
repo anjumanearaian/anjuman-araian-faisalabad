@@ -75,3 +75,27 @@ assert.match(recovery,/AEA-068-HISTORICAL-RECOVERY-03/);
 assert.match(recovery,/\["pending","rejected","deceased"\]\.includes\(current.status\)/);
 assert.match(ui,/\["pending","rejected","deceased"\]\.includes\(m.status\)/);
 console.log("Pending reactivation source contract passed; earlier approved and recorded evidence still required.");
+
+
+// Ordinary rejected application retry is a distinct, non-financial transition.
+const retry=routes.split('router.post("/:id/resubmit",')[1].split('export default router;')[0];
+assert.match(retry,/requireMember/);
+assert.match(retry,/member.authUserId!==user.id/);
+assert.match(retry,/member.id!==user.id/);
+assert.match(retry,/historical\?\.exists \|\| member.paymentStatus==="recorded"/);
+assert.match(retry,/payments.length!==1/);
+assert.match(retry,/payment.financeTransactionId \|\| payment.cashBookNo/);
+assert.match(retry,/FOR UPDATE/);
+assert.match(retry,/isolationLevel:"Serializable"/);
+assert.match(retry,/resubmitted_for_review/);
+assert.match(retry,/UPDATE "PaymentSubmission" SET status='pending'/);
+assert.match(retry,/status:"pending",paymentStatus:resultingPayment/);
+assert.doesNotMatch(retry,/\.member\.create\(|\.financeTransaction\.create\(|INSERT INTO "PaymentSubmission"\s*\(/);
+assert.match(retry,/This is not approval or a new payment/);
+const portal=read("src/app/pages/MemberPortalPage.tsx");
+assert.match(portal,/Resubmit for Review/);
+assert.match(portal,/\/resubmit/);
+assert.match(portal,/Your original member number/);
+assert.match(ui,/Resubmit for Review/);
+assert.match(routes,/MEMBER_PAYMENT_NOT_IN_QUEUE/);
+console.log("Ordinary resubmission source contracts passed; API transaction acceptance still required.");
