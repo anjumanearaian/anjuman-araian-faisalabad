@@ -930,7 +930,7 @@ router.post("/historical-payment-register/record", requireSuperAdmin, async (req
 });
 
 // GOV-02/05/09/11: scope friendly failures to member writes, without exposing member data.
-function memberWriteFailure(res: Response, err: any, action: "HISTORICAL_RECORD_FAILED" | "MEMBER_UPDATE_FAILED") {
+function memberWriteFailure(res: Response, err: any, action: "HISTORICAL_RECORD_FAILED" | "MEMBER_UPDATE_FAILED" | "HISTORICAL_REACTIVATION_FAILED") {
   const cleanCode = (value: unknown) => typeof value === "string" && /^[A-Z0-9]{4,6}$/.test(value) ? value : null;
   const code = cleanCode(err?.code);
   const dbCode = cleanCode(err?.meta?.code);
