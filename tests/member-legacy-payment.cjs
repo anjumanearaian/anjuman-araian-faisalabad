@@ -68,3 +68,10 @@ assert.match(recoverySql,/event.xmin = pg_current_xact_id\(\)::xid/);
 assert.match(recoverySql,/p\."financeTransactionId" IS NOT NULL/);
 assert.match(recoverySql,/NEW\."approvedAt" = \(history\."beforeData"->>'approvedAt'\)::timestamp/);
 console.log("Historical reactivation source contract passed; disposable database and API/UI QA required.");
+
+const pendingRecoverySql=read("backend/prisma/migrations/20261220103000_pending_historical_reactivation/migration.sql");
+assert.match(pendingRecoverySql,/OLD.status IN \('pending','rejected','deceased'\)/);
+assert.match(recovery,/AEA-068-HISTORICAL-RECOVERY-03/);
+assert.match(recovery,/\["pending","rejected","deceased"\]\.includes\(current.status\)/);
+assert.match(ui,/\["pending","rejected","deceased"\]\.includes\(m.status\)/);
+console.log("Pending reactivation source contract passed; earlier approved and recorded evidence still required.");
