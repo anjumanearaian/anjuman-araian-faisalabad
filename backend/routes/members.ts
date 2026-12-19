@@ -1032,6 +1032,8 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus;
       else if (!["super_admin", "admin"].includes(user.role)) return void res.status(403).json({ error: "Finance review required" });
       else if (updates.paymentStatus === "recorded") return void res.status(409).json({ error: "Use the authorized Recorded historical payment action." });
+      // GOV-04/14: routine profile edits must not undo a historical payment classification.
+      else if (current.paymentStatus === "recorded") return void res.status(409).json({ error: "Historical payment is already Recorded. Use the designated historical correction workflow; no profile changes were saved." });
     }
     if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
     if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
@@ -1046,6 +1048,10 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
 
     const who = adminLike ? await adminActor(req) : null;
     const updated = await prisma.$transaction(async (tx) => {
+      if (Object.prototype.hasOwnProperty.call(updates, "paymentStatus")) {
+        const [locked] = await tx.$queryRaw<Array<{ paymentStatus: string; isArchived: boolean }>>`SELECT "paymentStatus","isArchived" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
+        if (!locked || locked.isArchived || locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded") throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
+      }
       const record = await tx.member.update({
         where: { id }, data: updates,
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
@@ -1083,6 +1089,9 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     }
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
+    if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
+    if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
+    if (/Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Use the authorized historical payment action. No changes were saved." });
     if (err.message === "CHILD_REMOVAL_REQUIRES_REVIEW") return void res.status(409).json({ error: "Removing family records requires review." });
     if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
     if (err.code === "P2002") return void res.status(409).json({ error: "A member identity value is already in use. Review the record." });
