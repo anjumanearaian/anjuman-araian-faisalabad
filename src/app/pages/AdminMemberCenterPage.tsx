@@ -16,6 +16,7 @@ import {
   restoreMember,
   updateMember,
   recordHistoricalMembershipPayment,
+  reactivateHistoricalMember,
   fetchHistoricalPaymentRegister,
   confirmHistoricalReceipt,
   downloadHistoricalReceipt,
@@ -317,6 +318,27 @@ export function AdminMemberCenterPage() {
     catch (e: any) { setError(e?.message || "Approval failed."); }
   };
 
+  const reactivateLegacy = async (m: Member) => {
+    if (!isSuperAdmin || saving) return;
+    setError(""); setMessage("");
+    const reference = prompt("Enter the verified original receipt/register reference for this previously paid membership. Do not use a new payment reference.");
+    if (!reference) return;
+    if (reference.trim().length < 5) { setError("A verified historical reference is required."); return; }
+    const reason = prompt("Reason the previous membership status was incorrect (required).");
+    if (!reason) return;
+    if (reason.trim().length < 10) { setError("Enter a clear administrative correction reason."); return; }
+    if (!confirm(`Restore the original membership ${m.memberNo} as Approved / Recorded? Confirm the old payment and membership evidence were reviewed. No new revenue or receipt will be created.`)) return;
+    setSaving(true);
+    try {
+      await reactivateHistoricalMember(m.id, m.updatedAt, reference.trim(), reason.trim());
+      const rows = await loadMembers(true);
+      const restored = rows?.find(row => row.id===m.id);
+      if (!restored || restored.status!=="approved" || restored.paymentStatus!=="recorded") { setError("Reactivation could not be confirmed in the registry. Refresh before retrying."); return; }
+      setMessage("Original membership restored as Approved / Recorded. Card: "+memberCardReadiness(restored)+". No new receipt or revenue was created.");
+    } catch (e:any) { setError(e?.message || "Historical reactivation failed."); }
+    finally { setSaving(false); }
+  };
+
   const reject = async (m: Member) => {
     const reason = prompt(`Reason for rejecting ${m.fullName}:`, m.rejectionReason || "");
     if (reason === null) return;
@@ -411,7 +433,7 @@ export function AdminMemberCenterPage() {
             <td style={tdStyle}><strong style={{ color: GREEN, fontSize: 11 }}>{membershipTypeLabel(m.membershipType)}</strong>{annualExpiryDate(m) && <><br /><span style={{ fontSize: 10, color: annualExpiryState(m) === "expired" ? "#b91c1c" : annualExpiryState(m) === "expiring" ? "#9a6700" : "#777" }}>Expiry: {annualExpiryDate(m)!.toLocaleDateString("en-GB")} · {annualExpiryState(m) === "expired" ? "Renewal due" : annualExpiryState(m) === "expiring" ? "Expiring soon" : "Active"}</span></>}</td>
             <td style={tdStyle}><select disabled={role === "welfare_manager"} value={m.paymentStatus || "pending"} onChange={(e) => void quickUpdate(m, { paymentStatus: e.target.value })} style={{ ...miniSelect, minWidth: 100 }}>{["pending","submitted","received","verified","recorded","rejected"].map((x) => <option key={x} value={x}>{x}</option>)}</select></td>
             <td style={tdStyle}><label style={checkLabel}><input type="checkbox" checked={Boolean(m.showOnPortal)} onChange={(e) => void quickUpdate(m, { showOnPortal: e.target.checked })} /> Portal</label><label style={checkLabel}><input type="checkbox" checked={Boolean(m.showOnWeb)} onChange={(e) => void quickUpdate(m, { showOnWeb: e.target.checked })} /> Web</label></td>
-            <td style={tdStyle}><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><button onClick={() => startEdit(m)} style={tinyButton}>Edit / Documents</button>{m.status !== "approved" && <button onClick={() => void approve(m)} style={{ ...tinyButton, color: "#166534", borderColor: "#86efac" }}>Approve</button>}{m.status !== "rejected" && <button onClick={() => void reject(m)} style={{ ...tinyButton, color: "#b91c1c", borderColor: "#fecaca" }}>Reject</button>}<button onClick={() => void toggleSuspend(m)} style={tinyButton}>{m.status === "suspended" ? "Reactivate" : "Suspend"}</button><button onClick={() => void printMemberFormV2(m)} style={tinyButton}><Printer size={12} /> A4 Form</button><button onClick={() => shareWhatsApp(m)} style={tinyButton}><MessageCircle size={12} /> WhatsApp</button>{isSuperAdmin&&<button onClick={() => void openAudit(m)} style={tinyButton}><History size={12}/> Audit</button>}{isSuperAdmin?<button onClick={() => void archiveMember(m)} style={{ ...tinyButton, color: "#9b2c2c", borderColor: "#e7b8b8" }}><Archive size={12} /> Archive</button>:<span style={{...tinyButton,cursor:"default",color:"#777",background:"#f6f6f6"}}><Lock size={11}/> Locked</span>}</div></td>
+            <td style={tdStyle}><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><button onClick={() => startEdit(m)} style={tinyButton}>Edit / Documents</button>{isSuperAdmin && ["rejected","deceased"].includes(m.status) && ["pending","submitted"].includes(m.paymentStatus || "") && <button type="button" disabled={saving} onClick={() => void reactivateLegacy(m)} style={tinyButton}><RotateCcw size={12}/> Historical Reactivation</button>}{m.status !== "approved" && <button onClick={() => void approve(m)} style={{ ...tinyButton, color: "#166534", borderColor: "#86efac" }}>Approve</button>}{m.status !== "rejected" && <button onClick={() => void reject(m)} style={{ ...tinyButton, color: "#b91c1c", borderColor: "#fecaca" }}>Reject</button>}<button onClick={() => void toggleSuspend(m)} style={tinyButton}>{m.status === "suspended" ? "Reactivate" : "Suspend"}</button><button onClick={() => void printMemberFormV2(m)} style={tinyButton}><Printer size={12} /> A4 Form</button><button onClick={() => shareWhatsApp(m)} style={tinyButton}><MessageCircle size={12} /> WhatsApp</button>{isSuperAdmin&&<button onClick={() => void openAudit(m)} style={tinyButton}><History size={12}/> Audit</button>}{isSuperAdmin?<button onClick={() => void archiveMember(m)} style={{ ...tinyButton, color: "#9b2c2c", borderColor: "#e7b8b8" }}><Archive size={12} /> Archive</button>:<span style={{...tinyButton,cursor:"default",color:"#777",background:"#f6f6f6"}}><Lock size={11}/> Locked</span>}</div></td>
           </tr>)}</tbody></table>{!loading && filtered.length === 0 && <div style={{ padding: 40, textAlign: "center", color: "#999" }}>No members match this search/filter.</div>}{loading && <div style={{ padding: 40, textAlign: "center", color: "#777" }}>Loading member registry...</div>}</div>
         </section>
         <section style={{ ...panelStyle, marginTop: 20 }}><div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}><Crown size={18} color={GOLD} /><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 19 }}>Governance & Role Assignments</h2></div><p style={{ color: "#777", fontSize: 12, margin: "0 0 14px", lineHeight: 1.65 }}>Cabinet, committee, zone and special-purpose assignments are managed in one Governance & Operations Center. Every role links to this same approved Member ID, so no duplicate person record is created.</p><Link to="/admin/operations" style={{ ...primaryButton, textDecoration: "none", width: "fit-content" }}><UserCog size={14} /> Open Governance & Operations</Link></section>
