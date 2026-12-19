@@ -44,12 +44,43 @@ function requireRoles(allowedRoles: string[], errorMessage: string) {
   };
 }
 
-export const requireAdmin = requireRoles(["admin", "super_admin"], "Admin access required");
-export const requireContentAdmin = requireRoles(["admin", "super_admin", "content_manager"], "Content manager access required");
-export const requireWelfareAdmin = requireRoles(["admin", "super_admin", "welfare_manager"], "Welfare manager access required");
-export const requireMatrimonialAdmin = requireRoles(["admin", "super_admin", "welfare_manager", "matrimonial_manager"], "Matrimonial manager access required");
-export const requireSuperAdmin = requireRoles(["super_admin"], "Super Admin access required");
-export const requireFinanceAdmin = requireRoles(["admin", "super_admin", "finance_secretary", "assistant_finance_secretary"], "Finance access required");
+// GOV-03/09: this is the existing fixed role policy; the authority chart reports
+// the very same role lists consumed by the server guards, not invented UI permissions.
+export const ADMIN_ROLE_OPTIONS = ["super_admin", "admin", "content_manager", "welfare_manager", "matrimonial_manager", "finance_secretary", "assistant_finance_secretary"] as const;
+const ROLE_GATES = {
+  admin: ["admin", "super_admin"],
+  content: ["admin", "super_admin", "content_manager"],
+  welfare: ["admin", "super_admin", "welfare_manager"],
+  matrimonial: ["admin", "super_admin", "welfare_manager", "matrimonial_manager"],
+  superAdmin: ["super_admin"],
+  finance: ["admin", "super_admin", "finance_secretary", "assistant_finance_secretary"],
+};
+export const requireAdmin = requireRoles(ROLE_GATES.admin, "Admin access required");
+export const requireContentAdmin = requireRoles(ROLE_GATES.content, "Content manager access required");
+export const requireWelfareAdmin = requireRoles(ROLE_GATES.welfare, "Welfare manager access required");
+export const requireMatrimonialAdmin = requireRoles(ROLE_GATES.matrimonial, "Matrimonial manager access required");
+export const requireSuperAdmin = requireRoles(ROLE_GATES.superAdmin, "Super Admin access required");
+export const requireFinanceAdmin = requireRoles(ROLE_GATES.finance, "Finance access required");
+
+export function adminAuthorityOverview() {
+  const row = (action: string, gate: keyof typeof ROLE_GATES, conditions: string) =>
+    ({ action, roles: [...ROLE_GATES[gate]], conditions });
+  return {
+    roles: [...ADMIN_ROLE_OPTIONS],
+    rows: [
+      row("Membership approval / correction; saved forms and business review", "welfare", "Additional record, payment and privacy checks apply."),
+      row("Confirm evidenced historical Pending membership payment", "admin", "No online conflict or new ledger receipt."),
+      row("Correct orphan Submitted historical membership payment", "superAdmin", "Individual review, actual historic payment, database migration and audit required."),
+      row("Member archive / restore, historical batch and audit", "superAdmin", "Reversible archive only; batch remains Pending-only."),
+      row("Content / media create, edit and remove", "content", "Module validation applies."),
+      row("Matrimonial case review and office processing", "matrimonial", "Identity, consent, fee and case policies apply."),
+      row("Finance records and payment review", "finance", "Finance evidence and segregation controls still apply."),
+      row("Finance void / restore and protected correction", "superAdmin", "Preserve receipts and immutable history."),
+      row("Governance, leadership, office messages and overseas administration", "admin", "Organizational designations are not account grants."),
+      row("Manage admin accounts and access roles", "superAdmin", "Last Super Admin cannot be demoted."),
+    ],
+  };
+}
 
 // Any signed-in applicant/member token. Ownership checks remain the
 // responsibility of the route that consumes this middleware.

@@ -1,5 +1,6 @@
 import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
+import { AdminAuthorityOverview } from "../components/admin/AdminAuthorityOverview";
 import { MatrimonialFeePolicy } from "../components/admin/MatrimonialFeePolicy";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
@@ -818,9 +819,11 @@ return (
             ? all.filter(([t]) => t === "dashboard" || t === "news" || t === "media")
             : role === "welfare_manager"
               ? all.filter(([t]) => t === "dashboard" || t === "members" || t === "forms" || t === "businesses" || t === "matrimonial")
-              : all;
+              : role === "matrimonial_manager"
+                ? all.filter(([t]) => t === "dashboard" || t === "matrimonial")
+                : all;
 
-          return allowed.map(([t, label, icon]) => (
+          return allowed.filter(([t]) => t !== "admins" || role === "super_admin").map(([t, label, icon]) => (
             <button 
               key={t} 
               onClick={() => {
@@ -2109,7 +2112,7 @@ return (
       {tab === "media" && <MediaTab />}
       {tab === "leadership" && <LeadershipTab />}
       {tab === "analytics" && <AnalyticsTab />}
-      {tab === "admins" && <AdminsTab />}
+      {tab === "admins" && (role === "super_admin" ? <AdminsTab /> : <p role="alert">Super Admin access is required to manage admin accounts.</p>)}
 
       {tab === "messages" && (
         <div>
@@ -3546,7 +3549,8 @@ function AdminsTab() {
         headers: { "Authorization": `Bearer ${sessionStorage.getItem("araian_admin_token")}` }
       });
       if (res.ok) setAdmins(await res.json());
-    } catch (e) { } finally { setLoading(false); }
+      else { setAdmins([]); setError("Admin account list could not be authorized or loaded."); }
+    } catch { setAdmins([]); setError("Admin account list could not be loaded."); } finally { setLoading(false); }
   };
 
   useEffect(() => { fetchAdmins(); }, []);
@@ -3554,7 +3558,7 @@ function AdminsTab() {
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault(); setError("");
     if (!newAdmin.username.includes("@")) { setError("Enter a valid email/username"); return; }
-    if (newAdmin.password.length < 8) { setError("Password must be at least 8 characters"); return; }
+    if (newAdmin.password.length < 12 || newAdmin.password.length > 128) { setError("Password must be 12 to 128 characters"); return; }
     try {
       const res = await fetch("/api/auth/admin", {
         method: "POST",
@@ -3568,6 +3572,9 @@ function AdminsTab() {
   };
 
   const handleRoleChange = async (id: string, role: string) => {
+    const current = admins.find(a => a.id === id);
+    if (!current || current.role === role) return;
+    if (!confirm("Change this account's server access role from " + current.role + " to " + role + "? The account may need to sign in again.")) return;
     setError("");
     try {
       const res = await fetch(`/api/auth/admin/${id}/role`, {
@@ -3583,7 +3590,7 @@ function AdminsTab() {
 
   const handleReset = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword.length < 8) { setError("Password must be at least 8 characters"); return; }
+    if (newPassword.length < 12 || newPassword.length > 128) { setError("Password must be 12 to 128 characters"); return; }
     try {
       const res = await fetch("/api/auth/admin/reset-password", {
         method: "PUT",
@@ -3611,7 +3618,8 @@ function AdminsTab() {
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 24 }}><div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, margin: 0 }}>Admin Users</h2><p style={{ color: "#777", fontSize: 12, margin: "5px 0 0" }}>Create limited-access operational accounts without sharing the Super Admin login.</p></div><button onClick={() => { setError(""); setShowCreate(true); }} style={actionBtn(GREEN)}><Plus size={14} /> Add Admin User</button></div>
-      {error && !resetId && !showCreate && <div style={{ background: "#fee2e2", color: "#b91c1c", padding: "10px 12px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{error}</div>}
+      <AdminAuthorityOverview />
+      {error && !resetId && !showCreate && <div role="alert" style={{ background: "#fee2e2", color: "#b91c1c", padding: "10px 12px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{error}</div>}
       <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
           <thead>
@@ -3627,7 +3635,7 @@ function AdminsTab() {
                 <td style={{ padding: "14px 16px", color: GREEN, fontWeight: 600, fontSize: 14 }}>{a.username}</td>
                 <td style={{ padding: "14px 16px" }}>
                   <select value={a.role} onChange={(e) => void handleRoleChange(a.id, e.target.value)} style={{ border: "1px solid #d9e3dc", borderRadius: 7, padding: "6px 8px", color: GREEN, background: "#f8fbf9", fontSize: 11, fontWeight: 700, textTransform: "capitalize" }}>
-                    <option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="content_manager">Content Manager</option><option value="welfare_manager">Welfare Manager</option><option value="finance_secretary">Finance Secretary</option><option value="assistant_finance_secretary">Assistant Finance Secretary</option>
+                    <option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="content_manager">Content Manager</option><option value="welfare_manager">Welfare Manager</option><option value="matrimonial_manager">Matrimonial Manager</option><option value="finance_secretary">Finance Secretary</option><option value="assistant_finance_secretary">Assistant Finance Secretary</option>
                   </select>
                 </td>
                 <td style={{ padding: "14px 16px" }}>
@@ -3645,7 +3653,7 @@ function AdminsTab() {
         <FormModal title="Add Admin User" onClose={() => { setShowCreate(false); setError(""); }} onSubmit={handleCreateAdmin as any} err={error}>
           <FormField label="Email / Username" type="text" value={newAdmin.username} onChange={(v) => setNewAdmin({ ...newAdmin, username: v })} />
           <FormField label="Temporary Password" type="password" value={newAdmin.password} onChange={(v) => setNewAdmin({ ...newAdmin, password: v })} />
-          <div style={{ marginBottom: 16 }}><label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#555", marginBottom: 6 }}>Access Role</label><select value={newAdmin.role} onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value })} style={{ width: "100%", border: "1px solid #ddd", borderRadius: 7, padding: "10px 12px", background: "white" }}><option value="admin">Admin</option><option value="content_manager">Content Manager</option><option value="welfare_manager">Welfare Manager</option><option value="finance_secretary">Finance Secretary</option><option value="assistant_finance_secretary">Assistant Finance Secretary</option><option value="super_admin">Super Admin</option></select></div>
+          <div style={{ marginBottom: 16 }}><label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#555", marginBottom: 6 }}>Access Role</label><select value={newAdmin.role} onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value })} style={{ width: "100%", border: "1px solid #ddd", borderRadius: 7, padding: "10px 12px", background: "white" }}><option value="admin">Admin</option><option value="content_manager">Content Manager</option><option value="welfare_manager">Welfare Manager</option><option value="matrimonial_manager">Matrimonial Manager</option><option value="finance_secretary">Finance Secretary</option><option value="assistant_finance_secretary">Assistant Finance Secretary</option><option value="super_admin">Super Admin</option></select></div>
         </FormModal>
       )}
 

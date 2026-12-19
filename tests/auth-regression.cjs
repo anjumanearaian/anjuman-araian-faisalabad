@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const esbuild = require('esbuild');
 const express = require('express');
 const jwt = require('jsonwebtoken');
-let records = [], configured = true, deliveryFails = false, deliveredCode = '', id = 0;
+let records = [], configured = true, deliveryFails = false, accountFails = false, deliveredCode = '', id = 0;
 const db = {
   $executeRaw: async () => 1,
   emailOtp: {
@@ -13,14 +13,14 @@ const db = {
     updateMany: async ({where, data}) => {records.filter(r => r.email === where.email && !r.consumedAt).forEach(r => Object.assign(r, data)); return {count: 1};},
     update: async ({where, data}) => {const r = records.find(r => r.id === where.id); const {attempts, ...rest} = data; Object.assign(r, rest); if(attempts) r.attempts += attempts.increment; return r;},
   },
-  authUser: {upsert: async ({where}) => ({id: 'applicant-test', email: where.email, name: null})},
+  authUser: {upsert: async ({where}) => { if (accountFails) throw Error('Synthetic account write failure'); return {id: 'applicant-test', email: where.email, name: null}; }},
   member: {
     findUnique: async () => null,
     findFirst: async () => null,
     update: async ({where, data}) => ({id: where.id, ...data}),
   },
 };
-db.$transaction = async fn => fn(db);
+db.$transaction = async fn => { const before=records.map(r=>({...r})); try {return await fn(db);} catch(e){records=before;throw e;} };
 global.__authDb = db;
 global.__authMail = {
   emailConfigured: () => configured,
@@ -107,6 +107,10 @@ async function verifiedMetadataRegression(){
     await request('expired@example.com'); records.at(-1).expiresAt = new Date(0); check((await verify('expired@example.com',deliveredCode)).status,400);
     await request('attempts@example.com'); for(let i=0;i<5;i++) await verify('attempts@example.com','000000'); check((await verify('attempts@example.com',deliveredCode)).status,400);
     await request('resend@example.com'); const oldCode = deliveredCode; records.at(-1).createdAt = new Date(Date.now()-61000); await request('resend@example.com'); check(records.at(-2).consumedAt instanceof Date,true); check((await verify('resend@example.com',deliveredCode)).status,200);
+    await request('retry@example.com'); const retryCode=deliveredCode;
+    accountFails=true; check((await verify('retry@example.com',retryCode)).status,500);
+    check(records.at(-1).consumedAt,null); check(records.at(-1).attempts,0);
+    accountFails=false; check((await verify('retry@example.com',retryCode)).status,200);
     deliveryFails = true; check((await request('failed@example.com')).status,502); check(records.at(-1).consumedAt instanceof Date,true);
     check((await post('google',{credential:'invalid'})).status,503);
     console.log(`PASS: ${passed} auth assertions (mock DB/SMTP; real HTTP, hashing and JWT).`);

@@ -21,7 +21,7 @@ import matrimonialRouter from "./routes/matrimonial";
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
 import { loginLimiter, apiLimiter, uploadLimiter } from "./middleware/rateLimiter";
-import { requireSuperAdmin, requireAdmin, requireMember } from "./middleware/auth";
+import { requireSuperAdmin, requireAdmin, requireMember, ADMIN_ROLE_OPTIONS, adminAuthorityOverview } from "./middleware/auth";
 
 
 const app = express();
@@ -245,7 +245,11 @@ app.post("/api/auth/admin/login", loginLimiter, async (req: Request, res: Respon
   }
 });
 
-const ADMIN_ROLE_OPTIONS = ["super_admin", "admin", "content_manager", "welfare_manager", "matrimonial_manager", "finance_secretary", "assistant_finance_secretary"] as const;
+// Report current server gate policy; never grants permissions by displaying a chart.
+app.get("/api/auth/admin/authority-matrix", requireSuperAdmin, (_req, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
+  res.json(adminAuthorityOverview());
+});
 
 // ─── Create Admin User (Super Admin Only) ─────────────────────────────────────
 app.post("/api/auth/admin", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
