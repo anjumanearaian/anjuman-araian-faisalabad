@@ -1168,6 +1168,40 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
   }
 });
 
+// DELETE is deliberately implemented as a reversible archive. Physical deletion
+// is also blocked by a database trigger as a second line of protection.
+router.delete("/:id", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id);
+    const reason = String(req.body?.reason || req.query.reason || "Archived by Super Admin").trim();
+    if (reason.length < 3) return void res.status(400).json({ error: "An archive reason is required." });
+    const state = await archiveState(id);
+    if (!state) return void res.status(404).json({ error: "Member not found" });
+    if (state.isArchived) return void res.json({ success: true, message: "Member is already archived." });
+    const who = await adminActor(req);
+    await prisma.$executeRaw`UPDATE "Member" SET "isArchived" = true, "archivedAt" = CURRENT_TIMESTAMP, "archivedByAdminId" = ${who.id}, "archivedByName" = ${who.name}, "archiveReason" = ${reason}, "showOnWeb" = false, "showOnPortal" = false WHERE "id" = ${id}`;
+    await appendMemberAudit(id, "archived_by_super_admin", who, reason);
+    res.json({ success: true, message: "Member archived. The record, files and audit history remain preserved and can be restored by Super Admin." });
+  } catch (err) { next(err); }
+});
+
+router.get("/me", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return void res.status(401).json({ error: "No token provided" });
+    const decoded = jwt.verify(authHeader.split(" ")[1], getJwtSecret()) as any;
+    const where = decoded.role === "applicant" ? { OR: [{ authUserId: decoded.id }, { email: { equals: decoded.email, mode: "insensitive" as const } }] } : { id: decoded.id };
+    const member = await prisma.member.findFirst({ where, include: { familyInfo: true, children: { orderBy: { createdAt: "asc" } }, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } } });
+    if (!member) return void res.status(404).json({ error: "No submitted membership profile yet" });
+    if ((await archiveState(member.id))?.isArchived) return void res.status(404).json({ error: "This membership record is archived." });
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ ...stripPassword(member), missingMembershipFields: missingMembershipFields(member), family: member.familyInfo, additionalPhotos: parsePhotos(member.additionalPhotos) });
+  } catch (err: any) {
+    if (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError") return void res.status(401).json({ error: "Invalid or expired token" });
+    next(err);
+  }
+});
+
 // GOV-03/04/09/14: explicit ordinary application resubmission; never approve a fee.
 router.post("/:id/resubmit", requireMember, async (req: Request, res: Response) => {
   res.set("Cache-Control","private, no-store");
@@ -1219,38 +1253,5 @@ router.post("/:id/resubmit", requireMember, async (req: Request, res: Response) 
   }
 });
 
-// DELETE is deliberately implemented as a reversible archive. Physical deletion
-// is also blocked by a database trigger as a second line of protection.
-router.delete("/:id", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = String(req.params.id);
-    const reason = String(req.body?.reason || req.query.reason || "Archived by Super Admin").trim();
-    if (reason.length < 3) return void res.status(400).json({ error: "An archive reason is required." });
-    const state = await archiveState(id);
-    if (!state) return void res.status(404).json({ error: "Member not found" });
-    if (state.isArchived) return void res.json({ success: true, message: "Member is already archived." });
-    const who = await adminActor(req);
-    await prisma.$executeRaw`UPDATE "Member" SET "isArchived" = true, "archivedAt" = CURRENT_TIMESTAMP, "archivedByAdminId" = ${who.id}, "archivedByName" = ${who.name}, "archiveReason" = ${reason}, "showOnWeb" = false, "showOnPortal" = false WHERE "id" = ${id}`;
-    await appendMemberAudit(id, "archived_by_super_admin", who, reason);
-    res.json({ success: true, message: "Member archived. The record, files and audit history remain preserved and can be restored by Super Admin." });
-  } catch (err) { next(err); }
-});
-
-router.get("/me", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return void res.status(401).json({ error: "No token provided" });
-    const decoded = jwt.verify(authHeader.split(" ")[1], getJwtSecret()) as any;
-    const where = decoded.role === "applicant" ? { OR: [{ authUserId: decoded.id }, { email: { equals: decoded.email, mode: "insensitive" as const } }] } : { id: decoded.id };
-    const member = await prisma.member.findFirst({ where, include: { familyInfo: true, children: { orderBy: { createdAt: "asc" } }, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } } });
-    if (!member) return void res.status(404).json({ error: "No submitted membership profile yet" });
-    if ((await archiveState(member.id))?.isArchived) return void res.status(404).json({ error: "This membership record is archived." });
-    res.setHeader("Cache-Control", "private, no-store");
-    res.json({ ...stripPassword(member), missingMembershipFields: missingMembershipFields(member), family: member.familyInfo, additionalPhotos: parsePhotos(member.additionalPhotos) });
-  } catch (err: any) {
-    if (err.name === "JsonWebTokenError" || err.name === "TokenExpiredError") return void res.status(401).json({ error: "Invalid or expired token" });
-    next(err);
-  }
-});
 
 export default router;
