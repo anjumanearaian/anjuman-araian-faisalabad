@@ -1,0 +1,35 @@
+name: Backup activation isolated permission test
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/recovery/managed-scope-review.sql'
+      - 'tests/backup-managed-scope-isolated.sql'
+      - '.github/workflows/backup-activation-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  managed-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Rehearse reviewed count-only gate on synthetic managed tables
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/backup-managed-scope-isolated.sql
