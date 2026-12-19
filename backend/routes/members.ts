@@ -1163,6 +1163,57 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
   }
 });
 
+// GOV-03/04/09/14: explicit ordinary application resubmission; never approve a fee.
+router.post("/:id/resubmit", requireMember, async (req: Request, res: Response) => {
+  res.set("Cache-Control","private, no-store");
+  const input = z.object({reason:z.string().trim().min(10).max(500),expectedUpdatedAt:z.string().datetime()}).strict().safeParse(req.body);
+  if (!input.success) return void res.status(400).json({error:"Enter what was corrected and refresh the original application before resubmitting."});
+  const id=String(req.params.id);
+  const user=(req as any).user;
+  if (!["applicant","member","super_admin"].includes(user.role)) return void res.status(403).json({error:"Access denied."});
+  try {
+    const admin=user.role==="super_admin" ? await adminActor(req) : null;
+    const result=await prisma.$transaction(async tx=>{
+      const [member]=await tx.$queryRaw<Array<{id:string;authUserId:string|null;email:string;fullName:string;memberNo:string;status:string;paymentStatus:string;paymentProofUrl:string|null;isArchived:boolean;updatedAt:Date}>>`SELECT id,"authUserId",email,"fullName","memberNo",status,"paymentStatus","paymentProofUrl","isArchived","updatedAt" FROM "Member" WHERE id=${id} FOR UPDATE`;
+      if(!member || member.isArchived || (user.role==="applicant" && member.authUserId!==user.id) || (user.role==="member" && member.id!==user.id) || (user.role==="super_admin" && (!admin?.id || admin.role!=="super_admin"))) return {code:404,error:"Application not available for resubmission."};
+      if(!["pending","rejected"].includes(member.status)) return {code:409,error:"Only Pending or Rejected applications can be resubmitted. Contact the office for other membership states."};
+      const [historical]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=${id} AND ((a."beforeData"->>'status'='approved' AND a."beforeData"->>'paymentStatus'='recorded') OR (a."afterData"->>'status'='approved' AND a."afterData"->>'paymentStatus'='recorded') OR a.action='historical_payment_recorded')) AS "exists"`;
+      if(historical?.exists || member.paymentStatus==="recorded") return {code:409,error:"This is a historical paid membership. Ask Super Admin to use Historical Reactivation; no new payment or resubmission is needed."};
+      if(member.updatedAt.getTime()!==new Date(input.data.expectedUpdatedAt).getTime()) return {code:409,error:"The application changed. Refresh before resubmitting."};
+      const payments=await tx.$queryRaw<Array<{id:string;status:string;financeTransactionId:string|null;cashBookNo:string|null;proofUrl:string|null}>>`SELECT id,status,"financeTransactionId","cashBookNo","proofUrl" FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} ORDER BY id FOR UPDATE`;
+      if(payments.length!==1) return {code:409,error:"The payment history requires office review. No payment or duplicate submission was created."};
+      const payment=payments[0];
+      const cleared=["received","verified"].includes(member.paymentStatus) && payment.status==="approved";
+      if(!cleared && (!["pending","submitted","rejected"].includes(member.paymentStatus) || !["pending","rejected"].includes(payment.status) || payment.financeTransactionId || payment.cashBookNo || !payment.proofUrl || payment.proofUrl!==member.paymentProofUrl)) return {code:409,error:"Finance must reconcile the existing payment evidence before resubmission. No financial record was changed."};
+      if(member.status==="pending" && (cleared || payment.status==="pending")) return {code:200,changed:false,memberNo:member.memberNo,email:member.email};
+      const who=admin || {id:null,name:member.fullName,role:String(user.role)};
+      if(!cleared && payment.status==="rejected") {
+        await tx.$executeRaw`INSERT INTO "PaymentSubmissionAuditLog" ("submissionId",action,"actorAdminId","actorName","actorRole","beforeData","afterData") SELECT id,'resubmitted_for_review',${who.id},${who.name},${who.role},to_jsonb(p),${JSON.stringify({status:"pending",reason:input.data.reason})}::jsonb FROM "PaymentSubmission" p WHERE id=${payment.id}`;
+        const count=await tx.$executeRaw`UPDATE "PaymentSubmission" SET status='pending',"reviewedByAdminId"=NULL,"reviewedByName"=NULL,"reviewedByRole"=NULL,"reviewedAt"=NULL,"reviewNote"=NULL,"updatedAt"=CURRENT_TIMESTAMP WHERE id=${payment.id} AND status='rejected' AND "financeTransactionId" IS NULL AND "cashBookNo" IS NULL`;
+        if(count!==1)throw new Error("RESUBMISSION_STALE");
+      }
+      const resultingPayment=cleared ? member.paymentStatus : "submitted";
+      await tx.member.update({where:{id},data:{status:"pending",paymentStatus:resultingPayment,rejectionReason:null}});
+      if(member.authUserId) await tx.formDraft.updateMany({where:{authUserId:member.authUserId,formType:"membership"},data:{status:"submitted",paymentStatus:resultingPayment,submittedAt:new Date()}});
+      await appendMemberAudit(id,"application_resubmitted_for_review",who,input.data.reason,tx);
+      return {code:200,changed:true,memberNo:member.memberNo,email:member.email};
+    },{isolationLevel:"Serializable"});
+    if(result.code!==200) return void res.status(result.code).json({error:result.error});
+    let notification:"not_sent"|"smtp_accepted"|"already_pending"=result.changed?"not_sent":"already_pending";
+    if(result.changed&&result.email) {
+      const sent=await Promise.allSettled([
+        sendEmail(result.email,"Membership application resubmitted",emailFrame("Application received for review","<p>Your corrected application has been received for fresh administrative review. This is not membership or payment approval. Your existing membership number and documents are retained.</p>")),
+        sendEmail(MASTER_EMAIL,"ACTION REQUIRED · Membership application resubmitted",emailFrame("Application received for review","<p>A corrected membership application has been returned to the administrative review queue. Review the original member record and payment evidence.</p>"))
+      ]);
+      if(sent[0].status==="fulfilled"&&sent[0].value.sent) notification="smtp_accepted";
+    }
+    res.json({status:"pending",memberNo:result.memberNo,changed:result.changed,notification,message:"Application received for review. This is not approval or a new payment."});
+  } catch(err:any) {
+    if(err.code==="P2034" || err.message==="RESUBMISSION_STALE") return void res.status(409).json({error:"Concurrent change detected. Refresh before retrying; no changes saved."});
+    return memberWriteFailure(res,err,"MEMBER_UPDATE_FAILED");
+  }
+});
+
 // DELETE is deliberately implemented as a reversible archive. Physical deletion
 // is also blocked by a database trigger as a second line of protection.
 router.delete("/:id", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
