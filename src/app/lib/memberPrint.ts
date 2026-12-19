@@ -1,6 +1,8 @@
 import { Member, educationLevels, occupations, structuredOptionForEdit } from "./memberStore";
 import { fetchFinanceLedger, FinanceLedgerRow } from "./financeStore";
 import logo from "../../imports/logo.png";
+import { apiClient } from "./apiClient";
+import type { MemberDocumentEvidence, DocumentEvent } from "../../../backend/lib/memberDocumentEvidence";
 
 const MEMBERSHIP_LABELS: Record<string, string> = {
   ordinary: "Annual Membership",
@@ -45,12 +47,25 @@ export async function printMemberFormV2(m: Member) {
   const edu = structuredOptionForEdit(m.education, educationLevels);
   const occ = structuredOptionForEdit(m.occupation, occupations);
   const logoUrl = new URL(logo, window.location.origin).href;
-  const payment = await findMembershipPayment(m);
+  let evidence: MemberDocumentEvidence;
+  try {
+    evidence = await apiClient<MemberDocumentEvidence>(`/members/${m.id}/document-evidence`);
+  } catch {
+    alert("The official audit record could not be loaded. Refresh the registry and try again.");
+    return;
+  }
+  if (evidence.status !== m.status || evidence.paymentStatus !== m.paymentStatus || new Date(evidence.updatedAt).getTime() !== new Date(m.updatedAt).getTime()) {
+    alert("The membership record changed. Refresh the registry before printing.");
+    return;
+  }
+  const recorded = evidence.paymentStatus === "recorded";
+  // Recorded is an administrative historical classification, never a new finance transaction.
+  const payment = recorded ? null : await findMembershipPayment(m);
   const membershipLabel = membershipTypeLabel(m.membershipType);
   const money = (value?: number | null) => value == null ? "—" : `Rs. ${Number(value).toLocaleString("en-PK")}`;
-  const paymentNo = payment?.receiptNo || payment?.transactionNo || "Not linked";
-  const paymentAmount = payment ? money(payment.amount) : "No linked posted receipt";
-  const receivedBy = payment ? [payment.handledByName || payment.issuedByName, payment.handledByRole || payment.issuedByRole].filter(Boolean).join(" · ") : "________________";
+  const paymentNo = recorded ? "No new receipt issued" : payment?.receiptNo || payment?.transactionNo || "Not linked";
+  const paymentAmount = recorded ? "No new revenue posted" : payment ? money(payment.amount) : "No linked posted receipt";
+  const receivedBy = recorded ? "Historical administrative record" : payment ? [payment.handledByName || payment.issuedByName, payment.handledByRole || payment.issuedByRole].filter(Boolean).join(" · ") : "________________";
   const paymentDate = payment?.transactionDate ? new Date(payment.transactionDate).toLocaleDateString("en-PK") : "—";
   const approvedDate = m.approvedAt ? new Date(m.approvedAt).toLocaleDateString("en-PK") : "Pending";
   const generated = new Date().toLocaleString("en-PK");
@@ -90,19 +105,25 @@ export async function printMemberFormV2(m: Member) {
     <div class="grid">${field("Name / نام", m.fullName, "wide")}${field("Father / Husband", m.fatherName, "wide")}${field("CNIC", m.cnic)}${field("Date of Birth", m.dob)}${field("Gender", m.gender)}${field("Blood Group", m.bloodGroup)}${field("Education", [edu.base, edu.detail].filter(Boolean).join(" · "), "wide")}${field("Profession / Designation", [occ.base, m.designation].filter(Boolean).join(" · "), "wide")}${field("Mobile", m.phone)}${field("WhatsApp", m.whatsapp)}${field("Email", m.email, "wide")}${field("City / Area", [m.city, m.localArea].filter(Boolean).join(" · "), "wide")}${field("Address", m.address, "full")}</div>
     <div class="declaration"><div class="declabel">اقرار و حلفیہ بیان<br><span>DECLARATION & UNDERTAKING</span></div><div class="decltext">${escapeHtml(undertaking)}</div></div>
     <div class="payment-title">Membership & Payment Record</div>
-    <div class="paygrid">${field("Receipt / Slip No.", paymentNo)}${field("Linked receipt amount", paymentAmount)}${field("Payment Date", paymentDate)}${field("Payment Status", m.paymentStatus)}${field("Received By", receivedBy, "wide")}${field("Payment Head", membershipLabel, "wide")}</div>
+    <div class="paygrid">${field("Receipt / Slip No.", paymentNo)}${field("Linked receipt amount", paymentAmount)}${field("Payment Date", paymentDate)}${field("Payment Status", m.paymentStatus)}${field("Received By", receivedBy, "wide")}${field(recorded ? "Membership record" : "Payment Head", recorded ? "Existing member - recorded historical membership; not new enrollment" : membershipLabel, "wide")}</div>
     ${officeRecord ? `<div class="office-verify"><div><span>Community Cell</span><b>${escapeHtml(communityCell)}</b></div><div><span>Organization / Business</span><b>${escapeHtml(organization || "Not provided")}</b></div><div><span>Referrer</span><b>${escapeHtml(referrer)}</b></div><div class="docs"><span>Document Checklist</span><b>${escapeHtml(documentStatus)}</b></div></div>` : ""}
-    <div class="copy-note">${officeRecord ? `<b>Office Record Reference:</b> Internal Form Serial ${escapeHtml(m.formNo || "—")}. Retain this copy after document review, payment verification and signatures.` : `Member copy. Valid subject to the Constitution, rules and current membership status of Anjuman-e-Araian Faisalabad.`}</div>
+    <div class="copy-note">${officeRecord ? `<b>Office Record Reference:</b> Internal Form Serial ${escapeHtml(m.formNo || "—")}. Retain this copy after document review, ${recorded ? "historical administrative confirmation" : "payment verification"} and signatures.` : `Member copy. Valid subject to the Constitution, rules and current membership status of Anjuman-e-Araian Faisalabad.`}</div>
     <div class="signature-title">Signatures & Authorization</div>
     <div class="signatures">
       <div class="signature-box"><div class="signature-space"></div><div class="signature-line"></div><b>Member Signature</b><small>Signature / thumb impression</small></div>
-      <div class="signature-box"><div class="signature-space"></div><div class="signature-line"></div><b>Payment Received By</b><small>Name, signature & stamp</small></div>
+      <div class="signature-box"><div class="signature-space"></div><div class="signature-line"></div><b>${recorded ? "Historical record confirmed" : "Payment Received By"}</b><small>${recorded ? "Administrative confirmation; see audit annex" : "Name, signature & stamp"}</small></div>
       <div class="signature-box"><div class="signature-space"></div><div class="signature-line"></div><b>${escapeHtml(generalSecretary)}</b><small>General Secretary · Signature & Stamp</small></div>
       <div class="signature-box"><div class="signature-space"></div><div class="signature-line"></div><b>${escapeHtml(president)}</b><small>President · Signature & Stamp</small></div>
     </div>
     <div class="footer"><div class="footer-left"><b>${escapeHtml(website)}</b><span>Registration No. ${escapeHtml(m.memberNo || "—")} · Internal Serial ${escapeHtml(m.formNo || "—")}</span></div><div class="dev">Prepared by: <b>${escapeHtml(developerName)}</b> · System Developer · ${escapeHtml(developerPhone)}<span>Generated: ${escapeHtml(generated)}</span></div></div>
   </section>`;
 
+  // The annex stays with the protected office copy; raw reasons are not put on the member-facing copy.
+  // A printed copy alone is not tamper-proof: the authenticated audit trail is authoritative.
+  const eventRows = (name: string, event: DocumentEvent | null) => event
+    ? `<h3>${escapeHtml(name)}</h3><dl><dt>Audit reference</dt><dd>${escapeHtml(event.id)}</dd><dt>Recorded by</dt><dd>${escapeHtml([event.actorName,event.actorRole].filter(Boolean).join(" / ") || "Not on file")}</dd><dt>Recorded at (UTC)</dt><dd>${escapeHtml(event.createdAt)}</dd><dt>Recorded reason</dt><dd>${escapeHtml(evidence.restrictedDetails ? "Restricted to Super Admin" : event.reason || "No separate reason recorded")}</dd></dl>`
+    : `<h3>${escapeHtml(name)}</h3><p>Individual audit event not on file. No actor, date or reason has been inferred.</p>`;
+  const annex = `<section class="sheet evidence-sheet"><div class="header"><img class="logo" src="${logoUrl}"><div class="brand"><div class="eng">Anjuman-e-Araian Faisalabad</div><div class="ribbon">OFFICIAL OFFICE RECORD - AUDIT ANNEX</div></div></div><h2>Administrative record</h2><p>Member No. ${escapeHtml(m.memberNo)} / Form No. ${escapeHtml(m.formNo || "Not recorded")}</p><p>Current status: ${escapeHtml(evidence.status)} / Payment: ${escapeHtml(evidence.paymentStatus)}</p>${recorded ? '<p><b>Existing member: historical membership payment recorded. Not a new enrollment. No new receipt or revenue.</b></p>' + eventRows("Historical payment confirmation",evidence.historical) : ""}${evidence.status==="approved" ? eventRows("Administrative approval",evidence.approval) : ""}<p>Compare the audit references with the protected system record. This print is not a digitally signed receipt or certificate. The system audit trail is authoritative.</p><p>Generated: ${escapeHtml(generated)}</p></section>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(m.memberNo || m.formNo)} - Membership Form</title><style>
     @page{size:A4 portrait;margin:7mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#edf0ed;font-family:Arial,"Segoe UI",sans-serif;color:#202722}
     .sheet{position:relative;width:196mm;height:283mm;margin:0 auto 10mm;background:white;border:1.4px solid #243b2f;border-top:7px solid #174e32;padding:7mm 9mm 20mm;overflow:hidden;page-break-after:always;break-after:page}.sheet:last-of-type{page-break-after:auto;break-after:auto}
@@ -113,9 +134,9 @@ export async function printMemberFormV2(m: Member) {
     .declaration{margin-top:3.5mm;border:1px solid #4a544e;display:grid;grid-template-columns:34mm 1fr;min-height:37mm}.declabel{background:#174e32;color:white;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:3mm;font-family:"Noto Nastaliq Urdu","Noto Naskh Arabic",Tahoma,Arial,sans-serif;font-size:10px;font-weight:800;line-height:1.65}.declabel span{font-family:Arial,"Segoe UI",sans-serif;font-size:6.5px;letter-spacing:.07em}.decltext{font-family:"Noto Nastaliq Urdu","Noto Naskh Arabic",Tahoma,Arial,sans-serif;direction:rtl;unicode-bidi:plaintext;text-align:right;padding:3mm 4mm;font-size:9.1px;line-height:1.82;word-spacing:.06em;color:#26332c}
     .paygrid{background:#fbf8ef;border:1px solid #d8c68b;padding:1.1mm 2.5mm}.paygrid .field{min-height:8.2mm}.office-verify{display:grid;grid-template-columns:.7fr 1.25fr 1.15fr;gap:2mm 4mm;margin-top:2mm;padding:1.4mm 2.2mm;border:1px solid #dbe4de;background:#f8fbf9}.office-verify>div{min-width:0}.office-verify .docs{grid-column:1/-1;border-top:1px solid #e4e9e6;padding-top:1mm}.office-verify span{display:block;font-size:5.7px;text-transform:uppercase;color:#68736c;letter-spacing:.03em}.office-verify b{display:block;font-size:6.8px;color:#26372e;margin-top:.4mm;line-height:1.3;word-break:break-word}.copy-note{margin-top:1.8mm;padding:1.4mm 2.5mm;border-left:3px solid #c7a249;background:#fafbf9;font-size:6.6px;line-height:1.4;color:#536159}
     .signatures{display:grid;grid-template-columns:repeat(4,1fr);gap:5mm;text-align:center;align-items:end}.signature-box{min-width:0}.signature-space{height:8mm}.signature-line{border-bottom:1px solid #53655a;margin:0 1.5mm 1.2mm}.signature-box b{display:block;font-size:7.3px;color:#25372d;line-height:1.25;min-height:3.5mm}.signature-box small{display:block;font-size:5.8px;color:#6e766f;margin-top:.5mm;line-height:1.25;min-height:3.5mm}
-    .footer{position:absolute;left:9mm;right:9mm;bottom:4.5mm;border-top:1px solid #d1d8d3;padding-top:1.8mm;display:grid;grid-template-columns:1fr 1.3fr;gap:5mm;align-items:end;font-size:6.5px;color:#58645d;background:#fff}.footer-left{display:grid;gap:.6mm}.footer-left b{color:#174e32;font-size:7.6px}.footer-left span{font-size:6px}.dev{text-align:right;line-height:1.35}.dev b{color:#174e32}.dev span{display:block;font-size:5.9px;margin-top:.5mm}
+    .evidence-sheet{font-size:11px;line-height:1.6;overflow-wrap:anywhere}.evidence-sheet h2{font-size:16px;color:#174e32}.evidence-sheet h3{font-size:13px;color:#174e32;border-bottom:1px solid #d9dfdb}.evidence-sheet dl{display:grid;grid-template-columns:38mm 1fr;gap:2mm 4mm;margin:3mm 0}.evidence-sheet dt{font-weight:bold}.evidence-sheet dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.footer{position:absolute;left:9mm;right:9mm;bottom:4.5mm;border-top:1px solid #d1d8d3;padding-top:1.8mm;display:grid;grid-template-columns:1fr 1.3fr;gap:5mm;align-items:end;font-size:6.5px;color:#58645d;background:#fff}.footer-left{display:grid;gap:.6mm}.footer-left b{color:#174e32;font-size:7.6px}.footer-left span{font-size:6px}.dev{text-align:right;line-height:1.35}.dev b{color:#174e32}.dev span{display:block;font-size:5.9px;margin-top:.5mm}
     @media print{html,body{background:white}.sheet{margin:0}.sheet+.sheet{margin-top:0}}
-  </style></head><body>${makePage("MEMBERSHIP COPY", false)}${makePage("OFFICE RECORD COPY", true)}<script>window.onload=()=>setTimeout(()=>window.print(),650)</script></body></html>`;
+  </style></head><body>${makePage("MEMBERSHIP COPY", false)}${makePage("OFFICE RECORD COPY", true)}${recorded || evidence.status==="approved" ? annex : ""}<script>window.onload=()=>setTimeout(()=>window.print(),650)</script></body></html>`;
 
   const w = window.open("", "_blank", "width=950,height=1150");
   if (!w) { alert("Please allow pop-ups to print the membership document."); return; }

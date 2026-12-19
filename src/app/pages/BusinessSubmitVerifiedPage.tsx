@@ -1,5 +1,5 @@
 import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, Briefcase, CheckCircle, ChevronDown, DollarSign, FileCheck2, Save, Upload } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
@@ -15,8 +15,8 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 const DRAFT_KEY = "araian_business_draft_v2";
 const RECENT_KEY = "araian_business_submissions";
-const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "11px 12px", border: "1px solid #d8e1da", borderRadius: 8, fontSize: 13, background: "white" };
-const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 12, fontWeight: 800, marginBottom: 6 };
+const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "11px 12px", border: "1px solid #d8e1da", borderRadius: 10, fontSize: 15, minHeight:44, background: "white" };
+const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 14, fontWeight: 800, marginBottom: 6 };
 
 const blankForm = () => ({
   businessName: "",
@@ -65,54 +65,64 @@ function apiErrorText(error: any, fallback: string) {
 
 export function BusinessSubmitVerifiedPage() {
   const { settings, status: settingsStatus, refresh: refreshSettings } = useSiteSettings();
-  const [form, setForm] = useState<FormState>(() => readLocalDraft() || blankForm());
+  const memberToken = typeof window !== "undefined" ? localStorage.getItem("araian_member_token") : null;
+  const [form, setForm] = useState<FormState>(() => memberToken ? blankForm() : readLocalDraft() || blankForm());
   const [ready, setReady] = useState(false);
   const [receipt, setReceipt] = useState<SubmissionReceipt | null>(null);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [draftStatus, setDraftStatus] = useState("Draft saved on this browser");
+  const [draftStatus, setDraftStatus] = useState("Restoring saved form…");
+  const [loadError,setLoadError]=useState(false);
+  const [loadRetry,setLoadRetry]=useState(0);
+  const [saveRetry,setSaveRetry]=useState(0);
+  const [saveInFlight,setSaveInFlight]=useState(false);
+  const [saveError,setSaveError]=useState(false);
+  const [receiptSyncWarning,setReceiptSyncWarning]=useState(false);
+  const saveBusy=useRef(false),savePaused=useRef(false),submitting=useRef(false),savedSnapshot=useRef("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const memberToken = typeof window !== "undefined" ? localStorage.getItem("araian_member_token") : null;
   const completion = useMemo(() => completionFor(form), [form]);
 
   useEffect(() => {
-    let active = true;
-    fetchSiteSettings().then((value) => {
-      if (!active) return;
-      setForm((old) => old.paymentMethod || !value.paymentMethods?.length ? old : { ...old, paymentMethod: value.paymentMethods[0].bankName });
-    }).finally(() => { if (active) setReady(true); });
-
-    if (memberToken) {
-      apiClient<any>("/forms/business").then((draft) => {
-        if (!active || !draft?.data) return;
-        const local = readLocalDraft();
-        if (!local) setForm({ ...blankForm(), ...draft.data });
-      }).catch(() => {});
+    let active=true;setReady(false);setLoadError(false);setDraftStatus("Restoring saved form…");
+    async function restore(){
+      try{
+        const draft=memberToken?await apiClient<any>("/forms/business",{cache:"no-store"}):null;
+        if(!active)return;
+        if(memberToken)setForm({...blankForm(),...(draft?.data||{})});
+        const settings=await fetchSiteSettings().catch(()=>null);
+        if(!active)return;
+        if(settings)setForm(old=>old.paymentMethod||!settings.paymentMethods?.length?old:{...old,paymentMethod:settings.paymentMethods[0].bankName});
+        setDraftStatus(memberToken?(draft?.data?"Account draft restored":"New account draft"):"Browser draft ready");setReady(true);
+      }catch{if(active){setLoadError(true);setDraftStatus("Account draft could not be loaded. No changes saved.");}}
     }
-
-    return () => { active = false; };
-  }, []);
+    void restore();return()=>{active=false;};
+  },[memberToken,loadRetry]);
 
   useEffect(() => {
-    if (!ready || receipt) return;
+    if (!ready || receipt || loading || submitting.current || saveBusy.current || savePaused.current) return;
+    const payload=JSON.stringify({data:form,currentStep:completion<55?1:completion<100?2:3,completion,status:"incomplete",paymentStatus:form.paymentProofUrl?"submitted":"pending"});
+    if(payload===savedSnapshot.current)return;
     setDraftStatus("Saving draft...");
-    const timer = window.setTimeout(async () => {
+    const timer=window.setTimeout(async()=>{
+      if(saveBusy.current||savePaused.current||submitting.current)return;
+      saveBusy.current=true;setSaveInFlight(true);
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({ data: form, savedAt: new Date().toISOString() }));
-        setDraftStatus(memberToken ? "Draft saved on this browser and member account" : "Draft saved on this browser");
-        if (memberToken) {
-          await apiClient("/forms/business", {
-            method: "PUT",
-            body: JSON.stringify({ data: form, currentStep: completion < 55 ? 1 : completion < 100 ? 2 : 3, completion, status: "incomplete", paymentStatus: form.paymentProofUrl ? "submitted" : "pending" }),
-          });
+        if(memberToken){
+          if(localStorage.getItem("araian_member_token")!==memberToken)throw Error("Account changed. Reload.");
+          await apiClient("/forms/business",{method:"PUT",body:payload});
+          setDraftStatus("Draft saved to member account");
+        }else{
+          localStorage.setItem(DRAFT_KEY,JSON.stringify({data:form,savedAt:new Date().toISOString()}));
+          setDraftStatus("Draft saved on this browser");
         }
-      } catch {
-        setDraftStatus("Draft saved on this browser");
-      }
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [form, ready, receipt, completion, memberToken]);
+        savedSnapshot.current=payload;setSaveError(false);
+      }catch{
+        savePaused.current=true;setSaveError(true);setDraftStatus("Draft save not confirmed. Check connection or browser storage.");
+      }finally{saveBusy.current=false;setSaveInFlight(false);}
+    },700);
+    return ()=>window.clearTimeout(timer);
+  },[form,ready,receipt,completion,memberToken,loading,saveInFlight,saveRetry]);
 
   const set = (key: keyof FormState, value: any) => {
     setForm((old) => {
@@ -159,17 +169,17 @@ export function BusinessSubmitVerifiedPage() {
   };
 
   const clearDraft = () => {
-    if (!window.confirm("Clear the saved business draft on this browser?")) return;
-    localStorage.removeItem(DRAFT_KEY);
+    if (!window.confirm(memberToken?"Clear this account draft? The next auto-save will replace its contents.":"Clear the saved business draft on this browser?")) return;
+    if(!memberToken)localStorage.removeItem(DRAFT_KEY);
     setForm(blankForm());
     setErrors({});
-    setDraftStatus("New form");
+    savePaused.current=false;setSaveError(false);setSaveRetry(n=>n+1);setDraftStatus("New form");
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || uploading || !validate()) return;
-    setLoading(true); setErrors({});
+    if (!ready || loading || uploading || saveBusy.current || submitting.current || !validate()) return;
+    submitting.current=true;setLoading(true);setErrors({});
     try {
       const created = await createBusiness({
         ...form,
@@ -185,22 +195,22 @@ export function BusinessSubmitVerifiedPage() {
         createdAt: created.createdAt || new Date().toISOString(),
       };
       setReceipt(nextReceipt);
-      localStorage.removeItem(DRAFT_KEY);
+      if(!memberToken)localStorage.removeItem(DRAFT_KEY);
       try {
         const existing = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
         localStorage.setItem(RECENT_KEY, JSON.stringify([nextReceipt, ...existing.filter((x: any) => x?.id !== created.id)].slice(0, 20)));
       } catch {}
       if (memberToken) {
-        apiClient("/forms/business", {
+        await apiClient("/forms/business", {
           method: "PUT",
           body: JSON.stringify({ data: { ...form, submittedBusinessId: created.id, submissionReference: reference }, currentStep: 3, completion: 100, status: "submitted", paymentStatus: "submitted" }),
-        }).catch(() => {});
+        }).catch(() => setReceiptSyncWarning(true));
       }
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error: any) {
       setErrors({ form: apiErrorText(error, "Business submission failed. Please check the highlighted information and try again.") });
       window.scrollTo({ top: 260, behavior: "smooth" });
-    } finally { setLoading(false); }
+    } finally { submitting.current=false;setLoading(false); }
   };
 
   if (receipt) {
@@ -210,7 +220,7 @@ export function BusinessSubmitVerifiedPage() {
         <section style={{ maxWidth: 650, margin: "58px auto", padding: "0 22px" }}>
           <div style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 16, padding: 30, boxShadow: "0 8px 30px rgba(0,0,0,.06)", textAlign: "center" }}>
             <CheckCircle size={52} color={GREEN}/>
-            <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", marginBottom: 7 }}>Business Profile Submitted</h2>
+            <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", marginBottom: 7 }}>Business Profile Submitted</h2>{receiptSyncWarning&&<p role="alert" style={{color:"#9a3412"}}>Your business was submitted, but the account draft record could not be updated. Keep this reference and contact the office; do not submit again.</p>}
             <p style={{ color: "#555", lineHeight: 1.75, marginTop: 0 }}>Your profile and payment proof are safely recorded and have been sent for admin and Accounts/Finance review.</p>
             <div style={{ background: "#f8f5ef", borderRadius: 12, padding: 18, margin: "20px 0", textAlign: "left" }}>
               <ReceiptRow title="Submission Reference" value={receipt.reference}/>
@@ -230,13 +240,14 @@ export function BusinessSubmitVerifiedPage() {
     );
   }
 
+  if(!ready)return <div><PageHeader title="Register Business"/><section className="aea-form-shell" style={{maxWidth:680,margin:"32px auto",padding:24}}><p role="status">{draftStatus}</p>{loadError&&<button type="button" className="aea-retry" onClick={()=>setLoadRetry(n=>n+1)}>Retry loading</button>}</section></div>;
   return (
-    <div>
+    <div className="aea-form-page">
       <PageHeader title="Register Business" subtitle="A simple business profile with payment proof for verified directory listing" breadcrumb={["Home", "Business Directory", "Register"]}/>
       <section style={{ maxWidth: 900, margin: "0 auto", padding: "34px 22px 70px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 16 }}>
           <Link to="/business" style={{ display: "inline-flex", gap: 6, alignItems: "center", color: GREEN, textDecoration: "none", fontWeight: 800 }}><ArrowLeft size={15}/>Back to Directory</Link>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 11, color: "#647067" }}><Save size={13}/>{draftStatus}<button type="button" onClick={clearDraft} style={{ border: 0, background: "transparent", color: "#9b2c2c", cursor: "pointer", fontWeight: 800, fontSize: 11 }}>Clear</button></div>
+          <div className="aea-save-status" role="status"><Save size={16}/>{draftStatus}{saveError&&<button type="button" className="aea-retry" onClick={()=>{savePaused.current=false;setSaveRetry(n=>n+1);}}>Retry save</button>}<button type="button" disabled={saveInFlight||loading} onClick={clearDraft} style={{ border: 0, background: "transparent", color: "#9b2c2c", cursor: "pointer", fontWeight: 800, fontSize: 11 }}>Clear</button></div>
         </div>
 
         <div style={{ background: "#f0f7f3", border: "1px solid #d9e9df", borderRadius: 12, padding: 14, marginBottom: 18 }}>
@@ -244,7 +255,7 @@ export function BusinessSubmitVerifiedPage() {
           <div style={{ height: 6, background: "#dce8e0", borderRadius: 10, marginTop: 8, overflow: "hidden" }}><div style={{ width: `${completion}%`, height: "100%", background: GREEN, transition: "width .2s ease" }}/></div>
         </div>
 
-        <form onSubmit={submit} style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 15, padding: 26, boxShadow: "0 5px 24px rgba(0,0,0,.05)" }}>
+        <form onSubmit={submit} style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 15, padding: "clamp(16px,4vw,26px)", boxShadow: "0 5px 24px rgba(0,0,0,.05)" }}>
           {errors.form && <div style={{ background: "#fee2e2", color: "#b91c1c", padding: 12, borderRadius: 8, marginBottom: 16, lineHeight: 1.6 }}>{errors.form}</div>}
           {Object.keys(errors).filter((k) => k !== "form").length > 0 && <div style={{ background: "#fff7ed", color: "#9a3412", padding: 11, borderRadius: 8, marginBottom: 14, fontWeight: 700, fontSize: 12 }}>Please complete the highlighted fields. Optional fields can be skipped.</div>}
 
@@ -288,7 +299,7 @@ export function BusinessSubmitVerifiedPage() {
           </details>
 
           <div style={{ background: "#f0f7f3", padding: 12, borderRadius: 8, color: "#526159", fontSize: 12, lineHeight: 1.65, marginTop: 18 }}><strong>What happens next:</strong> your listing stays Pending Review. Admin checks the profile and payment proof, and Accounts/Finance performs final payment verification before ledger posting.</div>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}><button type="submit" disabled={loading || uploading} style={{ ...button, border: 0, cursor: "pointer", opacity: loading || uploading ? 0.6 : 1 }}>{loading ? "Submitting..." : "Submit Business for Review"}</button></div>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}><button type="submit" disabled={loading || uploading || saveInFlight} style={{ ...button, border: 0, cursor: "pointer", opacity: loading || uploading ? 0.6 : 1 }}>{loading ? "Submitting..." : "Submit Business for Review"}</button></div>
         </form>
         <style>{`@media(max-width:700px){.form-grid,.packages,.pay-methods{grid-template-columns:1fr!important}.form-grid>[style*="span 2"]{grid-column:span 1!important}input,select,textarea{font-size:16px!important}}@media print{header,nav,footer,.no-print{display:none!important}body{background:white!important}}`}</style>
       </section>

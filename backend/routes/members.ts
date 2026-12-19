@@ -13,6 +13,7 @@ import { loginLimiter, registerLimiter } from "../middleware/rateLimiter";
 import { MASTER_EMAIL, emailConfigured, emailFrame, sendEmail } from "../lib/email";
 import { createReceiptPdf } from "../lib/receiptPdf";
 import { createApplicationPacketPdf, rowsFromRecord } from "../lib/applicationPacketPdf";
+import { historicalDocumentRows, type MemberDocumentEvidence } from "../lib/memberDocumentEvidence";
 
 const router = Router();
 
@@ -125,13 +126,51 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
  res.json({saved:true});
  }catch(e){next(e);}
 });
+// A single read-only snapshot of the current record and narrowly scoped audit evidence.
+async function memberDocumentEvidence(id: string): Promise<MemberDocumentEvidence | null> {
+  const [evidence] = await prisma.$queryRaw<MemberDocumentEvidence[]>`
+    SELECT m.status, m."paymentStatus", m."updatedAt",
+      CASE WHEN m."paymentStatus"='recorded' THEN h.event ELSE NULL END AS historical,
+      CASE WHEN m.status='approved' AND a.action='status_approved' THEN a.event ELSE NULL END AS approval
+    FROM "Member" m
+    LEFT JOIN LATERAL (
+      SELECT jsonb_build_object('id',id,'actorName',"actorName",'actorRole',"actorRole",'reason',reason,
+        'createdAt',to_char("createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS event
+      FROM "MemberAuditLog" WHERE "memberId"=m.id AND action='historical_payment_recorded'
+      ORDER BY "createdAt" DESC,id DESC LIMIT 1
+    ) h ON true
+    LEFT JOIN LATERAL (
+      SELECT action,jsonb_build_object('id',id,'actorName',"actorName",'actorRole',"actorRole",'reason',reason,
+        'createdAt',to_char("createdAt",'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) AS event
+      FROM "MemberAuditLog" WHERE "memberId"=m.id AND action IN ('status_approved','status_pending','status_rejected','status_suspended','status_expired','status_inactive','status_deceased')
+      ORDER BY "createdAt" DESC,id DESC LIMIT 1
+    ) a ON true
+    WHERE m.id=${id} AND NOT m."isArchived"
+  `;
+  return evidence || null;
+}
+
+router.get("/:id/document-evidence", requireWelfareAdmin, async (req,res,next) => {
+  res.set("Cache-Control","private, no-store");
+  try {
+    const evidence = await memberDocumentEvidence(String(req.params.id));
+    if (!evidence) return void res.sendStatus(404);
+    // Internal official print only. No before/after snapshots or identity uploads.
+    const superAdmin = (req as any).user?.role === "super_admin";
+    const limited = (event: MemberDocumentEvidence["historical"]) => event && ({...event, actorName: null, reason: null});
+    res.json(superAdmin ? evidence : {...evidence, historical: limited(evidence.historical), approval: limited(evidence.approval), restrictedDetails: true});
+  } catch (error) { next(error); }
+});
+
 router.get("/:id/share-summary",requireWelfareAdmin,async(req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
  const member=await prisma.member.findUnique({where:{id},select:{memberNo:true,fullName:true,membershipType:true,status:true,paymentStatus:true}});
  if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
- const pdf=createApplicationPacketPdf({title:"MEMBERSHIP SUMMARY - NOT A RECEIPT",reference:member.memberNo,status:member.status,rows:[["Name",member.fullName],["Category",member.membershipType],["Payment status",member.paymentStatus],["Notice","Administrative summary only. Refer to Finance for actual receipts."]]});
+ const evidence=await memberDocumentEvidence(id);
+ if(!evidence||evidence.status!==member.status||evidence.paymentStatus!==member.paymentStatus)return void res.status(409).json({error:"Record changed; refresh before preparing the summary."});
+ const pdf=createApplicationPacketPdf({title:"MEMBERSHIP SUMMARY - NOT A RECEIPT",reference:member.memberNo,status:member.status,rows:[["Name",member.fullName],["Category",member.membershipType],["Payment status",member.paymentStatus],...historicalDocumentRows(evidence),["Notice","Administrative summary only. Refer to Finance for actual receipts."]]});
  res.json({filename:"Membership-summary.pdf",pdfBase64:pdf.toString("base64")});
  }catch(e){next(e);}
 });
@@ -536,7 +575,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           create: { customerName: current.fullName, itemType: "membership", itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), reference, receiptNo },
         });
       }
-      await appendMemberAudit(id, "status_" + status, who, undefined, tx);
+      await appendMemberAudit(id, "status_" + status, who, status === "approved" && historicalPayment ? "Existing member approved on recorded historical membership payment; no new revenue or receipt." : undefined, tx);
       return { member, receipt };
     });
 
@@ -545,7 +584,8 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
         const approvedRecord = status === "approved"
           ? await prisma.member.findUnique({ where: { id }, include: { familyInfo: true, children: true } })
           : null;
-        const approvalAttachments = status === "approved" && approvedRecord ? [
+        const approvalEvidence = approvedRecord ? await memberDocumentEvidence(id) : null;
+        const approvalAttachments = status === "approved" && approvedRecord && approvalEvidence && approvalEvidence.status === "approved" && approvalEvidence.paymentStatus === approvedRecord.paymentStatus ? [
           {
             filename: `Membership-${result.member.memberNo}-Approved.pdf`,
             content: createApplicationPacketPdf({
@@ -553,11 +593,11 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
               reference: result.member.memberNo,
               status: "Approved",
               generatedAt: result.member.approvedAt || new Date(),
-              rows: rowsFromRecord({
+              rows: [...historicalDocumentRows(approvalEvidence), ...rowsFromRecord({
                 ...approvedRecord,
                 familyInfo: approvedRecord.familyInfo ? JSON.stringify(approvedRecord.familyInfo) : "",
                 children: approvedRecord.children?.map((x: any) => x.fullName).join(", ") || "",
-              }, ["id", "password", "authUserId", "photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos"]),
+              }, ["id", "password", "authUserId", "photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos", "adminNote"])],
             }),
             contentType: "application/pdf",
           },
@@ -580,7 +620,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           result.member.email,
           status === "approved" ? (isRenewal ? "Your membership has been renewed" : "Your membership is approved") : "Membership application update",
           emailFrame(status === "approved" ? (isRenewal ? "Membership renewed" : "Membership approved") : "Application update", status === "approved"
-            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>Your approved membership form and official receipt are attached to this email.</p>`
+            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>${approvalAttachments.length ? "Your approved membership form and official receipt are attached to this email." : "Request the current official membership form and receipt from the administration."}</p>`
             : `<p>Dear ${result.member.fullName},</p><p>Your membership/application status is now <strong>${status}</strong>. ${rejectionReason || "Please contact the office for details."}</p>`),
           approvalAttachments,
         );

@@ -1,0 +1,20 @@
+// GOV-09/11/12: source contracts only, not browser or database acceptance.
+const assert=require("node:assert/strict"),fs=require("node:fs");
+const read=path=>fs.readFileSync(path,"utf8");
+const css=read("src/styles/professional-ui.css"),index=read("src/styles/index.css");
+const member=read("src/app/pages/MemberRegisterPage.tsx"),business=read("src/app/pages/BusinessSubmitVerifiedPage.tsx");
+const draft=read("backend/routes/formDrafts.ts");
+assert.match(index,/professional-ui\.css/);
+assert.ok(css.includes("--aea-green:#1a4d2e"));
+assert.ok(css.includes(":focus-visible"));
+assert.ok(css.includes("min-height:44px"));
+assert.ok(member.includes("if (!draftReady) return"));
+assert.ok(member.includes("saveBusy.current||savePaused.current||submitting.current"));
+assert.ok(member.includes("Retry save"));
+assert.ok(business.includes("memberToken ? blankForm() : readLocalDraft()"));
+assert.ok(business.includes("if(memberToken)setForm({...blankForm(),...(draft?.data||{})})"));
+assert.ok(business.includes("saveBusy.current||savePaused.current||submitting.current"));
+assert.ok(business.includes("Draft saved to member account"));
+assert.ok(business.includes("do not submit again"));
+assert.equal((draft.match(/res\.setHeader\("Cache-Control","private, no-store"\)/g)||[]).length,2);
+console.log("PASS professional UI source contracts; independent browser QA still required.");

@@ -143,6 +143,7 @@ async function canAccessPrivateDraft(userId:string,formType:string){
 }
 
 router.get("/:formType", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Cache-Control","private, no-store");
   try {
     const userId = await draftOwner(req);
     if (!userId) return void res.status(403).json({ error: "Verified account required" });
@@ -156,6 +157,7 @@ router.get("/:formType", requireMember, async (req: Request, res: Response, next
 });
 
 router.put("/:formType", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader("Cache-Control","private, no-store");
   try {
     const userId = await draftOwner(req);
     if (!userId) return void res.status(403).json({ error: "Verified account required" });

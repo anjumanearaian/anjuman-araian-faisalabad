@@ -98,3 +98,24 @@ for(const change of [{status:"pending"},{status:"expired"},{showOnWeb:false,visi
   assert.match(fs.readFileSync("backend/sql/install-profile-completion-reminder-ledger.sql","utf8"),/ENABLE ROW LEVEL SECURITY/);
   console.log("PASS: mandatory-field/payment matrix, consent/approval/age withdrawal, private projection, SMTP recipient acceptance, disabled/schema/time gates, concurrent claims, completion/opt-out recheck and ambiguous failure suppression.");
 })().catch(error=>{console.error(error);process.exitCode=1;});
+
+// Historical official copy: source-sourced evidence only. No invented payment, actor or approval.
+{
+ const {documentClassification,historicalDocumentRows}=load("backend/lib/memberDocumentEvidence.ts",["documentClassification","historicalDocumentRows"]);
+ const imported={paymentStatus:"recorded",status:"approved",updatedAt:new Date(),historical:null,approval:null};
+ assert.match(documentClassification(imported),/Existing member.*not a new enrollment.*No new receipt or revenue/i);
+ assert.match(JSON.stringify(historicalDocumentRows(imported)),/individual confirmation not on file/i);
+ const event={id:"audit-123",actorName:"Synthetic Admin",actorRole:"super_admin",reason:"Private old register reference",createdAt:"2026-12-19T12:00:00Z"};
+ const rows=JSON.stringify(historicalDocumentRows({...imported,historical:event,approval:event}));
+ assert.match(rows,/audit-123/); assert.match(rows,/2026-12-19/);
+ assert.doesNotMatch(rows,/Private old register reference|Synthetic Admin/);
+ assert.doesNotMatch(JSON.stringify(historicalDocumentRows({...imported,paymentStatus:"pending",status:"pending",historical:event,approval:event})),/Existing member|audit-123/);
+ const route=fs.readFileSync("backend/routes/members.ts","utf8");
+ const print=fs.readFileSync("src/app/lib/memberPrint.ts","utf8");
+ assert.match(route,/router\.get\("\/:id\/document-evidence", requireWelfareAdmin/);
+ assert.match(route,/NOT m\."isArchived"/);
+ assert.match(print,/recorded \? null : await findMembershipPayment/);
+ assert.match(print,/evidence\.restrictedDetails/);
+ assert.match(print,/audit trail is authoritative/);
+ console.log("PASS: historical print classification, provenance privacy, protected route and no finance lookup.");
+}
