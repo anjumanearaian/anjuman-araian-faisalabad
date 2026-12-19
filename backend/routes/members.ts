@@ -1056,6 +1056,15 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
           if(!queue?.exists)throw new Error("MEMBER_PAYMENT_NOT_IN_QUEUE");
         }
       }
+      if(Object.prototype.hasOwnProperty.call(updates,"paymentProofUrl")) {
+        const [locked]=await tx.$queryRaw<Array<{status:string;paymentStatus:string;isArchived:boolean}>>`SELECT status,"paymentStatus","isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
+        if(!locked || locked.isArchived || locked.paymentStatus!==current.paymentStatus) throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
+        if(locked.paymentStatus==="recorded") throw new Error("MEMBER_HISTORICAL_PROOF_LOCKED");
+        if(["pending","rejected","deceased"].includes(locked.status)) {
+          const [prior]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "MemberAuditLog" a WHERE a."memberId"=${id} AND ((a."beforeData"->>'status'='approved' AND a."beforeData"->>'paymentStatus'='recorded') OR (a."afterData"->>'status'='approved' AND a."afterData"->>'paymentStatus'='recorded'))) AS "exists"`;
+          if(prior?.exists)throw new Error("MEMBER_HISTORICAL_PROOF_LOCKED");
+        }
+      }
       const record = await tx.member.update({
         where: { id }, data: updates,
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
@@ -1093,6 +1102,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     }
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
+    if (err.message === "MEMBER_HISTORICAL_PROOF_LOCKED") return void res.status(409).json({error:"Historical payment proof is preserved. Use Historical Reactivation or the authorized office review; no changes saved."});
     if (err.message === "MEMBER_PAYMENT_NOT_IN_QUEUE") return void res.status(409).json({error:"There is no Pending Finance submission. Use Resubmit for Review for a corrected application, or Historical Reactivation for a previously paid membership. No changes saved."});
     if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
     if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
