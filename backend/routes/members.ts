@@ -318,7 +318,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     memberData.designation = canonicalDesignation(memberData.designation);
 
     const existing = await prisma.member.findFirst({ where: { OR: [{ email: memberData.email }, { cnic: memberData.cnic }] }, select: { email: true, cnic: true } });
-    if (existing) return void res.status(409).json({ error: existing.cnic === memberData.cnic ? "A member with this CNIC already exists" : "An account with this email already exists" });
+    if (existing) return void res.status(409).json({ error: "An existing membership uses this identity or email. Sign in to the original verified account and use Resubmit for Review if the application was rejected. Contact the office if you cannot access that account." });
 
     const excluded = await archivedIds();
     const referrer = referrerMemberId ? await prisma.member.findFirst({ where: { id: referrerMemberId, status: "approved", ...(excluded.length ? { id: { notIn: excluded } } : {}) }, select: { id: true, fullName: true, memberNo: true, email: true } }) : null;
@@ -1051,6 +1051,10 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       if (Object.prototype.hasOwnProperty.call(updates, "paymentStatus")) {
         const [locked] = await tx.$queryRaw<Array<{ paymentStatus: string; isArchived: boolean }>>`SELECT "paymentStatus","isArchived" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
         if (!locked || locked.isArchived || locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded") throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
+        if(updates.paymentStatus==="submitted" && !updates.paymentProofUrl) {
+          const [queue]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND status='pending') AS "exists"`;
+          if(!queue?.exists)throw new Error("MEMBER_PAYMENT_NOT_IN_QUEUE");
+        }
       }
       const record = await tx.member.update({
         where: { id }, data: updates,
@@ -1089,6 +1093,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     }
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
+    if (err.message === "MEMBER_PAYMENT_NOT_IN_QUEUE") return void res.status(409).json({error:"There is no Pending Finance submission. Use Resubmit for Review for a corrected application, or Historical Reactivation for a previously paid membership. No changes saved."});
     if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
     if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
     if (/Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Use the authorized historical payment action. No changes were saved." });
@@ -1185,7 +1190,7 @@ router.post("/:id/resubmit", requireMember, async (req: Request, res: Response) 
       const payment=payments[0];
       const cleared=["received","verified"].includes(member.paymentStatus) && payment.status==="approved";
       if(!cleared && (!["pending","submitted","rejected"].includes(member.paymentStatus) || !["pending","rejected"].includes(payment.status) || payment.financeTransactionId || payment.cashBookNo || !payment.proofUrl || payment.proofUrl!==member.paymentProofUrl)) return {code:409,error:"Finance must reconcile the existing payment evidence before resubmission. No financial record was changed."};
-      if(member.status==="pending" && (cleared || payment.status==="pending")) return {code:200,changed:false,memberNo:member.memberNo,email:member.email};
+      if(member.status==="pending" && (cleared || (payment.status==="pending" && ["pending","submitted"].includes(member.paymentStatus)))) return {code:200,changed:false,memberNo:member.memberNo,email:member.email};
       const who=admin || {id:null,name:member.fullName,role:String(user.role)};
       if(!cleared && payment.status==="rejected") {
         await tx.$executeRaw`INSERT INTO "PaymentSubmissionAuditLog" ("submissionId",action,"actorAdminId","actorName","actorRole","beforeData","afterData") SELECT id,'resubmitted_for_review',${who.id},${who.name},${who.role},to_jsonb(p),${JSON.stringify({status:"pending",reason:input.data.reason})}::jsonb FROM "PaymentSubmission" p WHERE id=${payment.id}`;
