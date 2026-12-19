@@ -49,6 +49,10 @@ export function MemberPortalPage() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [resubmitReason,setResubmitReason]=useState("");
+  const [resubmitMessage,setResubmitMessage]=useState("");
+  const [resubmitError,setResubmitError]=useState("");
+  const [resubmitting,setResubmitting]=useState(false);
 
   if (!member) {
     return (
@@ -190,6 +194,22 @@ export function MemberPortalPage() {
     }
   };
 
+  const resubmitApplication = async () => {
+    if(resubmitting || resubmitReason.trim().length<10) return;
+    setResubmitting(true);setResubmitMessage("");setResubmitError("");
+    try {
+      const token=localStorage.getItem("araian_member_token");
+      if(!token)throw new Error("Sign in to your original application first.");
+      const resp=await fetch(`/api/members/${member.id}/resubmit`,{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},body:JSON.stringify({reason:resubmitReason.trim(),expectedUpdatedAt:member.updatedAt})});
+      const data=await resp.json();
+      if(!resp.ok || data.status!=="pending")throw new Error(data.error || "Resubmission could not be confirmed.");
+      await refresh();
+      setResubmitMessage(data.message+(data.notification==="smtp_accepted"?" A confirmation email was accepted by the mail service.":" You can check your status in this portal."));
+      setResubmitReason("");
+    }catch(e:any){setResubmitError(e?.message||"Resubmission failed.");}
+    finally{setResubmitting(false);}
+  };
+
   const tabs: { key: typeof tab; label: string }[] = [
     { key: "directory", label: "Member Directory" },
     { key: "matrimonial", label: "Matrimonial Directory" },
@@ -248,6 +268,16 @@ export function MemberPortalPage() {
           </div>
         </div>
       )}
+
+      {resubmitMessage && <div role="status" style={{maxWidth:1000,margin:"16px auto",padding:"12px 24px",color:GREEN}}>{resubmitMessage}</div>}
+      {(member.status==="rejected" || (member.status==="pending" && ["pending","submitted","rejected"].includes(member.paymentStatus||""))) && <section style={{maxWidth:1000,margin:"16px auto",padding:"16px 24px",border:"1px solid #e4e7df",borderRadius:8}}>
+        <h3 style={{margin:"0 0 8px",color:GREEN}}>Resubmit existing application</h3>
+        <p style={{fontSize:14,color:"#555"}}>Correct your details or documents in this portal first. Your original member number and previously uploaded documents stay with the application. This sends the application for review, not automatic approval.</p>
+        <label htmlFor="resubmit-reason" style={labelStyle}>What was corrected?</label>
+        <textarea id="resubmit-reason" value={resubmitReason} onChange={e=>setResubmitReason(e.target.value)} maxLength={500} style={inputStyle} rows={3}/>
+        {resubmitError && <p role="alert" style={{color:"#b91c1c"}}>{resubmitError}</p>}
+        <button type="button" disabled={resubmitting||resubmitReason.trim().length<10} onClick={()=>void resubmitApplication()} style={{background:GREEN,color:"white",border:0,padding:"10px 16px",borderRadius:8,opacity:resubmitting||resubmitReason.trim().length<10?.6:1}}>{resubmitting?"Submitting…":"Resubmit for Review"}</button>
+      </section>}
 
       <div style={{ maxWidth: 1000, margin: "0 auto", padding: "32px 24px", display: "grid", gridTemplateColumns: "220px 1fr", gap: 28, alignItems: "start" }} className="portal-grid">
         <div>

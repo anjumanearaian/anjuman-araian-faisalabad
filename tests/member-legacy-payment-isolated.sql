@@ -111,4 +111,29 @@ BEGIN
   IF (SELECT count(*) FROM "PaymentSubmission") <> 6 OR NOT EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceRecordId"='recover-ok' AND status='rejected' AND "financeTransactionId" IS NULL) THEN RAISE EXCEPTION 'payment evidence changed'; END IF;
 END
 $test$;
+-- Return-to-Pending historical recovery; new pending applications remain blocked.
+\ir ../backend/prisma/migrations/20261220103000_pending_historical_reactivation/migration.sql
+INSERT INTO "Member"(id,status,"paymentStatus","paymentProofUrl","memberNo","membershipType",cnic,phone,"fullName")
+VALUES ('pending-legacy','pending','submitted','old-proof','pending-legacy','life','old-id','legacy-phone','legacy-name'),
+('pending-new','pending','submitted',NULL,'pending-new','life','new-id','new-phone','new-name');
+INSERT INTO "PaymentSubmission" ("sourceType","sourceRecordId",status,"financeTransactionId") VALUES ('membership','pending-legacy','rejected',NULL);
+INSERT INTO "MemberAuditLog" ("memberId",action,"beforeData")
+VALUES ('pending-legacy','updated',jsonb_build_object('status','approved','paymentStatus','recorded','memberNo','pending-legacy','membershipType','life','cnic','old-id','approvedAt','2026-09-01T10:00:00'));
+INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorRole",reason,"beforeData","afterData")
+SELECT "memberId",'historical_membership_reactivated','super','super_admin','Confirmed old register correction',jsonb_build_object('status','pending','paymentStatus','submitted'),jsonb_build_object('historicalAuditId',id::text,'historicalReference','Old register 123') FROM "MemberAuditLog" WHERE "memberId"='pending-legacy' AND action='updated';
+INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorRole",reason,"beforeData","afterData")
+VALUES ('pending-new','historical_membership_reactivated','super','super_admin','Insufficient prior evidence',jsonb_build_object('status','pending','paymentStatus','submitted'),jsonb_build_object('historicalAuditId','missing','historicalReference','Unverified reference'));
+UPDATE "Member" SET status='approved',"paymentStatus"='recorded',"approvedAt"='2026-09-01T10:00:00' WHERE id='pending-legacy';
+DO $test$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM "Member" WHERE id='pending-legacy' AND status='approved' AND "paymentStatus"='recorded' AND "paymentProofUrl"='old-proof') THEN RAISE EXCEPTION 'pending legacy recovery failed'; END IF;
+ BEGIN
+  UPDATE "Member" SET status='approved',"paymentStatus"='recorded',"approvedAt"='2026-09-01T10:00:00' WHERE id='pending-new';
+  RAISE EXCEPTION 'new pending application bypass' USING ERRCODE='XX000';
+ EXCEPTION WHEN SQLSTATE 'P0001' THEN
+  IF SQLERRM NOT LIKE 'Use the authorized historical membership payment action.%' THEN RAISE; END IF;
+ END;
+ IF NOT EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceRecordId"='pending-legacy' AND status='rejected' AND "financeTransactionId" IS NULL) THEN RAISE EXCEPTION 'rejected payment evidence changed'; END IF;
+END
+$test$;
 ROLLBACK;
