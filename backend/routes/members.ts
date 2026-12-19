@@ -930,7 +930,7 @@ router.post("/historical-payment-register/record", requireSuperAdmin, async (req
 });
 
 // GOV-02/05/09/11: scope friendly failures to member writes, without exposing member data.
-function memberWriteFailure(res: Response, err: any, action: "HISTORICAL_RECORD_FAILED" | "MEMBER_UPDATE_FAILED") {
+function memberWriteFailure(res: Response, err: any, action: "HISTORICAL_RECORD_FAILED" | "MEMBER_UPDATE_FAILED" | "HISTORICAL_REACTIVATION_FAILED") {
   const cleanCode = (value: unknown) => typeof value === "string" && /^[A-Z0-9]{4,6}$/.test(value) ? value : null;
   const code = cleanCode(err?.code);
   const dbCode = cleanCode(err?.meta?.code);
@@ -1032,6 +1032,8 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus;
       else if (!["super_admin", "admin"].includes(user.role)) return void res.status(403).json({ error: "Finance review required" });
       else if (updates.paymentStatus === "recorded") return void res.status(409).json({ error: "Use the authorized Recorded historical payment action." });
+      // GOV-04/14: routine profile edits must not undo a historical payment classification.
+      else if (current.paymentStatus === "recorded") return void res.status(409).json({ error: "Historical payment is already Recorded. Use the designated historical correction workflow; no profile changes were saved." });
     }
     if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
     if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
@@ -1046,6 +1048,10 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
 
     const who = adminLike ? await adminActor(req) : null;
     const updated = await prisma.$transaction(async (tx) => {
+      if (Object.prototype.hasOwnProperty.call(updates, "paymentStatus")) {
+        const [locked] = await tx.$queryRaw<Array<{ paymentStatus: string; isArchived: boolean }>>`SELECT "paymentStatus","isArchived" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
+        if (!locked || locked.isArchived || locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded") throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
+      }
       const record = await tx.member.update({
         where: { id }, data: updates,
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
@@ -1083,6 +1089,9 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     }
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
+    if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
+    if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
+    if (/Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Use the authorized historical payment action. No changes were saved." });
     if (err.message === "CHILD_REMOVAL_REQUIRES_REVIEW") return void res.status(409).json({ error: "Removing family records requires review." });
     if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
     if (err.code === "P2002") return void res.status(409).json({ error: "A member identity value is already in use. Review the record." });
@@ -1106,6 +1115,52 @@ router.post("/:id/change-password", requireMember, async (req: Request, res: Res
     await prisma.member.update({ where: { id }, data: { password: await bcrypt.hash(newPassword, 12) } });
     res.json({ success: true });
   } catch (err) { next(err); }
+});
+
+// GOV-01/03/04/05/09/11/14 | AEA-068-HISTORICAL-RECOVERY-02
+// An explicit, individual human-reviewed recovery, not new payment approval.
+router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control","private, no-store");
+  const parsed = z.object({
+    confirmedHistorical: z.literal(true),
+    confirmedStatusCorrection: z.literal(true),
+    historicalReference: z.string().trim().min(5).max(250),
+    reason: z.string().trim().min(10).max(500),
+    expectedUpdatedAt: z.string().datetime()
+  }).strict().safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({error:"Confirm historical receipt/register evidence and the erroneous membership status, provide the reason, and refresh the member revision."});
+  const id = String(req.params.id);
+  const input = parsed.data;
+  try {
+    const who = await adminActor(req);
+    if (!who.id || who.role !== "super_admin") return void res.status(403).json({error:"Super Admin access required."});
+    const result = await prisma.$transaction(async tx => {
+      const [current] = await tx.$queryRaw<Array<{status:string;paymentStatus:string;isArchived:boolean;updatedAt:Date}>>`SELECT status,"paymentStatus","isArchived","updatedAt" FROM "Member" WHERE id=${id} FOR UPDATE`;
+      if (!current) return {code:404,error:"Member not found."};
+      if (!current.isArchived && current.status==="approved" && current.paymentStatus==="recorded") return {code:200,status:"approved",paymentStatus:"recorded",changed:false};
+      if (current.isArchived || !["rejected","deceased"].includes(current.status) || !["pending","submitted"].includes(current.paymentStatus)) return {code:409,error:"This membership or payment status requires a different review action."};
+      if (current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()) return {code:409,error:"The record changed. Refresh it before confirming recovery."};
+      const [ready] = await tx.$queryRaw<Array<{ready:boolean}>>`SELECT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='require_approved_payment_submission' AND p.pronargs=0 AND pg_get_functiondef(p.oid) LIKE '%AEA-068-HISTORICAL-RECOVERY-02%') AS ready`;
+      if (!ready?.ready) return {code:503,error:"Historical reactivation database migration is not active. No changes saved."};
+      const [history] = await tx.$queryRaw<Array<{id:string}>>`SELECT a.id::text AS id FROM "MemberAuditLog" a JOIN "Member" m ON m.id=a."memberId" WHERE m.id=${id} AND a.action='updated' AND a."beforeData"->>'status'='approved' AND a."beforeData"->>'paymentStatus'='recorded' AND a."beforeData"->>'memberNo'=m."memberNo" AND a."beforeData"->>'cnic'=m.cnic AND a."beforeData"->>'membershipType'=m."membershipType" AND nullif(a."beforeData"->>'approvedAt','') IS NOT NULL ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1`;
+      if (!history) return {code:409,error:"No matching earlier approved/recorded snapshot with an original approval date. Review identity and historical evidence manually."};
+      const [conflict] = await tx.$queryRaw<Array<{payment:boolean;duplicate:boolean}>>`SELECT EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=m.id AND (p.status IS DISTINCT FROM 'rejected' OR p."financeTransactionId" IS NOT NULL)) AS payment, EXISTS(SELECT 1 FROM "Member" d WHERE d.id<>m.id AND NOT d."isArchived" AND (rtrim(trim(d."memberNo"), '.')=rtrim(trim(m."memberNo"), '.') OR (length(trim(m.cnic))>0 AND d.cnic=m.cnic) OR (length(trim(m.phone))>0 AND d.phone=m.phone AND lower(trim(d."fullName"))=lower(trim(m."fullName"))))) AS duplicate FROM "Member" m WHERE m.id=${id}`;
+      if (conflict?.duplicate) return {code:409,error:"A possible duplicate member is still active. Review and archive the test/duplicate record through the authorized workflow before restoring the original."};
+      if (conflict?.payment) return {code:409,error:"An active, approved or financially linked submission exists. Finance reconciliation is required; no changes saved."};
+      await tx.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorName","actorRole",reason,"beforeData","afterData") VALUES (${id},'historical_membership_reactivated',${who.id},${who.name},${who.role},${input.reason},${JSON.stringify({status:current.status,paymentStatus:current.paymentStatus})}::jsonb,${JSON.stringify({historicalAuditId:history.id,historicalReference:input.historicalReference,status:"approved",paymentStatus:"recorded"})}::jsonb)`;
+      const changed=await tx.$executeRaw`UPDATE "Member" m SET status='approved',"paymentStatus"='recorded',"approvedAt"=(a."beforeData"->>'approvedAt')::timestamp,"updatedAt"=CURRENT_TIMESTAMP FROM "MemberAuditLog" a WHERE m.id=${id} AND a.id::text=${history.id} AND a."memberId"=m.id`;
+      if (changed!==1) throw new Error("HISTORICAL_REACTIVATION_STALE");
+      await appendMemberAudit(id,"historical_payment_recorded",who,input.historicalReference,tx);
+      await appendMemberAudit(id,"status_approved",who,"Historical membership reactivated; original approval date preserved. No new receipt or revenue.",tx);
+      return {code:200,status:"approved",paymentStatus:"recorded",changed:true};
+    }, {isolationLevel:"Serializable"});
+    if (result.code!==200) return void res.status(result.code).json({error:result.error});
+    res.json({status:result.status,paymentStatus:result.paymentStatus,changed:result.changed});
+  } catch (err:any) {
+    if (err.code==="P2034" || String(err.message).includes("HISTORICAL_REACTIVATION_STALE")) return void res.status(409).json({error:"Concurrent change detected. Refresh and review the current record; no changes saved."});
+    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({error:"Historical reactivation did not pass the database evidence checks; no changes saved."});
+    return memberWriteFailure(res,err,"HISTORICAL_REACTIVATION_FAILED");
+  }
 });
 
 // DELETE is deliberately implemented as a reversible archive. Physical deletion

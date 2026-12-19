@@ -105,3 +105,16 @@ assert.ok(financePageSource.includes("!memberLoading&&!memberError"));
 assert.ok(financePageSource.includes('setForm(old=>({...old,memberId:""}))'));
 assert.ok(financeStoreSource.includes('"/finance/members", { cache: "no-store" }'));
 console.log("PASS: finance member search source contracts (browser acceptance pending)");
+
+
+// Issue #68: generic editing must never downgrade an existing historical
+// classification. Source contract only; real API/DB concurrency QA is required.
+const memberRouteSource=fs.readFileSync("backend/routes/members.ts","utf8");
+const genericMemberPatch=memberRouteSource.split('router.patch("/:id", requireMember,')[1].split('router.post("/:id/change-password"')[0];
+assert.ok(genericMemberPatch.includes('else if (current.paymentStatus === "recorded") return void res.status(409)'));
+assert.ok(genericMemberPatch.includes('if (updates.paymentStatus === current.paymentStatus) delete updates.paymentStatus'));
+assert.ok(genericMemberPatch.includes('WHERE "id"=${id} FOR UPDATE'));
+assert.ok(genericMemberPatch.includes('locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded"'));
+assert.ok(genericMemberPatch.indexOf('FOR UPDATE') < genericMemberPatch.indexOf('tx.member.update('));
+assert.ok(genericMemberPatch.includes('if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409)'));
+console.log("PASS: historical payment generic-edit source guards (integration acceptance pending)");

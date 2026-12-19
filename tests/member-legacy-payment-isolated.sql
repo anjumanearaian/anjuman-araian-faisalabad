@@ -78,4 +78,37 @@ BEGIN
   IF (SELECT count(*) FROM "PaymentSubmission") <> 3 THEN RAISE EXCEPTION 'payment evidence changed'; END IF;
 END
 $test$;
+-- Reactivation fixture: only synthetic data. Keep rejected payment evidence intact.
+ALTER TABLE "Member" ADD COLUMN "memberNo" text, ADD COLUMN "membershipType" text,
+  ADD COLUMN cnic text, ADD COLUMN phone text, ADD COLUMN "fullName" text, ADD COLUMN "approvedAt" timestamp;
+ALTER TABLE "MemberAuditLog" ADD COLUMN id bigint GENERATED ALWAYS AS IDENTITY,
+  ADD COLUMN "beforeData" jsonb, ADD COLUMN "afterData" jsonb;
+ALTER TABLE "PaymentSubmission" ADD COLUMN "financeTransactionId" text;
+\ir ../backend/prisma/migrations/20261220093000_historical_membership_recovery/migration.sql
+INSERT INTO "Member"(id,status,"paymentStatus","paymentProofUrl","memberNo","membershipType",cnic,phone,"fullName")
+SELECT x,'deceased','pending','existing-proof',x,'life',x,x,x FROM unnest(ARRAY['recover-ok','recover-no-event','recover-role','recover-active','recover-finance','recover-duplicate','recover-identity']) x;
+INSERT INTO "Member"(id,status,"paymentStatus","memberNo","membershipType",cnic,phone,"fullName")
+VALUES ('duplicate','pending','pending','recover-duplicate.','life','different','different','different');
+INSERT INTO "PaymentSubmission" ("sourceType","sourceRecordId",status,"financeTransactionId") VALUES
+('membership','recover-ok','rejected',NULL),('membership','recover-active','pending',NULL),('membership','recover-finance','rejected','posted-id');
+INSERT INTO "MemberAuditLog" ("memberId",action,"beforeData")
+SELECT id,'updated',jsonb_build_object('status','approved','paymentStatus','recorded','memberNo',"memberNo",'membershipType',"membershipType",'cnic',CASE WHEN id='recover-identity' THEN 'different' ELSE cnic END,'approvedAt','2026-09-01T10:00:00') FROM "Member" WHERE id LIKE 'recover-%';
+INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorRole",reason,"beforeData","afterData")
+SELECT "memberId",'historical_membership_reactivated',CASE WHEN "memberId"='recover-role' THEN 'normal' ELSE 'super' END,'super_admin','Verified administrative correction',jsonb_build_object('status','deceased','paymentStatus','pending'),jsonb_build_object('historicalAuditId',id::text,'historicalReference','Old register 123') FROM "MemberAuditLog" WHERE action='updated' AND "memberId" LIKE 'recover-%' AND "memberId"<>'recover-no-event';
+UPDATE "Member" SET status='approved',"paymentStatus"='recorded',"approvedAt"='2026-09-01T10:00:00' WHERE id='recover-ok';
+DO $test$
+DECLARE target text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "Member" WHERE id='recover-ok' AND status='approved' AND "paymentStatus"='recorded' AND "paymentProofUrl"='existing-proof' AND "approvedAt"='2026-09-01T10:00:00') THEN RAISE EXCEPTION 'historical reactivation failed'; END IF;
+  FOREACH target IN ARRAY ARRAY['recover-no-event','recover-role','recover-active','recover-finance','recover-duplicate','recover-identity'] LOOP
+    BEGIN
+      UPDATE "Member" SET status='approved',"paymentStatus"='recorded',"approvedAt"='2026-09-01T10:00:00' WHERE id=target;
+      RAISE EXCEPTION 'unexpected recovery: %',target USING ERRCODE='XX000';
+    EXCEPTION WHEN SQLSTATE 'P0001' THEN
+      IF SQLERRM NOT LIKE 'Use the authorized historical membership payment action.%' THEN RAISE; END IF;
+    END;
+  END LOOP;
+  IF (SELECT count(*) FROM "PaymentSubmission") <> 6 OR NOT EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceRecordId"='recover-ok' AND status='rejected' AND "financeTransactionId" IS NULL) THEN RAISE EXCEPTION 'payment evidence changed'; END IF;
+END
+$test$;
 ROLLBACK;
