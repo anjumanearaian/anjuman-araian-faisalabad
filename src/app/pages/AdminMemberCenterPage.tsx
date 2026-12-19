@@ -556,14 +556,14 @@ function Field({ label, value, onChange, type = "text", placeholder = "" }: { la
 function SelectField({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: string[] }) { return <label style={labelWrap}>{label}<select value={value || ""} onChange={(e) => onChange(e.target.value)} style={fieldStyle}>{options.map((x) => <option key={x} value={x}>{x || "Not specified"}</option>)}</select></label>; }
 
 const panelStyle: React.CSSProperties = { background: "white", borderRadius: 12, padding: 20, boxShadow: "0 2px 12px rgba(0,0,0,.06)" };
-const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "9px 11px", border: "1px solid #d9e2dc", borderRadius: 7, background: "white", fontSize: 12 };
-const labelWrap: React.CSSProperties = { display: "grid", gap: 6, color: GREEN, fontSize: 11, fontWeight: 800 };
-const primaryButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, background: GREEN, color: "white", border: 0, borderRadius: 7, padding: "9px 13px", fontWeight: 800, fontSize: 12, cursor: "pointer" };
+const fieldStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "9px 11px", border: "1px solid #d9e2dc", borderRadius: 10, background: "white", fontSize: 14 };
+const labelWrap: React.CSSProperties = { display: "grid", gap: 6, color: GREEN, fontSize: 14, fontWeight: 800 };
+const primaryButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6, background: GREEN, color: "white", border: 0, borderRadius: 10, padding: "9px 13px", fontWeight: 800, fontSize: 14, cursor: "pointer" };
 const secondaryButton: React.CSSProperties = { ...primaryButton, background: "white", color: GREEN, border: "1px solid #cbd8cf" };
 const tinyButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, background: "white", color: GREEN, border: "1px solid #cbd8cf", borderRadius: 6, padding: "5px 7px", fontWeight: 700, fontSize: 10, cursor: "pointer" };
 const miniSelect: React.CSSProperties = { padding: "5px 7px", border: "1px solid #ddd", borderRadius: 6, background: "white", fontSize: 10 };
 const checkLabel: React.CSSProperties = { display: "block", fontSize: 10, color: "#555", marginBottom: 4 };
 const checkBoxCard: React.CSSProperties = { display: "flex", alignItems: "center", gap: 8, border: "1px solid #e5e7eb", borderRadius: 8, padding: 10, color: "#555", fontSize: 11, fontWeight: 700 };
-const thStyle: React.CSSProperties = { padding: "11px 10px", textAlign: "left", color: "#777", fontSize: 10, textTransform: "uppercase", letterSpacing: ".04em", whiteSpace: "nowrap" };
-const tdStyle: React.CSSProperties = { padding: "11px 10px", fontSize: 12, verticalAlign: "middle" };
+const thStyle: React.CSSProperties = { padding: "11px 10px", textAlign: "left", color: "#777", fontSize: 14, textTransform: "uppercase", letterSpacing: ".04em", whiteSpace: "nowrap" };
+const tdStyle: React.CSSProperties = { padding: "11px 10px", fontSize: 14, verticalAlign: "middle" };
 function tabButton(active: boolean): React.CSSProperties { return { display: "inline-flex", alignItems: "center", gap: 6, border: `1px solid ${active ? GREEN : "#d7ded9"}`, background: active ? GREEN : "white", color: active ? "white" : GREEN, borderRadius: 8, padding: "9px 13px", fontWeight: 800, cursor: "pointer" }; }

@@ -23,15 +23,15 @@ import {
   voidFinanceTransaction,
 } from "../lib/financeStore";
 
-const GREEN = "#155a35";
+const GREEN = "#1a4d2e";
 const DARK = "#0d4328";
-const GOLD = "#cda84d";
+const GOLD = "#c8a04a";
 const BG = "#f8f5ef";
 const BORDER = "#e8e2d7";
 const panel: React.CSSProperties = { background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 8px 30px rgba(25,61,41,.06)", padding: 20 };
 const field: React.CSSProperties = { width: "100%", minHeight: 42, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, color: "#333", background: "#fff", boxSizing: "border-box" };
-const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 12, fontWeight: 800, marginBottom: 6 };
-const primary: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer" };
+const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 14, fontWeight: 800, marginBottom: 6 };
+const primary: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 14px", fontSize: 14, fontWeight: 800, cursor: "pointer" };
 const secondary: React.CSSProperties = { ...primary, background: "white", color: GREEN, border: `1px solid rgba(21,90,53,.28)` };
 
 function money(value: number, currency = "PKR") {

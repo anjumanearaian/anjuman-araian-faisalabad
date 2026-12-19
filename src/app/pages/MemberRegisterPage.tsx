@@ -31,8 +31,9 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
   padding: "10px 14px",
   border: "1px solid rgba(26,77,46,0.2)",
-  borderRadius: 7,
-  fontSize: 14,
+  borderRadius: 10,
+  minHeight:44,
+  fontSize: 15,
   boxSizing: "border-box",
   fontFamily: "'Lato', sans-serif",
   backgroundColor: "white",
@@ -49,7 +50,7 @@ function StepIndicator({ current }: { current: number }) {
             <div style={{ width: 34, height: 34, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", backgroundColor: i < current ? GREEN : i === current ? GOLD : "#e5e7eb", color: i <= current ? "white" : "#9ca3af", fontWeight: 700, fontSize: 13 }}>
               {i < current ? <CheckCircle size={15} /> : i + 1}
             </div>
-            <span style={{ fontSize: 10, color: i === current ? GREEN : "#9ca3af", marginTop: 4, fontWeight: i === current ? 700 : 400, whiteSpace: "nowrap" }}>{label}</span>
+            <span style={{ fontSize: 12, color: i === current ? GREEN : "#526159", marginTop: 4, fontWeight: i === current ? 700 : 400, whiteSpace: "nowrap" }}>{label}</span>
           </div>
           {i < steps.length - 1 && <div style={{ width: 32, height: 2, backgroundColor: i < current ? GREEN : "#e5e7eb", margin: "0 4px", marginBottom: 20 }} />}
         </div>
@@ -63,7 +64,7 @@ function Field({ label, error, hint, children }: { label: string; error?: string
     <div>
       <label style={labelStyle}>{label}</label>
       {children}
-      {hint && <p style={{ color: "#8b8b8b", fontSize: 11, lineHeight: 1.5, margin: "5px 0 0" }}>{hint}</p>}
+      {hint && <p style={{ color: "#8b8b8b", fontSize: 13, lineHeight: 1.5, margin: "5px 0 0" }}>{hint}</p>}
       {error && <p style={{ color: "#dc2626", fontSize: 12, margin: "5px 0 0" }}>{error}</p>}
     </div>
   );
@@ -93,6 +94,12 @@ export function MemberRegisterPage() {
   const [authenticated, setAuthenticated] = useState(() => Boolean(localStorage.getItem("araian_member_token")));
   const [saveState, setSaveState] = useState<"loading" | "saved" | "saving" | "error">("loading");
   const hydrated = useRef(false);
+  const [draftReady,setDraftReady]=useState(false);
+  const [loadRetry,setLoadRetry]=useState(0);
+  const [saveRetry,setSaveRetry]=useState(0);
+  const [saveInFlight,setSaveInFlight]=useState(false);
+  const saveBusy=useRef(false), savePaused=useRef(false), submitting=useRef(false);
+  const savedSnapshot=useRef("");
 
   const [form, setForm] = useState({
     fullName: "", fatherName: "", cnic: "", dob: "", gender: "Male", bloodGroup: "O+",
@@ -122,7 +129,10 @@ export function MemberRegisterPage() {
 
   useEffect(() => {
     if (!authenticated) return;
-    apiClient<any>("/forms/membership").then((draft) => {
+    let active=true;
+    hydrated.current=false;setDraftReady(false);setSaveState("loading");
+    apiClient<any>("/forms/membership",{cache:"no-store"}).then((draft) => {
+      if(!active)return;
       if (draft?.status === "submitted" || draft?.submittedAt) {
         setDone(true);
         return;
@@ -136,33 +146,33 @@ export function MemberRegisterPage() {
         if (typeof draft.currentStep === "number") setStep(Math.min(5, draft.currentStep));
       }
       setSaveState("saved");
-      hydrated.current = true;
+      hydrated.current = true;setDraftReady(true);savePaused.current=false;
     }).catch((e) => {
+      if(!active)return;
       setSaveState("error");
       if (e instanceof ApiError && e.status === 401) {
         setAuthenticated(false);
         localStorage.removeItem("araian_member_token");
       }
     });
-  }, [authenticated]);
+    return ()=>{active=false;};
+  }, [authenticated,loadRetry]);
 
   useEffect(() => {
-    if (!authenticated || !hydrated.current || done) return;
+    if (!authenticated || !draftReady || !hydrated.current || done || loading || submitting.current || saveBusy.current || savePaused.current) return;
+    const payload=JSON.stringify({data:{form,family,children,selectedReferrer},currentStep:step,status:"incomplete"});
+    if(payload===savedSnapshot.current)return;
     setSaveState("saving");
-    const timer = window.setTimeout(() => {
-
-      apiClient("/forms/membership", {
-        method: "PUT",
-        body: JSON.stringify({
-          data: { form, family, children, selectedReferrer },
-          currentStep: step,
-
-          status: "incomplete"
-        })
-      }).then(() => { setSaveState("saved"); }).catch(() => setSaveState("error"));
-    }, 800);
-    return () => window.clearTimeout(timer);
-  }, [form, family, children, selectedReferrer, step, authenticated, done]);
+    const timer=window.setTimeout(()=>{
+      if(saveBusy.current||savePaused.current||submitting.current)return;
+      saveBusy.current=true;setSaveInFlight(true);
+      apiClient("/forms/membership",{method:"PUT",body:payload})
+        .then(()=>{savedSnapshot.current=payload;setSaveState("saved");})
+        .catch(()=>{savePaused.current=true;setSaveState("error");})
+        .finally(()=>{saveBusy.current=false;setSaveInFlight(false);});
+    },800);
+    return ()=>window.clearTimeout(timer);
+  }, [form,family,children,selectedReferrer,step,authenticated,draftReady,done,loading,saveInFlight,saveRetry]);
 
   useEffect(() => {
     const q = referralQuery.trim();
@@ -261,8 +271,8 @@ export function MemberRegisterPage() {
   const back = () => setStep((s) => Math.max(0, s - 1));
 
   const submit = async () => {
-    if (loading || Object.values(uploading).some(Boolean) || !validate()) return;
-    setLoading(true);
+    if (!draftReady || saveBusy.current || submitting.current || loading || Object.values(uploading).some(Boolean) || !validate()) return;
+    submitting.current=true;setLoading(true);
     try {
       const formattedCnic = form.cnic.replace(/-/g, "").replace(/^(\d{5})(\d{7})(\d{1})$/, "$1-$2-$3");
       await apiClient("/members/register", {
@@ -311,7 +321,7 @@ export function MemberRegisterPage() {
         for (const [key, msgs] of Object.entries(e.details)) apiErrors[key] = (msgs as string[])[0];
         setErrors(apiErrors);
       } else alert("Registration failed: " + (e.message || "Please try again."));
-    } finally { setLoading(false); }
+    } finally { submitting.current=false;setLoading(false); }
   };
 
   if (!authenticated) {
@@ -322,18 +332,19 @@ export function MemberRegisterPage() {
     return <div><PageHeader title="Registration Submitted" breadcrumb={["Home", "Member Portal", "Register"]} /><div style={{ maxWidth: 560, margin: "70px auto", padding: "0 24px", textAlign: "center" }}><div style={{ width: 78, height: 78, borderRadius: "50%", background: "#dcfce7", display: "grid", placeItems: "center", margin: "0 auto 22px" }}><CheckCircle size={38} color="#15803d" /></div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif" }}>Application Received</h2><p style={{ color: "#555", lineHeight: 1.8 }}>Your application is on file. Finance verifies payment before membership approval. Sign in to check your current status.</p><Link to="/member/login" style={{ display: "inline-block", marginTop: 18, background: GREEN, color: "white", padding: "11px 24px", borderRadius: 8, textDecoration: "none", fontWeight: 700 }}>Member Login</Link></div></div>;
   }
 
+  if (!draftReady) return <div><PageHeader title="Member Registration"/><section className="aea-form-shell" style={{maxWidth:680,margin:"32px auto",padding:24}}><p role="status">{saveState==="error"?"Your saved registration could not be loaded. No changes have been written.":"Restoring your saved registration…"}</p>{saveState==="error"&&<button type="button" className="aea-retry" onClick={()=>setLoadRetry(n=>n+1)}>Retry loading</button>}</section></div>;
   return (
-    <div>
+    <div className="aea-form-page">
       <PageHeader title="Member Registration" subtitle="Join the Anjuman-e-Araian family" breadcrumb={["Home", "Member Portal", "Register"]} />
       <section style={{ maxWidth: 820, margin: "0 auto", padding: "42px 24px" }}>
-        <div aria-live="polite" style={{ textAlign: "right", color: saveState === "error" ? "#b91c1c" : "#64748b", fontSize: 12, marginBottom: 10 }}>{saveState === "saving" ? "Saving changes…" : saveState === "saved" ? "✓ All changes saved" : saveState === "error" ? "Could not save — check connection" : "Restoring saved form…"}</div>
+        <div className="aea-save-status" role="status">{saveState==="saving"?"Saving changes…":saveState==="saved"?"All changes saved to your account":saveState==="error"?"Save not confirmed. Check connection and retry.":"Restoring saved form…"}{saveState==="error"&&<button type="button" className="aea-retry" onClick={()=>{savePaused.current=false;setSaveRetry(n=>n+1);}}>Retry save</button>}</div>
         {<div style={{marginBottom:20}}>
           {import.meta.env.VITE_MEMBERSHIP_INTEREST_ENABLED === "true" && <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(true)}>Send up to two reminders, 10 days apart, while my application is incomplete</button>}
           <button type="button" disabled={reminder==="Saving…"} onClick={()=>changeReminder(false)}>Stop registration reminders</button>
           <div role="status">{reminder}</div>
         </div>}
         <StepIndicator current={step} />
-        <div style={{ backgroundColor: "white", borderRadius: 14, padding: "34px 38px", boxShadow: "0 4px 24px rgba(0,0,0,0.07)", border: "1px solid rgba(26,77,46,0.08)" }}>
+        <div style={{ backgroundColor: "white", borderRadius: 14, padding: "clamp(16px,4vw,34px)", boxShadow: "0 4px 24px rgba(0,0,0,0.07)", border: "1px solid rgba(26,77,46,0.08)" }}>
 
           {step === 0 && <div><SectionHead icon={User} title="Personal Information" /><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="form-grid">
             <div style={{ gridColumn: "span 2", display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 12 }}><div style={{ width: 96, height: 96, borderRadius: "50%", background: "#f5f5f5", border: `2px dashed ${GOLD}`, display: "grid", placeItems: "center", overflow: "hidden", marginBottom: 10 }}>{form.photoUrl ? <img src={form.photoUrl} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <User size={30} color="#aaa" />}</div><label style={{ backgroundColor: "#f0f7f3", color: GREEN, padding: "8px 15px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Upload Profile Photo<input type="file" accept="image/*" onChange={handleFile("photoUrl")} style={{ display: "none" }} /></label></div>
@@ -386,7 +397,7 @@ export function MemberRegisterPage() {
               { key: "photoUrl", label: "Passport Photo *" }, { key: "cnicFrontUrl", label: "CNIC Front *" }, { key: "cnicBackUrl", label: "CNIC Back *" }, { key: "paymentProofUrl", label: "Payment Proof *" }
             ].map(({ key, label }) => <div key={key}><label style={labelStyle}>{label}</label><label style={{ display: "block", border: `2px dashed ${form[key as keyof typeof form] ? GOLD : "#d9d9d9"}`, borderRadius: 10, padding: 12, textAlign: "center", cursor: "pointer", background: "#fafaf8" }}>{form[key as keyof typeof form] ? <div style={{ color: GREEN, fontSize: 12, fontWeight: 800, padding: 24 }}>✓ Uploaded</div> : <div style={{ padding: 16 }}><Upload size={22} color="#aaa" /><div style={{ color: "#999", fontSize: 11, marginTop: 5 }}>Click to upload</div></div>}<input type="file" accept="image/*,.pdf" style={{ display: "none" }} onChange={handleFile(key as keyof typeof form)} /></label>{errors[key] && <p style={{ color: "#dc2626", fontSize: 11 }}>{errors[key]}</p>}</div>)}</div><div style={{ marginTop: 22 }}><MultiImageUpload label="Additional Photos / Certificates / Relevant Documents (Optional)" images={form.additionalPhotos} onChange={(imgs) => set("additionalPhotos", imgs)} /></div><div style={{ background: "#f0f7f3", borderRadius: 10, padding: "13px 16px", marginTop: 20, color: "#555", fontSize: 12, lineHeight: 1.7 }}>By submitting, I confirm that the information is accurate. Payment proof will first enter the Finance Verification Queue. It will not count as paid and will not affect the accounting ledger until an authorized finance reviewer approves it.</div></div>}
 
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 30, paddingTop: 22, borderTop: "1px solid #f0f0f0", alignItems: "center" }}><div>{step > 0 && <button onClick={back} style={{ background: "#f5f5f5", border: 0, borderRadius: 8, padding: "10px 22px", fontWeight: 700, cursor: "pointer" }}>← Back</button>}</div><div style={{ display: "flex", gap: 12, alignItems: "center" }}><span style={{ color: "#aaa", fontSize: 12 }}>Step {step + 1} of {steps.length}</span>{step < steps.length - 1 ? <button onClick={next} style={{ background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 26px", fontWeight: 800, cursor: "pointer" }}>Next →</button> : <button onClick={submit} disabled={loading} style={{ background: loading ? "#e5e7eb" : GOLD, color: loading ? "#999" : "#1a1a1a", border: 0, borderRadius: 8, padding: "10px 26px", fontWeight: 800, cursor: loading ? "wait" : "pointer" }}>{loading ? "Submitting..." : "Submit Application"}</button>}</div></div>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 30, paddingTop: 22, borderTop: "1px solid #f0f0f0", alignItems: "center" }}><div>{step > 0 && <button onClick={back} style={{ background: "#f5f5f5", border: 0, borderRadius: 8, padding: "10px 22px", fontWeight: 700, cursor: "pointer" }}>← Back</button>}</div><div style={{ display: "flex", gap: 12, alignItems: "center" }}><span style={{ color: "#aaa", fontSize: 12 }}>Step {step + 1} of {steps.length}</span>{step < steps.length - 1 ? <button onClick={next} style={{ background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 26px", fontWeight: 800, cursor: "pointer" }}>Next →</button> : <button onClick={submit} disabled={loading||saveInFlight} style={{ background: loading ? "#e5e7eb" : GOLD, color: loading ? "#999" : "#1a1a1a", border: 0, borderRadius: 8, padding: "10px 26px", fontWeight: 800, cursor: loading ? "wait" : "pointer" }}>{loading ? "Submitting..." : "Submit Application"}</button>}</div></div>
         </div>
         <p style={{ textAlign: "center", color: "#888", fontSize: 14, marginTop: 20 }}>Already registered? <Link to="/member/login" style={{ color: GREEN, fontWeight: 700 }}>Login here</Link></p>
       </section>
