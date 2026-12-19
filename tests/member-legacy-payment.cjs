@@ -34,3 +34,16 @@ assert.match(ui,/error=\{error\} onClose/);
 assert.match(ui,/showAlert: false/);
 assert.match(store,/options\.showAlert !== false/);
 console.log("Super Admin individual historical correction source contract passed.");
+
+const authPolicy=read("backend/middleware/auth.ts");
+const adminIndex=read("backend/index.ts");
+const adminPage=read("src/app/pages/AdminPage.tsx");
+const permissionChart=read("src/app/components/admin/AdminAuthorityOverview.tsx");
+assert.match(authPolicy,/requireFinanceAdmin = requireRoles\(ROLE_GATES.finance/);
+assert.match(authPolicy,/requireSuperAdmin = requireRoles\(ROLE_GATES.superAdmin/);
+assert.match(adminIndex,/app.get\("\/api\/auth\/admin\/authority-matrix", requireSuperAdmin/);
+assert.match(adminPage,/role === "super_admin" \? <AdminsTab/);
+assert.match(adminPage,/<option value="matrimonial_manager">Matrimonial Manager/);
+assert.match(permissionChart,/apiClient<AuthorityMatrix>\("\/auth\/admin\/authority-matrix"/);
+assert.match(permissionChart,/not a blanket override or individual action editor/);
+console.log("Current server role chart source contract passed.");
