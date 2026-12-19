@@ -1230,6 +1230,14 @@ router.post("/:id/resubmit", requireMember, async (req: Request, res: Response) 
       if(historical?.exists || member.paymentStatus==="recorded") return {code:409,error:"This is a historical paid membership. Ask Super Admin to use Historical Reactivation; no new payment or resubmission is needed."};
       if(member.updatedAt.getTime()!==new Date(input.data.expectedUpdatedAt).getTime()) return {code:409,error:"The application changed. Refresh before resubmitting."};
       const payments=await tx.$queryRaw<Array<{id:string;status:string;financeTransactionId:string|null;cashBookNo:string|null;proofUrl:string|null}>>`SELECT id,status,"financeTransactionId","cashBookNo","proofUrl" FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} ORDER BY id FOR UPDATE`;
+      if(payments.length===0 && member.paymentStatus==="pending" && !member.paymentProofUrl) {
+        if(member.status==="pending") return {code:200,changed:false,memberNo:member.memberNo,email:member.email};
+        const who=admin || {id:null,name:member.fullName,role:String(user.role)};
+        await tx.member.update({where:{id},data:{status:"pending",rejectionReason:null}});
+        if(member.authUserId) await tx.formDraft.updateMany({where:{authUserId:member.authUserId,formType:"membership"},data:{status:"submitted",paymentStatus:"pending",submittedAt:new Date()}});
+        await appendMemberAudit(id,"application_resubmitted_for_review",who,input.data.reason,tx);
+        return {code:200,changed:true,memberNo:member.memberNo,email:member.email};
+      }
       if(payments.length!==1) return {code:409,error:"The payment history requires office review. No payment or duplicate submission was created."};
       const payment=payments[0];
       const cleared=["received","verified"].includes(member.paymentStatus) && payment.status==="approved";
