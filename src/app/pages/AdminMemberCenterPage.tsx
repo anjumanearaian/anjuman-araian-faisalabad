@@ -259,7 +259,8 @@ export function AdminMemberCenterPage() {
     let historicalNote = "";
     if (recordHistorical) {
       if (!["admin", "super_admin"].includes(role || "")) { setError("Admin access required."); return; }
-      const note = prompt("Confirm fee was paid before the online system. Enter old receipt/register reference or administrative confirmation (no new revenue will be posted).");
+      if (selected?.paymentStatus === "submitted" && !isSuperAdmin) { setError("Only Super Admin may review a Submitted historical record."); return; }
+      const note = prompt("Confirm the existing fee really was paid before the online system. Enter the old receipt/register reference or administrative confirmation. No new revenue or receipt will be posted.");
       if (!note || note.trim().length < 5) { setError("Historical payment not confirmed."); return; }
       historicalNote = note.trim();
     }
@@ -281,7 +282,7 @@ export function AdminMemberCenterPage() {
     try {
       if (selected) {
         if (recordHistorical || form.paymentStatus === (selected.paymentStatus || "pending")) delete payload.paymentStatus;
-        await updateMember(selected.id, payload as any);
+        await updateMember(selected.id, payload as any, { showAlert: false });
         savedId = selected.id;
         correctionSaved = true;
         if (recordHistorical) await recordHistoricalMembershipPayment(selected.id, historicalNote);
@@ -348,17 +349,19 @@ export function AdminMemberCenterPage() {
   };
 
   const quickUpdate = async (m: Member, partial: Record<string, any>) => {
+    setError(""); setMessage("");
     try {
       if (partial.paymentStatus === "recorded") {
         if (m.paymentStatus === "recorded") return;
         if (!["admin", "super_admin"].includes(role || "")) { setError("Admin access required."); return; }
-        const note = prompt("Confirm fee was paid before the online system. Enter old receipt/register reference or administrative confirmation (no new revenue will be posted).");
+        if (m.paymentStatus === "submitted" && !isSuperAdmin) { setError("Only Super Admin may review a Submitted historical record."); return; }
+        const note = prompt("Confirm the existing fee really was paid before the online system. Enter the old receipt/register reference or administrative confirmation. No new revenue or receipt will be posted.");
         if (!note || note.trim().length < 5) return;
         await recordHistoricalMembershipPayment(m.id, note.trim());
         const rows = await loadMembers(true);
         if (rows?.find(row => row.id === m.id)?.paymentStatus !== "recorded") { setError("Recorded status could not be confirmed. Review the registry before retrying."); return; }
         setMessage("Historical payment recorded. No new revenue or receipt created.");
-      } else { await updateMember(m.id, partial as any); await loadMembers(true); }
+      } else { await updateMember(m.id, partial as any, { showAlert: false }); await loadMembers(true); }
     }
     catch (e: any) { setError(e?.message || "Update failed."); }
   };
@@ -422,7 +425,7 @@ export function AdminMemberCenterPage() {
 
       {view === "matches" && <section style={panelStyle}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}><div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, margin: 0 }}>Matrimonial Match Requests</h2><p style={{ color: "#777", fontSize: 12, margin: "4px 0 0" }}>Admin reviews first; target consent is required before contact release.</p></div><button onClick={() => void loadMatches()} style={secondaryButton}><RefreshCw size={14} /> Refresh</button></div><div style={{ display: "grid", gap: 12 }}>{matchRequests.map((r) => <div key={r.id} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 16, display: "grid", gridTemplateColumns: "1fr auto", gap: 16, alignItems: "center" }}><div><div style={{ color: GREEN, fontWeight: 800 }}>{r.requester?.profileCode} → {r.target?.profileCode}</div><div style={{ color: "#666", fontSize: 12, marginTop: 4 }}>{r.requester?.gender} · {r.requester?.age} · {r.requester?.city} · {r.requester?.education} · {r.requester?.profession}</div><div style={{ marginTop: 6 }}><StatusBadge status={r.status} /></div></div><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{r.status === "pending_admin" && <><button onClick={() => void reviewMatch(r.id, "forward")} style={{ ...tinyButton, color: "#166534", borderColor: "#86efac" }}>Forward for Consent</button><button onClick={() => void reviewMatch(r.id, "reject")} style={{ ...tinyButton, color: "#b91c1c", borderColor: "#fecaca" }}>Reject</button></>}{["accepted","declined","rejected"].includes(r.status) && <button onClick={() => void reviewMatch(r.id, "close")} style={tinyButton}>Close</button>}</div></div>)}</div>{!loading && matchRequests.length === 0 && <div style={{ padding: 42, textAlign: "center", color: "#999" }}>No match requests yet.</div>}</section>}
     </main>
-    {showForm && <MemberFormModal form={form} setForm={setForm} selected={selected} allMembers={members} saving={saving} onClose={() => setShowForm(false)} onSave={() => void saveMember()} onCategorySaved={()=>{setShowForm(false);setSelected(null);void loadMembers(true);}} />}
+    {showForm && <MemberFormModal form={form} setForm={setForm} selected={selected} allMembers={members} saving={saving} error={error} onClose={() => setShowForm(false)} onSave={() => void saveMember()} onCategorySaved={()=>{setShowForm(false);setSelected(null);void loadMembers(true);}} />}
     {auditFor&&<AuditModal member={auditFor} rows={auditRows} loading={auditLoading} onClose={()=>{setAuditFor(null);setAuditRows([]);}}/>}
     <style>{`.member-registry-scroll-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 0 8px;color:#526059;font-size:12px}.member-registry-scroll{position:relative;max-height:min(65vh,680px);overflow:auto;border:1px solid #e1e8e2;border-radius:8px}.member-registry-top-scroll{display:flex;flex-direction:column;gap:3px;color:#526059;font-size:11px;font-weight:700;margin:4px 0 6px;min-width:0}.member-registry-top-scroll input{display:block;width:100%;min-width:0;height:26px;margin:0;accent-color:#1a4d2e;cursor:ew-resize}.member-registry-top-scroll input:disabled{cursor:default;opacity:.45}.member-registry-top-scroll input:focus-visible{outline:2px solid #1a4d2e;outline-offset:2px}.member-registry-scroll:focus-visible{outline:2px solid #1a4d2e;outline-offset:2px}.member-registry-table{border-collapse:separate;border-spacing:0;table-layout:fixed}.member-registry-table th{position:sticky;top:0;z-index:3;background:#f8f5ef;white-space:normal!important;box-shadow:0 1px 0 #d7e2da}.member-registry-table td{background:#fff;border-bottom:1px solid #eee;overflow-wrap:anywhere}.member-registry-table td img{flex-shrink:0}.member-registry-table td:nth-child(3),.member-registry-table th:nth-child(3){position:sticky;left:0;box-shadow:2px 0 3px #0001}.member-registry-table td:nth-child(3){z-index:2}.member-registry-table th:nth-child(3){z-index:4}.member-registry-table td:last-child button{white-space:normal}.member-registry-table{min-width:1407px!important}@media(max-width:700px){.member-registry-table td:nth-child(3),.member-registry-table th:nth-child(3){left:auto;position:static;box-shadow:none}.member-registry-table th:nth-child(3){position:sticky;top:0;z-index:3}.member-registry-scroll{max-height:60vh;max-width:100%;overscroll-behavior-x:contain;touch-action:pan-x pan-y}.member-registry-top-scroll input{height:36px}.member-registry-scroll-controls>div{display:flex;gap:6px}.member-registry-scroll-controls>div button{min-height:44px}} @media(max-width:900px){.stats-grid{grid-template-columns:1fr 1fr!important}.filter-grid,.modal-grid,.child-grid{grid-template-columns:1fr!important}} @media(max-width:560px){.stats-grid{grid-template-columns:1fr!important}}`}</style>
   </div>;
@@ -502,7 +505,7 @@ function HistoricalPaymentRegister({onRecorded}:{onRecorded:()=>void}) {
   </section>;
 }
 
-function MemberFormModal({ form, setForm, selected, allMembers, saving, onClose, onSave,onCategorySaved }: { form: Record<string, any>; setForm: (v: any) => void; selected: Member | null; allMembers: Member[]; saving: boolean; onClose: () => void; onSave: () => void; onCategorySaved:()=>void }) {
+function MemberFormModal({ form, setForm, selected, allMembers, saving, error, onClose, onSave,onCategorySaved }: { form: Record<string, any>; setForm: (v: any) => void; selected: Member | null; allMembers: Member[]; saving: boolean; error: string; onClose: () => void; onSave: () => void; onCategorySaved:()=>void }) {
   const { role } = useAdmin();
   const set = (key: string, value: any) => setForm((p: any) => ({ ...p, [key]: value }));
   const setFamily = (key: string, value: any) => setForm((p: any) => ({ ...p, familyInfo: { ...(p.familyInfo || blankFamily()), [key]: value } }));
@@ -523,6 +526,7 @@ function MemberFormModal({ form, setForm, selected, allMembers, saving, onClose,
       <FormSection title="Member Documents & Uploads"><MemberDocumentsUpload photoUrl={form.photoUrl} cnicFrontUrl={form.cnicFrontUrl} cnicBackUrl={form.cnicBackUrl} paymentProofUrl={form.paymentProofUrl} additionalFiles={Array.isArray(form.additionalPhotos) ? form.additionalPhotos : []} onChange={(key, value) => set(key, value)} /></FormSection>
       <FormSection title="Membership & Publishing"><Grid>{selected?<span>Current category: {membershipTypeLabel(selected.membershipType)}</span>:<MembershipTypeField value={form.membershipType} onChange={(v) => set("membershipType", v)} />}<div style={{ display: "grid", alignContent: "end", color: "#777", fontSize: 11, lineHeight: 1.6 }}>Profile photo and supporting documents are managed in the Member Documents section above.</div><label style={checkBoxCard}><input type="checkbox" checked={Boolean(form.showOnPortal)} onChange={(e) => set("showOnPortal", e.target.checked)} /> Show to approved members in portal</label><label style={checkBoxCard}><input type="checkbox" checked={Boolean(form.showOnWeb)} onChange={(e) => set("showOnWeb", e.target.checked)} /> Show in public web directory</label><p style={{gridColumn:"1 / -1",fontSize:12,lineHeight:1.6,color:"#536359",margin:0}}>Executive card publication requires an approved adult member with a valid date of birth and public permission. Verify the existing records and obtain the member’s permission before enabling Web visibility. Date of birth and contact details never appear on the public card.</p><div style={{ gridColumn: "span 2" }}><Field label="Admin Note (Internal Only)" value={form.adminNote} onChange={(v) => set("adminNote", v)} /></div></Grid></FormSection>
       {selected&&<><MemberFeeReview member={selected} canCorrect={role==="super_admin"} onSaved={onCategorySaved}/><ProtectedSummaryActions endpoint={"/members/"+encodeURIComponent(selected.id)+"/share-summary"}/></>}
+      {error && <div role="alert" aria-live="assertive" style={{marginTop:12}}><Notice text={error}/></div>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22 }}><button onClick={onClose} style={secondaryButton}>Cancel</button><button disabled={saving} onClick={onSave} style={primaryButton}><CheckCircle size={14} /> {saving ? "Saving..." : selected ? "Save Changes" : "Create Member"}</button></div>
     </div>
   </div></div>;

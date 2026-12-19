@@ -19,4 +19,18 @@ assert.match(routes,/router.get\("\/:id\/historical-receipt-print",requireSuperA
 
 const financeNotice=routes.split('router.post("/historical-payment-register/finance-notice"')[1].split("// Bulk confirmation")[0]; assert.match(financeNotice,/requireSuperAdmin/); assert.match(financeNotice,/verifiedAt/); assert.match(financeNotice,/historical_finance_notice_started/); assert.doesNotMatch(financeNotice,/financeTransaction|revenueRecord/);
 
-assert.match(action,/await historicalGuardReady\(\)/); assert.match(batch,/await historicalGuardReady\(\)/); assert.match(routes,/HISTORICAL_SCHEMA_NOT_READY/); assert.match(routes,/pg_catalog\.pg_get_functiondef/);
+assert.match(action,/await historicalGuardReady\(tx, submitted\)/); assert.match(batch,/await historicalGuardReady\(\)/); assert.match(routes,/HISTORICAL_SCHEMA_NOT_READY/); assert.match(routes,/pg_catalog\.pg_get_functiondef/);
+
+// AEA-068-SUPERADMIN-SUBMITTED-01: candidate source-level regression only.
+const next=read("backend/prisma/migrations/20261219174500_superadmin_submitted_legacy/migration.sql");
+assert.match(next,/AEA-068-SUPERADMIN-SUBMITTED-01/);
+assert.match(next,/old_status IN \('pending','submitted'\)/);
+assert.match(next,/old_status = 'pending' OR a\."actorRole" = 'super_admin'/);
+assert.match(next,/old_status = 'submitted' OR "status" IN \('pending','approved'\)/);
+assert.match(action,/submitted && who.role !== "super_admin"/);
+assert.match(action,/\$\{submitted\} OR "status" IN/);
+assert.match(action,/memberWriteFailure\(res, err, "HISTORICAL_RECORD_FAILED"\)/);
+assert.match(ui,/error=\{error\} onClose/);
+assert.match(ui,/showAlert: false/);
+assert.match(store,/options\.showAlert !== false/);
+console.log("Super Admin individual historical correction source contract passed.");

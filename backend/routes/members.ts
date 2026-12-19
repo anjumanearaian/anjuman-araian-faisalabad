@@ -3,6 +3,7 @@ import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
 import prisma from "../lib/prisma";
@@ -658,13 +659,14 @@ router.patch("/:id/restore", requireSuperAdmin, async (req: Request, res: Respon
 // GOV-05/11: fail closed when application and database guard are out of sync.
 // This is a diagnostic only, never a replacement for the database authorization trigger.
 const HISTORICAL_SCHEMA_NOT_READY = "Historical payments are temporarily unavailable: database migration MEMBER-LEGACY-PAY-01 has not been activated. No changes saved.";
-async function historicalGuardReady() {
-  const [row] = await prisma.$queryRaw<Array<{ready:boolean}>>`
+async function historicalGuardReady(db: Pick<typeof prisma, "$queryRaw"> = prisma, submitted = false) {
+  const [row] = await db.$queryRaw<Array<{ready:boolean}>>`
     SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
       WHERE n.nspname='public' AND p.proname='require_approved_payment_submission' AND p.pronargs=0
         AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%historical_payment_recorded%'
         AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%pg_current_xact_id%'
-        AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%Final payment verification requires Finance approval%') AS ready
+        AND pg_catalog.pg_get_functiondef(p.oid) LIKE '%Final payment verification requires Finance approval%'
+        AND (NOT ${submitted} OR pg_catalog.pg_get_functiondef(p.oid) LIKE '%AEA-068-SUPERADMIN-SUBMITTED-01%')) AS ready
   `;
   return row?.ready===true;
 }
@@ -887,6 +889,20 @@ router.post("/historical-payment-register/record", requireSuperAdmin, async (req
   }
 });
 
+// GOV-02/05/09/11: scope friendly failures to member writes, without exposing member data.
+function memberWriteFailure(res: Response, err: any, action: "HISTORICAL_RECORD_FAILED" | "MEMBER_UPDATE_FAILED") {
+  const cleanCode = (value: unknown) => typeof value === "string" && /^[A-Z0-9]{4,6}$/.test(value) ? value : null;
+  const code = cleanCode(err?.code);
+  const dbCode = cleanCode(err?.meta?.code);
+  const reference = randomUUID();
+  console.error("[MEMBER_WRITE_FAILURE]", { action, reference, code, dbCode });
+  const schemaUnavailable = ["P2021", "P2022", "P1001", "P1002"].includes(code || "") || ["42P01", "42703", "42883", "42501"].includes(dbCode || "");
+  const message = schemaUnavailable
+    ? "Member database is unavailable or out of sync. Ask the technical administrator to check the deployment and migrations."
+    : "The server could not confirm this member action. Refresh the registry before retrying.";
+  return void res.status(schemaUnavailable ? 503 : 500).json({ error: message + " Reference: " + reference, code: action });
+}
+
 // GOV-01/03/04/05/09: historical status only; no posting or new receipt.
 router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -895,15 +911,21 @@ router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Re
     if (!parsed.success) return void res.status(400).json({ error: "Confirm the fee was paid before the online system and enter a short register reference or note." });
     const who = await adminActor(req);
     if (!who.id || !["admin", "super_admin"].includes(who.role)) return void res.status(403).json({ error: "Admin access required." });
-    if (!(await historicalGuardReady())) return void res.status(503).json({error:HISTORICAL_SCHEMA_NOT_READY});
     const result = await prisma.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<Array<{ id: string; paymentStatus: string; isArchived: boolean; status: string }>>`SELECT "id","paymentStatus","isArchived","status" FROM "Member" WHERE "id"=${id} FOR UPDATE`;
       if (!current) return { code: 404, error: "Member not found." };
       if (current.isArchived || current.status !== "approved") return { code: 409, error: "Only active approved historical members can be marked Recorded." };
       if (current.paymentStatus === "recorded") return { code: 200, paymentStatus: "recorded" };
-      if (current.paymentStatus !== "pending") return { code: 409, error: "Only Pending historical records may be marked Recorded. Submitted and Verified remain in the finance workflow." };
-      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT (EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND "status" IN ('pending','approved')) OR EXISTS (SELECT 1 FROM "Member" WHERE id=${id} AND length(trim(coalesce("paymentProofUrl",'')))>0)) AS "exists"`;
-      if (online?.exists) return { code: 409, error: "An online payment is pending or approved. Reconcile that record before marking historical." };
+      const submitted = current.paymentStatus === "submitted";
+      // AEA-068-SUPERADMIN-SUBMITTED-01: individual, explicitly evidenced legacy correction only.
+      // The bulk route remains Pending-only. Never reclassify a linked online submission.
+      if (submitted && who.role !== "super_admin") return { code: 403, error: "Only Super Admin can correct a Submitted historical record." };
+      if (!submitted && current.paymentStatus !== "pending") return { code: 409, error: "Only Pending or individually reviewed Submitted historical records may be marked Recorded. Other statuses require the existing finance workflow." };
+      if (!(await historicalGuardReady(tx, submitted))) return { code: 503, error: submitted
+        ? "Historical correction is not available: database migration AEA-068-SUPERADMIN-SUBMITTED-01 has not been activated. No changes saved."
+        : HISTORICAL_SCHEMA_NOT_READY };
+      const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT (EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND (${submitted} OR "status" IN ('pending','approved'))) OR EXISTS (SELECT 1 FROM "Member" WHERE id=${id} AND length(trim(coalesce("paymentProofUrl",'')))>0)) AS "exists"`;
+      if (online?.exists) return { code: 409, error: "A payment proof or linked online payment exists. Reconcile the evidence before recording a historical payment; nothing was changed." };
       await appendMemberAudit(id, "historical_payment_recorded", who, parsed.data.reason, tx);
       await tx.member.update({ where: { id }, data: { paymentStatus: "recorded" } });
       return { code: 200, paymentStatus: "recorded" };
@@ -911,8 +933,9 @@ router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Re
     if (result.code !== 200) return void res.status(result.code).json({ error: result.error });
     res.json({ paymentStatus: result.paymentStatus });
   } catch (err: any) {
-    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Historical payment authorization was not accepted. Contact the administrator." });
-    next(err);
+    if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({ error: "Historical payment authorization was not accepted by the database. Verify the migration and payment evidence." });
+    // Production-safe operational diagnostics: never return SQL or private member data.
+    return memberWriteFailure(res, err, "HISTORICAL_RECORD_FAILED");
   }
 });
 
@@ -1022,7 +1045,9 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
   } catch (err: any) {
     if (err.message === "CHILD_REMOVAL_REQUIRES_REVIEW") return void res.status(409).json({ error: "Removing family records requires review." });
     if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
-    next(err);
+    if (err.code === "P2002") return void res.status(409).json({ error: "A member identity value is already in use. Review the record." });
+    if (err.code === "P2003") return void res.status(400).json({ error: "A linked record is invalid. Review the member references." });
+    return memberWriteFailure(res, err, "MEMBER_UPDATE_FAILED");
   }
 });
 

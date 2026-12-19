@@ -182,14 +182,14 @@ export async function recordHistoricalMembershipPayment(id: string, reason: stri
   return apiClient<{ paymentStatus: string }>(`/members/${id}/recorded-payment`, { method: "PATCH", body: JSON.stringify({ confirmedHistorical: true, reason }) });
 }
 
-export async function updateMember(id: string, partial: Partial<Member> & Record<string, unknown>) {
+export async function updateMember(id: string, partial: Partial<Member> & Record<string, unknown>, options: { showAlert?: boolean } = {}) {
   try {
     const payload = normalizeMemberPayload({ ...partial } as Record<string, any>);
     if (typeof payload.designation === "string") payload.designation = canonicalDesignation(payload.designation);
     const member = await apiClient<Member>(`/members/${id}`, { method: "PATCH", body: JSON.stringify(payload) });
     return normalizeMemberDisplay(member);
   } catch (error: any) {
-    showActionError(error, "Member changes could not be saved.");
+    if (options.showAlert !== false) showActionError(error, "Member changes could not be saved.");
     throw error;
   }
 }
