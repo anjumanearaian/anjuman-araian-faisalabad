@@ -69,69 +69,7 @@ BEGIN
           AND (p.status IS DISTINCT FROM 'rejected' OR p."financeTransactionId" IS NOT NULL)
       ) AND NOT EXISTS (
         SELECT 1 FROM "Member" d WHERE d.id<>source_id AND NOT d."isArchived"
-          AND (regexp_replace(trim(d."memberNo"), '[.]+    IF old_status IN ('pending','submitted') AND OLD.status = 'approved' AND NOT OLD."isArchived" AND length(trim(coalesce(OLD."paymentProofUrl",'')))=0 AND EXISTS (
-      SELECT 1 FROM "MemberAuditLog" a JOIN "Admin" adm ON adm."id" = a."actorAdminId"
-      WHERE a."memberId" = source_id AND a."action" = 'historical_payment_recorded'
-        AND a."actorRole" IN ('admin','super_admin') AND adm."role" = a."actorRole"
-        AND (old_status = 'pending' OR a."actorRole" = 'super_admin')
-        AND length(trim(coalesce(a."reason",''))) >= 5
-        AND a.xmin = pg_current_xact_id()::xid
-    ) AND NOT EXISTS (
-      SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership'
-        AND "sourceRecordId"=source_id AND (old_status = 'submitted' OR "status" IN ('pending','approved'))
-    ) THEN
-      RETURN NEW;
-    END IF;
-    RAISE EXCEPTION 'Use the authorized historical membership payment action.';
-  END IF;
-  IF guarded_new AND (NOT guarded_old OR (TG_TABLE_NAME = 'Member' AND old_status = 'recorded' AND new_status <> 'recorded')) THEN
-    SELECT EXISTS (
-      SELECT 1 FROM "PaymentSubmission"
-      WHERE "sourceType" = expected_source_type
-        AND "sourceRecordId" = source_id
-        AND "status" = 'approved'
-    ) INTO has_approved;
-
-    IF NOT has_approved THEN
-      RAISE EXCEPTION 'Final payment verification requires Finance approval of the payment proof.';
-    END IF;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SET search_path TO public, pg_temp;
-, '') = regexp_replace(trim(OLD."memberNo"), '[.]+    IF old_status IN ('pending','submitted') AND OLD.status = 'approved' AND NOT OLD."isArchived" AND length(trim(coalesce(OLD."paymentProofUrl",'')))=0 AND EXISTS (
-      SELECT 1 FROM "MemberAuditLog" a JOIN "Admin" adm ON adm."id" = a."actorAdminId"
-      WHERE a."memberId" = source_id AND a."action" = 'historical_payment_recorded'
-        AND a."actorRole" IN ('admin','super_admin') AND adm."role" = a."actorRole"
-        AND (old_status = 'pending' OR a."actorRole" = 'super_admin')
-        AND length(trim(coalesce(a."reason",''))) >= 5
-        AND a.xmin = pg_current_xact_id()::xid
-    ) AND NOT EXISTS (
-      SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership'
-        AND "sourceRecordId"=source_id AND (old_status = 'submitted' OR "status" IN ('pending','approved'))
-    ) THEN
-      RETURN NEW;
-    END IF;
-    RAISE EXCEPTION 'Use the authorized historical membership payment action.';
-  END IF;
-  IF guarded_new AND (NOT guarded_old OR (TG_TABLE_NAME = 'Member' AND old_status = 'recorded' AND new_status <> 'recorded')) THEN
-    SELECT EXISTS (
-      SELECT 1 FROM "PaymentSubmission"
-      WHERE "sourceType" = expected_source_type
-        AND "sourceRecordId" = source_id
-        AND "status" = 'approved'
-    ) INTO has_approved;
-
-    IF NOT has_approved THEN
-      RAISE EXCEPTION 'Final payment verification requires Finance approval of the payment proof.';
-    END IF;
-  END IF;
-
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SET search_path TO public, pg_temp;
-, '')
+          AND (rtrim(trim(d."memberNo"), '.') = rtrim(trim(OLD."memberNo"), '.')
             OR (length(trim(OLD.cnic)) > 0 AND d.cnic=OLD.cnic)
             OR (length(trim(OLD.phone)) > 0 AND d.phone=OLD.phone AND lower(trim(d."fullName"))=lower(trim(OLD."fullName"))))
       ) THEN
