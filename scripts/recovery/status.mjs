@@ -2,12 +2,13 @@
 import {readFile,readdir,stat} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {homedir} from 'node:os';
+import {recoveryHome,verifyWindowsDestination} from './location.mjs';
 import {join,resolve,basename} from 'node:path';
 import {pathToFileURL} from 'node:url';
 export async function assess(home,now=Date.now()) {
   try {
     const settings=JSON.parse(await readFile(join(home,'settings.json'),'utf8'));
+    if(process.platform==='win32' && home===recoveryHome()) verifyWindowsDestination(settings.destination);
     const destination=resolve(settings.destination);
     if((await readFile(join(destination,'AEA-DESTINATION.txt'),'utf8')).trim()!=='AEA-BK-01')
       return {status:'FAIL',reason:'destination_marker'};
@@ -34,7 +35,7 @@ export async function assess(home,now=Date.now()) {
   } catch { return {status:'FAIL',reason:'configuration_or_archive_unavailable'}; }
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
-  const result=await assess(join(homedir(),'.aea-recovery'));
+  const result=await assess(recoveryHome());
   console.log(JSON.stringify(result,null,2));
   process.exitCode=result.status==='PASS'?0:1;
 }

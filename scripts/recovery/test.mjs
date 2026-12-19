@@ -139,3 +139,11 @@ test('tokenless snapshot is explicit, bounded, current and bound to deployment',
   assert.throws(()=>assertSnapshotHead(snapshot,'b'.repeat(40)));
   for(const patch of [{id:'prj_wrong'},{accountId:'team_wrong'},{blobAbsentVerified:false},{deployed:'main'},{capturedAt:new Date(now-9*86400000).toISOString()},{capturedAt:new Date(now+600000).toISOString()},{env:{DATABASE_URL:'secret'}},{environmentNames:['DATABASE_URL=secret']},{aliases:[]},{regions:[]}]) assert.throws(()=>validateVercelSnapshot({...p,...patch},c,now));
 });
+
+test('Windows recovery location stays on E: and rejects fallback destinations',async()=>{
+ const {recoveryHome,verifyWindowsDestination,windowsArchive,windowsHome}=await import('./location.mjs');
+ assert.equal(recoveryHome('win32','C:\\Users\\fixture'),windowsHome);
+ assert.equal(windowsHome,'E:\\Anjuman-Recovery');
+ verifyWindowsDestination(windowsArchive);
+ for(const bad of ['C:\\Anjuman-Backup','E:\\Other','E:\\Anjuman-Backup\\..\\Other',undefined]) assert.throws(()=>verifyWindowsDestination(bad));
+});

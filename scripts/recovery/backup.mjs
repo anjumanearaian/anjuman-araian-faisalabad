@@ -4,15 +4,15 @@ import {Readable} from 'node:stream';
 import { execFileSync } from 'node:child_process';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile, stat, rename, rm } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { recoveryHome, verifyWindowsDestination, verifyWindowsEntry, setWindowsEnvironment } from './location.mjs';
+import { join, resolve, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import { list, get } from '@vercel/blob';
 
 const repo = 'https://github.com/anjumanearaian/anjuman-araian-faisalabad.git';
-const home = join(homedir(), '.aea-recovery');
+const home = recoveryHome();
 const run = (cmd,args,cwd,env={}) => execFileSync(cmd,args,{
   cwd,env:{...process.env,...env},timeout:900000,windowsHide:true,
   stdio:['ignore','pipe','pipe'],encoding:'utf8',maxBuffer:32*1024*1024
@@ -136,11 +136,17 @@ async function main() {
   let stage='settings',work,locked=false;
   const lock=join(home,'running');
   try {
+    await setWindowsEnvironment(dirname(fileURLToPath(import.meta.url)));
     const c=JSON.parse(await readFile(join(home,'settings.json'),'utf8'));
+    if(process.platform==='win32') {
+      verifyWindowsDestination(c.destination);
+      if(c.pgService!=='aea_backup')throw Error('dedicated read-only backup service required');
+    }
     validate(c);
     let snapshot;
     if(c.vercelSnapshotVerified===true) {
       stage='reviewed Vercel metadata snapshot';
+      if(process.platform==='win32') await verifyWindowsEntry(join(home,'vercel-metadata.json'),false);
       const raw=await readFile(join(home,'vercel-metadata.json'),'utf8');
       if(Buffer.byteLength(raw)>65536) throw Error('snapshot size');
       snapshot=validateVercelSnapshot(JSON.parse(raw),c);
@@ -156,6 +162,7 @@ async function main() {
     const reason=process.argv[2]==='weekly'?'weekly':'pre-update';
     stage='lock or disk';
     await mkdir(lock); locked=true;
+    if(process.platform==='win32') await verifyWindowsEntry(join(out,'AEA-DESTINATION.txt'),false);
     if((await readFile(join(out,'AEA-DESTINATION.txt'),'utf8')).trim()!=='AEA-BK-01') throw Error('wrong volume');
     work=await mkdtemp(join(home,'work-'));
     const dir=join(work,'data');

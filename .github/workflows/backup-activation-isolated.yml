@@ -1,0 +1,90 @@
+name: Backup activation isolated permission test
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/recovery/managed-scope-review.sql'
+      - 'scripts/recovery/**'
+      - 'tests/backup-managed-scope-isolated.sql'
+      - '.github/workflows/backup-activation-isolated.yml'
+permissions:
+  contents: read
+jobs:
+  managed-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture-only-password
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Rehearse reviewed count-only gate on synthetic managed tables
+        env:
+          PGPASSWORD: fixture-only-password
+        run: psql -h localhost -U postgres -d fixture -v ON_ERROR_STOP=1 -f tests/backup-managed-scope-isolated.sql
+  windows-readiness:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Validate read-only readiness output with synthetic local settings
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $fixture=Join-Path $env:RUNNER_TEMP 'aea-readiness'
+          New-Item -ItemType Directory -Path $fixture | Out-Null
+          $script=Join-Path $PWD 'scripts\recovery\Check-BackupReadiness.ps1'
+          $empty=& $script -RecoveryHome $fixture | ConvertFrom-Json
+          if ($empty.SettingsPresent -or $empty.DestinationFolderPresent -or $empty.ReceiptCount -ne 0) {throw 'Absent settings falsely reported ready'}
+          $dest=Join-Path $fixture 'backup'
+          New-Item -ItemType Directory -Path $dest | Out-Null
+          Set-Content -LiteralPath (Join-Path $dest 'AEA-DESTINATION.txt') -Value 'AEA-BK-01' -Encoding ASCII
+          @{destination=$dest; recipient='age1fictional-public-recipient'; pgService='aea_backup'; vercelToken='FIXTURE_VALUE_MUST_NOT_APPEAR'} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $fixture 'settings.json') -Encoding UTF8
+          $raw=& $script -RecoveryHome $fixture | Out-String
+          if ($raw -match 'FIXTURE_VALUE_MUST_NOT_APPEAR|age1fictional-public-recipient') {throw 'Output disclosed fixture settings values'}
+          $ready=$raw | ConvertFrom-Json
+          if (!$ready.SettingsPresent -or !$ready.DestinationFolderPresent -or !$ready.DestinationMarkerValid -or $ready.ArchiveCount -ne 0 -or $ready.ReceiptCount -ne 0) {throw 'Synthetic marker/empty archive check failed'}
+          if ($ready.RestoreVerified -ne 'UNVERIFIED_REQUIRES_INDEPENDENT_EVIDENCE') {throw 'Readiness certified recovery'}
+          if (Test-Path -LiteralPath (Join-Path $fixture 'running')) {throw 'Readiness created a run lock'}
+          Set-Content -LiteralPath (Join-Path $dest 'AEA-DESTINATION.txt') -Value 'WRONG' -Encoding ASCII
+          $bad=& $script -RecoveryHome $fixture | ConvertFrom-Json
+          if ($bad.DestinationMarkerValid) {throw 'Bad marker accepted'}
+          Write-Host 'PASS: Windows readiness redaction and fail-closed destination checks'
+
+      - name: Parse reviewed Windows entrypoints without executing them
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          Get-ChildItem -LiteralPath 'scripts\recovery' -Filter '*.ps1' | ForEach-Object {
+            $tokens=$null; $errors=$null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors) | Out-Null
+            if ($errors.Count) {throw ('PowerShell syntax errors in '+$_.Name)}
+          }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: E-only path regression (no production settings or access)
+        shell: bash
+        run: |
+          node --input-type=module - <<'NODE'
+          import assert from 'node:assert/strict';
+          import {recoveryHome,verifyWindowsDestination,windowsArchive,windowsHome} from './scripts/recovery/location.mjs';
+          assert.equal(recoveryHome('win32','C:\\Users\\fixture'),windowsHome);
+          assert.equal(windowsHome,'E:\\Anjuman-Recovery');
+          verifyWindowsDestination(windowsArchive);
+          for(const path of ['C:\\Anjuman-Backup','E:\\Other',undefined]) assert.throws(()=>verifyWindowsDestination(path));
+          NODE

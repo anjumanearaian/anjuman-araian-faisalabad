@@ -3,7 +3,7 @@ param([ValidateSet('Install','Confirm','Weekly','Remove')][string]$Mode='Confirm
 $ErrorActionPreference='Stop'
 $key='HKCU:\Software\Classes\aeabackup'
 $task='AEA-Weekly-Backup'
-$homeDir=Join-Path $HOME '.aea-recovery'
+$homeDir='E:\Anjuman-Recovery'
 if ($Mode -eq 'Remove') {
   Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue
   Remove-Item $key -Recurse -ErrorAction SilentlyContinue
@@ -14,6 +14,7 @@ if ($Mode -eq 'Install') {
   if ((Test-Path $key) -or (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) { throw 'Already registered' }
   if (!(Test-Path "$homeDir\settings.json")) { throw 'Configure private settings first' }
   . "$PSScriptRoot\Tools.ps1"
+  Initialize-AeaRecoveryLocation
   Initialize-AeaRecoveryTools
   $exe="$PSHOME\powershell.exe"
   if (!(Test-Path $exe)) { throw 'Install using Windows PowerShell 5.1' }
@@ -33,8 +34,12 @@ if ($Mode -eq 'Confirm') {
   if ((Read-Host 'Only if YOU requested an Anjuman backup, type BACKUP') -cne 'BACKUP') { exit 2 }
 }
 . "$PSScriptRoot\Tools.ps1"
+try { Initialize-AeaRecoveryLocation } catch {
+  Write-Error 'E: recovery location preflight failed. No C: fallback.' -ErrorAction Continue
+  exit 1
+}
 try { Initialize-AeaRecoveryTools } catch {
-  Add-Content -LiteralPath "$homeDir\runs.log" -Value ("{0:o} {1} exit=1 tool-preflight" -f (Get-Date),$Mode)
+  Add-Content -LiteralPath "$homeDir\runs.log" -Value ("{0:o} {1} exit=1" -f (Get-Date),$Mode)
   Write-Error 'Backup tool preflight failed. Check the private installation.' -ErrorAction Continue
   exit 1
 }
