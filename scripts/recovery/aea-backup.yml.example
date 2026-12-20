@@ -1,0 +1,69 @@
+# TEMPLATE ONLY: copy into the private recovery repository after review.
+# Never enable in the public application repository. Pin all actions by reviewed SHA before use.
+name: AEA encrypted backup
+run-name: AEA backup ${{ inputs.request_id || 'weekly' }} by ${{ inputs.actor || 'schedule' }}
+on:
+  workflow_dispatch:
+    inputs:
+      request_id:
+        required: true
+        type: string
+      actor:
+        required: true
+        type: string
+  # First run and isolated recovery drill must succeed before enabling this schedule.
+  # schedule:
+  #   - cron: '0 18 * * 0'
+permissions:
+  contents: read
+concurrency:
+  group: aea-online-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.repository == 'anjumanearaian/anjuman-private-recovery' && github.event.repository.private == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: production-backup
+    steps:
+      - name: Prepare reviewed source
+        env:
+          AEA_SOURCE_SHA: ${{ vars.AEA_SOURCE_SHA }}
+        run: |
+          set -euo pipefail
+          [[ "$AEA_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          git clone --no-checkout https://github.com/anjumanearaian/anjuman-araian-faisalabad.git source
+          git -C source checkout --detach "$AEA_SOURCE_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check tools and install locked worker dependencies
+        run: |
+          set -euo pipefail
+          pg_dump --version | grep -E 'PostgreSQL\) (17|18)\.'
+          cd source/scripts/recovery
+          npm ci --ignore-scripts
+      - name: Prepare encrypted archive
+        env:
+          AEA_WORKER_TOKEN: ${{ github.token }}
+          AEA_BACKUP_SETTINGS: ${{ secrets.AEA_BACKUP_SETTINGS }}
+          AEA_PG_SERVICE: ${{ secrets.AEA_PG_SERVICE }}
+          AEA_PG_PASS: ${{ secrets.AEA_PG_PASS }}
+          AEA_PG_CA: ${{ secrets.AEA_PG_CA }}
+        run: node source/scripts/recovery/cloud-worker.mjs
+      - name: Recheck repository visibility
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/anjumanearaian/anjuman-private-recovery --jq '.visibility')" = private
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aea-encrypted-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/aea-encrypted-output/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Clean temporary ciphertext
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/aea-encrypted-output"
