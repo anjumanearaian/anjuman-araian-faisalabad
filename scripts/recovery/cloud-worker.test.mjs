@@ -25,7 +25,7 @@ test('only matching encrypted archive and pending restore receipt accepted',asyn
  const dir=await mkdtemp(join(tmpdir(),'aea-test-'));
  try{
   const name='2026-12-20T12-00-00-000Z-pre-update.tar.age';
-  const content='encrypted fixture (not actual archive)';
+  const content='age-encryption.org/v1\nsynthetic ciphertext fixture';
   await writeFile(join(dir,'AEA-DESTINATION.txt'),'AEA-BK-01');
   await writeFile(join(dir,name),content);
   const receipt={sha256:createHash('sha256').update(content).digest('hex'),deployed:'a'.repeat(40),restoreTest:'pending',metadataSource:'live-api'};
