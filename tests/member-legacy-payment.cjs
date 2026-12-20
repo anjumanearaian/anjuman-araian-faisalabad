@@ -71,7 +71,7 @@ console.log("Historical reactivation source contract passed; disposable database
 
 const pendingRecoverySql=read("backend/prisma/migrations/20261220103000_pending_historical_reactivation/migration.sql");
 assert.match(pendingRecoverySql,/OLD.status IN \('pending','rejected','deceased'\)/);
-assert.match(recovery,/AEA-068-HISTORICAL-RECOVERY-03/);
+assert.match(recovery,/AEA-068-HISTORICAL-RECOVERY-04/);
 assert.match(recovery,/\["pending","rejected","deceased"\]\.includes\(current.status\)/);
 assert.match(ui,/\["pending","rejected","deceased"\]\.includes\(m.status\)/);
 console.log("Pending reactivation source contract passed; earlier approved and recorded evidence still required.");
@@ -104,3 +104,18 @@ assert.match(retry,/payments.length===0 && member.paymentStatus==="pending" && !
 assert.match(retry,/status:"pending",rejectionReason:null/);
 assert.match(routes,/MEMBER_HISTORICAL_PROOF_LOCKED/);
 console.log("Document-only resubmission and historical proof protection source contracts passed.");
+
+// Explicitly verified incomplete former identity is limited to the same canonical member and category.
+const incompleteIdentitySql=read("backend/prisma/migrations/20261220113000_legacy_incomplete_identity_recovery/migration.sql");
+assert.match(incompleteIdentitySql,/AEA-068-HISTORICAL-RECOVERY-04/);
+assert.match(incompleteIdentitySql,/confirmedLegacyIdentity/);
+assert.match(incompleteIdentitySql,/identityReviewReference/);
+assert.match(incompleteIdentitySql,/cnicFrontUrl/);
+assert.match(incompleteIdentitySql,/cnicBackUrl/);
+assert.match(incompleteIdentitySql,/<> 13/);
+assert.match(incompleteIdentitySql,/FinanceTransaction/);
+assert.match(recovery,/confirmedLegacyIdentity: z.literal\(true\).optional\(\)/);
+assert.match(recovery,/identityReviewReference/);
+assert.match(ui,/No changes saved. This member is not yet Approved/);
+assert.match(store,/confirmedLegacyIdentity:true/);
+console.log("Incomplete legacy identity recovery source contract passed; synthetic DB and independent review required.");

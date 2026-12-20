@@ -260,10 +260,11 @@ export function AdminMemberCenterPage() {
     const recordHistorical = Boolean(selected && form.paymentStatus === "recorded" && selected.paymentStatus !== "recorded");
     let historicalNote = "";
     if (recordHistorical) {
+      if (selected?.status !== "approved") { setError("No changes saved. This member is not yet Approved. Close the form and use Historical Reactivation on the member row to restore both membership and historical payment together."); return; }
       if (!["admin", "super_admin"].includes(role || "")) { setError("Admin access required."); return; }
       if (selected?.paymentStatus === "submitted" && !isSuperAdmin) { setError("Only Super Admin may review a Submitted historical record."); return; }
       const note = prompt("Confirm the existing fee really was paid before the online system. Enter the old receipt/register reference or administrative confirmation. No new revenue or receipt will be posted.");
-      if (!note || note.trim().length < 5) { setError("Historical payment not confirmed."); return; }
+      if (!note || note.trim().length < 5) { setError("No changes saved. Enter a verified original receipt/register reference (at least 5 characters) to record an old payment."); return; }
       historicalNote = note.trim();
     }
     setSaving(true); setError(""); setMessage("");
@@ -328,10 +329,16 @@ export function AdminMemberCenterPage() {
     const reason = prompt("Reason the previous membership status was incorrect (required).");
     if (!reason) return;
     if (reason.trim().length < 10) { setError("Enter a clear administrative correction reason."); return; }
+    let identityReviewReference: string | undefined;
+    if (confirm("Was the CNIC incomplete in the old imported record, and have you verified the current identity against BOTH saved CNIC documents and the original membership register? OK = confirm this specific legacy identity correction. Cancel = require an exact historical identity match.")) {
+      const reviewed = prompt("Enter the office identity-review reference (not a CNIC number).");
+      if (!reviewed || reviewed.trim().length < 5) { setError("A verified identity-review reference is required; nothing was saved."); return; }
+      identityReviewReference = reviewed.trim();
+    }
     if (!confirm(`Restore the original membership ${m.memberNo} as Approved / Recorded? Confirm the old payment and membership evidence were reviewed. No new revenue or receipt will be created.`)) return;
     setSaving(true);
     try {
-      await reactivateHistoricalMember(m.id, m.updatedAt, reference.trim(), reason.trim());
+      await reactivateHistoricalMember(m.id, m.updatedAt, reference.trim(), reason.trim(), identityReviewReference);
       const rows = await loadMembers(true);
       const restored = rows?.find(row => row.id===m.id);
       if (!restored || restored.status!=="approved" || restored.paymentStatus!=="recorded") { setError("Reactivation could not be confirmed in the registry. Refresh before retrying."); return; }
@@ -390,6 +397,7 @@ export function AdminMemberCenterPage() {
     try {
       if (partial.paymentStatus === "recorded") {
         if (m.paymentStatus === "recorded") return;
+        if (m.status !== "approved") { setError("No changes saved. Use Historical Reactivation to restore the existing membership and historical payment together."); return; }
         if (!["admin", "super_admin"].includes(role || "")) { setError("Admin access required."); return; }
         if (m.paymentStatus === "submitted" && !isSuperAdmin) { setError("Only Super Admin may review a Submitted historical record."); return; }
         const note = prompt("Confirm the existing fee really was paid before the online system. Enter the old receipt/register reference or administrative confirmation. No new revenue or receipt will be posted.");
@@ -554,7 +562,7 @@ function MemberFormModal({ form, setForm, selected, allMembers, saving, error, o
   return <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 16 }}><div style={{ background: "white", borderRadius: 14, width: "min(980px,96vw)", maxHeight: "92vh", overflow: "auto", boxShadow: "0 20px 70px rgba(0,0,0,.25)" }}>
     <div style={{ padding: "20px 24px", borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center" }}><div><h2 style={{ color: GREEN, margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 21 }}>{selected ? "Edit Member Record" : "Add New Member"}</h2><p style={{ color: "#777", fontSize: 12, margin: "4px 0 0" }}>Staff can complete the same member information and document uploads used by the online registration form.</p></div><button onClick={onClose} style={{ border: 0, background: "none", cursor: "pointer", color: "#777" }}>✕</button></div>
     <div style={{ padding: 24 }}>
-      <FormSection title="Form & Membership Numbers"><Grid><Field label="Form No. (optional/manual)" value={form.formNo} onChange={(v) => set("formNo", v)} placeholder="Auto if blank" /><Field label="Registration / Member No. (optional/manual)" value={form.memberNo} onChange={(v) => set("memberNo", v)} placeholder="Auto if blank" /><SelectField label="Application Status" value={form.status} onChange={(v) => set("status", v)} options={["pending","approved","expired","rejected","inactive","suspended","deceased"]} />{role === "welfare_manager" ? <span>Payment · {form.paymentStatus}</span> : <SelectField label="Payment Status" value={form.paymentStatus} onChange={(v) => set("paymentStatus", v)} options={["pending","submitted","received","verified","recorded","rejected"]} />}</Grid></FormSection>
+      <FormSection title="Form & Membership Numbers"><Grid><Field label="Form No. (optional/manual)" value={form.formNo} onChange={(v) => set("formNo", v)} placeholder="Auto if blank" /><Field label="Registration / Member No. (optional/manual)" value={form.memberNo} onChange={(v) => set("memberNo", v)} placeholder="Auto if blank" /><SelectField label="Application Status" value={form.status} onChange={(v) => set("status", v)} options={["pending","approved","expired","rejected","inactive","suspended","deceased"]} />{role === "welfare_manager" ? <span>Payment · {form.paymentStatus}</span> : <SelectField label="Payment Status" value={form.paymentStatus} onChange={(v) => set("paymentStatus", v)} options={["pending","submitted","received","verified","recorded","rejected"]} />}</Grid>{selected && selected.status !== "approved" && ["pending","submitted"].includes(selected.paymentStatus || "") && form.paymentStatus==="recorded" && <p role="status" style={{color:"#92400e",fontSize:13}}>To restore an old paid membership, close this form and choose Historical Reactivation from the member row. Save Changes cannot approve or record payment in this state.</p>}</FormSection>
       <FormSection title="Personal Information"><Grid><Field label="Full Name *" value={form.fullName} onChange={(v) => set("fullName", v)} /><Field label="Father's Name *" value={form.fatherName} onChange={(v) => set("fatherName", v)} /><Field label="CNIC *" value={form.cnic} onChange={(v) => set("cnic", v)} /><Field label="Date of Birth" type="date" value={form.dob} onChange={(v) => set("dob", v)} /><SelectField label="Gender" value={form.gender} onChange={(v) => set("gender", v)} options={["male","female","other"]} /><SelectField label="Blood Group" value={form.bloodGroup} onChange={(v) => set("bloodGroup", v)} options={["", ...bloodGroups]} /></Grid></FormSection>
       <FormSection title="Contact & Location"><Grid><Field label="Email" type="email" value={form.email} onChange={(v) => set("email", v)} /><Field label="Phone *" value={form.phone} onChange={(v) => set("phone", v)} /><Field label="WhatsApp" value={form.whatsapp} onChange={(v) => set("whatsapp", v)} /><SelectField label="Province / Region" value={form.province} onChange={onProvince} options={provinces} /><label style={labelWrap}>City / Town<input list="admin-province-cities" value={form.city || ""} onChange={(e) => onCity(e.target.value)} style={fieldStyle} /><datalist id="admin-province-cities">{provinceCities.map((x) => <option key={x} value={x} />)}</datalist></label><Field label="Local Area / Tehsil / Village" value={form.localArea} onChange={(v) => set("localArea", v)} /><div style={{ gridColumn: "span 2" }}><Field label="Full Address" value={form.address} onChange={(v) => set("address", v)} /></div></Grid></FormSection>
       <FormSection title="Education & Work"><Grid><SelectField label="Education Level" value={form.education} onChange={(v) => set("education", v)} options={educationLevels} /><Field label={form.education==="Other"?"Specify other qualification":"Specialization / Degree"} value={form.educationDetail} onChange={(v) => set("educationDetail", v)} /><SelectField label="Occupation" value={form.occupation} onChange={(v) => set("occupation", v)} options={occupations} /><Field label={form.occupation==="Other"?"Specify other occupation":"Occupation Field / Specialty"} value={form.occupationDetail} onChange={(v) => set("occupationDetail", v)} /><Field label="Designation / Role" value={form.designation} onChange={(v) => set("designation", v)} /><Field label="Institute / Organization" value={form.institutionName} onChange={(v) => set("institutionName", v)} /><div style={{ gridColumn: "span 2" }}><Field label="Business Name" value={form.businessName} onChange={(v) => set("businessName", v)} /></div></Grid></FormSection>
