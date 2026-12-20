@@ -1,5 +1,6 @@
 import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
+import { planMembershipCategoryCorrection } from "../lib/membershipCategoryPolicy";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
@@ -108,23 +109,38 @@ router.get("/:id/fee-review",requireWelfareAdmin,async(req,res,next)=>{
  res.json({...await membershipFeeReview(prisma,id,type),member});
  }catch(e){next(e);}
 });
+// GOV-03/04/05/09/11/14/15. Explicit mode, current Super Admin,
+// serialized reconciliation and immutable financial history.
 router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
+ res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
- const input=z.object({type:z.enum(["ordinary","life","patron","overseas"]),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime()}).strict().parse(req.body);
- if((await archiveState(id))?.isArchived)return void res.sendStatus(409);
+ const input=z.object({type:z.enum(["ordinary","life","patron","overseas"]),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction"]).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
  const who=await adminActor(req);
+ if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
  const saved=await prisma.$transaction(async tx=>{
+ const [locked]=await tx.$queryRaw<Array<{isArchived:boolean}>>`SELECT "isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
  const current=await tx.member.findUnique({where:{id}});
- if(!current||current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()||current.membershipType===input.type||!["pending","approved"].includes(current.status))return false;
- const result=await tx.member.updateMany({where:{id,updatedAt:current.updatedAt,membershipType:current.membershipType},data:{membershipType:input.type,status:"pending",paymentStatus:"pending",showOnWeb:false,showOnPortal:false}});
- if(result.count!==1)return false;
- await appendMemberAudit(id,"membership_category_corrected",who,current.membershipType+" to "+input.type+"; prior status "+current.status+" / "+current.paymentStatus+"; "+input.reason,tx);
- return true;
- });
- if(!saved)return void res.status(409).json({error:"Refresh the active member record before correction."});
- res.json({saved:true});
- }catch(e){next(e);}
+ if(!locked||locked.isArchived||!current||current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()||current.membershipType===input.type)return {code:409,error:"Refresh the active member record before correction."};
+ const actor=await tx.admin.findUnique({where:{id:who.id!},select:{role:true}});
+ if(actor?.role!=="super_admin")return {code:403,error:"Super Admin access required."};
+ let conflict=false;
+ if(input.mode==="historical_correction"){
+   const [check]=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT
+     EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=${id} AND (p.status IS DISTINCT FROM 'rejected' OR p."financeTransactionId" IS NOT NULL))
+     OR EXISTS(SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId"=${id} AND f.category IN ('Annual Membership Fee','Life Membership Fee','Patron Membership Fee','Overseas Membership Fee')) AS blocked`;
+   conflict=check?.blocked!==false;
+ }
+ const plan=planMembershipCategoryCorrection(current,input,conflict);
+ if(!plan.ok)return {code:409,error:plan.error};
+ const result=await tx.member.updateMany({where:{id,updatedAt:current.updatedAt,membershipType:current.membershipType},data:plan.data});
+ if(result.count!==1)return {code:409,error:"Record changed. Refresh before correction."};
+ await appendMemberAudit(id,plan.preservedHistorical?"historical_membership_category_corrected":"membership_category_corrected",who,current.membershipType+" to "+input.type+"; prior status "+current.status+" / "+current.paymentStatus+"; "+input.reason+(plan.preservedHistorical?"; verified original category reference: "+input.historicalReference:""),tx);
+ return {code:200,preservedHistorical:plan.preservedHistorical};
+ },{isolationLevel:"Serializable"});
+ if(saved.code!==200)return void res.status(saved.code).json({error:saved.error});
+ res.json({saved:true,preservedHistorical:saved.preservedHistorical});
+ }catch(e:any){if(e?.code==="P2034")return void res.status(409).json({error:"Concurrent change detected. Refresh and review; no changes saved."});next(e);}
 });
 // A single read-only snapshot of the current record and narrowly scoped audit evidence.
 async function memberDocumentEvidence(id: string): Promise<MemberDocumentEvidence | null> {
