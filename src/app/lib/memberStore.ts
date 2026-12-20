@@ -182,9 +182,9 @@ export async function recordHistoricalMembershipPayment(id: string, reason: stri
   return apiClient<{ paymentStatus: string }>(`/members/${id}/recorded-payment`, { method: "PATCH", body: JSON.stringify({ confirmedHistorical: true, reason }) });
 }
 
-export async function reactivateHistoricalMember(id: string, expectedUpdatedAt: string, historicalReference: string, reason: string) {
+export async function reactivateHistoricalMember(id: string, expectedUpdatedAt: string, historicalReference: string, reason: string, identityReviewReference?: string) {
   return apiClient<{status:string;paymentStatus:string;changed:boolean}>(`/members/${id}/historical-reactivation`, {
-    method:"POST",body:JSON.stringify({expectedUpdatedAt,historicalReference,reason,confirmedHistorical:true,confirmedStatusCorrection:true})
+    method:"POST",body:JSON.stringify({expectedUpdatedAt,historicalReference,reason,confirmedHistorical:true,confirmedStatusCorrection:true,...(identityReviewReference?{confirmedLegacyIdentity:true,identityReviewReference}: {})})
   });
 }
 
