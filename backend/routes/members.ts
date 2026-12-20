@@ -1155,6 +1155,8 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
   const parsed = z.object({
     confirmedHistorical: z.literal(true),
     confirmedStatusCorrection: z.literal(true),
+    confirmedLegacyIdentity: z.literal(true).optional(),
+    identityReviewReference: z.string().trim().min(5).max(250).optional(),
     historicalReference: z.string().trim().min(5).max(250),
     reason: z.string().trim().min(10).max(500),
     expectedUpdatedAt: z.string().datetime()
@@ -1162,6 +1164,7 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
   if (!parsed.success) return void res.status(400).json({error:"Confirm historical receipt/register evidence and the erroneous membership status, provide the reason, and refresh the member revision."});
   const id = String(req.params.id);
   const input = parsed.data;
+  if (Boolean(input.confirmedLegacyIdentity) !== Boolean(input.identityReviewReference)) return void res.status(400).json({error:"Confirm the original incomplete identity was corrected using both saved CNIC documents and provide the office identity-review reference."});
   try {
     const who = await adminActor(req);
     if (!who.id || who.role !== "super_admin") return void res.status(403).json({error:"Super Admin access required."});
@@ -1171,14 +1174,30 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
       if (!current.isArchived && current.status==="approved" && current.paymentStatus==="recorded") return {code:200,status:"approved",paymentStatus:"recorded",changed:false};
       if (current.isArchived || !["pending","rejected","deceased"].includes(current.status) || !["pending","submitted"].includes(current.paymentStatus)) return {code:409,error:"This membership or payment status requires a different review action."};
       if (current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()) return {code:409,error:"The record changed. Refresh it before confirming recovery."};
-      const [ready] = await tx.$queryRaw<Array<{ready:boolean}>>`SELECT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='require_approved_payment_submission' AND p.pronargs=0 AND pg_get_functiondef(p.oid) LIKE '%AEA-068-HISTORICAL-RECOVERY-03%') AS ready`;
+      const [ready] = await tx.$queryRaw<Array<{ready:boolean}>>`SELECT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname='require_approved_payment_submission' AND p.pronargs=0 AND pg_get_functiondef(p.oid) LIKE '%AEA-068-HISTORICAL-RECOVERY-04%') AS ready`;
       if (!ready?.ready) return {code:503,error:"Historical reactivation database migration is not active. No changes saved."};
-      const [history] = await tx.$queryRaw<Array<{id:string}>>`SELECT a.id::text AS id FROM "MemberAuditLog" a JOIN "Member" m ON m.id=a."memberId" WHERE m.id=${id} AND a.action='updated' AND a."beforeData"->>'status'='approved' AND a."beforeData"->>'paymentStatus'='recorded' AND a."beforeData"->>'memberNo'=m."memberNo" AND a."beforeData"->>'cnic'=m.cnic AND a."beforeData"->>'membershipType'=m."membershipType" AND nullif(a."beforeData"->>'approvedAt','') IS NOT NULL ORDER BY a."createdAt" DESC,a.id DESC LIMIT 1`;
-      if (!history) return {code:409,error:"No matching earlier approved/recorded snapshot with an original approval date. Review identity and historical evidence manually."};
+      // GOV-03/04/14/15: same canonical member and category; a malformed prior
+      // identifier is not a different valid identity. Never relax a conflicting
+      // valid CNIC, and require explicit human review of both saved documents.
+      const [history] = await tx.$queryRaw<Array<{id:string;legacyIdentity:boolean}>>`SELECT a.id::text AS id, (a."beforeData"->>'cnic' IS DISTINCT FROM m.cnic) AS "legacyIdentity"
+        FROM "MemberAuditLog" a JOIN "Member" m ON m.id=a."memberId"
+        WHERE m.id=${id} AND a.action='updated' AND a."beforeData"->>'status'='approved' AND a."beforeData"->>'paymentStatus'='recorded'
+        AND a."beforeData"->>'memberNo'=m."memberNo" AND a."beforeData"->>'membershipType'=m."membershipType" AND nullif(a."beforeData"->>'approvedAt','') IS NOT NULL
+        AND (a."beforeData"->>'cnic'=m.cnic OR (
+          ${input.confirmedLegacyIdentity===true} AND length(regexp_replace(coalesce(a."beforeData"->>'cnic',''),'[^0-9]','','g'))<>13
+          AND m.cnic ~ '^[0-9]{5}-?[0-9]{7}-?[0-9]$'
+          AND length(trim(m."fullName"))>0 AND lower(trim(a."beforeData"->>'fullName'))=lower(trim(m."fullName"))
+          AND length(trim(coalesce(m."cnicFrontUrl",'')))>0 AND length(trim(coalesce(m."cnicBackUrl",'')))>0))
+        ORDER BY (a."beforeData"->>'cnic'=m.cnic) DESC NULLS LAST,a."createdAt" DESC,a.id DESC LIMIT 1`;
+      if (!history) return {code:409,error:"No matching prior Approved/Recorded identity. If the original CNIC was incomplete, verify both saved identity documents and the same original membership/register, then confirm legacy identity correction. A different valid CNIC cannot be overridden."};
+      if (history.legacyIdentity) {
+        const [finance] = await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId"=${id} AND f.category IN ('Annual Membership Fee','Life Membership Fee','Patron Membership Fee','Overseas Membership Fee')) AS "exists"`;
+        if (finance?.exists!==false) return {code:409,error:"Linked membership finance evidence requires Finance reconciliation before correcting a legacy identity; no changes saved."};
+      }
       const [conflict] = await tx.$queryRaw<Array<{payment:boolean;duplicate:boolean}>>`SELECT EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=m.id AND (p.status IS DISTINCT FROM 'rejected' OR p."financeTransactionId" IS NOT NULL)) AS payment, EXISTS(SELECT 1 FROM "Member" d WHERE d.id<>m.id AND NOT d."isArchived" AND (rtrim(trim(d."memberNo"), '.')=rtrim(trim(m."memberNo"), '.') OR (length(trim(m.cnic))>0 AND d.cnic=m.cnic) OR (length(trim(m.phone))>0 AND d.phone=m.phone AND lower(trim(d."fullName"))=lower(trim(m."fullName"))))) AS duplicate FROM "Member" m WHERE m.id=${id}`;
       if (conflict?.duplicate) return {code:409,error:"A possible duplicate member is still active. Review and archive the test/duplicate record through the authorized workflow before restoring the original."};
       if (conflict?.payment) return {code:409,error:"An active, approved or financially linked submission exists. Finance reconciliation is required; no changes saved."};
-      await tx.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorName","actorRole",reason,"beforeData","afterData") VALUES (${id},'historical_membership_reactivated',${who.id},${who.name},${who.role},${input.reason},${JSON.stringify({status:current.status,paymentStatus:current.paymentStatus})}::jsonb,${JSON.stringify({historicalAuditId:history.id,historicalReference:input.historicalReference,status:"approved",paymentStatus:"recorded"})}::jsonb)`;
+      await tx.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorName","actorRole",reason,"beforeData","afterData") VALUES (${id},'historical_membership_reactivated',${who.id},${who.name},${who.role},${input.reason},${JSON.stringify({status:current.status,paymentStatus:current.paymentStatus})}::jsonb,${JSON.stringify({historicalAuditId:history.id,historicalReference:input.historicalReference,confirmedLegacyIdentity:history.legacyIdentity&&input.confirmedLegacyIdentity===true,identityReviewReference:history.legacyIdentity?input.identityReviewReference:undefined,status:"approved",paymentStatus:"recorded"})}::jsonb)`;
       const changed=await tx.$executeRaw`UPDATE "Member" m SET status='approved',"paymentStatus"='recorded',"approvedAt"=(a."beforeData"->>'approvedAt')::timestamp,"updatedAt"=CURRENT_TIMESTAMP FROM "MemberAuditLog" a WHERE m.id=${id} AND a.id::text=${history.id} AND a."memberId"=m.id`;
       if (changed!==1) throw new Error("HISTORICAL_REACTIVATION_STALE");
       await appendMemberAudit(id,"historical_payment_recorded",who,input.historicalReference,tx);
