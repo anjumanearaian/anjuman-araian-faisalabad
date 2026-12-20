@@ -136,4 +136,34 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM "PaymentSubmission" WHERE "sourceRecordId"='pending-legacy' AND status='rejected' AND "financeTransactionId" IS NULL) THEN RAISE EXCEPTION 'rejected payment evidence changed'; END IF;
 END
 $test$;
+-- Recovery of historical placeholder identity: real different valid CNIC remains denied.
+ALTER TABLE "Member" ADD COLUMN "cnicFrontUrl" text, ADD COLUMN "cnicBackUrl" text;
+CREATE TABLE "FinanceTransaction" ("memberId" text, category text);
+\ir ../backend/prisma/migrations/20261220113000_legacy_incomplete_identity_recovery/migration.sql
+INSERT INTO "Member"(id,status,"paymentStatus","paymentProofUrl","memberNo","membershipType",cnic,phone,"fullName","cnicFrontUrl","cnicBackUrl")
+SELECT x,'pending','submitted','preserved-proof',x,'life','00000-'||lpad(i::text,7,'0')||'-1',x,x,'front',CASE WHEN x='placeholder-doc' THEN NULL ELSE 'back' END
+FROM unnest(ARRAY['placeholder-ok','placeholder-doc','placeholder-other-valid','placeholder-unconfirmed','placeholder-name','placeholder-active','placeholder-finance','placeholder-ref']) WITH ORDINALITY AS t(x,i);
+INSERT INTO "PaymentSubmission" ("sourceType","sourceRecordId",status,"financeTransactionId") VALUES
+('membership','placeholder-ok','rejected',NULL),('membership','placeholder-active','pending',NULL);
+INSERT INTO "FinanceTransaction" VALUES ('placeholder-finance','Life Membership Fee');
+INSERT INTO "MemberAuditLog" ("memberId",action,"beforeData")
+SELECT id,'updated',jsonb_build_object('status','approved','paymentStatus','recorded','memberNo',"memberNo",'membershipType',"membershipType",'cnic',CASE WHEN id='placeholder-other-valid' THEN '99999-9999999-9' ELSE 'IMPORT-OLD' END,'fullName',CASE WHEN id='placeholder-name' THEN 'different' ELSE "fullName" END,'approvedAt','2026-09-01T10:00:00') FROM "Member" WHERE id LIKE 'placeholder-%';
+INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorRole",reason,"beforeData","afterData")
+SELECT "memberId",'historical_membership_reactivated','super','super_admin','Reviewed old incomplete identity and register',jsonb_build_object('status','pending','paymentStatus','submitted'),jsonb_build_object('historicalAuditId',id::text,'historicalReference','Old register 123','confirmedLegacyIdentity',"memberId"<>'placeholder-unconfirmed','identityReviewReference',CASE WHEN "memberId"='placeholder-ref' THEN '' ELSE 'Office review 123' END) FROM "MemberAuditLog" WHERE "memberId" LIKE 'placeholder-%' AND action='updated';
+UPDATE "Member" SET status='approved',"paymentStatus"='recorded',"approvedAt"='2026-09-01T10:00:00' WHERE id='placeholder-ok';
+DO $test$
+DECLARE target text;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM "Member" WHERE id='placeholder-ok' AND status='approved' AND "paymentStatus"='recorded' AND "paymentProofUrl"='preserved-proof' AND "cnicFrontUrl"='front' AND "cnicBackUrl"='back' AND "approvedAt"='2026-09-01T10:00:00') THEN RAISE EXCEPTION 'placeholder recovery failed'; END IF;
+ FOREACH target IN ARRAY ARRAY['placeholder-doc','placeholder-other-valid','placeholder-unconfirmed','placeholder-name','placeholder-active','placeholder-finance','placeholder-ref'] LOOP
+  BEGIN
+   UPDATE "Member" SET status='approved',"paymentStatus"='recorded',"approvedAt"='2026-09-01T10:00:00' WHERE id=target;
+   RAISE EXCEPTION 'unexpected placeholder recovery: %',target USING ERRCODE='XX000';
+  EXCEPTION WHEN SQLSTATE 'P0001' THEN
+   IF SQLERRM NOT LIKE 'Use the authorized historical membership payment action.%' THEN RAISE; END IF;
+  END;
+ END LOOP;
+ IF NOT EXISTS(SELECT 1 FROM "PaymentSubmission" WHERE "sourceRecordId"='placeholder-ok' AND status='rejected' AND "financeTransactionId" IS NULL) THEN RAISE EXCEPTION 'rejected payment evidence changed'; END IF;
+END
+$test$;
 ROLLBACK;
