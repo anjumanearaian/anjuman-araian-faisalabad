@@ -15,6 +15,7 @@ import { MATRIMONIAL_DEFAULT_FEE } from "./lib/matrimonialBaselinePolicy";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
+import onlineBackupRouter from "./routes/onlineBackup";
 import businessesRouter from "./routes/businesses";
 import matrimonialRouter from "./routes/matrimonial";
 
@@ -139,6 +140,7 @@ import servicesRouter from "./routes/services";
 // ─── Routes ──────────────────────────────────────────────────────────────────
 app.use("/api/auth", authRouter);
 app.use("/api/members", membersRouter);
+app.use("/api/online-backup", onlineBackupRouter);
 app.use("/api/businesses", businessesRouter);
 app.use("/api/matrimonial", matrimonialRouter);
 app.use("/api/content", contentRouter);
