@@ -1,6 +1,6 @@
 // AEA-BK-02 / GOV-01/05/09/10/11/12; private Linux worker only.
 // The existing maintained backup engine still performs all scope and encryption checks.
-import { mkdtemp, mkdir, writeFile, readdir, readFile, stat, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readdir, readFile, lstat, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +41,12 @@ export async function verifyOutput(dir) {
   if (archive.length !== 1 || names.length !== 3 || !names.includes('AEA-DESTINATION.txt') ||
       !names.includes(archive[0]+'.json')) throw Error('invalid archive set');
   const file=join(dir,archive[0]), meta=JSON.parse(await readFile(file+'.json','utf8'));
-  if (!(await stat(file)).size || meta.sha256!==await sha(file) ||
+  const info=await lstat(file), receipt=await lstat(file+'.json');
+  if(!info.isFile()||!receipt.isFile())throw Error('invalid archive entry');
+  const header=Buffer.alloc(22), fd=await open(file,'r');
+  try {await fd.read(header,0,header.length,0);} finally{await fd.close();}
+  if(header.toString()!=='age-encryption.org/v1\n')throw Error('missing age header');
+  if (!info.size || meta.sha256!==await sha(file) ||
        meta.restoreTest!=='pending' || meta.metadataSource!=='live-api' ||
        !/^[a-f0-9]{40}$/.test(meta.deployed)) throw Error('invalid receipt');
   return [file,file+'.json'];
