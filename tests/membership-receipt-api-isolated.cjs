@@ -15,6 +15,7 @@ const db=require("../backend/dist/lib/prisma.js").default;
 const email=require("../backend/dist/lib/email.js");
 email.sendEmail=async()=>({sent:true,reason:"synthetic mock"});
 const router=require("../backend/dist/routes/members.js").default;
+const financeRouter=require("../backend/dist/routes/finance.js").default;
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 async function ui(pageUrl){
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),"aea-receipt-browser-"));
@@ -41,6 +42,7 @@ async function ui(pageUrl){
 }
 async function run(){
  const [identity]=await db.$queryRaw`SELECT current_database() AS name`;assert.equal(identity.name,"membership_receipt_fixture");
+ await db.$executeRaw`ALTER TABLE "FinanceTransaction" ADD COLUMN "paymentSenderName" text, ADD COLUMN "proofUrl" text, ADD COLUMN "supportingDocuments" text`;
  const staff=await db.admin.create({data:{username:"synthetic-super",role:"super_admin",password:"unused"}});
  const limited=await db.admin.create({data:{username:"synthetic-admin",role:"admin",password:"unused"}});
  const auth=await db.authUser.create({data:{email:"fixture@example.invalid"}});
@@ -53,6 +55,7 @@ async function run(){
  // Same nested proxy mapping used by the existing frontend (fixture only).
  app.use((req,res,next)=>{if(req.url.startsWith("/api/__proxy__")){req.url=req.url.replace("/api/__proxy__","/api/").replaceAll("__","/")}next()});
  app.use("/api/members",router);
+ app.use("/api/finance",financeRouter);
  const bundle=(await esbuild.build({stdin:{contents:"import React from 'react';import{createRoot}from'react-dom/client';import{MemberFeeReview}from './src/app/components/admin/ProtectedSummaryActions';sessionStorage.setItem('araian_admin_token',"+JSON.stringify(token)+");window.confirm=()=>true;createRoot(document.getElementById('app')).render(<MemberFeeReview member={"+JSON.stringify({id:member.id,membershipType:"life"})+"} canCorrect={true} onSaved={()=>document.body.dataset.saved='yes'}/>);",resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,platform:"browser",jsx:"automatic",define:{"process.env.NODE_ENV":JSON.stringify("production")},logLevel:"silent"})).outputFiles[0].text;
  app.get("/admin/fixture",(req,res)=>res.type("html").send('<!doctype html><meta name="viewport" content="width=device-width"><div id="app"></div><script src="/fixture.js"></script>'));
  app.get("/fixture.js",(req,res)=>res.type("js").send(bundle));
@@ -83,6 +86,29 @@ async function run(){
   assert.deepEqual(submission,{status:"approved",category:"Annual Membership Fee",amount:1000,financeTransactionId:receipt.id});
   const [audit]=await db.$queryRaw`SELECT count(*)::int AS count FROM "MemberAuditLog" WHERE action='posted_receipt_category_corrected'`;
   assert.equal(audit.count,1);
+
+  // Independent Finance edit -> member linkage: reject incomplete value atomically,
+  // preserve original evidence and identity, and apply correction only for Super Admin.
+  const second=await db.member.create({data:{memberNo:"FIXTURE-MEMBER-2",fullName:"Synthetic Ledger Member",fatherName:"Fixture",cnic:"00000-0000000-1",dob:"1990-01-01",gender:"male",bloodGroup:"A+",email:"fixture2@example.invalid",phone:"",whatsapp:"",address:"Fixture",city:"Fixture",district:"Fixture",province:"Fixture",occupation:"Fixture",education:"Fixture",membershipType:"ordinary",paymentStatus:"verified",status:"pending",showOnWeb:false,showOnPortal:false,paymentProofUrl:"https://example.invalid/fixture2"}});
+  const secondReceipt=await db.financeTransaction.create({data:{transactionNo:"FIXTURE-TXN-2",receiptNo:"FIXTURE-RCP-2",type:"revenue",direction:"credit",memberId:second.id,partyName:second.fullName,category:"Annual Membership Fee",amount:1000,status:"posted"}});
+  await db.$executeRaw`INSERT INTO "PaymentSubmission" ("sourceType","sourceRecordId","memberId",status,"financeTransactionId",category,amount) VALUES ('membership',${second.id},${second.id},'approved',${secondReceipt.id},'Annual Membership Fee',1000)`;
+  const finPath="/api/finance/transactions/"+secondReceipt.id;
+  const finPayload={type:"revenue",direction:"credit",memberId:second.id,partyName:second.fullName,category:"Life Membership Fee",amount:3000,proofUrl:"https://example.invalid/fixture2",correctionReason:"Synthetic verified fee correction",reconcileMembership:true};
+  assert.equal((await call(finPath,finPayload,lower)).status,403);
+  const insufficient=await call(finPath,{...finPayload,amount:2500});
+  assert.equal(insufficient.status,409,JSON.stringify(insufficient.body));
+  assert.deepEqual(await db.financeTransaction.findUnique({where:{id:secondReceipt.id}}),secondReceipt);
+  assert.equal((await db.member.findUnique({where:{id:second.id}})).membershipType,"ordinary");
+  assert.equal(await db.financeAuditLog.count({where:{transactionId:secondReceipt.id}}),0);
+  assert.equal((await call(finPath,{...finPayload,memberId:member.id})).status,409);
+  const fin=await call(finPath,finPayload);assert.equal(fin.status,200,JSON.stringify(fin.body));assert.equal(fin.body.membershipSynced,true);
+  const linked=await db.member.findUnique({where:{id:second.id}});assert.equal(linked.membershipType,"life");assert.equal(linked.paymentStatus,"verified");assert.equal(linked.status,"pending");assert.equal(linked.memberNo,second.memberNo);assert.equal(linked.paymentProofUrl,second.paymentProofUrl);
+  const revised=await db.financeTransaction.findUnique({where:{id:secondReceipt.id}});assert.equal(revised.amount,3000);assert.equal(revised.category,"Life Membership Fee");assert.equal(revised.id,secondReceipt.id);assert.equal(revised.receiptNo,secondReceipt.receiptNo);
+  assert.equal(await db.financeAuditLog.count({where:{transactionId:secondReceipt.id}}),1);
+  assert.equal(await db.financeTransaction.count(),2);assert.equal(await db.revenueRecord.count(),0);
+  const [original]=await db.$queryRaw`SELECT status,category,amount,"financeTransactionId" FROM "PaymentSubmission" WHERE "sourceRecordId"=${second.id}`;assert.deepEqual(original,{status:"approved",category:"Annual Membership Fee",amount:1000,financeTransactionId:secondReceipt.id});
+  const [totals]=await db.$queryRaw`SELECT sum(amount)::int AS total FROM "FinanceTransaction" WHERE status='posted'`;assert.equal(totals.total,6000);
+  console.log("PASS: Finance edit and member correction atomic; invalid value and changed member rollback, role rejection, original receipt and submission preserved.");
   console.log("PASS: real PostgreSQL, approved original submission, corrected receipt, same-category Pending recovery, authenticated role checks, stale/repeated rejection, real React mobile click and existing-receipt membership approval; no duplicate revenue.");
  }finally{await new Promise(resolve=>server.close(resolve))}
 }
