@@ -30,7 +30,9 @@ async function run(){
  await pg.connect();
  const db = await q('SELECT current_database() db, inet_server_addr()::text host');
  assert.equal(db.rows[0].db,'aea068_api_qa');
- assert.equal(db.rows[0].host,'127.0.0.1/32');
+ assert.equal(process.env.GITHUB_ACTIONS,'true');
+ // Docker publishes a loopback host port, but PostgreSQL sees its own private container address.
+ assert.match(db.rows[0].host,/^(127\.0\.0\.1|172\.(1[6-9]|2[0-9]|3[01])\.\d+\.\d+)\/32$/);
  assert.equal((await q("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'")).rows[0].n,0);
  await q('CREATE TABLE "Admin" (id text PRIMARY KEY, username text NOT NULL, role text NOT NULL)');
  await q('CREATE TABLE "Member" (id text PRIMARY KEY,status text NOT NULL,"paymentStatus" text NOT NULL,"isArchived" boolean NOT NULL DEFAULT false,"memberNo" text NOT NULL,"membershipType" text NOT NULL,cnic text NOT NULL,phone text NOT NULL,"fullName" text NOT NULL,"paymentProofUrl" text,"cnicFrontUrl" text,"cnicBackUrl" text,"approvedAt" timestamp,"updatedAt" timestamp NOT NULL)');
