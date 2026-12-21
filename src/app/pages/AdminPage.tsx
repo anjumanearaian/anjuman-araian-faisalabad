@@ -1,4 +1,5 @@
 import { openDocument, isStoredDocument } from "../lib/openDocument";
+import { OnlineBackupPanel } from "../components/admin/OnlineBackupPanel";
 import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
 import { AdminAuthorityOverview } from "../components/admin/AdminAuthorityOverview";
 import { MatrimonialFeePolicy } from "../components/admin/MatrimonialFeePolicy";
@@ -876,6 +877,7 @@ return (
         {/* AEA-068-SEC-BK-CLOSURE / GOV-01/05/09/11: fixed local action; never a web export or audit certification. */}
         {role === "super_admin" && (
           <section aria-label="Data Recovery & Backup" style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <OnlineBackupPanel />
             {import.meta.env.VITE_LOCAL_BACKUP === "enabled" ? (
               <a href="aeabackup://start" aria-describedby="aea-backup-status" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: GREEN, color: "white", border: `1px solid ${GOLD}`, borderRadius: 8, padding: "10px 8px", fontWeight: 700, fontSize: 13, textDecoration: "none", textAlign: "center" }}>
                 <Shield size={16} aria-hidden="true" /> Data Recovery &amp; Backup
