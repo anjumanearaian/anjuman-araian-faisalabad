@@ -1,5 +1,5 @@
 # TEMPLATE ONLY: copy into the private recovery repository after review.
-# Never enable in the public application repository. Pin all actions by reviewed SHA before use.
+# Never enable in the public application repository. Actions are pinned by commit SHA (resolved 21 Dec 2026).
 name: AEA encrypted backup
 run-name: AEA backup ${{ inputs.request_id || 'weekly' }} by ${{ inputs.actor || 'schedule' }}
 on:
@@ -11,7 +11,8 @@ on:
       actor:
         required: true
         type: string
-  # First run and isolated recovery drill must succeed before enabling this schedule.
+  # Approved weekly schedule: Sunday 11:00 PM Asia/Karachi = Sunday 18:00 UTC.
+  # Enable only after the first manual run AND an independent isolated restore have passed.
   # schedule:
   #   - cron: '0 18 * * 0'
 permissions:
@@ -34,9 +35,18 @@ jobs:
           [[ "$AEA_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           git clone --no-checkout https://github.com/anjumanearaian/anjuman-araian-faisalabad.git source
           git -C source checkout --detach "$AEA_SOURCE_SHA"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Install PostgreSQL 17 client (hosted runners ship an older pg_dump)
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
       - name: Check tools and install locked worker dependencies
         run: |
           set -euo pipefail
@@ -57,7 +67,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api repos/anjumanearaian/anjuman-private-recovery --jq '.visibility')" = private
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: aea-encrypted-backup-${{ github.run_id }}
           path: ${{ runner.temp }}/aea-encrypted-output/
