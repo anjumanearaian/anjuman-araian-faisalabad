@@ -1,6 +1,6 @@
 // GOV-03/04/11/14/15: distinguish a correction of an already-paid historical
 // category from a new category application. Never infer a payment or fee waiver.
-export type CategoryMode = "new_review" | "historical_correction";
+export type CategoryMode = "new_review" | "historical_correction" | "posted_receipt_correction";
 type Current = { status: string; paymentStatus: string; approvedAt: Date | null };
 type Input = { type: string; mode?: CategoryMode; confirmedHistoricalCategory?: boolean; historicalReference?: string };
 type CategoryDecision =
@@ -8,6 +8,7 @@ type CategoryDecision =
   | { ok: false; error: string };
 
 export function planMembershipCategoryCorrection(current: Current, input: Input, hasFinancialConflict: boolean): CategoryDecision {
+  if (input.mode === "posted_receipt_correction") return {ok:false,error:"Use the dedicated posted receipt reconciliation with verified financial evidence."};
   if (!["pending", "approved"].includes(current.status)) return { ok: false, error: "Only active approved or pending applications can be corrected." };
   if (current.paymentStatus === "recorded" && !input.mode) return { ok: false, error: "Choose a historical category correction or an explicit new category review. No changes saved." };
   if (input.mode === "historical_correction") {
