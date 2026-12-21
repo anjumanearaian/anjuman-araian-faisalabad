@@ -11,6 +11,7 @@ import {account,canPost} from "../lib/matrimonialAccount";
 import {feePolicyState,writeFeePolicy} from "../lib/matrimonialFeePolicy";
 import {canSingleOfficerReview,singleSuperAdminMode} from "../lib/matrimonialBaselinePolicy";
 import {financeReviewRecipient} from "../lib/financeReviewRecipient";
+import { membershipCategoryByReceipt, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
 
 const router = Router();
 
@@ -1162,6 +1163,7 @@ router.patch("/transactions/:id", requireSuperAdmin, async (req: Request, res: R
     const id = String(req.params.id);
     const data = TransactionSchema.parse(req.body);
     const correctionReason = z.string().trim().min(3).max(500).parse(req.body?.correctionReason || "");
+    const reconcileMembership = z.boolean().optional().parse(req.body?.reconcileMembership) === true;
     const existing = await prisma.financeTransaction.findUnique({ where: { id } });
     if (!existing) return void res.status(404).json({ error: "Transaction not found." });
     if (existing.status === "void") return void res.status(400).json({ error: "An archived transaction cannot be edited. Restore it first." });
@@ -1186,7 +1188,21 @@ router.patch("/transactions/:id", requireSuperAdmin, async (req: Request, res: R
     let handler;
     try { handler = await resolveFinanceHandler(data.handledByAssignmentId); }
     catch (error: any) { return void res.status(400).json({ error: error.message }); }
-    const updated = await prisma.$transaction(async (tx: any) => {
+    const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const memberType=Object.prototype.hasOwnProperty.call(membershipCategoryByReceipt,data.category)?membershipCategoryByReceipt[data.category]:null;
+      let member=null;
+      if(reconcileMembership){
+        if(!who.id||who.role!=="super_admin"||!memberType||!data.memberId||data.memberId!==existing.memberId||data.type!=="revenue"||nextDirection!=="credit")
+          throw Object.assign(new Error("Only a confirmed membership receipt with its original member link may be reconciled."),{status:409});
+        const role=await tx.admin.findUnique({where:{id:who.id},select:{role:true}});
+        if(role?.role!=="super_admin")throw Object.assign(new Error("Super Admin access required."),{status:403});
+        const [lock]=await tx.$queryRaw<Array<{isArchived:boolean}>>`SELECT "isArchived" FROM "Member" WHERE id=${data.memberId} FOR UPDATE`;
+        member=await tx.member.findUnique({where:{id:data.memberId}});
+        if(!lock||lock.isArchived||!member)throw Object.assign(new Error("Active member not found."),{status:409});
+      }
+      const [lockedReceipt]=await tx.$queryRaw<Array<{status:string;updatedAt:Date}>>`SELECT status,"updatedAt" FROM "FinanceTransaction" WHERE id=${id} FOR UPDATE`;
+      if(!lockedReceipt||lockedReceipt.status!=="posted"||lockedReceipt.updatedAt.getTime()!==existing.updatedAt.getTime())
+        throw Object.assign(new Error("Ledger entry changed. Refresh before correcting."),{status:409});
       const row = await tx.financeTransaction.update({
         where: { id },
         data: {
@@ -1222,10 +1238,13 @@ router.patch("/transactions/:id", requireSuperAdmin, async (req: Request, res: R
           afterData: { ...(row as any), correctionReason } as any,
         },
       });
-      return row;
-    });
+      const membershipSynced=member&&memberType?await applyPostedReceiptCorrection(tx,member,memberType,id,who,correctionReason):false;
+      return {...row,membershipSynced};
+    },{isolationLevel:"Serializable"});
     res.json(updated);
   } catch (error: any) {
+    if(error?.status===409||error?.status===403)return void res.status(error.status).json({error:error.message});
+    if(error?.code==="P2034")return void res.status(409).json({error:"Concurrent change. Refresh and review; no changes saved."});
     if (error?.code === "P2002") return void res.status(409).json({ error: "Receipt, voucher or transaction number already exists." });
     next(error);
   }

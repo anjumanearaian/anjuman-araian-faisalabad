@@ -18,6 +18,7 @@ on:
       - 'tests/office-evidence-case-review-isolated.sql'
       - 'tests/member-legacy-payment.cjs'
       - 'tests/member-legacy-payment-isolated.sql'
+      - 'tests/membership-receipt-*'
       - 'tests/issue68-card-browser.cjs'
       - 'tests/profile-reminder-ledger-isolated.sql'
       - 'tests/executive-member-card.mjs'
@@ -106,6 +107,19 @@ jobs:
           npm ci --no-audit --no-fund
           npx tsc -p backend/tsconfig.json
           node tests/matrimonial-fee-policy-isolated.cjs
+      - name: Test posted-receipt reconciliation through real API, payment guard and mobile UI
+        env:
+          PGPASSWORD: fixture-only-password
+          AEA_RECEIPT_FIXTURE_URL: postgresql://postgres:fixture-only-password@localhost:5432/membership_receipt_fixture
+          DATABASE_URL: postgresql://postgres:fixture-only-password@localhost:5432/membership_receipt_fixture
+        run: |
+          createdb -h localhost -U postgres membership_receipt_fixture
+          test "$DATABASE_URL" = "postgresql://postgres:fixture-only-password@localhost:5432/membership_receipt_fixture"
+          npx prisma db push --schema=backend/prisma/schema.prisma --skip-generate
+          psql -h localhost -U postgres -d membership_receipt_fixture -v ON_ERROR_STOP=1 -f tests/membership-receipt-isolated.sql
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -n "$browser"
+          BROWSER_PATH="$browser" node tests/membership-receipt-api-isolated.cjs
 
   # GOV-05/09/11. Public source only, ephemeral hosted workers, no provider credentials.
   windows-package:

@@ -105,6 +105,7 @@ export interface FinanceTransactionInput {
   handledByAssignmentId?: string | null;
   custodianId?: string | null;
   correctionReason?: string | null;
+  reconcileMembership?: boolean;
 }
 
 export interface FinanceCustodian {
@@ -215,7 +216,7 @@ export const confirmFinanceInternalTransfer = (id: string) => apiClient<FinanceI
 export const cancelFinanceInternalTransfer = (id: string, reason: string) => apiClient<FinanceInternalTransfer>(`/finance/internal-transfers/${id}/cancel`, { method: "PATCH", body: JSON.stringify({ reason }) });
 export const fetchFinanceLedger = (q = "", type = "all", view: FinanceLedgerView = "active") => apiClient<FinanceLedgerRow[]>(`/finance/ledger?q=${encodeURIComponent(q)}&type=${encodeURIComponent(type)}&view=${encodeURIComponent(view)}`);
 export const createFinanceTransaction = (data: FinanceTransactionInput) => apiClient<FinanceLedgerRow>("/finance/transactions", { method: "POST", body: JSON.stringify(data) });
-export const updateFinanceTransaction = (id: string, data: FinanceTransactionInput) => apiClient<FinanceLedgerRow>(`/finance/transactions/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+export const updateFinanceTransaction = (id: string, data: FinanceTransactionInput) => apiClient<FinanceLedgerRow & {membershipSynced?:boolean}>(`/finance/transactions/${id}`, { method: "PATCH", body: JSON.stringify(data) });
 export const voidFinanceTransaction = (id: string, reason: string) => apiClient<FinanceLedgerRow>(`/finance/transactions/${id}/void`, { method: "PATCH", body: JSON.stringify({ reason }) });
 export const restoreFinanceTransaction = (id: string, reason: string) => apiClient<FinanceLedgerRow>(`/finance/transactions/${id}/restore`, { method: "PATCH", body: JSON.stringify({ reason }) });
 export const fetchFinanceAudit = (id: string) => apiClient<FinanceAuditRow[]>(`/finance/transactions/${id}/audit`);
