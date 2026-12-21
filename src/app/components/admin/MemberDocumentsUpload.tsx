@@ -13,6 +13,7 @@ interface Props {
   cnicFrontUrl?: string;
   cnicBackUrl?: string;
   paymentProofUrl?: string;
+  paymentProofReadOnly?: boolean;
   additionalFiles?: string[];
   context?: "admin" | "applicant";
   required?: boolean;
@@ -35,7 +36,7 @@ function basename(url: string) {
   }
 }
 
-export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, paymentProofUrl, additionalFiles = [], context = "admin", required = false, onBusyChange, onChange }: Props) {
+export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, paymentProofUrl, paymentProofReadOnly = false, additionalFiles = [], context = "admin", required = false, onBusyChange, onChange }: Props) {
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
 
@@ -45,7 +46,7 @@ export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, pay
   };
 
   const uploadOne = async (key: SingleKey, file?: File) => {
-    if (!file) return;
+    if (!file || (key === "paymentProofUrl" && paymentProofReadOnly)) return;
     setError("");
     markBusy(key, true);
     try {
@@ -98,8 +99,8 @@ export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, pay
           {busy[card.key] && <div style={{ position: "absolute", inset: 0, background: "rgba(255,255,255,.85)", display: "grid", placeItems: "center", color: GREEN }}><Loader2 size={22} className="spin" /></div>}
         </div>
         <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-          <label style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "7px 9px", background: GREEN, color: "white", borderRadius: 6, fontSize: 10, fontWeight: 800, cursor: "pointer" }}><Upload size={12} /> {card.value ? "Replace" : "Upload"}<input type="file" accept={card.accept} style={{ display: "none" }} onChange={(e) => { void uploadOne(card.key, e.target.files?.[0]); e.target.value = ""; }} /></label>
-          {card.value && <><a onClick={e => { e.preventDefault(); void openDocument(card.value!); }} href="#" target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", padding: "7px 9px", border: "1px solid #ced9d2", borderRadius: 6, color: GREEN, textDecoration: "none", fontSize: 10, fontWeight: 800 }}>View</a><button type="button" onClick={() => onChange(card.key, "")} style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "7px 9px", border: "1px solid #efcaca", borderRadius: 6, color: "#a12a2a", background: "white", fontSize: 10, fontWeight: 800, cursor: "pointer" }}><X size={11} /> Remove</button></>}
+          {card.key === "paymentProofUrl" && paymentProofReadOnly ? <span style={{fontSize: 11, color: "#58655d"}}>Historical evidence is protected. Use the authorized review workflow.</span> : <label style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "7px 9px", background: GREEN, color: "white", borderRadius: 6, fontSize: 10, fontWeight: 800, cursor: "pointer" }}><Upload size={12} /> {card.value ? "Replace" : "Upload"}<input type="file" accept={card.accept} style={{ display: "none" }} onChange={(e) => { void uploadOne(card.key, e.target.files?.[0]); e.target.value = ""; }} /></label>}
+          {card.value && <><a onClick={e => { e.preventDefault(); void openDocument(card.value!); }} href="#" target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", padding: "7px 9px", border: "1px solid #ced9d2", borderRadius: 6, color: GREEN, textDecoration: "none", fontSize: 10, fontWeight: 800 }}>View</a>{!(card.key === "paymentProofUrl" && paymentProofReadOnly) && <button type="button" onClick={() => onChange(card.key, "")} style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "7px 9px", border: "1px solid #efcaca", borderRadius: 6, color: "#a12a2a", background: "white", fontSize: 10, fontWeight: 800, cursor: "pointer" }}><X size={11} /> Remove</button>}</>}
         </div>
       </div>)}
     </div>
