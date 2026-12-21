@@ -1062,7 +1062,12 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
         if (!locked || locked.isArchived || locked.paymentStatus !== current.paymentStatus || locked.paymentStatus === "recorded") throw new Error("MEMBER_PAYMENT_STATE_CHANGED");
         if(updates.paymentStatus==="submitted" && !updates.paymentProofUrl) {
           const [queue]=await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "PaymentSubmission" WHERE "sourceType"='membership' AND "sourceRecordId"=${id} AND status='pending') AS "exists"`;
-          if(!queue?.exists)throw new Error("MEMBER_PAYMENT_NOT_IN_QUEUE");
+          if(!queue?.exists){
+            const review=await membershipFeeReview(tx,id,current.membershipType);
+            if(review.exactFull&&review.matching?.receiptNo&&(await postedReceiptDecision(tx,{...current,id},current.membershipType,review.matching.id)).ok)
+              throw new Error("MEMBER_PAYMENT_ALREADY_POSTED");
+            throw new Error("MEMBER_PAYMENT_NOT_IN_QUEUE");
+          }
         }
       }
       if(Object.prototype.hasOwnProperty.call(updates,"paymentProofUrl")) {
@@ -1112,6 +1117,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
     if (err.message === "MEMBER_HISTORICAL_PROOF_LOCKED") return void res.status(409).json({error:"Historical payment proof is preserved. Use Historical Reactivation or the authorized office review; no changes saved."});
+    if (err.message === "MEMBER_PAYMENT_ALREADY_POSTED") return void res.status(409).json({error:"Finance already approved this linked posted receipt. Super Admin: open Fee & category review and choose Apply verified receipt & correct category, even if the category is already correct. No new payment is required or changes saved."});
     if (err.message === "MEMBER_PAYMENT_NOT_IN_QUEUE") return void res.status(409).json({error:"There is no Pending Finance submission. Use Resubmit for Review for a corrected application, or Historical Reactivation for a previously paid membership. No changes saved."});
     if (err.message === "MEMBER_PAYMENT_STATE_CHANGED") return void res.status(409).json({ error: "Payment status changed during editing. Refresh the member and use the appropriate payment review action; no changes were saved." });
     if (/Final payment verification requires Finance approval/.test(String(err?.message))) return void res.status(409).json({ error: "Finance approval is required for this payment status. For an old payment use the historical payment review workflow. No changes were saved." });
