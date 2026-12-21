@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - qa/aea-068-isolated-api-20261221
+      - fix/aea-068-independent-legacy-profile
 permissions:
   contents: read
 jobs:
