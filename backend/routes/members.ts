@@ -1218,6 +1218,64 @@ router.get("/historical", requireSuperAdmin, async (_req, res) => {
   } catch (err) { return historicalFailure(res, err); }
 });
 
+// AEA-068 bulk historical recognition (owner request 21 Dec 2026). Super Admin only.
+// One evidence reference and decision note for a Super Admin–selected group, e.g. the
+// original imported register. Each member is decided in its OWN audited transaction with the
+// same database guard as the single review; ineligible members are skipped and reported.
+// No payment field is read or written; finance records are untouched (HM-02).
+router.get("/historical/candidates", requireSuperAdmin, async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`SELECT m.id, m."memberNo", m."fullName", m."fatherName", m.status, m."paymentStatus", m."membershipType",
+        (m."memberNo" ~ '^(AAF|ARA-IMP-)') AS imported,
+        EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=m.id AND (p.status IN ('pending','approved') OR p."financeTransactionId" IS NOT NULL)) AS "onlinePayment"
+      FROM "Member" m
+      WHERE NOT m."isArchived" AND m."membershipBasis"='standard' AND m.status IN ('pending','rejected','approved')
+      ORDER BY m."memberNo" ASC LIMIT 3000`;
+    res.json({ rows });
+  } catch (err) { return historicalFailure(res, err); }
+});
+
+router.post("/historical/bulk", requireSuperAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  const parsed = HistoricalEvidenceSchema.extend({
+    ids: z.array(z.string().min(1).max(64)).min(1).max(50),
+    confirmedBulk: z.literal(true),
+  }).strict().safeParse(req.body);
+  if (!parsed.success || new Set(parsed.data.ids).size !== parsed.data.ids.length)
+    return void res.status(400).json({ error: "Select up to 50 unique members, choose the evidence source, give the reference and a decision note of at least 10 characters.", code: "HISTORICAL_EVIDENCE_REQUIRED" });
+  const { ids, confirmedBulk: _c, ...evidence } = parsed.data;
+  try {
+    const who = await adminActor(req);
+    if (!who.id || who.role !== "super_admin") return void res.status(403).json({ error: "Super Admin access required.", code: "OUT_OF_SCOPE" });
+    if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
+    const approved: string[] = []; const skipped: Array<{ memberNo: string; reason: string }> = [];
+    for (const id of ids) {
+      try {
+        const outcome = await prisma.$transaction(async (tx: any) => {
+          const [m] = await tx.$queryRaw<Array<{ status: string; isArchived: boolean; membershipBasis: string; memberNo: string; cnic: string }>>`SELECT status,"isArchived","membershipBasis","memberNo",cnic FROM "Member" WHERE id=${id} FOR UPDATE`;
+          if (!m) return { ok: false, memberNo: id, reason: "not found" };
+          const allowed = historicalApprovalAllowed(m);
+          if (!allowed.ok) return { ok: allowed.code === "ALREADY_HISTORICAL", memberNo: m.memberNo, reason: allowed.message };
+          const [online] = await tx.$queryRaw<Array<{ exists: boolean }>>`SELECT EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=${id} AND (p.status IN ('pending','approved') OR p."financeTransactionId" IS NOT NULL)) AS "exists"`;
+          if (online?.exists) return { ok: false, memberNo: m.memberNo, reason: "has an online Finance payment — review individually" };
+          const cnic = normalizedCnic(m.cnic);
+          const [dup] = await tx.$queryRaw<Array<{ memberNo: string }>>`SELECT "memberNo" FROM "Member" WHERE id<>${id} AND NOT "isArchived"
+            AND (rtrim(btrim("memberNo"),'.')=rtrim(btrim(${m.memberNo}),'.') OR (${cnic} <> '' AND regexp_replace(cnic,'[^0-9]','','g')=${cnic})) LIMIT 1`;
+          if (dup) return { ok: false, memberNo: m.memberNo, reason: `possible duplicate of ${dup.memberNo}` };
+          await approveHistoricalInTx(tx, id, who, { ...evidence, reason: evidence.reason + " [bulk]" }, { status: m.status, membershipBasis: m.membershipBasis });
+          return { ok: true, memberNo: m.memberNo, reason: "" };
+        }, { isolationLevel: "Serializable", timeout: 15000 });
+        if (outcome.ok) approved.push(outcome.memberNo); else skipped.push({ memberNo: outcome.memberNo, reason: outcome.reason });
+      } catch (e: any) {
+        skipped.push({ memberNo: id, reason: String(e?.message || "").includes("AEA-068-HISTORICAL-BASIS") ? "database protection refused" : "could not be saved — retry individually" });
+      }
+    }
+    res.json({ approved: approved.length, skipped });
+  } catch (err) { return historicalFailure(res, err); }
+});
+
 // Add a genuine pre-system member who is absent from the database (HM-01). Duplicate-safe:
 // an existing or archived match is returned so the office opens the original record.
 router.post("/historical", requireSuperAdmin, async (req: Request, res: Response) => {

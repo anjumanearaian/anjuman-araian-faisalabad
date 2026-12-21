@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { History, Plus, RefreshCw, CheckCircle, RotateCcw, X } from "lucide-react";
 import {
-  addHistoricalMember, fetchHistoricalRegistry, reviewHistoricalMembership,
+  addHistoricalMember, fetchHistoricalRegistry, reviewHistoricalMembership, fetchHistoricalCandidates, bulkApproveHistorical, type HistoricalCandidate,
   HISTORICAL_SOURCE_LABELS, type HistoricalEvidence, type HistoricalRegistryRow, type HistoricalSourceType, type Member, type MembershipType,
 } from "../../lib/memberStore";
 
@@ -71,6 +71,60 @@ export function HistoricalReviewDialog({ member, onClose, onDone }: { member: Pi
 type AddForm = HistoricalEvidence & { fullName: string; fatherName: string; cnic: string; phone: string; email: string; address: string; city: string; gender: "male" | "female" | "other"; dob: string; membershipType: MembershipType; memberNo: string; approveNow: boolean };
 const blankAdd = (): AddForm => ({ ...blankEvidence(), fullName: "", fatherName: "", cnic: "", phone: "", email: "", address: "", city: "Faisalabad", gender: "male", dob: "", membershipType: "ordinary", memberNo: "", approveNow: true });
 
+// One Super Admin decision for a selected group (e.g. the whole original imported list).
+// Sent in batches of 40; each member is still decided and audited individually on the server.
+function BulkHistoricalSection({ onDone }: { onDone: (msg: string) => void }) {
+  const [rows, setRows] = useState<HistoricalCandidate[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [ev, setEv] = useState<HistoricalEvidence>({ sourceType: "csv_import", sourceReference: "Original imported membership list", originalAdmissionDate: "", reason: "" });
+  const [busy, setBusy] = useState(false); const [progress, setProgress] = useState(""); const [error, setError] = useState("");
+  const [skipped, setSkipped] = useState<Array<{ memberNo: string; reason: string }>>([]);
+  async function load() { setError(""); try { const d = await fetchHistoricalCandidates(); setRows(d.rows); setPicked(new Set()); } catch (e: any) { setError(e?.message || "Could not load members."); } }
+  const eligible = (rows || []).filter(r => !r.onlinePayment);
+  const pick = (filter: (r: HistoricalCandidate) => boolean) => setPicked(new Set(eligible.filter(filter).map(r => r.id)));
+  async function run() {
+    const p = evidenceProblem(ev); if (p) { setError(p); return; }
+    const ids = [...picked]; if (!ids.length) { setError("Select at least one member."); return; }
+    if (!window.confirm(`Approve ${ids.length} members as HISTORICAL members (joined before the online system)?\n\nEvidence: ${HISTORICAL_SOURCE_LABELS[ev.sourceType]} — ${ev.sourceReference}\n\nMember No, CNIC, category, documents and all finance records stay unchanged. No fee, receipt or finance entry is created. Each member is recorded individually in the audit log.`)) return;
+    setBusy(true); setError(""); setSkipped([]); let done = 0; const skip: Array<{ memberNo: string; reason: string }> = [];
+    try {
+      for (let i = 0; i < ids.length; i += 40) {
+        setProgress(`Processing ${Math.min(i + 40, ids.length)} of ${ids.length}…`);
+        const r = await bulkApproveHistorical(ids.slice(i, i + 40), { ...ev, sourceReference: ev.sourceReference.trim(), reason: ev.reason.trim(), originalAdmissionDate: ev.originalAdmissionDate?.trim() });
+        done += r.approved; skip.push(...r.skipped);
+      }
+      setSkipped(skip); onDone(`${done} members approved as historical members.${skip.length ? ` ${skip.length} skipped (see list).` : ""} No finance record was created or changed.`);
+      await load();
+    } catch (e: any) { setError((e?.message || "Bulk approval stopped.") + ` ${done} were approved before it stopped; run again to continue — already approved members are not repeated.`); await load(); }
+    finally { setBusy(false); setProgress(""); }
+  }
+  return <section style={panel} aria-label="Bulk historical recognition">
+    <h3 style={{ color: GREEN, marginTop: 0 }}>Bulk Historical Recognition — many members at once</h3>
+    <p style={{ fontSize: 13, color: "#555" }}>Use one office decision for a whole group, such as everyone from the original imported list. Members with an online Finance payment, suspended, expired, deceased, inactive or archived records are never included.</p>
+    {!rows ? <button style={btn} onClick={() => void load()}>Load eligible members</button> : <>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
+        <button style={btn2} onClick={() => pick(r => r.imported)}>Select original imported list ({eligible.filter(r => r.imported).length})</button>
+        <button style={btn2} onClick={() => pick(r => r.paymentStatus === "recorded")}>Select old-payment Recorded ({eligible.filter(r => r.paymentStatus === "recorded").length})</button>
+        <button style={btn2} onClick={() => pick(() => true)}>Select all eligible ({eligible.length})</button>
+        <button style={btn2} onClick={() => setPicked(new Set())}>Clear</button>
+      </div>
+      <div style={{ maxHeight: 260, overflow: "auto", border: "1px solid #eef2ef", borderRadius: 8, marginBottom: 12 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>{(rows || []).map(r => <tr key={r.id}>
+          <td style={td}><input type="checkbox" aria-label={"Select " + r.memberNo} disabled={r.onlinePayment || busy} checked={picked.has(r.id)} onChange={e => setPicked(old => { const n = new Set(old); e.target.checked ? n.add(r.id) : n.delete(r.id); return n; })} /></td>
+          <td style={td}><b>{r.memberNo}</b> · {r.fullName} <span style={{ color: "#777" }}>s/o {r.fatherName}</span></td>
+          <td style={td}>{r.status}</td><td style={td}>{CATEGORY[r.membershipType] || r.membershipType}</td>
+          <td style={td}>{r.onlinePayment ? "Online Finance payment — review individually" : r.imported ? "Imported list" : ""}</td></tr>)}</tbody></table>
+      </div>
+      <EvidenceFields value={ev} onChange={setEv} />
+      <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
+        <button disabled={busy || !picked.size} style={btn} onClick={() => void run()}><CheckCircle size={14} /> {busy ? progress : `Approve ${picked.size} selected as historical members`}</button>
+        {error && <span role="alert" style={{ color: "#b91c1c" }}>{error}</span>}
+      </div>
+      {!!skipped.length && <details open style={{ marginTop: 10, fontSize: 13 }}><summary>{skipped.length} skipped — review individually</summary><ul>{skipped.map(s => <li key={s.memberNo}>{s.memberNo}: {s.reason}</li>)}</ul></details>}
+    </>}
+  </section>;
+}
+
 export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged: () => void; onOpenProfile: (id: string) => void }) {
   const [rows, setRows] = useState<HistoricalRegistryRow[]>([]);
   const [counts, setCounts] = useState({ historical: 0, pending: 0, returned: 0 });
@@ -105,10 +159,12 @@ export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged
         <div style={{ display: "flex", gap: 8 }}><button style={btn2} onClick={() => void refresh()}><RefreshCw size={14} /> Refresh</button><button style={btn} onClick={() => { setShowAdd(s => !s); setError(""); }}><Plus size={14} /> Add Historical Member</button></div>
       </div>
       <div style={{ display: "flex", gap: 18, marginTop: 14, flexWrap: "wrap", fontSize: 13 }}><b>Approved historical: {counts.historical}</b><span>Awaiting review: {counts.pending}</span><span>Returned: {counts.returned}</span></div>
+      <p style={{ fontSize: 12, color: "#666", marginTop: 10 }}><b>Membership card:</b> an approved historical member gets the card automatically once the profile is complete (address, phone, real email, 13-digit CNIC, both CNIC photos, date of birth, age 18+) and <b>Web</b> publishing is ticked with the member's consent. The member list shows "Card: Required: …" for anything missing.</p>
       <p style={{ fontSize: 12, color: "#666", marginTop: 10 }}>To recognize an <b>existing imported member</b>, open <b>Members &amp; Approvals</b> and use <b>Review Historical Membership</b> on that member's row — the original record, number and documents are kept.</p>
     </section>
     {message && <p role="status" style={{ background: "#dcfce7", color: "#166534", padding: 10, borderRadius: 8 }}>{message}</p>}
     {error && <p role="alert" style={{ background: "#fee2e2", color: "#b91c1c", padding: 10, borderRadius: 8 }}>{error}</p>}
+    <BulkHistoricalSection onDone={msg => { setMessage(msg); void refresh(); onChanged(); }} />
     {showAdd && <section style={panel} aria-label="Add historical member">
       <h3 style={{ color: GREEN, marginTop: 0 }}>Add Historical Member (not yet in the system)</h3>
       <p style={{ fontSize: 12, color: "#666" }}>The system checks Member No, CNIC, email and name + father name + phone against all records, including archived ones. If a match exists, open that original record instead.</p>

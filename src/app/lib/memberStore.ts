@@ -240,3 +240,12 @@ export async function reviewHistoricalMembership(id: string, decision: "approve"
   const clean = Object.fromEntries(Object.entries({ ...evidence, decision }).filter(([, v]) => v !== "" && v !== undefined));
   return apiClient<{ reviewState: string; status: string; membershipBasis: string; changed?: boolean }>(`/members/${id}/historical-review`, { method: "POST", body: JSON.stringify(clean) });
 }
+
+export interface HistoricalCandidate { id: string; memberNo: string; fullName: string; fatherName: string; status: string; paymentStatus: string; membershipType: string; imported: boolean; onlinePayment: boolean; }
+export async function fetchHistoricalCandidates() {
+  return apiClient<{ rows: HistoricalCandidate[] }>("/members/historical/candidates", { cache: "no-store" });
+}
+export async function bulkApproveHistorical(ids: string[], evidence: HistoricalEvidence) {
+  const clean = Object.fromEntries(Object.entries({ ...evidence, ids, confirmedBulk: true }).filter(([, v]) => v !== "" && v !== undefined));
+  return apiClient<{ approved: number; skipped: Array<{ memberNo: string; reason: string }> }>("/members/historical/bulk", { method: "POST", body: JSON.stringify(clean) });
+}
