@@ -35,7 +35,7 @@ async function run(){
  assert.match(db.rows[0].host,/^(127\.0\.0\.1|172\.(1[6-9]|2[0-9]|3[01])\.\d+\.\d+)\/32$/);
  assert.equal((await q("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'")).rows[0].n,0);
  await q('CREATE TABLE "Admin" (id text PRIMARY KEY, username text NOT NULL, role text NOT NULL)');
- await q('CREATE TABLE "Member" (id text PRIMARY KEY,status text NOT NULL,"paymentStatus" text NOT NULL,"isArchived" boolean NOT NULL DEFAULT false,"memberNo" text NOT NULL,"membershipType" text NOT NULL,cnic text NOT NULL,phone text NOT NULL,"fullName" text NOT NULL,"paymentProofUrl" text,"cnicFrontUrl" text,"cnicBackUrl" text,"approvedAt" timestamp,"updatedAt" timestamp NOT NULL)');
+ await q('CREATE TABLE "Member" (id text PRIMARY KEY,status text NOT NULL,"paymentStatus" text NOT NULL,"isArchived" boolean NOT NULL DEFAULT false,"memberNo" text NOT NULL,email text,"membershipType" text NOT NULL,cnic text NOT NULL,phone text NOT NULL,"fullName" text NOT NULL,"paymentProofUrl" text,"cnicFrontUrl" text,"cnicBackUrl" text,"approvedAt" timestamp,"updatedAt" timestamp NOT NULL)');
  await q('CREATE TABLE "MemberAuditLog" (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"memberId" text NOT NULL,action text NOT NULL,"actorAdminId" text,"actorName" text,"actorRole" text,reason text,"beforeData" jsonb,"afterData" jsonb,"createdAt" timestamp NOT NULL DEFAULT now())');
  await q('CREATE TABLE "PaymentSubmission" (id text PRIMARY KEY,"sourceType" text,"sourceRecordId" text,status text,"financeTransactionId" text)');
  await q('CREATE TABLE "FinanceTransaction" (id text PRIMARY KEY,"memberId" text,category text,"receiptNo" text,amount numeric)');
@@ -68,6 +68,8 @@ async function run(){
  await fixture('duplicate',{incomplete:true,duplicate:true});
  await fixture('archive',{incomplete:true,archived:true});
  await fixture('concurrent',{incomplete:true});
+ await fixture('approved-baseline',{noHistory:true});
+ await q(`UPDATE "Member" SET status='approved', "paymentStatus"='recorded' WHERE id=$1`,[ids['approved-baseline']]);
  await q('INSERT INTO "StoredFile" VALUES ($1,$2)',[randomUUID(),Buffer.from('synthetic document')]);
  prisma=require('../backend/dist/lib/prisma.js').default;
  const app=express(); app.use(express.json()); app.use('/api/members',require('../backend/dist/routes/members.js').default);
@@ -83,6 +85,16 @@ async function run(){
    return {status:r.status,data:await r.json()};
  }
  async function denied(name,data,status,bearer){await noChange(async()=>assert.equal((await request(name,data,bearer)).status,status,name));}
+ // Historical register is readable before migration and exposes actual prior legacy rows without mutating records.
+ async function register(bearer){const headers=bearer?{Authorization:'Bearer '+bearer}:{};const response=await fetch(base+'historical-payment-register',{headers});return {status:response.status,data:await response.json()};}
+ await noChange(async()=>{
+   for(const [bearer,expected] of [[null,401],[token('admin'),403],[token('welfare_manager'),403]])assert.equal((await register(bearer)).status,expected);
+   const result=await register(token('super_admin'));assert.equal(result.status,200);
+   const byId=new Map(result.data.rows.map(row=>[row.id,row]));
+   assert.equal(byId.get(ids.legacy).status,'pending');
+   assert.equal(byId.get(ids['approved-baseline']).paymentStatus,'recorded');
+   assert.ok(!byId.has(ids['no-history']));assert.ok(!byId.has(ids.archive));
+ });
  await denied('legacy',legacy,503);
  await q(fs.readFileSync('backend/prisma/migrations/20261220113000_legacy_incomplete_identity_recovery/migration.sql','utf8'));
  for(const table of ['Member','Business','Matrimonial']) await q('CREATE TRIGGER fixture_guard BEFORE UPDATE OF "paymentStatus" ON "'+table+'" FOR EACH ROW EXECUTE FUNCTION require_approved_payment_submission()');

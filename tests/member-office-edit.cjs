@@ -1,6 +1,6 @@
 // Run with Node 22.18+ (native TypeScript stripping).
 const assert = require("node:assert/strict");
-const { officeProfilePatch, missingOfficeFields, officeMemberView, officeContactReadback } = require("../src/app/lib/memberOfficeEdit.ts");
+const { officeProfilePatch, missingOfficeFields, officeMemberView, officeContactReadback, historicalBatchEligible, officePaymentChanges } = require("../src/app/lib/memberOfficeEdit.ts");
 const old = { fullName:"Test Person", fatherName:"", cnic:"", phone:"", email:"", paymentStatus:"recorded", paymentProofUrl:"historical.pdf", gender:"male", province:"Punjab", city:"", district:"", education:"Other", educationDetail:"", occupation:"Other", occupationDetail:"", familyInfo:{childrenCount:"2",childrenDetails:"legacy notes"}, children:[{id:"child-1",fullName:""}], referrerMemberId:"", referralStatus:"not_provided", status:"approved" };
 const form = {...old,email:"fixture@example.test"};
 const payload = {...form, children:[], familyInfo:{childrenCount:"0",childrenDetails:""}, district:"default", education:"Other", occupation:"Other", referrerMemberId:null};
@@ -24,4 +24,12 @@ assert.equal(officeMemberView("unknown",true),"members");
 assert.equal(officeContactReadback({email:"FIXTURE@example.test"},{email:"fixture@example.test"}),true);
 assert.equal(officeContactReadback({email:"old@example.test"},{email:"fixture@example.test"}),false);
 assert.equal(officeContactReadback({phone:"old",email:"fixture@example.test"},{email:"fixture@example.test"}),true);
-console.log("16 office edit, readback and protected-tab assertions passed");
+const mixed = {...old,email:"updated@example.test",paymentStatus:"submitted",paymentProofUrl:"new.pdf",status:"rejected",membershipType:"life"};
+assert.deepEqual(officeProfilePatch(old,mixed,mixed,true),{email:"updated@example.test"});
+assert.equal(officePaymentChanges(old,mixed),true);
+assert.equal(officePaymentChanges(old,form),false);
+assert.equal(historicalBatchEligible({status:"approved",paymentStatus:"pending",hasProof:false,hasOnlinePayment:false}),true);
+for(const status of ["pending","rejected","deceased","inactive","suspended",undefined]) assert.equal(historicalBatchEligible({status,paymentStatus:"pending",hasProof:false,hasOnlinePayment:false}),false);
+assert.equal(historicalBatchEligible({status:"approved",paymentStatus:"pending",hasProof:false,hasOnlinePayment:true}),false);
+assert.equal(historicalBatchEligible({status:"approved",paymentStatus:"recorded",hasProof:false,hasOnlinePayment:false}),false);
+console.log("28 office edit, independent profile save, historical review and protected-tab assertions passed");

@@ -128,7 +128,7 @@ export async function updateMemberStatus(id: string, status: MemberStatus, rejec
 }
 
 export interface HistoricalPaymentRegisterRow {
-  id: string; memberNo: string; fullName: string; paymentStatus: string; membershipType: string;
+  id: string; memberNo: string; fullName: string; status: string; paymentStatus: string; membershipType: string;
   emailPresent: boolean; hasProof: boolean; hasOnlinePayment: boolean;
   historicalNote: string | null; recordedAt: string | null; recordedBy: string | null;
   originalReceiptNo: string | null; acknowledgementState: string | null; notificationState: string | null;

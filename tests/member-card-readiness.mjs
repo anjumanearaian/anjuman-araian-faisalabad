@@ -40,7 +40,11 @@ assert.equal(matches([expected,expected],expected.id,expected),false);
 assert.equal(matches([expected],"different-id",expected),false);
 assert.equal(matches([expected],undefined,expected),false);
 const adminPage=fs.readFileSync("src/app/pages/AdminMemberCenterPage.tsx","utf8");
-assert.ok(adminPage.includes("registryMatchesSavedMember(rows, savedId, form)"));
+// Profile-only saving must reconcile against the original status/category, not unsaved finance edits.
+assert.ok(adminPage.includes("registryMatchesSavedMember(rows, savedId, profileOnly && selected ? { ...form, status: selected.status, membershipType: selected.membershipType } : form)"));
+const editedForm={...expected,status:"rejected",membershipType:"life"};
+assert.equal(matches([expected],expected.id,{...editedForm,status:expected.status,membershipType:expected.membershipType}),true);
+assert.equal(matches([{...expected,status:"rejected"}],expected.id,{...editedForm,status:expected.status,membershipType:expected.membershipType}),false);
 assert.ok(adminPage.includes("registryReadVersion.current"));
 assert.ok(adminPage.includes("await loadMembers(true)"));
 const store=fs.readFileSync("src/app/lib/memberStore.ts","utf8");

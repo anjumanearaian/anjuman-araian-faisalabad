@@ -15,9 +15,10 @@ const dependencies: Record<string, string[]> = {
   referralStatus: ["referrerMemberId", "referralStatus"],
   familyInfo: ["familyInfo", "children"],
 };
-export function officeProfilePatch(baseline: Fields, form: Fields, normalized: Fields): Fields {
+export function officeProfilePatch(baseline: Fields, form: Fields, normalized: Fields, profileOnly = false): Fields {
   return Object.fromEntries(Object.entries(normalized).filter(([key]) =>
-    !["status", "educationDetail", "occupationDetail"].includes(key) && (dependencies[key] || [key]).some(k => changed(baseline, form, k))));
+    !["status", "educationDetail", "occupationDetail"].includes(key) &&
+    (!profileOnly || !["paymentStatus", "paymentProofUrl", "membershipType"].includes(key)) && (dependencies[key] || [key]).some(k => changed(baseline, form, k))));
 }
 export type OfficeMemberView = "members" | "archived" | "matches" | "notifications" | "historical";
 export function officeMemberView(tab: string | null, superAdmin: boolean): OfficeMemberView {
@@ -35,4 +36,12 @@ export function officeContactReadback(record: Fields | undefined, patch: Fields)
       ? String(value ?? "").trim().toLowerCase() : String(value ?? "").trim();
     return clean(record[key]) === clean(patch[key]);
   });
+}
+
+// Existing receipt verification and bulk eligibility remain independent of profile access.
+export function historicalBatchEligible(row: { status?: string; paymentStatus: string; hasProof: boolean; hasOnlinePayment: boolean }): boolean {
+  return row.status === "approved" && row.paymentStatus === "pending" && !row.hasProof && !row.hasOnlinePayment;
+}
+export function officePaymentChanges(baseline: Fields, form: Fields): boolean {
+  return ["status", "paymentStatus", "paymentProofUrl"].some(key => changed(baseline, form, key));
 }
