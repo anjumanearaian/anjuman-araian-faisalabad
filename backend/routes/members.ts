@@ -1207,7 +1207,7 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
     if (result.code!==200) return void res.status(result.code).json({error:result.error});
     res.json({status:result.status,paymentStatus:result.paymentStatus,changed:result.changed});
   } catch (err:any) {
-    if (err.code==="P2034" || String(err.message).includes("HISTORICAL_REACTIVATION_STALE")) return void res.status(409).json({error:"Concurrent change detected. Refresh and review the current record; no changes saved."});
+    if (err.code==="P2034" || (err.code==="P2010" && err.meta?.code==="40001") || String(err.message).includes("HISTORICAL_REACTIVATION_STALE")) return void res.status(409).json({error:"Concurrent change detected. Refresh and review the current record; no changes saved."});
     if (/Final payment verification requires Finance approval|Use the authorized historical membership payment action/.test(String(err?.message))) return void res.status(409).json({error:"Historical reactivation did not pass the database evidence checks; no changes saved."});
     return memberWriteFailure(res,err,"HISTORICAL_REACTIVATION_FAILED");
   }

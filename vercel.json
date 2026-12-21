@@ -301,10 +301,6 @@
     "contentSecurityPolicy": "script-src 'none'; frame-src 'none'; sandbox;"
   },
   "git": {
-    "deploymentEnabled": {
-      "fix/aea-mat-final-01": false,
-      "fix/aea-mat-final-01-remaining": false,
-      "fix/aea-mat-final-01-closure": false
-    }
+    "deploymentEnabled": false
   }
 }
