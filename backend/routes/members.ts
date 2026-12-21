@@ -512,7 +512,8 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
           city: true, district: true, province: true, localArea: true, occupation: true, education: true, designation: true, institutionName: true, businessName: true,
           memberCell: true, membershipType: true, photoUrl: true, status: true, paymentStatus: true, createdAt: true, approvedAt: true, isFeatured: true, isFeaturedPortal: true,
           showOnPortal: true, showOnWeb: true, visibility: true,
-          ...(isAdmin ? { cnic: true, dob: true, bloodGroup: true, gender: true, address: true, adminNote: true, rejectionReason: true, familyInfo: true, children: true, referralStatus: true, referrerMemberId: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } }, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } : {})
+          // GOV-03/09/11/14: protected print and audited edits require the same record version as document-evidence.
+          ...(isAdmin ? { updatedAt: true, cnic: true, dob: true, bloodGroup: true, gender: true, address: true, adminNote: true, rejectionReason: true, familyInfo: true, children: true, referralStatus: true, referrerMemberId: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } }, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } : {})
         }
       }), prisma.member.count({ where }),
     ]);
