@@ -3,7 +3,8 @@ import { MembershipNotificationStatus } from "../components/admin/MembershipNoti
 import { memberCardReadiness } from "../lib/memberCardReadiness";
 import { registryMatchesSavedMember } from "../lib/memberReconciliation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { missingOfficeFields, officeProfilePatch, officeContactReadback, officeMemberView, type OfficeMemberView } from "../lib/memberOfficeEdit";
 import { useAdmin } from "../context/AdminContext";
 import {
   Member,
@@ -109,10 +110,18 @@ export function AdminMemberCenterPage() {
   const [statusFilter, setStatusFilter] = useState<"all" | MemberStatus>("all");
   const [membershipFilter, setMembershipFilter] = useState("all");
   const [expiryFilter, setExpiryFilter] = useState<"all" | "active" | "expiring" | "expired">("all");
-  const [view, setView] = useState<"members" | "archived" | "matches" | "notifications" | "historical">("members");
+  const [params, setParams] = useSearchParams();
+  const view = officeMemberView(params.get("tab"), isSuperAdmin);
+  const setView = (next: OfficeMemberView) => setParams(previous => {
+    const updated = new URLSearchParams(previous);
+    if (next === "members") updated.delete("tab"); else updated.set("tab", next);
+    updated.delete("q");
+    return updated;
+  });
   const [selected, setSelected] = useState<Member | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<Record<string, any>>(blankMember());
+  const editBaseline = useRef<Record<string, any> | null>(null);
   const [saving, setSaving] = useState(false);
   const [matchRequests, setMatchRequests] = useState<any[]>([]);
   const [auditFor, setAuditFor] = useState<Member | null>(null);
@@ -229,14 +238,14 @@ export function AdminMemberCenterPage() {
   ), [archivedMembers, search]);
 
   const startAdd = () => {
-    setSelected(null); setForm(blankMember()); setShowForm(true); setMessage(""); setError("");
+    editBaseline.current = null; setSelected(null); setForm(blankMember()); setShowForm(true); setMessage(""); setError("");
   };
 
   const startEdit = (m: Member) => {
     const edu = structuredOptionForEdit(m.education, educationLevels);
     const occ = structuredOptionForEdit(m.occupation, occupations);
     setSelected(m);
-    setForm({
+    const initial = {
       formNo: m.formNo || "", memberNo: m.memberNo || "", fullName: m.fullName || "", fatherName: m.fatherName || "", cnic: m.cnic || "", dob: m.dob || "",
       gender: m.gender || "male", bloodGroup: m.bloodGroup || "", email: m.email || "", phone: m.phone || "", whatsapp: m.whatsapp || "", address: m.address || "",
       localArea: m.localArea || "", city: m.city || "", district: m.district || districtForCity(m.city || ""), province: m.province || "Punjab",
@@ -248,13 +257,16 @@ export function AdminMemberCenterPage() {
       additionalPhotos: Array.isArray(m.additionalPhotos) ? m.additionalPhotos : [], adminNote: m.adminNote || "",
       referrerMemberId: m.referrerMemberId || "", referralStatus: m.referralStatus || (m.referrerMemberId ? "pending" : "not_provided"),
       familyInfo: { ...blankFamily(), ...(m.familyInfo || m.family || {}) }, children: (m.children || []).map((c) => ({ ...c })),
-    });
+    };
+    editBaseline.current = structuredClone(initial);
+    setForm(initial);
     setShowForm(true); setMessage(""); setError("");
   };
 
   const saveMember = async () => {
     if (saving) return;
-    if (!form.fullName?.trim() || !form.fatherName?.trim() || !form.cnic?.trim() || !form.phone?.trim()) {
+    if (selected && !editBaseline.current) { setError("Reopen the member record before saving."); return; }
+    if (missingOfficeFields(form, selected ? editBaseline.current! : undefined).length) {
       setError("Full name, father name, CNIC and phone are required."); return;
     }
     const recordHistorical = Boolean(selected && form.paymentStatus === "recorded" && selected.paymentStatus !== "recorded");
@@ -276,20 +288,25 @@ export function AdminMemberCenterPage() {
       referrerMemberId: form.referrerMemberId || null,
       referralStatus: form.referrerMemberId ? form.referralStatus : "not_provided",
       additionalPhotos: Array.isArray(form.additionalPhotos) ? form.additionalPhotos : [],
-      familyInfo: { ...form.familyInfo, childrenCount: String((form.children || []).filter((c: any) => String(c.fullName || "").trim()).length), childrenDetails: "" },
+      familyInfo: { ...form.familyInfo, childrenCount: String((form.children || []).filter((c: any) => String(c.fullName || "").trim()).length), childrenDetails: selected ? (form.familyInfo?.childrenDetails || "") : "" },
       children: (form.children || []).filter((c: any) => String(c.fullName || "").trim()).map((c: any) => ({ id: c.id, fullName: c.fullName, dob: c.dob || "", education: c.education || "" })),
     };
     delete payload.educationDetail; delete payload.occupationDetail; delete payload.status;
     let savedId: string | undefined;
     let correctionSaved = false;
+    let changedContact: Record<string, unknown> = {};
     try {
       if (selected) {
         if (recordHistorical || form.paymentStatus === (selected.paymentStatus || "pending")) delete payload.paymentStatus;
-        await updateMember(selected.id, payload as any, { showAlert: false });
+        const patch = officeProfilePatch(editBaseline.current!, form, payload);
+        changedContact = patch;
+        if (Object.keys(patch).length) {
+          await updateMember(selected.id, patch, { showAlert: false });
+          correctionSaved = true;
+        }
         savedId = selected.id;
-        correctionSaved = true;
-        if (recordHistorical) await recordHistoricalMembershipPayment(selected.id, historicalNote);
-        if (form.status && form.status !== selected.status) await updateMemberStatus(selected.id, form.status, undefined, form.adminNote);
+        if (recordHistorical) { await recordHistoricalMembershipPayment(selected.id, historicalNote); correctionSaved = true; }
+        if (form.status && form.status !== selected.status) { await updateMemberStatus(selected.id, form.status, undefined, form.adminNote); correctionSaved = true; }
       } else {
         const created = await createAdminMember({ ...payload, status: form.status });
         savedId = created.id;
@@ -298,7 +315,8 @@ export function AdminMemberCenterPage() {
       setShowForm(false); setSelected(null);
       const rows = await loadMembers(true);
       if (!rows) return;
-      if (!registryMatchesSavedMember(rows, savedId, form) || (recordHistorical && rows.find(row => row.id === savedId)?.paymentStatus !== "recorded")) {
+      const refreshed = rows.find(row => row.id === savedId);
+      if (!registryMatchesSavedMember(rows, savedId, form) || !officeContactReadback(refreshed ? { ...refreshed } : undefined, changedContact) || (recordHistorical && refreshed?.paymentStatus !== "recorded")) {
         setError("The saved member could not be reconciled with the refreshed registry. Review the record before making another change.");
         return;
       }
@@ -562,13 +580,13 @@ function MemberFormModal({ form, setForm, selected, allMembers, saving, error, o
   return <div style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 16 }}><div style={{ background: "white", borderRadius: 14, width: "min(980px,96vw)", maxHeight: "92vh", overflow: "auto", boxShadow: "0 20px 70px rgba(0,0,0,.25)" }}>
     <div style={{ padding: "20px 24px", borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center" }}><div><h2 style={{ color: GREEN, margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 21 }}>{selected ? "Edit Member Record" : "Add New Member"}</h2><p style={{ color: "#777", fontSize: 12, margin: "4px 0 0" }}>Staff can complete the same member information and document uploads used by the online registration form.</p></div><button onClick={onClose} style={{ border: 0, background: "none", cursor: "pointer", color: "#777" }}>✕</button></div>
     <div style={{ padding: 24 }}>
-      <FormSection title="Form & Membership Numbers"><Grid><Field label="Form No. (optional/manual)" value={form.formNo} onChange={(v) => set("formNo", v)} placeholder="Auto if blank" /><Field label="Registration / Member No. (optional/manual)" value={form.memberNo} onChange={(v) => set("memberNo", v)} placeholder="Auto if blank" /><SelectField label="Application Status" value={form.status} onChange={(v) => set("status", v)} options={["pending","approved","expired","rejected","inactive","suspended","deceased"]} />{role === "welfare_manager" ? <span>Payment · {form.paymentStatus}</span> : <SelectField label="Payment Status" value={form.paymentStatus} onChange={(v) => set("paymentStatus", v)} options={["pending","submitted","received","verified","recorded","rejected"]} />}</Grid>{selected && selected.status !== "approved" && ["pending","submitted"].includes(selected.paymentStatus || "") && form.paymentStatus==="recorded" && <p role="status" style={{color:"#92400e",fontSize:13}}>To restore an old paid membership, close this form and choose Historical Reactivation from the member row. Save Changes cannot approve or record payment in this state.</p>}</FormSection>
+      <FormSection title="Form & Membership Numbers"><Grid><Field label="Form No. (optional/manual)" value={form.formNo} onChange={(v) => set("formNo", v)} placeholder="Auto if blank" /><Field label="Registration / Member No. (optional/manual)" value={form.memberNo} onChange={(v) => set("memberNo", v)} placeholder="Auto if blank" /><SelectField label="Application Status" value={form.status} onChange={(v) => set("status", v)} options={["pending","approved","expired","rejected","inactive","suspended","deceased"]} />{selected?.paymentStatus === "recorded" ? <span title="Use the authorized historical or finance review workflow for corrections.">Payment · Recorded (protected)</span> : role === "welfare_manager" ? <span>Payment · {form.paymentStatus}</span> : <SelectField label="Payment Status" value={form.paymentStatus} onChange={(v) => set("paymentStatus", v)} options={["pending","submitted","received","verified","recorded","rejected"]} />}</Grid>{selected && selected.status !== "approved" && ["pending","submitted"].includes(selected.paymentStatus || "") && form.paymentStatus==="recorded" && <p role="status" style={{color:"#92400e",fontSize:13}}>To restore an old paid membership, close this form and choose Historical Reactivation from the member row. Save Changes cannot approve or record payment in this state.</p>}</FormSection>
       <FormSection title="Personal Information"><Grid><Field label="Full Name *" value={form.fullName} onChange={(v) => set("fullName", v)} /><Field label="Father's Name *" value={form.fatherName} onChange={(v) => set("fatherName", v)} /><Field label="CNIC *" value={form.cnic} onChange={(v) => set("cnic", v)} /><Field label="Date of Birth" type="date" value={form.dob} onChange={(v) => set("dob", v)} /><SelectField label="Gender" value={form.gender} onChange={(v) => set("gender", v)} options={["male","female","other"]} /><SelectField label="Blood Group" value={form.bloodGroup} onChange={(v) => set("bloodGroup", v)} options={["", ...bloodGroups]} /></Grid></FormSection>
       <FormSection title="Contact & Location"><Grid><Field label="Email" type="email" value={form.email} onChange={(v) => set("email", v)} /><Field label="Phone *" value={form.phone} onChange={(v) => set("phone", v)} /><Field label="WhatsApp" value={form.whatsapp} onChange={(v) => set("whatsapp", v)} /><SelectField label="Province / Region" value={form.province} onChange={onProvince} options={provinces} /><label style={labelWrap}>City / Town<input list="admin-province-cities" value={form.city || ""} onChange={(e) => onCity(e.target.value)} style={fieldStyle} /><datalist id="admin-province-cities">{provinceCities.map((x) => <option key={x} value={x} />)}</datalist></label><Field label="Local Area / Tehsil / Village" value={form.localArea} onChange={(v) => set("localArea", v)} /><div style={{ gridColumn: "span 2" }}><Field label="Full Address" value={form.address} onChange={(v) => set("address", v)} /></div></Grid></FormSection>
       <FormSection title="Education & Work"><Grid><SelectField label="Education Level" value={form.education} onChange={(v) => set("education", v)} options={educationLevels} /><Field label={form.education==="Other"?"Specify other qualification":"Specialization / Degree"} value={form.educationDetail} onChange={(v) => set("educationDetail", v)} /><SelectField label="Occupation" value={form.occupation} onChange={(v) => set("occupation", v)} options={occupations} /><Field label={form.occupation==="Other"?"Specify other occupation":"Occupation Field / Specialty"} value={form.occupationDetail} onChange={(v) => set("occupationDetail", v)} /><Field label="Designation / Role" value={form.designation} onChange={(v) => set("designation", v)} /><Field label="Institute / Organization" value={form.institutionName} onChange={(v) => set("institutionName", v)} /><div style={{ gridColumn: "span 2" }}><Field label="Business Name" value={form.businessName} onChange={(v) => set("businessName", v)} /></div></Grid></FormSection>
       <FormSection title="Referral"><Grid><label style={labelWrap}>Existing Member Referrer<select value={form.referrerMemberId || ""} onChange={(e) => set("referrerMemberId", e.target.value)} style={fieldStyle}><option value="">No referrer / optional</option>{allMembers.filter((m) => m.status === "approved" && m.id !== selected?.id).sort((a,b)=>a.fullName.localeCompare(b.fullName)).map((m) => <option key={m.id} value={m.id}>{m.fullName} · {m.memberNo}</option>)}</select></label><SelectField label="Referral Status" value={form.referralStatus || "not_provided"} onChange={(v) => set("referralStatus", v)} options={["not_provided","pending","confirmed","rejected"]} /></Grid></FormSection>
       <FormSection title="Family / Biradari (Private)"><Grid><Field label="Spouse Name" value={form.familyInfo?.spouseName || ""} onChange={(v) => setFamily("spouseName", v)} /><label style={labelWrap}>Number of Children<select value={String(form.children?.length || 0)} onChange={(e) => setChildCount(e.target.value)} style={fieldStyle}>{Array.from({ length: 21 }, (_, i) => <option key={i} value={i}>{i}</option>)}</select></label><Field label="Araian Family Branch / Biradari" value={form.familyInfo?.familyBranch || ""} onChange={(v) => setFamily("familyBranch", v)} /><label style={labelWrap}>Caste / Biradari<input list="admin-castes" value={form.familyInfo?.caste || ""} onChange={(e) => setFamily("caste", e.target.value)} style={fieldStyle} /><datalist id="admin-castes">{casteBiradariSuggestions.map((x) => <option key={x} value={x} />)}</datalist></label><label style={labelWrap}>Religious Affiliation / Maslak<input list="admin-sects" value={form.familyInfo?.religiousSect || ""} onChange={(e) => setFamily("religiousSect", e.target.value)} style={fieldStyle} /><datalist id="admin-sects">{religiousSectSuggestions.map((x) => <option key={x} value={x} />)}</datalist></label><Field label="Family City / Area" value={form.familyInfo?.familyCity || ""} onChange={(v) => setFamily("familyCity", v)} /><Field label="Family Contact Person" value={form.familyInfo?.familyContactName || ""} onChange={(v) => setFamily("familyContactName", v)} /><Field label="Family Contact Number" value={form.familyInfo?.familyContactNumber || ""} onChange={(v) => setFamily("familyContactNumber", v)} /><Field label="Emergency Contact Name" value={form.familyInfo?.emergencyContactName || ""} onChange={(v) => setFamily("emergencyContactName", v)} /><Field label="Emergency Contact Number" value={form.familyInfo?.emergencyContactNumber || ""} onChange={(v) => setFamily("emergencyContactNumber", v)} /></Grid>{form.children?.length > 0 && <div style={{ display: "grid", gap: 9, marginTop: 14 }}>{form.children.map((c: any, i: number) => <div key={i} style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: 9, border: "1px solid #eee", padding: 10, borderRadius: 8 }} className="child-grid"><Field label={`Child ${i + 1} Name`} value={c.fullName || ""} onChange={(v) => setChild(i,"fullName",v)} /><Field label="Date of Birth" type="date" value={c.dob || ""} onChange={(v) => setChild(i,"dob",v)} /><SelectField label="Education" value={c.education || "Not Started"} onChange={(v) => setChild(i,"education",v)} options={childEducationLevels} /></div>)}</div>}</FormSection>
-      <FormSection title="Member Documents & Uploads"><MemberDocumentsUpload photoUrl={form.photoUrl} cnicFrontUrl={form.cnicFrontUrl} cnicBackUrl={form.cnicBackUrl} paymentProofUrl={form.paymentProofUrl} additionalFiles={Array.isArray(form.additionalPhotos) ? form.additionalPhotos : []} onChange={(key, value) => set(key, value)} /></FormSection>
+      <FormSection title="Member Documents & Uploads"><MemberDocumentsUpload photoUrl={form.photoUrl} cnicFrontUrl={form.cnicFrontUrl} cnicBackUrl={form.cnicBackUrl} paymentProofUrl={form.paymentProofUrl} paymentProofReadOnly={selected?.paymentStatus === "recorded"} additionalFiles={Array.isArray(form.additionalPhotos) ? form.additionalPhotos : []} onChange={(key, value) => set(key, value)} /></FormSection>
       <FormSection title="Membership & Publishing"><Grid>{selected?<span>Current category: {membershipTypeLabel(selected.membershipType)}</span>:<MembershipTypeField value={form.membershipType} onChange={(v) => set("membershipType", v)} />}<div style={{ display: "grid", alignContent: "end", color: "#777", fontSize: 11, lineHeight: 1.6 }}>Profile photo and supporting documents are managed in the Member Documents section above.</div><label style={checkBoxCard}><input type="checkbox" checked={Boolean(form.showOnPortal)} onChange={(e) => set("showOnPortal", e.target.checked)} /> Show to approved members in portal</label><label style={checkBoxCard}><input type="checkbox" checked={Boolean(form.showOnWeb)} onChange={(e) => set("showOnWeb", e.target.checked)} /> Show in public web directory</label><p style={{gridColumn:"1 / -1",fontSize:12,lineHeight:1.6,color:"#536359",margin:0}}>Executive card publication requires an approved adult member with a valid date of birth and public permission. Verify the existing records and obtain the member’s permission before enabling Web visibility. Date of birth and contact details never appear on the public card.</p><div style={{ gridColumn: "span 2" }}><Field label="Admin Note (Internal Only)" value={form.adminNote} onChange={(v) => set("adminNote", v)} /></div></Grid></FormSection>
       {selected&&<><MemberFeeReview member={selected} canCorrect={role==="super_admin"} onSaved={onCategorySaved}/><ProtectedSummaryActions endpoint={"/members/"+encodeURIComponent(selected.id)+"/share-summary"}/></>}
       {error && <div role="alert" aria-live="assertive" style={{marginTop:12}}><Notice text={error}/></div>}
