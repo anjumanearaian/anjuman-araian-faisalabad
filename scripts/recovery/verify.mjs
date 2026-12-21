@@ -11,7 +11,7 @@ if(dir){
   const m=await json(join(dir,'manifest.json'));
   assert.equal(m.id,receipt.id);
   for(const key of ['head','deployed','count']) assert.equal(m[key],receipt[key]);
-  for(const name of ['database.dump','source.bundle','project.json',...(Number.isInteger(m.count)?['objects.json']:[])])
+  for(const name of ['database.dump',...(m.format>=2?['migrations.dump']:[]),'source.bundle','project.json',...(Number.isInteger(m.count)?['objects.json']:[])])
     assert.equal(await digest(join(dir,name)),m.hashes[name]);
   if(Number.isInteger(m.count)){
     const entries=await json(join(dir,'objects.json'));

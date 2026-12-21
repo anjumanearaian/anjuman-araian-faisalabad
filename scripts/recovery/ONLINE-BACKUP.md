@@ -18,3 +18,11 @@ The web application rejects configuration outside production, checks private rep
 - Existing recovery engine integration, exact deployed commit/main compatibility, PostgreSQL client and age versions, private repository permissions, pinned Actions, and artifact download redirect behavior.
 - Verify job logs and audit retention; external receipt/recovery register remains required. Review concurrency races and quotas before accepting automatic schedule.
 - Live restore drill and actual production card acceptance under Issue #68 remain pending.
+
+## AEA-BK-02 scope completion and isolated restore test (2026-12-21)
+GOV-01/04/05/09/11/12. Source and tests only; nothing applied to production.
+- **Migration history** is now required scope. `backup.mjs` archives `supabase_migrations` as `migrations.dump` and fails closed if the backup role cannot read it. Read-only check on 21 Dec 2026 showed `aea_backup` lacks this grant, so backups fail until `migration-history-grant-review.sql` is reviewed and applied by the database owner.
+- **Reconciliation evidence** (manifest format 2): exact per-table row counts, function/trigger/policy/index/constraint/RLS counts, monetary `amount` totals and migration count, stored only inside the encrypted manifest (aggregate values, no record contents).
+- **Test Restore**: `restore-test.mjs <decrypted-dir> [report.json]` verifies every SHA-256, checks that the dump contains Member, StoredFile, HistoricalMembership, FinanceTransaction, PaymentSubmission, RLS policies and triggers, then restores into an **empty** database named `aea_restore_*` on a local or explicitly declared isolated host in a single transaction, and reconciles exactly. It refuses Supabase/production hosts, the `aea_backup` service, `DATABASE_URL` and non-empty targets. Output is a `VERIFIED PASS`/`VERIFIED FAIL` report.
+- Decryption stays offline with the custodian's private identity: `age -d -i <identity> -o snapshot.tar <archive>.tar.age && mkdir d && tar -xf snapshot.tar -C d`, then `node verify.mjs <archive> d` and `node restore-test.mjs d report.json`.
+- Production restore remains out of scope: no automatic overwrite path exists. Any production restore requires a fresh verified safety backup, a comparison report and explicit owner authorization (GOV-01/11).
