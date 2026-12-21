@@ -725,12 +725,12 @@ router.get("/historical-payment-register", requireSuperAdmin, async (_req, res, 
   res.setHeader("Cache-Control", "private, no-store");
   try {
     const rows = await prisma.$queryRaw<Array<{
-      id: string; memberNo: string; fullName: string; paymentStatus: string; membershipType: string;
+      id: string; memberNo: string; fullName: string; status: string; paymentStatus: string; membershipType: string;
       emailPresent: boolean; hasProof: boolean; hasOnlinePayment: boolean;
       historicalNote: string | null; recordedAt: Date | null; recordedBy: string | null;
       originalReceiptNo: string | null; acknowledgementState: string | null; notificationState: string | null;
     }>>`
-      SELECT m.id,m."memberNo",m."fullName",m."paymentStatus",m."membershipType",
+      SELECT m.id,m."memberNo",m."fullName",m.status,m."paymentStatus",m."membershipType",
         length(trim(coalesce(m.email,'')))>0 AS "emailPresent",
         length(trim(coalesce(m."paymentProofUrl",'')))>0 AS "hasProof",
         EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership'
@@ -744,7 +744,11 @@ router.get("/historical-payment-register", requireSuperAdmin, async (_req, res, 
       ) a ON true
       LEFT JOIN LATERAL (SELECT action,"afterData" FROM "MemberAuditLog" WHERE "memberId"=m.id AND action='historical_receipt_reference_confirmed' ORDER BY "createdAt" DESC,id DESC LIMIT 1) doc ON true
       LEFT JOIN LATERAL (SELECT action FROM "MemberAuditLog" WHERE "memberId"=m.id AND action IN ('historical_notice_started','historical_notice_accepted','historical_notice_rejected','historical_notice_uncertain') ORDER BY "createdAt" DESC,id DESC LIMIT 1) delivery ON true
-      WHERE NOT m."isArchived" AND m.status='approved' ORDER BY m."memberNo",m.id
+      WHERE NOT m."isArchived" AND (m.status='approved' OR m."paymentStatus"='recorded' OR EXISTS (
+         SELECT 1 FROM "MemberAuditLog" prior WHERE prior."memberId"=m.id AND (
+           (prior."beforeData"->>'status'='approved' AND prior."beforeData"->>'paymentStatus'='recorded') OR
+           (prior."afterData"->>'status'='approved' AND prior."afterData"->>'paymentStatus'='recorded'))))
+       ORDER BY m."memberNo",m.id
     `;
     res.json({ rows });
   } catch (err) { next(err); }
