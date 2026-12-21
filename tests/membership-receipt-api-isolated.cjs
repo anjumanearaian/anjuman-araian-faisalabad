@@ -111,7 +111,9 @@ async function run(){
   assert.equal(await db.financeTransaction.count(),1);assert.deepEqual(await db.financeTransaction.findUnique({where:{id:receipt.id}}),receipt);
   assert.equal(await db.revenueRecord.count(),0);
   const [submission]=await db.$queryRaw`SELECT status,category,amount,"financeTransactionId" FROM "PaymentSubmission"`;
-  assert.deepEqual(submission,{status:"approved",category:"Annual Membership Fee",amount:1000,financeTransactionId:receipt.id});
+  // AEA-068 category sync (owner decision 21 Dec 2026): the linked submission now mirrors its posted ledger
+  // receipt so every record shows one category. Status and ledger link are unchanged; ledger untouched.
+  assert.deepEqual(submission,{status:"approved",category:"Life Membership Fee",amount:3000,financeTransactionId:receipt.id});
   const [audit]=await db.$queryRaw`SELECT count(*)::int AS count FROM "MemberAuditLog" WHERE action='posted_receipt_category_corrected'`;
   assert.equal(audit.count,1);
 
