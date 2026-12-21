@@ -111,7 +111,9 @@ async function run(){
   assert.equal(await db.financeTransaction.count(),1);assert.deepEqual(await db.financeTransaction.findUnique({where:{id:receipt.id}}),receipt);
   assert.equal(await db.revenueRecord.count(),0);
   const [submission]=await db.$queryRaw`SELECT status,category,amount,"financeTransactionId" FROM "PaymentSubmission"`;
-  assert.deepEqual(submission,{status:"approved",category:"Annual Membership Fee",amount:1000,financeTransactionId:receipt.id});
+  // AEA-068 category sync (owner decision 21 Dec 2026): the linked submission now mirrors its posted ledger
+  // receipt so every record shows one category. Status and ledger link are unchanged; ledger untouched.
+  assert.deepEqual(submission,{status:"approved",category:"Life Membership Fee",amount:3000,financeTransactionId:receipt.id});
   const [audit]=await db.$queryRaw`SELECT count(*)::int AS count FROM "MemberAuditLog" WHERE action='posted_receipt_category_corrected'`;
   assert.equal(audit.count,1);
 
@@ -157,7 +159,7 @@ async function run(){
   const revised=await db.financeTransaction.findUnique({where:{id:secondReceipt.id}});assert.equal(revised.amount,3000);assert.equal(revised.category,"Life Membership Fee");assert.equal(revised.id,secondReceipt.id);assert.equal(revised.receiptNo,secondReceipt.receiptNo);
   assert.equal(await db.financeAuditLog.count({where:{transactionId:secondReceipt.id}}),1);
   assert.equal(await db.financeTransaction.count(),2);assert.equal(await db.revenueRecord.count(),0);
-  const [original]=await db.$queryRaw`SELECT status,category,amount,"financeTransactionId" FROM "PaymentSubmission" WHERE "sourceRecordId"=${second.id}`;assert.deepEqual(original,{status:"approved",category:"Annual Membership Fee",amount:1000,financeTransactionId:secondReceipt.id});
+  const [original]=await db.$queryRaw`SELECT status,category,amount,"financeTransactionId" FROM "PaymentSubmission" WHERE "sourceRecordId"=${second.id}`;assert.deepEqual(original,{status:"approved",category:"Life Membership Fee",amount:3000,financeTransactionId:secondReceipt.id}); // AEA-068 category sync: submission follows the corrected receipt
   const [totals]=await db.$queryRaw`SELECT sum(amount)::int AS total FROM "FinanceTransaction" WHERE status='posted'`;assert.equal(totals.total,6000);
   console.log("PASS: Finance edit and member correction atomic; invalid value and changed member rollback, role rejection, original receipt and submission preserved.");
   console.log("PASS: real PostgreSQL, approved original submission, corrected receipt, same-category Pending recovery, authenticated role checks, stale/repeated rejection, real React mobile click and existing-receipt membership approval; no duplicate revenue.");

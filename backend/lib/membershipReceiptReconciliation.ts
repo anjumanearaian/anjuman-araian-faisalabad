@@ -56,6 +56,26 @@ export async function postedReceiptDecision(db:any,current:Current,type:string,r
  const payments=await db.$queryRaw`SELECT status,"financeTransactionId","sourceType","sourceRecordId","memberId" FROM "PaymentSubmission" WHERE ("sourceType"='membership' AND "sourceRecordId"=${current.id}) OR "financeTransactionId"=${receiptId}`;
  return planPostedReceiptCorrection(current,type,receiptId,review.fee,review.rows,payments);
 }
+// AEA-068 (GOV-02/04/05): one category decision, applied consistently to every record that
+// carries the membership category. The posted ledger receipt is authoritative for an
+// approved/linked submission; a still-pending submission takes the new expected fee; the
+// member's application draft follows the canonical Member record. Finance ledger rows are
+// never written here. PaymentSubmission changes are recorded by its existing audit trigger
+// (no updatedAt write: that column exists in production but not in the Prisma schema).
+export async function syncMembershipCategoryRecords(db:any,memberId:string,authUserId:string|null,type:string){
+ const ledger=await db.$executeRaw`UPDATE "PaymentSubmission" p SET category=f.category, amount=f.amount
+  FROM "FinanceTransaction" f WHERE p."sourceType"='membership' AND p."sourceRecordId"=${memberId} AND p."financeTransactionId"=f.id
+  AND (p.category IS DISTINCT FROM f.category OR p.amount IS DISTINCT FROM f.amount::double precision)`;
+ const fee=membershipPayment(type);
+ const pending=await db.$executeRaw`UPDATE "PaymentSubmission" SET category=${fee.category}, amount=${fee.amount}, currency=${fee.currency}
+  WHERE "sourceType"='membership' AND "sourceRecordId"=${memberId} AND status='pending' AND "financeTransactionId" IS NULL
+  AND (category IS DISTINCT FROM ${fee.category} OR amount IS DISTINCT FROM ${fee.amount})`;
+ let draft=0;
+ if(authUserId)draft=await db.$executeRaw`UPDATE "FormDraft" SET data=jsonb_set(data::jsonb,'{membershipType}',to_jsonb(${type}::text),true), "updatedAt"=CURRENT_TIMESTAMP
+  WHERE "authUserId"=${authUserId} AND "formType"='membership' AND jsonb_typeof(data::jsonb)='object' AND (data::jsonb->>'membershipType') IS DISTINCT FROM ${type}`;
+ return {ledger:Number(ledger),pending:Number(pending),draft:Number(draft)};
+}
+
 export async function applyPostedReceiptCorrection(db:any,current:Current&{updatedAt:Date;authUserId:string|null},type:string,receiptId:string,who:{id:string|null;name:string;role:string},reason:string,expectedReceiptUpdatedAt?:string){
  if(expectedReceiptUpdatedAt){
   const [locked]=await db.$queryRaw`SELECT "updatedAt" FROM "FinanceTransaction" WHERE id=${receiptId} FOR UPDATE`;
@@ -63,9 +83,14 @@ export async function applyPostedReceiptCorrection(db:any,current:Current&{updat
  }
  const plan=await postedReceiptDecision(db,current,type,receiptId);
  if(!plan.ok)throw Object.assign(new Error(plan.error),{status:409});
- if(current.membershipType===type&&!plan.data.paymentStatus)return false;
+ if(current.membershipType===type&&!plan.data.paymentStatus){
+  // Member already shows the right category: still bring the payment queue and draft into line.
+  const sync=await syncMembershipCategoryRecords(db,current.id,current.authUserId,type);
+  return sync.ledger+sync.pending+sync.draft>0;
+ }
  const saved=await db.member.updateMany({where:{id:current.id,updatedAt:current.updatedAt,membershipType:current.membershipType},data:plan.data});
  if(saved.count!==1)throw Object.assign(new Error("Member changed. Refresh before correction."),{status:409});
+ await syncMembershipCategoryRecords(db,current.id,current.authUserId,type);
  if(plan.data.paymentStatus&&current.authUserId)await db.formDraft.updateMany({where:{authUserId:current.authUserId,formType:"membership"},data:{paymentStatus:plan.data.paymentStatus}});
  await db.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId","action","actorAdminId","actorName","actorRole","reason","beforeData","afterData")
   VALUES (${current.id},'posted_receipt_category_corrected',${who.id},${who.name},${who.role},${reason},
