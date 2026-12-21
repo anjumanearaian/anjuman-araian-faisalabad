@@ -308,9 +308,14 @@ export function AdminFinancePage() {
       }
 
       let correctionReason: string | null = null;
+      let reconcileMembership=false;
       if (editingId) {
         correctionReason = prompt("Reason for this Super Admin correction (required for audit):", "Correct account / custodian allocation.")?.trim() || "";
         if (correctionReason.length < 3) throw new Error("Enter a correction reason for the audit trail.");
+        if(form.memberId&&form.type==="revenue"&&["Annual Membership Fee","Life Membership Fee","Patron Membership Fee"].includes(form.category)){
+          reconcileMembership=window.confirm("Apply this corrected, verified membership fee receipt to the linked member category as well? Confirm the receipt proof and fee period. No new receipt or approval will be created.");
+          if(!reconcileMembership&&!window.confirm("Save ledger correction only? The membership category will NOT be updated and may still need reconciliation."))return;
+        }
       }
       const payload = {
         ...form,
@@ -319,11 +324,12 @@ export function AdminFinancePage() {
         handledByAssignmentId: form.handledByAssignmentId || null,
         direction: form.type === "expense" ? "debit" as const : form.type === "revenue" ? "credit" as const : form.direction,
         paymentSenderName: form.paymentSenderName || null,
-        ...(editingId ? { correctionReason } : {}),
+        ...(editingId ? { correctionReason, reconcileMembership } : {}),
       };
-      if (editingId) await updateFinanceTransaction(editingId, payload); else await createFinanceTransaction(payload);
+      const corrected=editingId?await updateFinanceTransaction(editingId,payload):null;
+      if(!editingId)await createFinanceTransaction(payload);
       const wasEdit = Boolean(editingId); resetForm(); await load();
-      flash(wasEdit ? "Ledger entry corrected by Super Admin. The audit history was preserved." : "Expense / adjustment posted and locked with permanent evidence and document number.");
+      flash(wasEdit ? (corrected?.membershipSynced?"Ledger and member category reconciled. Existing receipt and audit history preserved.":reconcileMembership?"Ledger corrected; member category already reconciled.":"Ledger entry corrected by Super Admin. Membership category not changed; audit history preserved.") : "Expense / adjustment posted and locked with permanent evidence and document number.");
     } catch (e: any) { setError(e?.message || "Could not save finance record."); }
     finally { setSaving(false); }
   }
