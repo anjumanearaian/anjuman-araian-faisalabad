@@ -1,6 +1,7 @@
 import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { planMembershipCategoryCorrection } from "../lib/membershipCategoryPolicy";
+import { membershipPayment, parseAmount, defaultTiers, membershipFeeReview, postedReceiptDecision, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
@@ -13,6 +14,7 @@ import { validate } from "../middleware/validate";
 import { loginLimiter, registerLimiter } from "../middleware/rateLimiter";
 import { MASTER_EMAIL, emailConfigured, emailFrame, sendEmail } from "../lib/email";
 import { createReceiptPdf } from "../lib/receiptPdf";
+import { createFinanceDocumentPdf } from "../lib/financeDocumentPdf";
 import { createApplicationPacketPdf, rowsFromRecord } from "../lib/applicationPacketPdf";
 import { historicalDocumentRows, type MemberDocumentEvidence } from "../lib/memberDocumentEvidence";
 
@@ -25,13 +27,6 @@ function getJwtSecret(): string {
 }
 
 import { RegisterSchema, ChildSchema } from "../lib/registrationSchema";
-function membershipPayment(type: string) {
-  const key = String(type || "ordinary").toLowerCase();
-  if (["life", "lifetime"].includes(key)) return { category: "Life Membership Fee", amount: 3000, currency: "PKR" };
-  if (key === "patron") return { category: "Patron Membership Fee", amount: 25000, currency: "PKR" };
-  if (key === "overseas") return { category: "Overseas Membership Fee", amount: 100, currency: "USD" };
-  return { category: "Annual Membership Fee", amount: 1000, currency: "PKR" };
-}
 
 const LoginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
 
@@ -69,11 +64,6 @@ function canonicalLocation(value: unknown) {
   return aliases[raw.toLowerCase()] || raw;
 }
 
-function parseAmount(fee: string) {
-  const match = String(fee || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/);
-  return match ? Number(match[0]) : 0;
-}
-
 function frequency(fee: string) {
   const lower = String(fee || "").toLowerCase();
   if (lower.includes("month")) return "monthly";
@@ -81,32 +71,18 @@ function frequency(fee: string) {
   return "one_time";
 }
 
-const defaultTiers = [
-  { type: "ordinary", name: "Regular / Annual Member", fee: "Rs. 1,000 / year" },
-  { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
-  { type: "patron", name: "Patron Member", fee: "Rs. 25,000 once" },
-  { type: "overseas", name: "Overseas Member", fee: "$100 / year" },
-];
-
-
- // GOV-03/04/09: exact member-linked receipts only. No inferred installment allocation.
-async function membershipFeeReview(db:any,id:string,type:string){
- const settings=await db.siteSettings.findUnique({where:{id:"settings"}});
- const tiers=Array.isArray(settings?.membershipTiers)&&settings.membershipTiers.length?settings.membershipTiers:defaultTiers;
- const tier=tiers.find((x:any)=>x.type===type)||defaultTiers.find(x=>x.type===type);
- const fee=type==="overseas"?null:parseAmount(tier?.fee||"");
- const rows=await db.financeTransaction.findMany({where:{memberId:id,status:"posted",direction:"credit",type:"revenue",category:{in:["Annual Membership Fee","Life Membership Fee","Patron Membership Fee","Overseas Membership Fee"]}},orderBy:[{transactionDate:"desc"},{createdAt:"desc"}],take:20,select:{id:true,amount:true,category:true,receiptNo:true,transactionDate:true}});
- const latest=rows[0]||null,matching=rows.find((x:any)=>x.category===membershipPayment(type).category)||null;
- return {label:tier?.name||type,fee:fee&&Number.isFinite(fee)?fee:null,currency:type==="overseas"?"USD":"PKR",latest,matching,exactFull:Boolean(fee&&matching&&Number(matching.amount)===fee)};
-}
+// GOV-03/04/09: exact member-linked receipts only. No inferred installment allocation.
 router.get("/:id/fee-review",requireWelfareAdmin,async(req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
- const member=await prisma.member.findUnique({where:{id},select:{membershipType:true,status:true,paymentStatus:true,updatedAt:true}});
+ const member=await prisma.member.findUnique({where:{id},select:{id:true,membershipType:true,status:true,paymentStatus:true,updatedAt:true}});
  if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
  const type=z.enum(["ordinary","life","patron","overseas"]).parse(req.query.type||member.membershipType);
- res.json({...await membershipFeeReview(prisma,id,type),member});
+ const {rows,...review}=await membershipFeeReview(prisma,id,type);
+ const candidate=review.matching;
+ const correction=candidate?await postedReceiptDecision(prisma,member,type,candidate.id):null;
+ res.json({...review,member,postedCorrection:correction?.ok?{receiptId:candidate.id,receiptNo:candidate.receiptNo,updatedAt:candidate.updatedAt}:null,postedCorrectionError:correction&&!correction.ok?correction.error:null});
  }catch(e){next(e);}
 });
 // GOV-03/04/05/09/11/14/15. Explicit mode, current Super Admin,
@@ -115,15 +91,20 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
- const input=z.object({type:z.enum(["ordinary","life","patron","overseas"]),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction"]).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
+ const input=z.object({type:z.enum(["ordinary","life","patron","overseas"]),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction","posted_receipt_correction"]).optional(),receiptId:z.string().uuid().optional(),expectedReceiptUpdatedAt:z.string().datetime().optional(),confirmedPostedReceipt:z.literal(true).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
  const who=await adminActor(req);
  if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
  const saved=await prisma.$transaction(async tx=>{
  const [locked]=await tx.$queryRaw<Array<{isArchived:boolean}>>`SELECT "isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
  const current=await tx.member.findUnique({where:{id}});
- if(!locked||locked.isArchived||!current||current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()||current.membershipType===input.type)return {code:409,error:"Refresh the active member record before correction."};
+ if(!locked||locked.isArchived||!current||current.updatedAt.getTime()!==new Date(input.expectedUpdatedAt).getTime()||(current.membershipType===input.type&&input.mode!=="posted_receipt_correction"))return {code:409,error:"Refresh the active member record before correction."};
  const actor=await tx.admin.findUnique({where:{id:who.id!},select:{role:true}});
  if(actor?.role!=="super_admin")return {code:403,error:"Super Admin access required."};
+ if(input.mode==="posted_receipt_correction"){
+   if(!input.receiptId||!input.expectedReceiptUpdatedAt||input.confirmedPostedReceipt!==true)return {code:409,error:"Select and explicitly confirm the exact posted receipt."};
+   const changed=await applyPostedReceiptCorrection(tx,current,input.type,input.receiptId,who,input.reason,input.expectedReceiptUpdatedAt);
+   return {code:200,preservedHistorical:false,postedReceiptCorrected:changed};
+ }
  let conflict=false;
  if(input.mode==="historical_correction"){
    const [check]=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT
@@ -139,8 +120,8 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
  return {code:200,preservedHistorical:plan.preservedHistorical};
  },{isolationLevel:"Serializable"});
  if(saved.code!==200)return void res.status(saved.code).json({error:saved.error});
- res.json({saved:true,preservedHistorical:saved.preservedHistorical});
- }catch(e:any){if(e?.code==="P2034")return void res.status(409).json({error:"Concurrent change detected. Refresh and review; no changes saved."});next(e);}
+ res.json({saved:true,preservedHistorical:saved.preservedHistorical,postedReceiptCorrected:"postedReceiptCorrected" in saved?saved.postedReceiptCorrected:false});
+ }catch(e:any){if(e?.status===409)return void res.status(409).json({error:e.message});if(e?.code==="P2034")return void res.status(409).json({error:"Concurrent change detected. Refresh and review; no changes saved."});next(e);}
 });
 // A single read-only snapshot of the current record and narrowly scoped audit evidence.
 async function memberDocumentEvidence(id: string): Promise<MemberDocumentEvidence | null> {
@@ -579,12 +560,22 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
 
     const who = await adminActor(req);
     const result = await prisma.$transaction(async (tx) => {
+      let postedReceipt:any=null;
+      if(status==="approved"&&!historicalPayment&&current.membershipType!=="overseas"){
+        const [locked]=await tx.$queryRaw<Array<{status:string;paymentStatus:string;membershipType:string;isArchived:boolean}>>`SELECT status,"paymentStatus","membershipType","isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
+        if(!locked||locked.isArchived||locked.status!==current.status||locked.paymentStatus!==current.paymentStatus||locked.membershipType!==current.membershipType)
+          throw Object.assign(new Error("Membership changed. Refresh before approval."),{status:409});
+        const review=await membershipFeeReview(tx,id,current.membershipType);
+        if(!review.exactFull||!review.matching?.receiptNo)throw Object.assign(new Error("A matching posted receipt is required; refresh Finance and category review."),{status:409});
+        postedReceipt=await tx.financeTransaction.findUnique({where:{id:review.matching.id}});
+        if(!postedReceipt||postedReceipt.status!=="posted"||postedReceipt.memberId!==id)throw Object.assign(new Error("Receipt changed. Refresh before approval."),{status:409});
+      }
       const member = await tx.member.update({
         where: { id }, data: { status, adminNote, rejectionReason, approvedAt: status === "approved" ? new Date() : null },
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, membershipType: true, paymentStatus: true, createdAt: true, approvedAt: true }
       });
       let receipt: any = null;
-      if (status === "approved" && !historicalPayment) {
+      if (status === "approved" && !historicalPayment && !postedReceipt) {
         receipt = await tx.revenueRecord.upsert({
           where: { reference },
           update: { customerName: current.fullName, itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), receiptNo },
@@ -592,8 +583,8 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
         });
       }
       await appendMemberAudit(id, "status_" + status, who, status === "approved" && historicalPayment ? "Existing member approved on recorded historical membership payment; no new revenue or receipt." : undefined, tx);
-      return { member, receipt };
-    });
+      return { member, receipt, postedReceipt };
+    },{isolationLevel:"Serializable"});
 
     if (["approved", "rejected", "suspended"].includes(status)) {
       try {
@@ -617,7 +608,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
             }),
             contentType: "application/pdf",
           },
-          ...(result.receipt ? [{
+          ...(result.postedReceipt ? [{filename:`Receipt-${result.postedReceipt.receiptNo}.pdf`,content:createFinanceDocumentPdf(result.postedReceipt),contentType:"application/pdf"}] : result.receipt ? [{
             filename: `Receipt-${receiptNo}.pdf`,
             content: createReceiptPdf({
               receiptNo,
@@ -636,7 +627,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           result.member.email,
           status === "approved" ? (isRenewal ? "Your membership has been renewed" : "Your membership is approved") : "Membership application update",
           emailFrame(status === "approved" ? (isRenewal ? "Membership renewed" : "Membership approved") : "Application update", status === "approved"
-            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>${approvalAttachments.length ? "Your approved membership form and official receipt are attached to this email." : "Request the current official membership form and receipt from the administration."}</p>`
+            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${result.postedReceipt?.receiptNo||receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>${approvalAttachments.length ? "Your approved membership form and official receipt are attached to this email." : "Request the current official membership form and receipt from the administration."}</p>`
             : `<p>Dear ${result.member.fullName},</p><p>Your membership/application status is now <strong>${status}</strong>. ${rejectionReason || "Please contact the office for details."}</p>`),
           approvalAttachments,
         );
@@ -661,8 +652,10 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
         });
       }
     }
-    res.json({ ...result.member, receipt: result.receipt ? { receiptNo: result.receipt.receiptNo, reference: result.receipt.reference, amount: result.receipt.amount } : null });
+    res.json({ ...result.member, receipt: result.postedReceipt ? {receiptNo:result.postedReceipt.receiptNo,reference:result.postedReceipt.transactionNo,amount:result.postedReceipt.amount} : result.receipt ? { receiptNo: result.receipt.receiptNo, reference: result.receipt.reference, amount: result.receipt.amount } : null });
   } catch (err: any) {
+    if(err?.status===409)return void res.status(409).json({error:err.message});
+    if(err?.code==="P2034")return void res.status(409).json({error:"Concurrent change. Refresh before approval."});
     if (err.code === "P2025") return void res.status(404).json({ error: "Member not found" });
     next(err);
   }
