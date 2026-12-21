@@ -60,13 +60,14 @@ export async function postedReceiptDecision(db:any,current:Current,type:string,r
 // carries the membership category. The posted ledger receipt is authoritative for an
 // approved/linked submission; a still-pending submission takes the new expected fee; the
 // member's application draft follows the canonical Member record. Finance ledger rows are
-// never written here. PaymentSubmission changes are recorded by its existing audit trigger.
+// never written here. PaymentSubmission changes are recorded by its existing audit trigger
+// (no updatedAt write: that column exists in production but not in the Prisma schema).
 export async function syncMembershipCategoryRecords(db:any,memberId:string,authUserId:string|null,type:string){
- const ledger=await db.$executeRaw`UPDATE "PaymentSubmission" p SET category=f.category, amount=f.amount, "updatedAt"=CURRENT_TIMESTAMP
+ const ledger=await db.$executeRaw`UPDATE "PaymentSubmission" p SET category=f.category, amount=f.amount
   FROM "FinanceTransaction" f WHERE p."sourceType"='membership' AND p."sourceRecordId"=${memberId} AND p."financeTransactionId"=f.id
   AND (p.category IS DISTINCT FROM f.category OR p.amount IS DISTINCT FROM f.amount::double precision)`;
  const fee=membershipPayment(type);
- const pending=await db.$executeRaw`UPDATE "PaymentSubmission" SET category=${fee.category}, amount=${fee.amount}, currency=${fee.currency}, "updatedAt"=CURRENT_TIMESTAMP
+ const pending=await db.$executeRaw`UPDATE "PaymentSubmission" SET category=${fee.category}, amount=${fee.amount}, currency=${fee.currency}
   WHERE "sourceType"='membership' AND "sourceRecordId"=${memberId} AND status='pending' AND "financeTransactionId" IS NULL
   AND (category IS DISTINCT FROM ${fee.category} OR amount IS DISTINCT FROM ${fee.amount})`;
  let draft=0;

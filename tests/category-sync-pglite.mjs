@@ -14,7 +14,7 @@ const db = { async $executeRaw(strings, ...vals) { let sql = strings[0]; vals.fo
 let n = 0, fail = 0; const ok = (name, c) => { n++; if (!c) fail++; console.log((c ? "PASS " : "FAIL ") + name); };
 await pg.exec(`
 CREATE TABLE "FinanceTransaction"(id text primary key, category text, amount double precision);
-CREATE TABLE "PaymentSubmission"(id serial primary key, "sourceType" text, "sourceRecordId" text, status text, category text, amount double precision, currency text, "financeTransactionId" text, "updatedAt" timestamp);
+CREATE TABLE "PaymentSubmission"(id serial primary key, "sourceType" text, "sourceRecordId" text, status text, category text, amount double precision, currency text, "financeTransactionId" text);
 CREATE TABLE "FormDraft"("authUserId" text, "formType" text, data jsonb, "updatedAt" timestamp);
 CREATE TABLE "PSAudit"(n int);
 INSERT INTO "FinanceTransaction" VALUES ('f62','Life Membership Fee',3000), ('fx','Annual Membership Fee',1000);
