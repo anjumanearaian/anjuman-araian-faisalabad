@@ -2,7 +2,7 @@ import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { HISTORICAL_SOURCE_TYPES, historicalApprovalAllowed, normalizedCnic, formatCnic, validAdmissionDate } from "../lib/historicalMembershipPolicy";
 import { planMembershipCategoryCorrection } from "../lib/membershipCategoryPolicy";
-import { membershipPayment, parseAmount, defaultTiers, membershipFeeReview, postedReceiptDecision, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
+import { membershipPayment, parseAmount, defaultTiers, membershipFeeReview, postedReceiptDecision, applyPostedReceiptCorrection, syncMembershipCategoryRecords } from "../lib/membershipReceiptReconciliation";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
@@ -77,7 +77,7 @@ router.get("/:id/fee-review",requireWelfareAdmin,async(req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
- const member=await prisma.member.findUnique({where:{id},select:{id:true,membershipType:true,status:true,paymentStatus:true,updatedAt:true}});
+ const member=await prisma.member.findUnique({where:{id},select:{id:true,membershipType:true,status:true,paymentStatus:true,membershipBasis:true,updatedAt:true}});
  if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
  const type=z.enum(["ordinary","life","patron","overseas"]).parse(req.query.type||member.membershipType);
  const {rows,...review}=await membershipFeeReview(prisma,id,type);
@@ -117,6 +117,7 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
  if(!plan.ok)return {code:409,error:plan.error};
  const result=await tx.member.updateMany({where:{id,updatedAt:current.updatedAt,membershipType:current.membershipType},data:plan.data});
  if(result.count!==1)return {code:409,error:"Record changed. Refresh before correction."};
+ await syncMembershipCategoryRecords(tx,id,current.authUserId,input.type);
  await appendMemberAudit(id,plan.preservedHistorical?"historical_membership_category_corrected":"membership_category_corrected",who,current.membershipType+" to "+input.type+"; prior status "+current.status+" / "+current.paymentStatus+"; "+input.reason+(plan.preservedHistorical?"; verified original category reference: "+input.historicalReference:""),tx);
  return {code:200,preservedHistorical:plan.preservedHistorical};
  },{isolationLevel:"Serializable"});
