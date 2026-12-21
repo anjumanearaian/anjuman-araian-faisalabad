@@ -129,6 +129,36 @@ export function validateDatabaseScope(info,managed) {
     || info.restrictedScope!==true) throw Error('public scope or backup role changed');
   if(managed.auth!==0 || managed.buckets!==0 || managed.objects!==0) throw Error('managed scope changed');
 }
+// AEA-BK-02 / GOV-04/05/12: aggregate-only reconciliation evidence (no record contents).
+// Stored inside the encrypted manifest and re-run after an isolated restore.
+export const reconciliationQuery = `SELECT json_build_object(
+  'rows',(SELECT json_object_agg(t.relname,(xpath('/row/c/text()',query_to_xml(format('SELECT count(*) AS c FROM public.%I',t.relname),false,true,'')))[1]::text::bigint ORDER BY t.relname)
+    FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND t.relkind IN ('r','p')),
+  'functions',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'),
+  'triggers',(SELECT count(*) FROM pg_trigger g JOIN pg_class c ON c.oid=g.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT g.tgisinternal),
+  'policies',(SELECT count(*) FROM pg_policies WHERE schemaname='public'),
+  'indexes',(SELECT count(*) FROM pg_indexes WHERE schemaname='public'),
+  'constraints',(SELECT count(*) FROM pg_constraint k JOIN pg_namespace n ON n.oid=k.connamespace WHERE n.nspname='public'),
+  'rlsTables',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relrowsecurity),
+  'totals',(SELECT json_object_agg(k,v ORDER BY k) FROM (
+    SELECT t.relname||'.amount' AS k,(xpath('/row/s/text()',query_to_xml(format('SELECT coalesce(round(sum(amount)::numeric,2),0) AS s FROM public.%I',t.relname),false,true,'')))[1]::text AS v
+    FROM pg_class t JOIN pg_namespace n ON n.oid=t.relnamespace JOIN pg_attribute a ON a.attrelid=t.oid AND a.attname='amount' AND NOT a.attisdropped
+    WHERE n.nspname='public' AND t.relkind IN ('r','p')) x)
+)`;
+export const migrationsCountQuery = `SELECT count(*) FROM supabase_migrations.schema_migrations`;
+export function compareReconciliation(expected,actual) {
+  const failures=[];
+  const keys=new Set([...Object.keys(expected.rows||{}),...Object.keys(actual.rows||{})]);
+  for(const k of keys) if(String(expected.rows?.[k])!==String(actual.rows?.[k])) failures.push('rows:'+k);
+  for(const k of ['functions','triggers','policies','indexes','constraints','rlsTables'])
+    if(String(expected[k])!==String(actual[k])) failures.push(k);
+  const totals=new Set([...Object.keys(expected.totals||{}),...Object.keys(actual.totals||{})]);
+  for(const k of totals) if(String(expected.totals?.[k])!==String(actual.totals?.[k])) failures.push('totals:'+k);
+  return failures;
+}
+export function migrationsDumpArgs(service) {
+  return ['-w','-d','service='+service,'-Fc','--schema=supabase_migrations','--lock-wait-timeout=30s','-f','migrations.dump'];
+}
 export function databaseDumpArgs(service) {
   return ['-w','-d','service='+service,'-Fc','--schema=public','--enable-row-security','--inserts','--lock-wait-timeout=30s','-f','database.dump'];
 }
@@ -174,6 +204,13 @@ async function main() {
     const managed=JSON.parse(run('psql',['-XAtw','-d','service='+c.pgService,'-v','ON_ERROR_STOP=1','-c',managedScopeQuery],dir,pg));
     validateDatabaseScope(publicInfo,managed);
     const info={...publicInfo,...managed};
+    stage='reconciliation evidence';
+    const reconciliation=JSON.parse(run('psql',['-XAtw','-d','service='+c.pgService,'-v','ON_ERROR_STOP=1','-c',reconciliationQuery],dir,pg));
+    // Migration history is required scope; fail closed if the backup role cannot read it.
+    stage='migration history';
+    reconciliation.migrations=Number(run('psql',['-XAtw','-d','service='+c.pgService,'-v','ON_ERROR_STOP=1','-c',migrationsCountQuery],dir,pg));
+    if(!Number.isInteger(reconciliation.migrations)||reconciliation.migrations<1) throw Error('migration history');
+    run('pg_dump',migrationsDumpArgs(c.pgService),dir,pg);
     stage='database dump';
     run('pg_dump',databaseDumpArgs(c.pgService),dir,pg);
     const toc=run('pg_restore',['--list','database.dump'],dir);
@@ -209,9 +246,9 @@ async function main() {
     const metadataSource=snapshot?'operator-reviewed-local-snapshot':'live-api';
     stage='manifest';
     const hashes={};
-    for(const file of ['database.dump','source.bundle','project.json',...(c.blobToken?['objects.json']:[])])
+    for(const file of ['database.dump','migrations.dump','source.bundle','project.json',...(c.blobToken?['objects.json']:[])])
       hashes[file]=await digest(join(dir,file));
-    await save(join(dir,'manifest.json'),{id,reason,info,head,deployed,count,hashes,metadataSource});
+    await save(join(dir,'manifest.json'),{id,reason,info,head,deployed,count,hashes,metadataSource,reconciliation,format:2});
     stage='encryption';
     const path=join(out,id+'-'+reason+'.tar.age');
     const sha256=await protect(work,path+'.partial',c.recipient);
