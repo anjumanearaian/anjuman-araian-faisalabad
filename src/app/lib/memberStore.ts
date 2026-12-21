@@ -16,7 +16,7 @@ export interface Member {
   id: string; formNo?: string; memberNo: string; fullName: string; fatherName: string; cnic: string; dob: string; gender: string; bloodGroup: string;
   email: string; phone: string; whatsapp: string; whatsappPublic: boolean; address: string; localArea?: string; city: string; district: string; province: string;
   occupation: string; education: string; membershipType: MembershipType; password?: string; designation?: string; institutionName?: string; businessName?: string;
-  memberCell?: "male" | "women"; paymentStatus?: string; family?: FamilyInfo; familyInfo?: FamilyInfo; children?: MemberChild[]; familyInfoPublic: boolean;
+  memberCell?: "male" | "women"; paymentStatus?: string; membershipBasis?: "standard" | "historical"; family?: FamilyInfo; familyInfo?: FamilyInfo; children?: MemberChild[]; familyInfoPublic: boolean;
   referrerMemberId?: string | null; referrerMember?: ReferralCandidate | null; referralStatus?: string; status: MemberStatus; visibility: MemberVisibility;
   showOnWeb: boolean; showOnPortal: boolean; isFeatured?: boolean; isFeaturedPortal?: boolean; photoUrl: string; cnicFrontUrl: string; cnicBackUrl: string;
   paymentProofUrl?: string; additionalPhotos?: string[]; createdAt: string; updatedAt: string; approvedAt: string; rejectionReason: string; adminNote: string;
@@ -212,4 +212,31 @@ export async function restoreMember(id: string, reason = "Restored after Super A
 
 export async function fetchMemberAudit(id: string) {
   return apiClient<MemberAuditRow[]>(`/members/${id}/audit`);
+}
+
+// ===== AEA-068 Historical Members (no financial fields) =====
+export type HistoricalSourceType = "original_register" | "csv_import" | "membership_card" | "minutes_decision" | "office_attestation";
+export const HISTORICAL_SOURCE_LABELS: Record<HistoricalSourceType, string> = {
+  original_register: "Original membership register",
+  csv_import: "Original imported list (CSV)",
+  membership_card: "Old membership card",
+  minutes_decision: "Meeting minutes / office decision",
+  office_attestation: "Office attestation by authorized officer",
+};
+export interface HistoricalEvidence { sourceType: HistoricalSourceType; sourceReference: string; originalAdmissionDate?: string; reason: string; }
+export interface HistoricalRegistryRow {
+  id: string; memberNo: string; fullName: string; fatherName: string; city: string; membershipType: string; status: string; membershipBasis: string; isArchived: boolean;
+  sourceType?: HistoricalSourceType | null; sourceReference?: string | null; originalAdmissionDate?: string | null; reviewState?: "pending_review" | "approved" | "returned" | null;
+  decisionReason?: string | null; reviewedByName?: string | null; reviewedAt?: string | null;
+}
+export async function fetchHistoricalRegistry() {
+  return apiClient<{ rows: HistoricalRegistryRow[]; counts: { historical: number; pending: number; returned: number } }>("/members/historical", { cache: "no-store" });
+}
+export async function addHistoricalMember(data: HistoricalEvidence & { approveNow: boolean; fullName: string; fatherName: string; cnic?: string; phone: string; email?: string; address?: string; city?: string; gender: "male" | "female" | "other"; dob?: string; membershipType: MembershipType; memberNo?: string }) {
+  const clean = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "" && v !== undefined));
+  return apiClient<{ id: string; memberNo: string; status: string; membershipBasis: string; reviewState: string }>("/members/historical", { method: "POST", body: JSON.stringify(clean) });
+}
+export async function reviewHistoricalMembership(id: string, decision: "approve" | "return", evidence: HistoricalEvidence) {
+  const clean = Object.fromEntries(Object.entries({ ...evidence, decision }).filter(([, v]) => v !== "" && v !== undefined));
+  return apiClient<{ reviewState: string; status: string; membershipBasis: string; changed?: boolean }>(`/members/${id}/historical-review`, { method: "POST", body: JSON.stringify(clean) });
 }

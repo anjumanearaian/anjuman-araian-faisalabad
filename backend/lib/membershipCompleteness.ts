@@ -1,9 +1,11 @@
 // GOV-01/03/04/09: private completeness checks, never a public data projection.
-// Payment clearance uses the existing approval contract; this module grants no exemptions.
+// Payment clearance uses the existing approval contract. AEA-068: an approved historical
+// membership basis (Super Admin review, never a payment value) satisfies membership verification.
+import { membershipVerified } from "./historicalMembershipPolicy";
 export type MembershipBasics = {
   fullName?: unknown; address?: unknown; phone?: unknown; email?: unknown;
   cnic?: unknown; dob?: unknown; cnicFrontUrl?: unknown; cnicBackUrl?: unknown;
-  paymentStatus?: unknown;
+  paymentStatus?: unknown; membershipBasis?: unknown;
 };
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
 export function missingMembershipFields(member: MembershipBasics): string[] {
@@ -19,6 +21,6 @@ export function missingMembershipFields(member: MembershipBasics): string[] {
   if (!match || !date || Number(match[1]) < 1900 || date.getUTCFullYear() !== Number(match[1]) ||
       date.getUTCMonth()+1 !== Number(match[2]) || date.getUTCDate() !== Number(match[3]) || date > new Date())
     missing.push("Date of birth");
-  if (!["received", "verified", "recorded"].includes(text(member.paymentStatus))) missing.push("Membership payment verification");
+  if (!membershipVerified(member)) missing.push("Membership payment verification");
   return missing;
 }

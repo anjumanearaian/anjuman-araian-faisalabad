@@ -19,7 +19,7 @@ const fakePrisma={
     readCalls++;
     assert.equal(query.where.status,"approved");
     assert.equal(query.where.memberNo,"AAF-00001");
-    assert.deepEqual(Object.keys(query.select).sort(),["status","address","phone","email","cnic","cnicFrontUrl","cnicBackUrl","paymentStatus","memberNo","fullName","dob","showOnWeb","visibility","photoUrl","membershipType","occupation","designation","education","businessName","institutionName","organizationAssignments"].sort());
+    assert.deepEqual(Object.keys(query.select).sort(),["status","address","phone","email","cnic","cnicFrontUrl","cnicBackUrl","paymentStatus","membershipBasis","memberNo","fullName","dob","showOnWeb","visibility","photoUrl","membershipType","occupation","designation","education","businessName","institutionName","organizationAssignments"].sort());
     return row;
   }}
 };
@@ -39,6 +39,10 @@ const requiredBasics={status:"approved",fullName:"Synthetic Member",address:"Syn
 assert.equal(cardAllowed({...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:false,visibility:"private"}),false);
 assert.equal(cardAllowed({...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:true}),true);
 assert.equal(cardAllowed({...requiredBasics,memberNo:"AAF-00001",dob:"",showOnWeb:true}),false);
+// AEA-068: approved historical basis qualifies with no payment value; standard pending does not.
+assert.equal(cardAllowed({...requiredBasics,paymentStatus:"pending",membershipBasis:"historical",memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:true}),true);
+assert.equal(cardAllowed({...requiredBasics,paymentStatus:"pending",membershipBasis:"standard",memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:true}),false);
+assert.equal(cardAllowed({...requiredBasics,paymentStatus:"pending",membershipBasis:"historical",memberNo:"AAF-00001",dob:"1990-01-01",showOnWeb:false,visibility:"private"}),false);
 const html=renderExecutiveCard({code:"AAF-00001",name:"Synthetic <script>alert(1)</script>",photo:"",membership:"Corporate Member",role:"President",designation:"Director",profession:"Consultant",education:"MBA",organization:"Synthetic Company",phone:"PRIVATE-SENTINEL",email:"PRIVATE-SENTINEL",cnic:"PRIVATE-SENTINEL",address:"PRIVATE-SENTINEL"});
 assert.ok(html.includes("&lt;script&gt;"));
 assert.ok(!html.includes("PRIVATE-SENTINEL"));

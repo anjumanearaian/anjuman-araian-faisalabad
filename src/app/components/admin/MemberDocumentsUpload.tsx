@@ -14,6 +14,7 @@ interface Props {
   cnicBackUrl?: string;
   paymentProofUrl?: string;
   paymentProofReadOnly?: boolean;
+  hidePaymentProof?: boolean; // AEA-068: historical members have no finance fields
   additionalFiles?: string[];
   context?: "admin" | "applicant";
   required?: boolean;
@@ -36,7 +37,7 @@ function basename(url: string) {
   }
 }
 
-export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, paymentProofUrl, paymentProofReadOnly = false, additionalFiles = [], context = "admin", required = false, onBusyChange, onChange }: Props) {
+export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, paymentProofUrl, paymentProofReadOnly = false, hidePaymentProof = false, additionalFiles = [], context = "admin", required = false, onBusyChange, onChange }: Props) {
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
 
@@ -77,12 +78,13 @@ export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, pay
   };
 
   const mark = required ? " *" : "";
-  const cards: Array<{ key: SingleKey; label: string; value?: string; accept: string; imageOnly?: boolean }> = [
+  type Card = { key: SingleKey; label: string; value?: string; accept: string; imageOnly?: boolean };
+  const cards: Card[] = ([
     { key: "photoUrl", label: `Passport / Profile Photo${mark}`, value: photoUrl, accept: "image/jpeg,image/png,image/webp", imageOnly: true },
     { key: "cnicFrontUrl", label: `CNIC Front${mark}`, value: cnicFrontUrl, accept: "image/jpeg,image/png,image/webp,application/pdf" },
     { key: "cnicBackUrl", label: `CNIC Back${mark}`, value: cnicBackUrl, accept: "image/jpeg,image/png,image/webp,application/pdf" },
     { key: "paymentProofUrl", label: `Payment Proof / Slip${mark}`, value: paymentProofUrl, accept: "image/jpeg,image/png,image/webp,application/pdf" },
-  ];
+  ] as Card[]).filter(card => !(hidePaymentProof && card.key === "paymentProofUrl"));
 
   return <div>
     <div style={{ background: "#f4f8f5", border: "1px solid #d7e4da", borderRadius: 9, padding: "10px 12px", marginBottom: 12, color: "#58655d", fontSize: 11, lineHeight: 1.55 }}>
