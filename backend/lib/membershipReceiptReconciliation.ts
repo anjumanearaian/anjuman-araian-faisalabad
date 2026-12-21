@@ -1,0 +1,75 @@
+// GOV-03/04/05/09/11/14/15: correct one explicitly confirmed full-value posted receipt.
+export function membershipPayment(type: string) {
+  const key = String(type || "ordinary").toLowerCase();
+  if (["life", "lifetime"].includes(key)) return { category: "Life Membership Fee", amount: 3000, currency: "PKR" };
+  if (key === "patron") return { category: "Patron Membership Fee", amount: 25000, currency: "PKR" };
+  if (key === "overseas") return { category: "Overseas Membership Fee", amount: 100, currency: "USD" };
+  return { category: "Annual Membership Fee", amount: 1000, currency: "PKR" };
+}
+
+export function parseAmount(fee: string) {
+  const match = String(fee || "").replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+  return match ? Number(match[0]) : 0;
+}
+
+
+export const defaultTiers = [
+  { type: "ordinary", name: "Regular / Annual Member", fee: "Rs. 1,000 / year" },
+  { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
+  { type: "patron", name: "Patron Member", fee: "Rs. 25,000 once" },
+  { type: "overseas", name: "Overseas Member", fee: "$100 / year" },
+];
+
+
+ 
+export const membershipCategoryByReceipt: Readonly<Record<string,string>> = Object.freeze({"Annual Membership Fee":"ordinary","Life Membership Fee":"life","Patron Membership Fee":"patron"});
+type Receipt = {id:string;amount:number;category:string;receiptNo:string|null};
+type Payment = {status:string;financeTransactionId:string|null;sourceType:string;sourceRecordId:string|null;memberId:string|null};
+type Current = {id:string;status:string;paymentStatus:string;membershipType:string};
+type Decision = {ok:true;data:{membershipType:string;paymentStatus?:"verified"}}|{ok:false;error:string};
+export function planPostedReceiptCorrection(current:Current,type:string,receiptId:string,fee:number|null,receipts:Receipt[],payments:Payment[]):Decision{
+ const fail=(error:string):Decision=>({ok:false,error});
+ if(!["pending","approved"].includes(current.status)||current.paymentStatus==="recorded")return fail("Only active non-historical Pending or Approved members are eligible.");
+ if(!Object.values(membershipCategoryByReceipt).includes(type)||!fee||!Number.isFinite(fee)||fee<=0)return fail("This category requires separate currency or fee reconciliation.");
+ const receipt=receipts[0];
+ if(receipts.length!==1||!receipt||receipt.id!==receiptId||!receipt.receiptNo||membershipCategoryByReceipt[receipt.category]!==type||Number(receipt.amount)!==fee)
+  return fail("A single, member-linked, posted full-value receipt for the selected category is required. Renewals, installments and multiple receipts require separate Finance reconciliation.");
+ const approved=payments.filter(p=>p.status==="approved");
+ if(payments.some(p=>p.status==="pending"||(p.financeTransactionId!==null&&p.status!=="approved"))||approved.length>1||approved.some(p=>p.financeTransactionId!==receiptId||p.sourceType!=="membership"||p.sourceRecordId!==current.id||(p.memberId!==null&&p.memberId!==current.id)))
+  return fail("Conflicting payment submissions require Finance reconciliation.");
+ if(["received","verified"].includes(current.paymentStatus))return {ok:true,data:{membershipType:type}};
+ if(["pending","submitted"].includes(current.paymentStatus)&&approved.length===1)return {ok:true,data:{membershipType:type,paymentStatus:"verified"}};
+ return fail("Existing payment verification or an approved submission linked to this exact receipt is required.");
+}
+export async function membershipFeeReview(db:any,id:string,type:string){
+ const settings=await db.siteSettings.findUnique({where:{id:"settings"}});
+ const tiers=Array.isArray(settings?.membershipTiers)&&settings.membershipTiers.length?settings.membershipTiers:defaultTiers;
+ const tier=tiers.find((x:any)=>x.type===type)||defaultTiers.find(x=>x.type===type);
+ const fee=type==="overseas"?null:parseAmount(tier?.fee||"");
+ const rows=await db.financeTransaction.findMany({where:{memberId:id,status:"posted",direction:"credit",type:"revenue",category:{in:["Annual Membership Fee","Life Membership Fee","Patron Membership Fee","Overseas Membership Fee"]}},orderBy:[{transactionDate:"desc"},{createdAt:"desc"}],take:20,select:{id:true,amount:true,category:true,receiptNo:true,transactionDate:true,updatedAt:true}});
+ const latest=rows[0]||null,matching=rows.find((x:any)=>x.category===membershipPayment(type).category)||null;
+ return {rows,label:tier?.name||type,fee:fee&&Number.isFinite(fee)?fee:null,currency:type==="overseas"?"USD":"PKR",latest,matching,exactFull:Boolean(fee&&matching&&Number(matching.amount)===fee)};
+}
+
+export async function postedReceiptDecision(db:any,current:Current,type:string,receiptId:string){
+ const review=await membershipFeeReview(db,current.id,type);
+ const payments=await db.$queryRaw`SELECT status,"financeTransactionId","sourceType","sourceRecordId","memberId" FROM "PaymentSubmission" WHERE ("sourceType"='membership' AND "sourceRecordId"=${current.id}) OR "financeTransactionId"=${receiptId}`;
+ return planPostedReceiptCorrection(current,type,receiptId,review.fee,review.rows,payments);
+}
+export async function applyPostedReceiptCorrection(db:any,current:Current&{updatedAt:Date;authUserId:string|null},type:string,receiptId:string,who:{id:string|null;name:string;role:string},reason:string,expectedReceiptUpdatedAt?:string){
+ if(expectedReceiptUpdatedAt){
+  const [locked]=await db.$queryRaw`SELECT "updatedAt" FROM "FinanceTransaction" WHERE id=${receiptId} FOR UPDATE`;
+  if(!locked||new Date(locked.updatedAt).getTime()!==new Date(expectedReceiptUpdatedAt).getTime())throw Object.assign(new Error("Receipt changed. Refresh before correction."),{status:409});
+ }
+ const plan=await postedReceiptDecision(db,current,type,receiptId);
+ if(!plan.ok)throw Object.assign(new Error(plan.error),{status:409});
+ if(current.membershipType===type&&!plan.data.paymentStatus)return false;
+ const saved=await db.member.updateMany({where:{id:current.id,updatedAt:current.updatedAt,membershipType:current.membershipType},data:plan.data});
+ if(saved.count!==1)throw Object.assign(new Error("Member changed. Refresh before correction."),{status:409});
+ if(plan.data.paymentStatus&&current.authUserId)await db.formDraft.updateMany({where:{authUserId:current.authUserId,formType:"membership"},data:{paymentStatus:plan.data.paymentStatus}});
+ await db.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId","action","actorAdminId","actorName","actorRole","reason","beforeData","afterData")
+  VALUES (${current.id},'posted_receipt_category_corrected',${who.id},${who.name},${who.role},${reason},
+  ${JSON.stringify({membershipType:current.membershipType,paymentStatus:current.paymentStatus,status:current.status})}::jsonb,
+  ${JSON.stringify({...plan.data,paymentStatus:plan.data.paymentStatus||current.paymentStatus,status:current.status,financeTransactionId:receiptId})}::jsonb)`;
+ return true;
+}
