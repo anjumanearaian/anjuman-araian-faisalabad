@@ -61,6 +61,7 @@ model Member {
   businessName     String?
   memberCell       String    @default("male")
   paymentStatus    String    @default("pending")
+  membershipBasis  String    @default("standard") // AEA-068: standard | historical (never derived from payment)
   familyInfoPublic Boolean   @default(false)
   status           String    @default("pending")
   visibility       String    @default("private")
@@ -89,11 +90,33 @@ model Member {
   organizationAssignments OrganizationAssignment[]
   meetingAttendance       MeetingAttendance[]
   financeTransactions     FinanceTransaction[]
+  historicalMembership    HistoricalMembership?
 
   @@index([status])
   @@index([membershipType])
   @@index([createdAt])
   @@index([referrerMemberId])
+}
+
+// AEA-068: protected provenance/review of pre-online membership (one per canonical Member).
+model HistoricalMembership {
+  id                    String    @id @default(uuid())
+  memberId              String    @unique
+  member                Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  sourceType            String
+  sourceReference       String
+  originalAdmissionDate String?
+  reviewState           String    @default("pending_review")
+  decisionReason        String?
+  reviewedByAdminId     String?
+  reviewedByName        String?
+  reviewedAt            DateTime?
+  createdByAdminId      String?
+  version               Int       @default(1)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now())
+
+  @@index([reviewState])
 }
 
 model FamilyInfo {

@@ -36,7 +36,7 @@ export async function findPublicCard(code:string){
   const archived=await prisma.$queryRaw<Array<{id:string}>>`SELECT "id" FROM "Member" WHERE "memberNo" = ${code} AND COALESCE("isArchived", false) = true`;
   if(archived.length)return null;
   const m=await prisma.member.findFirst({where:{memberNo:code,status:"approved",OR:[{showOnWeb:true},{visibility:"public"}]},select:{
-    status:true,address:true,phone:true,email:true,cnic:true,cnicFrontUrl:true,cnicBackUrl:true,paymentStatus:true,memberNo:true,fullName:true,dob:true,showOnWeb:true,visibility:true,photoUrl:true,membershipType:true,occupation:true,designation:true,education:true,businessName:true,institutionName:true,
+    status:true,address:true,phone:true,email:true,cnic:true,cnicFrontUrl:true,cnicBackUrl:true,paymentStatus:true,membershipBasis:true,memberNo:true,fullName:true,dob:true,showOnWeb:true,visibility:true,photoUrl:true,membershipType:true,occupation:true,designation:true,education:true,businessName:true,institutionName:true,
     organizationAssignments:{where:{isActive:true,organization:{type:"cabinet",isActive:true}},orderBy:{rank:"asc"},take:1,select:{role:true}}
   }});
   if(!m||!cardAllowed(m))return null;

@@ -1,5 +1,6 @@
 import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
+import { HISTORICAL_SOURCE_TYPES, historicalApprovalAllowed, normalizedCnic, formatCnic, validAdmissionDate } from "../lib/historicalMembershipPolicy";
 import { planMembershipCategoryCorrection } from "../lib/membershipCategoryPolicy";
 import { membershipPayment, parseAmount, defaultTiers, membershipFeeReview, postedReceiptDecision, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
 import { Router, Request, Response, NextFunction } from "express";
@@ -510,7 +511,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
         select: {
           id: true, memberNo: true, formNo: true, fullName: true, fatherName: true, email: true, phone: true, whatsapp: true, whatsappPublic: true,
           city: true, district: true, province: true, localArea: true, occupation: true, education: true, designation: true, institutionName: true, businessName: true,
-          memberCell: true, membershipType: true, photoUrl: true, status: true, paymentStatus: true, createdAt: true, approvedAt: true, isFeatured: true, isFeaturedPortal: true,
+          memberCell: true, membershipType: true, photoUrl: true, status: true, paymentStatus: true, membershipBasis: true, createdAt: true, approvedAt: true, isFeatured: true, isFeaturedPortal: true,
           showOnPortal: true, showOnWeb: true, visibility: true,
           // GOV-03/09/11/14: protected print and audited edits require the same record version as document-evidence.
           ...(isAdmin ? { updatedAt: true, cnic: true, dob: true, bloodGroup: true, gender: true, address: true, adminNote: true, rejectionReason: true, familyInfo: true, children: true, referralStatus: true, referrerMemberId: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } }, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } : {})
@@ -1001,7 +1002,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     if (user.role === "member" && user.id !== id) return void res.status(403).json({ error: "Access denied. You can only update your own profile." });
     if (!["admin", "super_admin", "welfare_manager", "member", "applicant"].includes(user.role)) return void res.status(403).json({ error: "Access denied" });
 
-    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, membershipType:true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
+    const current = await prisma.member.findUnique({ where: { id }, select: { authUserId: true, status: true, paymentStatus: true, membershipBasis: true, membershipType:true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true } });
     if (!current) return void res.status(404).json({ error: "Member not found" });
     if (user.role === "applicant" && current.authUserId !== user.id) return void res.status(403).json({ error: "This application does not belong to your account" });
 
@@ -1021,6 +1022,9 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       "visibility", "isFeatured", "isFeaturedPortal"]);
     const updates: Record<string, any> = Object.fromEntries(Object.entries(rawUpdates)
       .filter(([key]) => (adminLike ? adminEditableFields : memberEditableFields).has(key)));
+    // AEA-068 HM-02: a historical member's profile has no financial fields; edits never touch payment state
+    // and an uploaded file can never start a Finance submission for them.
+    if (current.membershipBasis === "historical") { delete updates.paymentStatus; delete updates.paymentProofUrl; }
     if(Object.prototype.hasOwnProperty.call(updates,"membershipType")){
       if(updates.membershipType!==current.membershipType)return void res.status(409).json({error:"Use the dedicated Fee & category correction action."});
       delete updates.membershipType;
@@ -1154,6 +1158,159 @@ router.post("/:id/change-password", requireMember, async (req: Request, res: Res
 
 // GOV-01/03/04/05/09/11/14 | AEA-068-HISTORICAL-RECOVERY-02
 // An explicit, individual human-reviewed recovery, not new payment approval.
+// ===== AEA-068 Historical Members (Master Policy PR #117) =====
+// GOV-01/03/05/09/12/14/15/16(proposed). Administrative membership recognition only:
+// no payment field is read, required, written or inferred (HM-02). Super Admin only;
+// regional delegation (HM-08) is a separate reviewed release.
+const HistoricalEvidenceSchema = z.object({
+  sourceType: z.enum(HISTORICAL_SOURCE_TYPES),
+  sourceReference: z.string().trim().min(3).max(250),
+  originalAdmissionDate: z.string().trim().max(10).optional().refine(validAdmissionDate, "Use YYYY, YYYY-MM or YYYY-MM-DD; leave blank if unknown."),
+  reason: z.string().trim().min(10).max(500),
+});
+
+async function historicalSchemaReady(db: Pick<typeof prisma, "$queryRaw"> = prisma) {
+  const [row] = await db.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public."HistoricalMembership"') IS NOT NULL
+    AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='Member' AND column_name='membershipBasis')
+    AND EXISTS(SELECT 1 FROM pg_trigger WHERE tgname='trg_member_historical_basis_guard' AND NOT tgisinternal) AS ready`;
+  return Boolean(row?.ready);
+}
+const HISTORICAL_NOT_READY = "Historical Members database update (AEA-068 historical membership basis) is not active yet. No changes saved.";
+
+// Records the approved decision and recognizes the canonical member inside the caller's transaction.
+async function approveHistoricalInTx(tx: any, id: string, who: { id: string | null; name: string; role: string }, input: z.infer<typeof HistoricalEvidenceSchema>, before: { status: string; membershipBasis: string }) {
+  await tx.$executeRaw`INSERT INTO "HistoricalMembership" ("memberId","sourceType","sourceReference","originalAdmissionDate","reviewState","decisionReason","reviewedByAdminId","reviewedByName","reviewedAt","createdByAdminId","updatedAt")
+    VALUES (${id},${input.sourceType},${input.sourceReference},${input.originalAdmissionDate || null},'approved',${input.reason},${who.id},${who.name},CURRENT_TIMESTAMP,${who.id},CURRENT_TIMESTAMP)
+    ON CONFLICT ("memberId") DO UPDATE SET "sourceType"=EXCLUDED."sourceType","sourceReference"=EXCLUDED."sourceReference",
+      "originalAdmissionDate"=coalesce(EXCLUDED."originalAdmissionDate","HistoricalMembership"."originalAdmissionDate"),"reviewState"='approved',
+      "decisionReason"=EXCLUDED."decisionReason","reviewedByAdminId"=EXCLUDED."reviewedByAdminId","reviewedByName"=EXCLUDED."reviewedByName",
+      "reviewedAt"=CURRENT_TIMESTAMP,"version"="HistoricalMembership"."version"+1,"updatedAt"=CURRENT_TIMESTAMP`;
+  await tx.$executeRaw`INSERT INTO "MemberAuditLog" ("memberId",action,"actorAdminId","actorName","actorRole",reason,"beforeData","afterData")
+    VALUES (${id},'historical_membership_approved',${who.id},${who.name},${who.role},${input.reason},${JSON.stringify(before)}::jsonb,
+      ${JSON.stringify({ status: "approved", membershipBasis: "historical", sourceType: input.sourceType, sourceReference: input.sourceReference, originalAdmissionDate: input.originalAdmissionDate || null, finance: "not_applicable" })}::jsonb)`;
+  const changed = await tx.$executeRaw`UPDATE "Member" SET "membershipBasis"='historical', status='approved', "approvedAt"=coalesce("approvedAt",CURRENT_TIMESTAMP), "rejectionReason"=NULL, "updatedAt"=CURRENT_TIMESTAMP WHERE id=${id} AND NOT "isArchived"`;
+  if (changed !== 1) throw new Error("HISTORICAL_STALE");
+}
+
+function historicalFailure(res: Response, err: any) {
+  if (err?.code === "P2034" || (err?.code === "P2010" && err?.meta?.code === "40001") || String(err?.message).includes("HISTORICAL_STALE")) return void res.status(409).json({ error: "The record changed at the same time. Refresh and try again; no changes saved.", code: "STALE_RECORD" });
+  if (String(err?.message).includes("AEA-068-HISTORICAL-BASIS")) return void res.status(409).json({ error: "Database protection did not accept this historical decision; no changes saved.", code: "HISTORICAL_GUARD" });
+  if (err?.code === "P2002") return void res.status(409).json({ error: "A member with the same Member No, Form No or email already exists. Open that record instead.", code: "DUPLICATE_MEMBER" });
+  return memberWriteFailure(res, err, "HISTORICAL_REACTIVATION_FAILED");
+}
+
+// Registry: approved historical members plus pending/returned reviews. Evidence is staff-only.
+router.get("/historical", requireSuperAdmin, async (_req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`SELECT m.id, m."memberNo", m."fullName", m."fatherName", m.city, m."membershipType", m.status, m."membershipBasis", m."isArchived",
+        h."sourceType", h."sourceReference", h."originalAdmissionDate", h."reviewState", h."decisionReason", h."reviewedByName", h."reviewedAt"
+      FROM "Member" m LEFT JOIN "HistoricalMembership" h ON h."memberId"=m.id
+      WHERE m."membershipBasis"='historical' OR h.id IS NOT NULL
+      ORDER BY m."memberNo" ASC LIMIT 2000`;
+    const counts = await prisma.$queryRaw<Array<{ historical: number; pending: number; returned: number }>>`SELECT
+      count(*) FILTER (WHERE m."membershipBasis"='historical' AND NOT m."isArchived")::int AS historical,
+      count(*) FILTER (WHERE h."reviewState"='pending_review')::int AS pending,
+      count(*) FILTER (WHERE h."reviewState"='returned')::int AS returned
+      FROM "Member" m LEFT JOIN "HistoricalMembership" h ON h."memberId"=m.id`;
+    res.json({ rows, counts: counts[0] });
+  } catch (err) { return historicalFailure(res, err); }
+});
+
+// Add a genuine pre-system member who is absent from the database (HM-01). Duplicate-safe:
+// an existing or archived match is returned so the office opens the original record.
+router.post("/historical", requireSuperAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  const parsed = HistoricalEvidenceSchema.extend({
+    approveNow: z.boolean(),
+    fullName: z.string().trim().min(2).max(120),
+    fatherName: z.string().trim().min(2).max(120),
+    cnic: z.string().trim().max(20).optional().default(""),
+    phone: z.string().trim().min(10).max(20),
+    email: z.string().trim().email().max(160).optional().or(z.literal("")),
+    address: z.string().trim().max(300).optional().default(""),
+    city: z.string().trim().max(80).optional().default("Faisalabad"),
+    gender: z.enum(["male", "female", "other"]).default("male"),
+    dob: z.string().trim().max(10).optional().default(""),
+    membershipType: z.enum(["ordinary", "life", "patron", "overseas"]),
+    memberNo: z.string().trim().max(56).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/).optional().or(z.literal("")),
+  }).strict().safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: "Check the required fields: name, father name, phone, true original category, evidence source and reference, and a decision note of at least 10 characters.", code: "HISTORICAL_EVIDENCE_REQUIRED", fields: parsed.error.issues.map(i => i.path.join(".")) });
+  const input = parsed.data;
+  const cnic = normalizedCnic(input.cnic);
+  if (input.cnic && !cnic) return void res.status(400).json({ error: "CNIC must have 13 digits, or leave it blank and add it later.", code: "IDENTITY_REVIEW_REQUIRED" });
+  try {
+    const who = await adminActor(req);
+    if (!who.id || who.role !== "super_admin") return void res.status(403).json({ error: "Super Admin access required.", code: "OUT_OF_SCOPE" });
+    if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
+    const result = await prisma.$transaction(async (tx: any) => {
+      const memberNo = (input.memberNo || "").trim();
+      const [dup] = await tx.$queryRaw<Array<{ id: string; memberNo: string; isArchived: boolean }>>`SELECT id,"memberNo","isArchived" FROM "Member"
+        WHERE (${memberNo} <> '' AND rtrim(btrim("memberNo"),'.')=rtrim(${memberNo},'.'))
+           OR (${cnic} <> '' AND regexp_replace(cnic,'[^0-9]','','g')=${cnic})
+           OR (${input.email || ""} <> '' AND lower(email)=lower(${input.email || ""}))
+           OR (lower(btrim("fullName"))=lower(${input.fullName}) AND lower(btrim("fatherName"))=lower(${input.fatherName}) AND regexp_replace(phone,'[^0-9]','','g')=${input.phone.replace(/\D/g, "")})
+        LIMIT 1`;
+      if (dup) return { code: 409, body: { error: `This person may already be in the system (Member No ${dup.memberNo}${dup.isArchived ? ", archived" : ""}). Open that original record and use Review Historical Membership; no new record was created.`, code: "DUPLICATE_MEMBER", memberId: dup.id, memberNo: dup.memberNo } };
+      let finalNo = memberNo;
+      if (!finalNo) {
+        const year = new Date().getFullYear(); const prefix = `ARA-${year}-`;
+        const [latest] = await tx.$queryRaw<Array<{ memberNo: string }>>`SELECT "memberNo" FROM "Member" WHERE "memberNo" LIKE ${prefix + "%"} ORDER BY "memberNo" DESC LIMIT 1 FOR UPDATE`;
+        finalNo = prefix + String(Number(String(latest?.memberNo || "0").split("-").pop() || 0) + 1).padStart(5, "0");
+      }
+      const created = await tx.member.create({ data: {
+        memberNo: finalNo, fullName: input.fullName, fatherName: input.fatherName, cnic: cnic ? formatCnic(cnic) : `HIST-PENDING-${finalNo}`,
+        dob: input.dob || "", gender: input.gender, bloodGroup: "", email: input.email || `historical-${finalNo.toLowerCase()}@anjuman.local`,
+        phone: input.phone, whatsapp: input.phone, address: input.address || "", city: canonicalLocation(input.city || "Faisalabad"), district: canonicalLocation(input.city || "Faisalabad"),
+        province: "Punjab", occupation: "Not provided", education: "Not provided", membershipType: input.membershipType,
+        memberCell: input.gender === "female" ? "women" : "male", status: "pending", visibility: "private", showOnWeb: false, showOnPortal: true,
+        adminNote: "Historical member added by Super Admin (AEA-068).",
+      }, select: { id: true, memberNo: true } });
+      await appendMemberAudit(created.id, "historical_member_added", who, input.reason, tx);
+      if (input.approveNow) await approveHistoricalInTx(tx, created.id, who, input, { status: "pending", membershipBasis: "standard" });
+      else await tx.$executeRaw`INSERT INTO "HistoricalMembership" ("memberId","sourceType","sourceReference","originalAdmissionDate","reviewState","decisionReason","createdByAdminId")
+        VALUES (${created.id},${input.sourceType},${input.sourceReference},${input.originalAdmissionDate || null},'pending_review',${input.reason},${who.id})`;
+      return { code: 201, body: { id: created.id, memberNo: created.memberNo, membershipBasis: input.approveNow ? "historical" : "standard", status: input.approveNow ? "approved" : "pending", reviewState: input.approveNow ? "approved" : "pending_review" } };
+    }, { isolationLevel: "Serializable", timeout: 20000 });
+    res.status(result.code).json(result.body);
+  } catch (err) { return historicalFailure(res, err); }
+});
+
+// Review an existing (imported or returned) member: approve or return for correction (HM-05).
+router.post("/:id/historical-review", requireSuperAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  const parsed = HistoricalEvidenceSchema.extend({ decision: z.enum(["approve", "return"]) }).strict().safeParse(req.body);
+  if (!parsed.success) return void res.status(400).json({ error: "Choose the evidence source, give its reference and a decision note of at least 10 characters.", code: "HISTORICAL_EVIDENCE_REQUIRED" });
+  const id = String(req.params.id); const input = parsed.data;
+  try {
+    const who = await adminActor(req);
+    if (!who.id || who.role !== "super_admin") return void res.status(403).json({ error: "Super Admin access required.", code: "OUT_OF_SCOPE" });
+    if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
+    const result = await prisma.$transaction(async (tx: any) => {
+      const [m] = await tx.$queryRaw<Array<{ status: string; isArchived: boolean; membershipBasis: string; memberNo: string; cnic: string }>>`SELECT status,"isArchived","membershipBasis","memberNo",cnic FROM "Member" WHERE id=${id} FOR UPDATE`;
+      if (!m) return { code: 404, body: { error: "Member not found." } };
+      if (input.decision === "return") {
+        if (m.membershipBasis === "historical") return { code: 409, body: { error: "Already an approved historical member. Withdrawal needs a separate reviewed action.", code: "ALREADY_HISTORICAL" } };
+        await tx.$executeRaw`INSERT INTO "HistoricalMembership" ("memberId","sourceType","sourceReference","originalAdmissionDate","reviewState","decisionReason","reviewedByAdminId","reviewedByName","reviewedAt","createdByAdminId")
+          VALUES (${id},${input.sourceType},${input.sourceReference},${input.originalAdmissionDate || null},'returned',${input.reason},${who.id},${who.name},CURRENT_TIMESTAMP,${who.id})
+          ON CONFLICT ("memberId") DO UPDATE SET "reviewState"='returned',"decisionReason"=EXCLUDED."decisionReason","reviewedByAdminId"=EXCLUDED."reviewedByAdminId","reviewedByName"=EXCLUDED."reviewedByName","reviewedAt"=CURRENT_TIMESTAMP,"version"="HistoricalMembership"."version"+1,"updatedAt"=CURRENT_TIMESTAMP`;
+        await appendMemberAudit(id, "historical_membership_returned", who, input.reason, tx);
+        return { code: 200, body: { reviewState: "returned", status: m.status, membershipBasis: m.membershipBasis } };
+      }
+      const allowed = historicalApprovalAllowed(m);
+      if (!allowed.ok) return { code: allowed.code === "ALREADY_HISTORICAL" ? 200 : 409, body: allowed.code === "ALREADY_HISTORICAL" ? { reviewState: "approved", status: "approved", membershipBasis: "historical", changed: false } : { error: allowed.message, code: allowed.code } };
+      const cnic = normalizedCnic(m.cnic);
+      const [dup] = await tx.$queryRaw<Array<{ memberNo: string }>>`SELECT "memberNo" FROM "Member" WHERE id<>${id} AND NOT "isArchived"
+        AND (rtrim(btrim("memberNo"),'.')=rtrim(btrim(${m.memberNo}),'.') OR (${cnic} <> '' AND regexp_replace(cnic,'[^0-9]','','g')=${cnic})) LIMIT 1`;
+      if (dup) return { code: 409, body: { error: `Another active record (${dup.memberNo}) has the same Member No or CNIC. Review/archive the duplicate first; no changes saved.`, code: "DUPLICATE_MEMBER" } };
+      await approveHistoricalInTx(tx, id, who, input, { status: m.status, membershipBasis: m.membershipBasis });
+      return { code: 200, body: { reviewState: "approved", status: "approved", membershipBasis: "historical", changed: true } };
+    }, { isolationLevel: "Serializable" });
+    res.status(result.code).json(result.body);
+  } catch (err) { return historicalFailure(res, err); }
+});
+
 router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Request, res: Response) => {
   res.set("Cache-Control","private, no-store");
   const parsed = z.object({

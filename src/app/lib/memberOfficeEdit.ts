@@ -20,10 +20,10 @@ export function officeProfilePatch(baseline: Fields, form: Fields, normalized: F
     !["status", "educationDetail", "occupationDetail"].includes(key) &&
     (!profileOnly || !["paymentStatus", "paymentProofUrl", "membershipType"].includes(key)) && (dependencies[key] || [key]).some(k => changed(baseline, form, k))));
 }
-export type OfficeMemberView = "members" | "archived" | "matches" | "notifications" | "historical";
+export type OfficeMemberView = "members" | "archived" | "matches" | "notifications" | "historical" | "historical-members";
 export function officeMemberView(tab: string | null, superAdmin: boolean): OfficeMemberView {
   if (tab === "matches" || tab === "notifications") return tab;
-  if (superAdmin && (tab === "archived" || tab === "historical")) return tab;
+  if (superAdmin && (tab === "archived" || tab === "historical" || tab === "historical-members")) return tab;
   return "members";
 }
 

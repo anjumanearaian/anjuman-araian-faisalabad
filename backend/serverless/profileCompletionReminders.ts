@@ -34,7 +34,7 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
       const current = await prisma.$transaction(async tx => {
         await tx.$queryRaw`SELECT id FROM public."Member" WHERE id=${candidate.id} FOR UPDATE`;
         const rows = await tx.$queryRaw<Candidate[]>`
-          SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus"
+          SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus",m."membershipBasis"
           FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
           JOIN public."RegistrationReminderLedger" consent ON consent."authUserId"=u.id
           WHERE consent."interestAt" BETWEEN u."verifiedAt" AND ${cutoff} AND NOT consent."optedOut"
@@ -72,7 +72,7 @@ export async function runProfileCompletionReminders(startedAt = Date.now(), now 
       if (missing.length) {
         // Final recheck observes opt-out/completion after claim. No field values in the message.
         const fresh = await prisma.$queryRaw<Candidate[]>`
-          SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus"
+          SELECT m.id,m."fullName",m.address,m.phone,m.email,m.cnic,m.dob,m."cnicFrontUrl",m."cnicBackUrl",m."paymentStatus",m."membershipBasis"
           FROM public."Member" m JOIN public."AuthUser" u ON u.id=m."authUserId"
           JOIN public."ProfileCompletionReminderLedger" r ON r."memberId"=m.id
           JOIN public."RegistrationReminderLedger" budget ON budget."authUserId"=u.id

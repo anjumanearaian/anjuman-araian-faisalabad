@@ -13,7 +13,9 @@ function load(path, names, deps = {}, globals = {}) {
   vm.runInNewContext(source + ";globalThis.result={" + names.join(",") + "};", context);
   return context.result;
 }
-const { missingMembershipFields: missing } = load("backend/lib/membershipCompleteness.ts", ["missingMembershipFields"]);
+// AEA-068: membership verification is shared with the historical membership policy.
+const historicalPolicy = load("backend/lib/historicalMembershipPolicy.ts", ["membershipVerified", "historicalApprovalAllowed"]);
+const { missingMembershipFields: missing } = load("backend/lib/membershipCompleteness.ts", ["missingMembershipFields"], { "./historicalMembershipPolicy": historicalPolicy });
 const complete = { id:"synthetic-member", memberNo:"AAF-00001", fullName:"Synthetic Member", address:"Synthetic street",
   phone:"03001234567", email:"synthetic@example.test", cnic:"12345-1234567-1", dob:"1990-01-01",
   cnicFrontUrl:"/api/files/synthetic-front", cnicBackUrl:"/api/files/synthetic-back", paymentStatus:"verified",
