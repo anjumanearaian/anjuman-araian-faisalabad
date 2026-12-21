@@ -17,7 +17,7 @@ email.sendEmail=async()=>({sent:true,reason:"synthetic mock"});
 const router=require("../backend/dist/routes/members.js").default;
 const financeRouter=require("../backend/dist/routes/finance.js").default;
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-async function ui(pageUrl){
+async function ui(pageUrl,printMode=false){
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),"aea-receipt-browser-"));
  const child=spawn(process.env.BROWSER_PATH,["--headless","--no-sandbox","--disable-dev-shm-usage","--remote-debugging-port=0","--user-data-dir="+profile,"--window-size=390,844",pageUrl],{stdio:"ignore"});
  let socket;
@@ -31,8 +31,32 @@ async function ui(pageUrl){
   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject});
   let seq=0;const pending=new Map();
   socket.onmessage=e=>{const r=JSON.parse(String(e.data)),w=pending.get(r.id);if(w){pending.delete(r.id);r.error?w.reject(Error(JSON.stringify(r.error))):w.resolve(r.result)}};
-  async function evalJS(expression){const id=++seq;const reply=new Promise((resolve,reject)=>pending.set(id,{resolve,reject}));socket.send(JSON.stringify({id,method:"Runtime.evaluate",params:{expression,returnByValue:true}}));return (await Promise.race([reply,pause(4000).then(()=>{throw Error("Browser timeout")})])).result.value}
+  async function command(method,params={}){const id=++seq;const reply=new Promise((resolve,reject)=>pending.set(id,{resolve,reject}));socket.send(JSON.stringify({id,method,params}));return await Promise.race([reply,pause(12000).then(()=>{throw Error("Browser timeout: "+method)})])}
+  async function evalJS(expression){return (await command("Runtime.evaluate",{expression,returnByValue:true})).result.value}
   async function until(expression){let value;for(let i=0;i<100;i++){value=await evalJS(expression);if(value)return value;await pause(100)}throw Error("UI condition unavailable: "+expression)}
+
+  if(printMode){
+   await until("document.body.dataset.ready==='yes'");
+   await evalJS("document.getElementById('missing').click()");
+   await until("window.lastAlert.includes('record changed')");
+   assert.equal(await evalJS("window.generated"),"");
+   await evalJS("window.lastAlert='';document.getElementById('stale').click()");
+   await until("window.lastAlert.includes('record changed')");
+   assert.equal(await evalJS("window.generated"),"");
+   await evalJS("window.lastAlert='';document.getElementById('fresh').click()");
+   await until("window.generated.includes('OFFICE RECORD COPY')");
+   assert.equal(await evalJS("window.lastAlert"),"");
+   const result=await evalJS("(()=>{const d=new DOMParser().parseFromString(window.generated,'text/html');return {copies:Array.from(d.querySelectorAll('.copytag')).map(x=>x.textContent),annex:!!d.querySelector('.evidence-sheet'),receipt:d.body.textContent.includes('FIXTURE-RCP'),life:d.body.textContent.includes('Lifetime Membership'),amount:d.body.textContent.includes('3,000'),audit:d.body.textContent.includes('Administrative approval')}})()");
+   assert.deepEqual(result,{copies:["MEMBERSHIP COPY","OFFICE RECORD COPY"],annex:true,receipt:true,life:true,amount:true,audit:true});
+   // Render the exact generated HTML without invoking the interactive OS print dialog.
+   await evalJS("(()=>{const d=new DOMParser().parseFromString(window.generated,'text/html');d.querySelectorAll('script').forEach(x=>x.remove());document.replaceChild(document.importNode(d.documentElement,true),document.documentElement);return true})()");
+   const pdf=await command("Page.printToPDF",{printBackground:true,preferCSSPageSize:true});
+   const bytes=Buffer.from(pdf.data,"base64");
+   assert.equal(bytes.subarray(0,4).toString(),"%PDF");
+   assert.ok(bytes.length>1000);
+   console.log("PASS: real registry response -> A4 guard rejects missing/stale revisions -> approved Membership Copy, Office Record Copy and audit annex rendered to PDF with original posted receipt.");
+   return;
+  }
   await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Apply verified receipt & correct category'))");
   await evalJS("(()=>{const input=document.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Synthetic confirmed existing receipt');input.dispatchEvent(new Event('input',{bubbles:true}));return true})()");
   await until("Array.from(document.querySelectorAll('button')).some(b=>b.textContent.includes('Apply verified receipt & correct category')&&!b.disabled)");
@@ -59,6 +83,10 @@ async function run(){
  const bundle=(await esbuild.build({stdin:{contents:"import React from 'react';import{createRoot}from'react-dom/client';import{MemberFeeReview}from './src/app/components/admin/ProtectedSummaryActions';sessionStorage.setItem('araian_admin_token',"+JSON.stringify(token)+");window.confirm=()=>true;createRoot(document.getElementById('app')).render(<MemberFeeReview member={"+JSON.stringify({id:member.id,membershipType:"life"})+"} canCorrect={true} onSaved={()=>document.body.dataset.saved='yes'}/>);",resolveDir:process.cwd(),loader:"tsx"},bundle:true,write:false,platform:"browser",jsx:"automatic",define:{"process.env.NODE_ENV":JSON.stringify("production")},logLevel:"silent"})).outputFiles[0].text;
  app.get("/admin/fixture",(req,res)=>res.type("html").send('<!doctype html><meta name="viewport" content="width=device-width"><div id="app"></div><script src="/fixture.js"></script>'));
  app.get("/fixture.js",(req,res)=>res.type("js").send(bundle));
+
+ const printBundle=(await esbuild.build({stdin:{contents:`import {fetchAdminMembers} from './src/app/lib/memberStore';import {printMemberFormV2} from './src/app/lib/memberPrint';sessionStorage.setItem('araian_admin_token',${JSON.stringify(token)});window.lastAlert='';window.generated='';window.alert=(message)=>{window.lastAlert=message};window.open=()=>({document:{open(){},write(html){window.generated=html},close(){}}});fetchAdminMembers().then(rows=>{const member=rows.find(x=>x.id===${JSON.stringify(member.id)});for(const kind of ['fresh','stale','missing']){const b=document.createElement('button');b.id=kind;b.textContent='A4 Form '+kind;b.onclick=()=>void printMemberFormV2(kind==='fresh'?member:{...member,updatedAt:kind==='stale'?'2000-01-01T00:00:00.000Z':undefined});document.body.appendChild(b)}document.body.dataset.ready='yes'});`,resolveDir:process.cwd(),loader:"ts"},bundle:true,write:false,platform:"browser",loader:{".png":"dataurl"},logLevel:"silent"})).outputFiles[0].text;
+ app.get("/admin/print-fixture",(req,res)=>res.type("html").send('<!doctype html><meta name="viewport" content="width=device-width"><script defer src="/print-fixture.js"></script>'));
+ app.get("/print-fixture.js",(req,res)=>res.type("js").send(printBundle));
  app.use((e,req,res,next)=>{console.error("Fixture API error",e.message);res.status(500).json({error:"fixture API error"})});
  const server=await new Promise(resolve=>{const s=app.listen(0,"127.0.0.1",()=>resolve(s))});
  try{
@@ -87,6 +115,29 @@ async function run(){
   const [audit]=await db.$queryRaw`SELECT count(*)::int AS count FROM "MemberAuditLog" WHERE action='posted_receipt_category_corrected'`;
   assert.equal(audit.count,1);
 
+
+  // GOV-03/09/11/14: authenticated list revision and evidence must agree;
+  // public list must not disclose the internal record revision or private evidence.
+  const registry=await call("/api/members?page=1&limit=100");
+  assert.equal(registry.status,200);
+  const row=registry.body.members.find(x=>x.id===member.id);
+  const evidence=await call(endpoint+"/document-evidence");
+  assert.equal(evidence.status,200);
+  assert.equal(row.updatedAt,evidence.body.updatedAt);
+  assert.equal(row.status,evidence.body.status);
+  assert.equal(row.paymentStatus,evidence.body.paymentStatus);
+  assert.ok(Number.isFinite(new Date(row.updatedAt).getTime()));
+  const limitedRegistry=await call("/api/members?page=1&limit=100",undefined,lower);
+  assert.equal(limitedRegistry.body.members.find(x=>x.id===member.id).updatedAt,row.updatedAt);
+  await db.member.update({where:{id:member.id},data:{showOnWeb:true}});
+  const publicList=await (await fetch(origin+"/api/members?page=1&limit=100")).json();
+  const publicRow=publicList.members.find(x=>x.id===member.id);
+  assert.ok(publicRow);assert.equal(Object.hasOwn(publicRow,"updatedAt"),false);assert.equal(Object.hasOwn(publicRow,"cnic"),false);
+  const anonymous=await fetch(origin+endpoint+"/document-evidence");
+  assert.ok([401,403].includes(anonymous.status));
+  await ui(origin+"/admin/print-fixture",true);
+  assert.deepEqual(await db.financeTransaction.findUnique({where:{id:receipt.id}}),receipt);
+  assert.equal(await db.revenueRecord.count(),0);
   // Independent Finance edit -> member linkage: reject incomplete value atomically,
   // preserve original evidence and identity, and apply correction only for Super Admin.
   const second=await db.member.create({data:{memberNo:"FIXTURE-MEMBER-2",fullName:"Synthetic Ledger Member",fatherName:"Fixture",cnic:"00000-0000000-1",dob:"1990-01-01",gender:"male",bloodGroup:"A+",email:"fixture2@example.invalid",phone:"",whatsapp:"",address:"Fixture",city:"Fixture",district:"Fixture",province:"Fixture",occupation:"Fixture",education:"Fixture",membershipType:"ordinary",paymentStatus:"verified",status:"pending",showOnWeb:false,showOnPortal:false,paymentProofUrl:"https://example.invalid/fixture2"}});
