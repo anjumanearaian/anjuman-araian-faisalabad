@@ -100,8 +100,11 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname'
       - name: Install pinned Playwright browser test tooling
         run: |
-          python -m pip install playwright==1.51.0 pytest==8.3.5
-          python -m playwright install --with-deps chromium
+          python -m pip install playwright==1.66.1 pytest==8.3.5
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$browser"
+          "$browser" --version
+          echo "BROWSER_PATH=$browser" >> "$GITHUB_ENV"
       - name: Run independent Playwright regression and real HTTP/DB transitions
         run: |
           set -euo pipefail
