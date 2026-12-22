@@ -5,7 +5,7 @@ import esbuild from "esbuild";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const load = (rel) => { const mod = { exports: {} }; new Function("module", "exports", "require", esbuild.transformSync(fs.readFileSync(new URL("../" + rel, import.meta.url), "utf8"), { loader: "ts", format: "cjs" }).code)(mod, mod.exports, require); return mod.exports; };
+const load = (rel) => { const mod = { exports: {} }; new Function("module", "exports", "require", esbuild.buildSync({ entryPoints: [new URL("../" + rel, import.meta.url).pathname], bundle: true, write: false, format: "cjs", platform: "node", external: ["@prisma/client"] }).outputFiles[0].text)(mod, mod.exports, require); return mod.exports; };
 const { syncMembershipCategoryRecords } = load("backend/lib/membershipReceiptReconciliation.ts");
 const { planMembershipCategoryCorrection } = load("backend/lib/membershipCategoryPolicy.ts");
 const pg = new PGlite();

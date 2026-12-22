@@ -179,3 +179,11 @@ export function publicMeetingDocumentUrl(meetingId: string, type: Exclude<Meetin
 
 export const finalizeMeetingMinutes = (meetingId: string, data?: { preparedByName?: string; approvedByName?: string }) =>
   apiClient<GovernanceMeeting>(`/governance/meetings/${meetingId}/finalize-minutes`, { method: "PUT", body: JSON.stringify(data || {}) });
+
+// GOV-03/14: Roles list (single source of post titles).
+export type GovernanceRole = { id: string; code: string; designation: string; displayOrder: number; canChair: boolean; chairPriority: number | null; isActive: boolean; activeAssignments?: number };
+export const fetchGovernanceRoles = () => apiClient<GovernanceRole[]>("/governance/roles");
+export const createGovernanceRole = (data: Pick<GovernanceRole, "designation" | "displayOrder" | "canChair" | "isActive"> & { chairPriority?: number | null }) =>
+  apiClient<GovernanceRole>("/governance/roles", { method: "POST", body: JSON.stringify(data) });
+export const updateGovernanceRole = (id: string, data: Pick<GovernanceRole, "designation" | "displayOrder" | "canChair" | "isActive"> & { chairPriority?: number | null }) =>
+  apiClient<GovernanceRole & { renamedAssignments: number }>(`/governance/roles/${id}`, { method: "PUT", body: JSON.stringify(data) });

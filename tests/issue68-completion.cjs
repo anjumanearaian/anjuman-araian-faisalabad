@@ -27,11 +27,12 @@ assert.ok(missing({...complete,dob:"2000-02-31"}).includes("Date of birth"));
 for (const paymentStatus of ["submitted","pending","rejected","exempt",""]) assert.ok(missing({...complete,paymentStatus}).length);
 for (const paymentStatus of ["verified","received","recorded"]) assert.equal(missing({...complete,paymentStatus}).length,0);
 let row = complete;
-const fakeCardDb = { $queryRaw:async()=>[], member:{findFirst:async()=>row} };
+const fakeCardDb = { $queryRaw:async()=>[], member:{findFirst:async()=>row}, governanceRoleMaster:{findMany:async()=>[]} };
 const { cardAllowed, findPublicCard } = load("backend/serverless/memberCard.ts", ["cardAllowed","findPublicCard"], {
   "../lib/membershipCompleteness": { missingMembershipFields: missing },
   "../lib/prisma": fakeCardDb, "../assets/anjumanLogo": {ANJUMAN_LOGO_PNG_BASE64:""},
-  "./memberCardQr": {verificationQrSvg:()=>""}
+  "./memberCardQr": {verificationQrSvg:()=>""},
+  "../lib/membershipCategory": load("backend/lib/membershipCategory.ts", ["membershipLabel","canonicalMembershipType","membershipCodeInput","MEMBERSHIP_CODES"])
 });
 assert.equal(cardAllowed(complete),true);
 for(const change of [{status:"pending"},{status:"expired"},{showOnWeb:false,visibility:"private"},{isArchived:true},{dob:"2015-01-01"},{address:""},{paymentStatus:"pending"}])

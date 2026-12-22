@@ -21,7 +21,8 @@ const fakePrisma={
     assert.equal(query.where.memberNo,"AAF-00001");
     assert.deepEqual(Object.keys(query.select).sort(),["status","address","phone","email","cnic","cnicFrontUrl","cnicBackUrl","paymentStatus","membershipBasis","memberNo","fullName","dob","showOnWeb","visibility","photoUrl","membershipType","occupation","designation","education","businessName","institutionName","organizationAssignments"].sort());
     return row;
-  }}
+  }},
+  governanceRoleMaster:{async findMany(query){ return [{designation:"President",displayOrder:1},{designation:"Executive Member",displayOrder:16}].filter(r=>query.where.designation.in.includes(r.designation)); }}
 };
 const moduleExports={};
 const compiled=fs.readFileSync("backend/dist/serverless/memberCard.js","utf8");
@@ -30,6 +31,7 @@ vm.runInNewContext(compiled,{exports:moduleExports,Buffer,URL,Date,require(name)
   if(name==="../lib/membershipCompleteness")return require("../backend/dist/lib/membershipCompleteness.js");
   if(name==="../assets/anjumanLogo")return require("../backend/dist/assets/anjumanLogo.js");
   if(name==="./memberCardQr")return {verificationQrSvg};
+  if(name==="../lib/membershipCategory")return require("../backend/dist/lib/membershipCategory.js");
   throw Error("Unexpected import: "+name);
 }});
 const {cardAllowed,adultDob,renderExecutiveCard,findPublicCard}=moduleExports;
@@ -49,6 +51,13 @@ assert.ok(!html.includes("PRIVATE-SENTINEL"));
 assert.ok(html.includes("noindex, follow")&&html.includes("og:title")&&html.includes("Download PNG card")&&html.includes("Download QR"));
 assert.ok(html.includes('<html lang="en" dir="ltr">'));
 assert.ok(html.includes('OFFICIAL DIGITAL MEMBERSHIP CARD'));
+// GOV-03/14: heading = the post itself; with no post, the membership category. Never a generic "Executive".
+assert.ok(html.includes("<h1>President</h1>"),"post holder's heading is the post");
+const plainCard=renderExecutiveCard({code:"AAF-00002",name:"Plain Member",photo:"",membership:"Lifetime Member",role:"",designation:"Owner / Proprietor",profession:"Agriculture",education:"Matric",organization:"City Motors"});
+assert.ok(plainCard.includes("<h1>Lifetime Member</h1>")&&!plainCard.includes("Executive"),"member without a post shows the category");
+assert.ok(!plainCard.includes(">Anjuman Post<"),"no post row without an assignment");
+const annualCard=renderExecutiveCard({code:"AAF-00003",name:"Annual Member",photo:"",membership:"Annual Member",role:"",designation:"",profession:"",education:"",organization:""});
+assert.ok(annualCard.includes("<h1>Annual Member</h1>")&&!/ordinary/i.test(annualCard.replace("Annual Member","")),"annual category, never 'Ordinary'");
 assert.ok(html.indexOf('class="placeholder"')<html.indexOf('class="identity-info"'));
 assert.match(fs.readFileSync("public/member-executive-card.css","utf8"),/grid-template-columns:84px minmax\(0,1fr\)/);
 assert.equal(await findPublicCard("invalid/code"),null);
@@ -57,11 +66,12 @@ archived=true;
 assert.equal(await findPublicCard("AAF-00001"),null);
 assert.equal(readCalls,0);
 archived=false;
-row={...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",fullName:"Synthetic Member",showOnWeb:true,visibility:"public",membershipType:"corporate",occupation:"Consultant",designation:"Director",education:"MBA",businessName:"Synthetic Company",organizationAssignments:[{role:"President"}],phone:"03001234567",email:"synthetic@example.test",address:"PRIVATE-SENTINEL",cnic:"12345-1234567-1"};
+row={...requiredBasics,memberNo:"AAF-00001",dob:"1990-01-01",fullName:"Synthetic Member",showOnWeb:true,visibility:"public",membershipType:"Patron",occupation:"Consultant",designation:"Director",education:"MBA",businessName:"Synthetic Company",organizationAssignments:[{role:"Executive Member",rank:1},{role:"President",rank:5}],phone:"03001234567",email:"synthetic@example.test",address:"PRIVATE-SENTINEL",cnic:"12345-1234567-1"};
 const result=await findPublicCard("AAF-00001");
 assert.ok(result);
-assert.equal(result.role,"President");
-assert.equal(result.membership,"Corporate Member");
+assert.equal(result.role,"President","Role Master order beats assignment rank");
+assert.equal(result.roles,"President · Executive Member","all posts listed once, in Role Master order");
+assert.equal(result.membership,"Patron Member","legacy capitalised 'Patron' is normalised");
 assert.ok(!JSON.stringify(result).includes("PRIVATE-SENTINEL"));
 assert.ok(!("dob" in result));
 row={...row,showOnWeb:false,visibility:"private"};

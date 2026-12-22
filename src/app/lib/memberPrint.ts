@@ -3,6 +3,7 @@ import { fetchFinanceLedger, FinanceLedgerRow } from "./financeStore";
 import logo from "../../imports/logo.png";
 import { apiClient } from "./apiClient";
 import type { MemberDocumentEvidence, DocumentEvent } from "../../../backend/lib/memberDocumentEvidence";
+import { canonicalMembershipType, membershipLabel } from "./membershipCategory";
 
 const MEMBERSHIP_LABELS: Record<string, string> = {
   ordinary: "Annual Membership",
@@ -14,8 +15,11 @@ const MEMBERSHIP_LABELS: Record<string, string> = {
 };
 
 function membershipTypeLabel(value?: string | null) {
-  const key = String(value || "").trim().toLowerCase();
-  return MEMBERSHIP_LABELS[key] || (value ? String(value) : "Not specified");
+  // GOV-03/14: one label source; legacy spellings ("Ordinary Member", "Patron") are normalised.
+  if (!value) return "Not specified";
+  const code = canonicalMembershipType(value);
+  // Official form wording ("Lifetime Membership" / "Annual Membership") is kept; only the lookup is normalised.
+  return code ? (MEMBERSHIP_LABELS[code] || membershipLabel(code)) : (MEMBERSHIP_LABELS[String(value).trim().toLowerCase()] || String(value));
 }
 
 function membershipStandardFee(value?: string | null) {

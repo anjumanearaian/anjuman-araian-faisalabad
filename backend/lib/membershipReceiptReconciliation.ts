@@ -1,3 +1,4 @@
+import { canonicalMembershipType } from "./membershipCategory";
 // GOV-03/04/05/09/11/14/15: correct one explicitly confirmed full-value posted receipt.
 export function membershipPayment(type: string) {
   const key = String(type || "ordinary").toLowerCase();
@@ -14,7 +15,7 @@ export function parseAmount(fee: string) {
 
 
 export const defaultTiers = [
-  { type: "ordinary", name: "Regular / Annual Member", fee: "Rs. 1,000 / year" },
+  { type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year" },
   { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
   { type: "patron", name: "Patron Member", fee: "Rs. 25,000 once" },
   { type: "overseas", name: "Overseas Member", fee: "$100 / year" },
@@ -44,7 +45,7 @@ export function planPostedReceiptCorrection(current:Current,type:string,receiptI
 export async function membershipFeeReview(db:any,id:string,type:string){
  const settings=await db.siteSettings.findUnique({where:{id:"settings"}});
  const tiers=Array.isArray(settings?.membershipTiers)&&settings.membershipTiers.length?settings.membershipTiers:defaultTiers;
- const tier=tiers.find((x:any)=>x.type===type)||defaultTiers.find(x=>x.type===type);
+ const tier=tiers.find((x:any)=>canonicalMembershipType(x.type)===type)||defaultTiers.find(x=>x.type===type);
  const fee=type==="overseas"?null:parseAmount(tier?.fee||"");
  const rows=await db.financeTransaction.findMany({where:{memberId:id,status:"posted",direction:"credit",type:"revenue",category:{in:["Annual Membership Fee","Life Membership Fee","Patron Membership Fee","Overseas Membership Fee"]}},orderBy:[{transactionDate:"desc"},{createdAt:"desc"}],take:20,select:{id:true,amount:true,category:true,receiptNo:true,transactionDate:true,updatedAt:true}});
  const latest=rows[0]||null,matching=rows.find((x:any)=>x.category===membershipPayment(type).category)||null;

@@ -12,6 +12,7 @@ import {
   fetchGovernanceSummary, fetchOrganizationAssignments, fetchOrganizationUnits,
   GovernanceMeeting, GovernanceSummary, MeetingAttendance, OrganizationAssignment, OrganizationUnit,
   OrganizationUnitType, fetchMeetingAttendance, initializeMeetingAttendance, saveMeetingAttendance, fetchChairSuggestion, confirmMeetingChair, meetingDocumentUrl, finalizeMeetingMinutes, MeetingDocumentType, updateGovernanceMeeting, updateOrganizationAssignment, updateOrganizationUnit,
+  fetchGovernanceRoles, createGovernanceRole, updateGovernanceRole, GovernanceRole,
 } from "../lib/governanceStore";
 import { createOverseasChapter, deleteOverseasChapter, fetchOverseasChapters, OverseasChapter, updateOverseasChapter } from "../lib/overseasStore";
 import { createFinanceTransaction, fetchFinanceLedger, fetchFinanceMembers, fetchFinanceSummary, financeReceiptUrl, FinanceLedgerRow, FinanceSummary, voidFinanceTransaction } from "../lib/financeStore";
@@ -24,7 +25,7 @@ const GOLD = "#cda84d";
 const BG = "#f8f5ef";
 const BORDER = "#e8e2d7";
 
-type CenterTab = "overview" | "members" | "structure" | "meetings" | "overseas" | "finance";
+type CenterTab = "overview" | "members" | "roles" | "structure" | "meetings" | "overseas" | "finance";
 
 const roleSuggestions = [
   "President", "General Secretary", "Senior Vice President - Overseas", "Senior Vice President - Legal",
@@ -71,9 +72,9 @@ const countryOptions = ISO_COUNTRY_CODES.map((code) => ({ code, name: regionName
 const flagFor = (code: string) => code.toUpperCase().replace(/./g, (c) => String.fromCodePoint(127397 + c.charCodeAt(0)));
 
 const panel: React.CSSProperties = { background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 8px 30px rgba(25,61,41,.06)", padding: 20 };
-const field: React.CSSProperties = { width: "100%", minHeight: 42, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, color: "#333", background: "#fff", boxSizing: "border-box" };
-const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 12, fontWeight: 800, marginBottom: 6 };
-const primary: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 14px", fontSize: 12, fontWeight: 800, cursor: "pointer" };
+const field: React.CSSProperties = { width: "100%", minHeight: 46, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "10px 12px", fontSize: 16, color: "#333", background: "#fff", boxSizing: "border-box" };
+const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 14, fontWeight: 800, marginBottom: 6 };
+const primary: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 14px", minHeight: 44, fontSize: 14, fontWeight: 800, cursor: "pointer" };
 const secondary: React.CSSProperties = { ...primary, background: "white", color: GREEN, border: `1px solid rgba(21,90,53,.28)` };
 
 function money(value: number) { return `Rs. ${Number(value || 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })}`; }
@@ -91,6 +92,10 @@ export function AdminOperationsCenterPage() {
   const [summary, setSummary] = useState<GovernanceSummary>({ units: 0, activeAssignments: 0, meetings: 0, heldMeetings: 0 });
   const [members, setMembers] = useState<Array<Pick<Member, "id" | "memberNo" | "fullName" | "status" | "email">>>([]);
   const [units, setUnits] = useState<OrganizationUnit[]>([]);
+  const [roles, setRoles] = useState<GovernanceRole[]>([]);
+  const blankRole = { id: "", designation: "", displayOrder: 100, canChair: false, isActive: true };
+  const [roleForm, setRoleForm] = useState(blankRole);
+  const [roleMessage, setRoleMessage] = useState("");
   const [assignments, setAssignments] = useState<OrganizationAssignment[]>([]);
   const [meetings, setMeetings] = useState<GovernanceMeeting[]>([]);
   const [chapters, setChapters] = useState<OverseasChapter[]>([]);
@@ -111,7 +116,10 @@ export function AdminOperationsCenterPage() {
 
   const approvedMembers = useMemo(() => members.filter((m) => m.status === "approved").sort((a, b) => a.fullName.localeCompare(b.fullName)), [members]);
   const activeUnits = useMemo(() => units.filter((u) => u.isActive), [units]);
-  const selectedRoleIsStandard = roleSuggestions.includes(assignmentForm.role);
+  const activeRoles = roles.filter((r) => r.isActive).sort((a, b) => a.displayOrder - b.displayOrder || a.designation.localeCompare(b.designation));
+  const roleOptions = activeRoles.length ? activeRoles.map((r) => r.designation) : roleSuggestions;
+  const rankFor = (role: string) => activeRoles.find((r) => r.designation === role)?.displayOrder ?? defaultRoleRank(role);
+  const selectedRoleIsStandard = roleOptions.includes(assignmentForm.role);
 
   const loadAll = async () => {
     setLoading(true); setError("");
@@ -135,6 +143,7 @@ export function AdminOperationsCenterPage() {
         fetchGovernanceSummary(), fetchOrganizationUnits(), fetchOrganizationAssignments(), fetchGovernanceMeetings(), fetchOverseasChapters(),
       ]);
       setSummary(govSummary); setUnits(unitRows); setAssignments(assignmentRows); setMeetings(meetingRows); setChapters(chapterRows);
+      try { setRoles(await fetchGovernanceRoles()); } catch { setRoles([]); }
       try {
         const [fSummary, fRows] = await Promise.all([fetchFinanceSummary(), fetchFinanceLedger(financeQuery, financeType)]);
         setFinanceSummary(fSummary); setLedger(fRows);
@@ -351,7 +360,7 @@ export function AdminOperationsCenterPage() {
   }
 
   const tabs: { id: CenterTab; label: string; icon: any }[] = [
-    { id: "overview", label: "Overview", icon: LayoutDashboard }, { id: "members", label: "Members & Roles", icon: UserCog },
+    { id: "overview", label: "Overview", icon: LayoutDashboard }, { id: "members", label: "Members & Posts", icon: UserCog }, { id: "roles", label: "Roles List", icon: Crown },
     { id: "structure", label: "Cabinets / Committees / Zones", icon: Building2 }, { id: "meetings", label: "Meetings & Minutes", icon: CalendarDays },
     { id: "overseas", label: "Overseas", icon: Globe2 }, { id: "finance", label: "Finance Ledger", icon: WalletCards },
   ];
@@ -390,12 +399,48 @@ export function AdminOperationsCenterPage() {
         <div style={panel}><div className="ops-grid3" style={{ display: "grid", gridTemplateColumns: "1.4fr 1.2fr 1fr", gap: 12 }}>
           <div><label style={label}>Approved member</label><select style={field} value={assignmentForm.memberId} onChange={(e) => setAssignmentForm({ ...assignmentForm, memberId: e.target.value })}><option value="">Select member</option>{approvedMembers.map((m) => <option key={m.id} value={m.id}>{m.fullName} · {m.memberNo}</option>)}</select></div>
           <div><label style={label}>Cabinet / committee / zone</label><select style={field} value={assignmentForm.organizationId} onChange={(e) => setAssignmentForm({ ...assignmentForm, organizationId: e.target.value })}><option value="">Select unit</option>{activeUnits.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.type.replace(/_/g," ")})</option>)}</select></div>
-          <div><label style={label}>Role / designation</label><select style={field} value={selectedRoleIsStandard ? assignmentForm.role : ""} onChange={(e) => { const nextRole = e.target.value; setAssignmentForm({ ...assignmentForm, role: nextRole, rank: nextRole ? defaultRoleRank(nextRole) : assignmentForm.rank }); }}><option value="">Select standard role</option>{roleSuggestions.map((x) => <option value={x} key={x}>{x}</option>)}</select><input style={{ ...field, marginTop: 6 }} placeholder="Or type a custom role / designation" value={selectedRoleIsStandard ? "" : assignmentForm.role} onChange={(e) => setAssignmentForm({ ...assignmentForm, role: e.target.value })}/></div>
+          <div><label style={label}>Post (from Roles list)</label><select style={field} value={selectedRoleIsStandard ? assignmentForm.role : ""} onChange={(e) => { const nextRole = e.target.value; setAssignmentForm({ ...assignmentForm, role: nextRole, rank: nextRole ? rankFor(nextRole) : assignmentForm.rank }); }}><option value="">Select post</option>{roleOptions.map((x) => <option value={x} key={x}>{x}</option>)}</select>{assignmentForm.role && !selectedRoleIsStandard && <small role="alert" style={{ display: "block", color: "#991b1b", fontSize: 13, marginTop: 4 }}>“{assignmentForm.role}” is not in the Roles list. Choose a post, or ask the Super Admin to add it in the Roles tab.</small>}<button type="button" style={{ ...secondary, marginTop: 6, minHeight: 36, fontSize: 13 }} onClick={() => setTab("roles")}>Post missing? Open Roles list</button></div>
           <div><label style={label}>Display / hierarchy order</label><input type="number" min="0" max="999" style={field} value={assignmentForm.rank} onChange={(e) => setAssignmentForm({ ...assignmentForm, rank: Number(e.target.value) })}/><small style={{ display:"block",color:"#888",fontSize:10,marginTop:4 }}>Lower number appears higher. Standard roles set a sensible default automatically.</small></div>
           <div><label style={label}>Tenure / period</label><input style={field} placeholder="2026–2028" value={assignmentForm.period} onChange={(e) => setAssignmentForm({ ...assignmentForm, period: e.target.value })}/></div>
           <div><label style={label}>Assignment note</label><input style={field} placeholder="Purpose or responsibility" value={assignmentForm.notes} onChange={(e) => setAssignmentForm({ ...assignmentForm, notes: e.target.value })}/></div>
-        </div><div style={{ marginTop: 14, display:"flex", gap:8, flexWrap:"wrap" }}><button disabled={!databaseReady || !assignmentForm.memberId || !assignmentForm.organizationId || !assignmentForm.role.trim()} style={{ ...primary, opacity: !databaseReady ? .5 : 1 }} onClick={() => void saveAssignment()}><UserCog size={14}/> {assignmentForm.id ? "Update Assignment" : "Save Assignment"}</button>{assignmentForm.id && <button style={secondary} onClick={() => setAssignmentForm(blankAssignment())}>Cancel Edit</button>}</div></div>
+        </div><div style={{ marginTop: 14, display:"flex", gap:8, flexWrap:"wrap" }}><button disabled={!databaseReady || !assignmentForm.memberId || !assignmentForm.organizationId || !selectedRoleIsStandard} style={{ ...primary, opacity: !databaseReady ? .5 : 1 }} onClick={() => void saveAssignment()}><UserCog size={14}/> {assignmentForm.id ? "Update Assignment" : "Save Assignment"}</button>{assignmentForm.id && <button style={secondary} onClick={() => setAssignmentForm(blankAssignment())}>Cancel Edit</button>}</div></div>
         <DataTable headers={["Member","Role","Unit","Tenure","Status","Action"]}>{assignments.map((a) => <tr key={a.id}><Td><strong>{a.member?.fullName || "Member"}</strong><small>{a.member?.memberNo}</small></Td><Td>{a.role}</Td><Td>{a.organization?.name || "-"}<small>{a.organization?.type?.replace(/_/g," ")}</small></Td><Td>{a.period || "-"}</Td><Td>{a.isActive ? <Status text="Active" good/> : <Status text="Archived"/>}</Td><Td><div style={{ display:"flex",gap:5,flexWrap:"wrap" }}><button style={secondary} onClick={() => editAssignment(a)}><Edit2 size={12}/> Edit</button><button style={secondary} onClick={() => addAnotherRole(a)}><Plus size={12}/> Add Role</button>{a.isActive && <button style={secondary} onClick={async () => { if (confirm("Archive this assignment? The historical record will remain.")) { await archiveOrganizationAssignment(a.id); await loadAll(); } }}>Archive</button>}</div></Td></tr>)}</DataTable>
+      </div>}
+
+      {!loading && tab === "roles" && <div style={{ display: "grid", gap: 18 }}>
+        <div style={panel}>
+          <h2 style={{ color: GREEN, fontFamily: "Playfair Display,serif", marginTop: 0 }}>{roleForm.id ? "Edit Post" : "Add a Post to the Roles List"}</h2>
+          <p style={{ fontSize: 14, color: "#555", lineHeight: 1.6 }}>Every post on a member card, the cabinet page and meeting documents comes from this list. The order number decides who appears first (1 = top). Renaming a post updates every member who holds it. A post is retired, never deleted, so history stays intact.{role !== "super_admin" ? " Only the Super Admin can change this list." : ""}</p>
+          <div className="ops-grid3" style={{ display: "grid", gridTemplateColumns: "1.6fr .7fr 1fr", gap: 12 }}>
+            <Field labelText="Post title"><input style={field} value={roleForm.designation} onChange={(e) => setRoleForm({ ...roleForm, designation: e.target.value })} placeholder="e.g. Patron-in-Chief"/></Field>
+            <Field labelText="Order (1 = top)"><input type="number" min="0" max="999" style={field} value={roleForm.displayOrder} onChange={(e) => setRoleForm({ ...roleForm, displayOrder: Number(e.target.value) })}/></Field>
+            <Field labelText="Options"><label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 15, minHeight: 46 }}><input type="checkbox" checked={roleForm.canChair} onChange={(e) => setRoleForm({ ...roleForm, canChair: e.target.checked })} style={{ width: 20, height: 20 }}/> Can preside over meetings</label></Field>
+          </div>
+          {roleMessage && <p role="status" style={{ fontSize: 14, color: roleMessage.startsWith("✓") ? "#166534" : "#991b1b" }}>{roleMessage}</p>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button disabled={role !== "super_admin" || roleForm.designation.trim().length < 2} style={{ ...primary, opacity: role !== "super_admin" ? .5 : 1 }} onClick={async () => {
+              setRoleMessage("");
+              try {
+                const body = { designation: roleForm.designation.trim(), displayOrder: roleForm.displayOrder, canChair: roleForm.canChair, isActive: roleForm.isActive };
+                if (roleForm.id) { const r = await updateGovernanceRole(roleForm.id, body); setRoleMessage("✓ Saved." + (r.renamedAssignments ? ` ${r.renamedAssignments} member post(s) renamed everywhere.` : "")); }
+                else { await createGovernanceRole(body); setRoleMessage("✓ Post added. It can now be assigned to members."); }
+                setRoleForm(blankRole); setRoles(await fetchGovernanceRoles()); await loadAll();
+              } catch (e: any) { setRoleMessage(e?.message || "Could not save the post."); }
+            }}><Save size={14}/> {roleForm.id ? "Save Post" : "Add Post"}</button>
+            {roleForm.id && <button style={secondary} onClick={() => { setRoleForm(blankRole); setRoleMessage(""); }}>Cancel</button>}
+          </div>
+        </div>
+        <div style={{ display: "grid", gap: 8 }}>{roles.map((r) => <div key={r.id} style={{ ...panel, padding: 14, display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center", opacity: r.isActive ? 1 : .6 }}>
+          <div><strong style={{ fontSize: 17 }}>{r.displayOrder}. {r.designation}</strong><div style={{ fontSize: 14, color: "#666" }}>{r.activeAssignments ?? 0} member(s) hold this post{r.canChair ? " · can preside" : ""}{r.isActive ? "" : " · retired"}</div></div>
+          {role === "super_admin" && <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button style={secondary} onClick={() => { setRoleForm({ id: r.id, designation: r.designation, displayOrder: r.displayOrder, canChair: r.canChair, isActive: r.isActive }); setRoleMessage(""); window.scrollTo({ top: 0, behavior: "smooth" }); }}><Edit2 size={12}/> Edit</button>
+            <button style={secondary} onClick={async () => {
+              if (r.isActive && (r.activeAssignments ?? 0) > 0 && !confirm(`${r.activeAssignments} member(s) still hold “${r.designation}”. Retire it anyway? Their current posts stay until you change them.`)) return;
+              try { await updateGovernanceRole(r.id, { designation: r.designation, displayOrder: r.displayOrder, canChair: r.canChair, chairPriority: r.chairPriority, isActive: !r.isActive }); setRoles(await fetchGovernanceRoles()); }
+              catch (e: any) { setRoleMessage(e?.message || "Could not update the post."); }
+            }}>{r.isActive ? "Retire" : "Restore"}</button>
+          </div>}
+        </div>)}{!roles.length && <p style={{ color: "#666" }}>The Roles list could not be loaded.</p>}</div>
       </div>}
 
       {!loading && tab === "structure" && <div style={{ display: "grid", gap: 18 }}>

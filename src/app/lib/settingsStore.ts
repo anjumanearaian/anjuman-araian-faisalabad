@@ -55,7 +55,7 @@ const defaultSettings: SiteSettings = {
   // not configured, the public forms ask the applicant to contact the office.
   paymentMethods: [],
   membershipTiers: [
-    { id: "t1", type: "ordinary", name: "Regular / Annual Member", fee: "Rs. 1,000 / year", description: "Voting rights, welfare access and member directory" },
+    { id: "t1", type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year", description: "Voting rights, welfare access and member directory" },
     { id: "t2", type: "life", name: "Life Member", fee: "Rs. 3,000 once", description: "Permanent membership with all regular-member benefits" },
     { id: "t3", type: "patron", name: "Patron Member", fee: "Rs. 25,000 once", description: "All life benefits + advisory seat + VIP access" },
     { id: "t4", type: "overseas", name: "Overseas Member", fee: "$100 / year", description: "International networking, overseas chapter access, newsletter" }
@@ -83,6 +83,7 @@ export function subscribeSiteSettings(listener: () => void) {
 }
 
 import { apiClient } from "./apiClient";
+import { canonicalMembershipType } from "./membershipCategory";
 
 const DEMO_PAYMENT_NUMBERS = new Set([
   "0123456789",
@@ -114,7 +115,8 @@ export async function fetchSiteSettings(options: { throwOnError?: boolean } = {}
         return publishSettings({
           ...defaultSettings, ...data,
           paymentMethods: publicSafePaymentMethods(data.paymentMethods),
-          membershipTiers: data.membershipTiers ?? defaultSettings.membershipTiers,
+          // GOV-03/14: tier "type" is always a canonical category code (legacy saved values: "Annual Member", "Patron").
+          membershipTiers: (data.membershipTiers ?? defaultSettings.membershipTiers)?.map((t: MembershipTier) => ({ ...t, type: canonicalMembershipType(t.type) || t.type, name: /^(regular \/ )?annual member$|^ordinary member$/i.test(String(t.name || "")) ? "Annual Member" : t.name })),
           matrimonialPackages: data.matrimonialPackages ?? defaultSettings.matrimonialPackages,
         });
       }).finally(() => { settingsRequest = undefined; });

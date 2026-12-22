@@ -9,7 +9,7 @@ const benefits = [
 
 const plans = [
   {
-    name: "Ordinary Member",
+    name: "Annual Member",
     fee: "Rs. 500",
     period: "/ year",
     features: [

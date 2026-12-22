@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
-import { requireAdmin } from "../middleware/auth";
+import { requireAdmin, requireSuperAdmin } from "../middleware/auth";
 import { createMeetingDocumentPdf, MeetingDocumentType } from "../lib/meetingDocumentPdf";
 
 const router = Router();
@@ -428,6 +428,68 @@ router.delete("/units/:id", requireAdmin, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// GOV-03/14: the Roles list (GovernanceRoleMaster) is the only source of post titles.
+// Super Admin adds, renames, orders or retires a post here; a rename updates every assignment
+// that carries that title in the same transaction, so cards and lists change everywhere at once.
+const RoleSchema = z.object({
+  designation: z.string().trim().min(2).max(100),
+  displayOrder: z.coerce.number().int().min(0).max(999),
+  canChair: z.boolean().default(false),
+  chairPriority: z.coerce.number().int().min(0).max(999).nullable().optional(),
+  isActive: z.boolean().default(true),
+}).strict();
+const roleCode = (designation: string) => designation.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 60) || "ROLE";
+
+async function activeRoleTitle(role: string) {
+  const match = await prisma.governanceRoleMaster.findFirst({ where: { isActive: true, designation: { equals: role.trim(), mode: "insensitive" } }, select: { designation: true } });
+  return match?.designation ?? null;
+}
+
+router.get("/roles", requireAdmin, async (_req, res, next) => {
+  try {
+    const rows = await prisma.governanceRoleMaster.findMany({ orderBy: [{ isActive: "desc" }, { displayOrder: "asc" }, { designation: "asc" }] });
+    const counts: Array<{ role: string; n: number }> = await prisma.$queryRaw`SELECT role, count(*)::int AS n FROM "OrganizationAssignment" WHERE "isActive" GROUP BY role`;
+    const byRole = new Map(counts.map((c) => [c.role, c.n]));
+    res.json(rows.map((r: any) => ({ ...r, activeAssignments: byRole.get(r.designation) ?? 0 })));
+  } catch (error) { next(error); }
+});
+
+router.post("/roles", requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = RoleSchema.parse(req.body);
+    if (await prisma.governanceRoleMaster.findFirst({ where: { designation: { equals: data.designation, mode: "insensitive" } }, select: { id: true } }))
+      return void res.status(409).json({ error: "This post is already in the Roles list. Edit it there (it may be retired)." });
+    let code = roleCode(data.designation);
+    if (await prisma.governanceRoleMaster.findUnique({ where: { code }, select: { id: true } })) code = (code + "_" + Date.now().toString(36)).slice(0, 64);
+    const row = await prisma.governanceRoleMaster.create({ data: { ...data, code, chairPriority: data.canChair ? (data.chairPriority ?? data.displayOrder) : null } });
+    res.status(201).json(row);
+  } catch (error) {
+    if (error instanceof z.ZodError) return void res.status(400).json({ error: "Enter the post title and its order (0–999)." });
+    next(error);
+  }
+});
+
+router.put("/roles/:id", requireSuperAdmin, async (req, res, next) => {
+  try {
+    const data = RoleSchema.parse(req.body);
+    const id = String(req.params.id);
+    const result = await prisma.$transaction(async (tx: any) => {
+      const current = await tx.governanceRoleMaster.findUnique({ where: { id } });
+      if (!current) return { code: 404, body: { error: "Post not found." } };
+      const clash = await tx.governanceRoleMaster.findFirst({ where: { id: { not: id }, designation: { equals: data.designation, mode: "insensitive" } }, select: { id: true } });
+      if (clash) return { code: 409, body: { error: "Another post already has this title." } };
+      const row = await tx.governanceRoleMaster.update({ where: { id }, data: { ...data, chairPriority: data.canChair ? (data.chairPriority ?? data.displayOrder) : null } });
+      let renamed = 0;
+      if (current.designation !== data.designation) renamed = (await tx.organizationAssignment.updateMany({ where: { role: current.designation }, data: { role: data.designation } })).count;
+      return { code: 200, body: { ...row, renamedAssignments: renamed } };
+    });
+    res.status(result.code).json(result.body);
+  } catch (error) {
+    if (error instanceof z.ZodError) return void res.status(400).json({ error: "Enter the post title and its order (0–999)." });
+    next(error);
+  }
+});
+
 router.get("/assignments", requireAdmin, async (_req, res, next) => {
   try {
     const rows = await prisma.organizationAssignment.findMany({
@@ -450,7 +512,9 @@ router.post("/assignments", requireAdmin, async (req, res, next) => {
     ]);
     if (!member || member.status !== "approved") return void res.status(400).json({ error: "Select an approved member." });
     if (!unit || !unit.isActive) return void res.status(400).json({ error: "Select an active cabinet, committee or zone." });
-    const normalized = { ...data, period: data.period?.trim() || null, notes: data.notes?.trim() || null };
+    const title = await activeRoleTitle(data.role);
+    if (!title) return void res.status(400).json({ error: "Choose a post from the Roles list. A Super Admin can add a missing post in the Roles tab." });
+    const normalized = { ...data, role: title, period: data.period?.trim() || null, notes: data.notes?.trim() || null };
     const existing = await prisma.organizationAssignment.findFirst({
       where: { memberId: normalized.memberId, organizationId: normalized.organizationId, role: normalized.role, period: normalized.period },
       select: { id: true },
@@ -470,7 +534,9 @@ router.post("/assignments", requireAdmin, async (req, res, next) => {
 router.put("/assignments/:id", requireAdmin, async (req, res, next) => {
   try {
     const data = AssignmentSchema.parse(req.body);
-    const row = await prisma.organizationAssignment.update({ where: { id: String(req.params.id) }, data });
+    const title = await activeRoleTitle(data.role);
+    if (!title) return void res.status(400).json({ error: "Choose a post from the Roles list. A Super Admin can add a missing post in the Roles tab." });
+    const row = await prisma.organizationAssignment.update({ where: { id: String(req.params.id) }, data: { ...data, role: title } });
     res.json(row);
   } catch (error) { next(error); }
 });

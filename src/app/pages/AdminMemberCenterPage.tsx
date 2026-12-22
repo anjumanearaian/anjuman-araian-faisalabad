@@ -47,8 +47,10 @@ import { MemberFeeReview, ProtectedSummaryActions } from "../components/admin/Pr
 import { MemberDataExportPanel } from "../components/admin/MemberDataExportPanel";
 import { MemberDocumentsUpload } from "../components/admin/MemberDocumentsUpload";
 import { HistoricalMembersPanel, HistoricalReviewDialog } from "../components/admin/HistoricalMembersPanel";
+import { ExecutiveDuesPanel, DataHealthPanel } from "../components/admin/DataHubPanels";
 import logo from "../../imports/logo.png";
 import { Bell, Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -63,13 +65,16 @@ const MEMBERSHIP_LABELS: Record<string, string> = {
 };
 
 function membershipTypeLabel(value?: string | null) {
-  const key = String(value || "").trim().toLowerCase();
-  return MEMBERSHIP_LABELS[key] || (value ? String(value) : "Not specified");
+  // GOV-03/14: one label source; legacy spellings ("Ordinary Member", "Patron") are normalised.
+  if (!value) return "Not specified";
+  const code = canonicalMembershipType(value);
+  // Official form wording ("Lifetime Membership" / "Annual Membership") is kept; only the lookup is normalised.
+  return code ? (MEMBERSHIP_LABELS[code] || membershipLabel(code)) : (MEMBERSHIP_LABELS[String(value).trim().toLowerCase()] || String(value));
 }
 
 function annualExpiryDate(member: Member) {
-  const type = String(member.membershipType || "").toLowerCase();
-  if (!["ordinary", "annual", "overseas"].includes(type) || !member.approvedAt) return null;
+  const type = canonicalMembershipType(member.membershipType) || "";
+  if (!["ordinary", "overseas"].includes(type) || !member.approvedAt) return null;
   const approved = new Date(member.approvedAt);
   if (Number.isNaN(approved.getTime())) return null;
   const expiry = new Date(approved);
@@ -456,7 +461,7 @@ export function AdminMemberCenterPage() {
       <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}><button onClick={() => { setView("members"); setSearch(""); }} style={tabButton(view === "members")}><Users size={15} /> Members & Approvals</button>{isSuperAdmin&&<button onClick={() => { setView("archived"); setSearch(""); }} style={tabButton(view === "archived")}><Archive size={15} /> Archived Members</button>}<button onClick={() => { setView("matches"); setSearch(""); }} style={tabButton(view === "matches")}><Heart size={15} /> Matrimonial Match Requests</button>
         <button type="button" aria-pressed={view === "notifications"} onClick={() => setView("notifications")} style={tabButton(view === "notifications")}>
           <Bell size={15} aria-hidden="true" /> Notifications & Reminders
-        </button>{isSuperAdmin && <button type="button" onClick={() => setView("historical-members")} style={tabButton(view === "historical-members")}><History size={15}/> Historical Members</button>}{isSuperAdmin && <button type="button" onClick={() => setView("historical")} style={tabButton(view === "historical")}><History size={15}/> Historical Payment Register</button>}
+        </button>{isSuperAdmin && <button type="button" onClick={() => setView("historical-members")} style={tabButton(view === "historical-members")}><History size={15}/> Historical Members</button>}{isSuperAdmin && <button type="button" onClick={() => setView("historical")} style={tabButton(view === "historical")}><History size={15}/> Historical Payment Register</button>}{isSuperAdmin && <button type="button" onClick={() => setView("executive-dues")} style={tabButton(view === "executive-dues")}><Crown size={15}/> Executive Dues</button>}{isSuperAdmin && <button type="button" onClick={() => setView("data-health")} style={tabButton(view === "data-health")}><ShieldCheck size={15}/> Data Health</button>}
       </div>
       {message && <Notice success text={message} />}{error && <Notice text={error} />}
 
@@ -491,6 +496,8 @@ export function AdminMemberCenterPage() {
         <div style={{ overflowX:"auto" }}><table style={{width:"100%",borderCollapse:"collapse",minWidth:900}}><thead><tr style={{background:"#f8f5ef"}}>{["Member","Registration","Archived On","Archived By / Reason","Action"].map((h)=><th key={h} style={thStyle}>{h}</th>)}</tr></thead><tbody>{filteredArchived.map((m)=><tr key={m.id} style={{borderTop:"1px solid #eee"}}><td style={tdStyle}><strong>{m.fullName}</strong><div style={{fontSize:10,color:"#888"}}>{m.cnic}</div></td><td style={tdStyle}>{m.memberNo}</td><td style={tdStyle}>{m.archivedAt?new Date(m.archivedAt).toLocaleString("en-GB"):"—"}</td><td style={tdStyle}>{m.archivedByName||"Super Admin"}<div style={{fontSize:10,color:"#888",maxWidth:340}}>{m.archiveReason||"—"}</div></td><td style={tdStyle}><div style={{display:"flex",gap:6,flexWrap:"wrap"}}><button onClick={()=>void openAudit(m)} style={tinyButton}><History size={12}/> Audit</button><button onClick={()=>void restoreArchived(m)} style={{...tinyButton,color:"#166534",borderColor:"#86efac"}}><RotateCcw size={12}/> Restore</button></div></td></tr>)}{!loading&&!filteredArchived.length&&<tr><td colSpan={5} style={{padding:35,textAlign:"center",color:"#888"}}>No archived members found.</td></tr>}</tbody></table></div>
       </section>}
 
+      {view === "executive-dues" && isSuperAdmin && <ExecutiveDuesPanel />}
+      {view === "data-health" && isSuperAdmin && <DataHealthPanel onOpenMember={(no) => { setView("members"); setSearch(no); }} />}
       {view === "matches" && <section style={panelStyle}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}><div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, margin: 0 }}>Matrimonial Match Requests</h2><p style={{ color: "#777", fontSize: 12, margin: "4px 0 0" }}>Admin reviews first; target consent is required before contact release.</p></div><button onClick={() => void loadMatches()} style={secondaryButton}><RefreshCw size={14} /> Refresh</button></div><div style={{ display: "grid", gap: 12 }}>{matchRequests.map((r) => <div key={r.id} style={{ border: "1px solid #e5e7eb", borderRadius: 10, padding: 16, display: "grid", gridTemplateColumns: "1fr auto", gap: 16, alignItems: "center" }}><div><div style={{ color: GREEN, fontWeight: 800 }}>{r.requester?.profileCode} → {r.target?.profileCode}</div><div style={{ color: "#666", fontSize: 12, marginTop: 4 }}>{r.requester?.gender} · {r.requester?.age} · {r.requester?.city} · {r.requester?.education} · {r.requester?.profession}</div><div style={{ marginTop: 6 }}><StatusBadge status={r.status} /></div></div><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{r.status === "pending_admin" && <><button onClick={() => void reviewMatch(r.id, "forward")} style={{ ...tinyButton, color: "#166534", borderColor: "#86efac" }}>Forward for Consent</button><button onClick={() => void reviewMatch(r.id, "reject")} style={{ ...tinyButton, color: "#b91c1c", borderColor: "#fecaca" }}>Reject</button></>}{["accepted","declined","rejected"].includes(r.status) && <button onClick={() => void reviewMatch(r.id, "close")} style={tinyButton}>Close</button>}</div></div>)}</div>{!loading && matchRequests.length === 0 && <div style={{ padding: 42, textAlign: "center", color: "#999" }}>No match requests yet.</div>}</section>}
     </main>
     {showForm && <MemberFormModal form={form} setForm={setForm} selected={selected} allMembers={members} saving={saving} error={error} onClose={() => setShowForm(false)} onSave={() => void saveMember(Boolean(selected))} onSaveStatus={() => void saveMember(false)} hasStatusChanges={Boolean(selected && editBaseline.current && officePaymentChanges(editBaseline.current, form))} onCategorySaved={()=>{setShowForm(false);setSelected(null);void loadMembers(true);}} />}
