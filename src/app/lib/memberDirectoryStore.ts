@@ -36,7 +36,7 @@ export async function fetchMemberDirectory(page = 1, limit = 500) {
   return { ...response, members: (response.members || []).map((member) => normalizeMemberDisplay(member as any) as DirectoryMember) };
 }
 
-export async function fetchHomepageStatistics() {
-  const data = await apiClient<{ statistics: MemberDirectorySummary }>("/homepage");
+export async function fetchHomepageStatistics(options: RequestInit = {}) {
+  const data = await apiClient<{ statistics: MemberDirectorySummary }>("/homepage", options);
   return data.statistics;
 }
