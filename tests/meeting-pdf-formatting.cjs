@@ -38,4 +38,10 @@ const notice = textOf(P.createMeetingDocumentPdf(data, "notice"));
 assert.ok(!notice.includes("(Attendance)"), "no empty attendance row on a notice");
 const src = fs.readFileSync(path.join(__dirname, "../backend/lib/meetingDocumentPdf.ts"), "utf8");
 assert.match(src, /\/Encoding \/WinAnsiEncoding/);
+// Name lists print in columns: 15 short names → 3 columns (rows start at 3 different x positions)
+const names = ["Dr. M. Ahsanul Haq","Mian Naeem Iqbal","Dr. Mian Saqib Rehman","Mian Muneer Ahmed","Dr. Yasin","Dr. M. Javed Akhter","Mian Tahir Saleem","Muhammad Atif Naseem","Mian Muhammad Idrees","Mian Nadeem Maqbool","Mian Waseem Maqbool","Mian Mansur Ali","Mian Imtiaz Ahmed","Mian Khurram Shahzad, Advocate","Mian Zahid Khurshid"];
+const gridPdf = textOf(P.createMeetingDocumentPdf({ ...data, minutes: "# Expo Committee\n\n" + names.map((n, i) => `${i + 1}. ${n}`).join("\n") + "\n\nEnd." }, "minutes"));
+const xs = new Set([...gridPdf.matchAll(/Td \((\d+)\.\)/g)].map((mm) => mm.index).map((i) => Number(gridPdf.slice(0, i).match(/([\d.]+) [\d.]+ $/)?.[1])));
+assert.strictEqual(xs.size, 3, "15 names in 3 columns");
+for (const n of names) assert.ok(gridPdf.includes(`(${n})`), n + " printed in full");
 console.log("meeting-pdf-formatting: ok");

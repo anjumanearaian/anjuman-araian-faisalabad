@@ -268,6 +268,39 @@ class Composer {
       this.y -= lead;
     });
   }
+  /** Short list (names) in 2–3 balanced columns, numbered down each column, inside a light panel. */
+  grid(items: Array<{ no: string | null; text: string }>) {
+    const pad = 8, rowH = 17, avail = RIGHT - LEFT - pad * 2;
+    const widest = (sz: number) => Math.max(...items.map((x) => textWidth(x.text, sz, "regular")));
+    const cols = items.length >= 9 && widest(8.8) + 22 <= avail / 3 ? 3 : 2;
+    const size = cols === 3 ? 8.8 : 9.4, gutter = cols === 3 ? 17 : 20;
+    const rows = Math.ceil(items.length / cols), colW = avail / cols;
+    this.gap(3);
+    let r0 = 0;
+    while (r0 < rows) {
+      // as many rows as fit on this page; the rest continue on the next page in the same layout
+      const fit = Math.max(1, Math.min(rows - r0, Math.floor((this.y - BOTTOM - pad * 2) / rowH)));
+      if (fit < Math.min(2, rows - r0)) { this.newPage(); continue; }
+      const top = this.y + 12, h = fit * rowH + pad;
+      this.cmds().push(`${LIGHT} rg ${LEFT} ${top - h} ${RIGHT - LEFT} ${h} re f`);
+      this.cmds().push(`${GOLD} rg ${LEFT} ${top - h} 2.2 ${h} re f`);
+      for (let r = r0; r < r0 + fit; r++) {
+        for (let c = 0; c < cols; c++) {
+          const idx = c * rows + r; const it = items[idx]; if (!it) continue;
+          const x = LEFT + pad + c * colW;
+          const label = it.no ? `${it.no}.` : "\u2022";
+          this.cmds().push(textCmd("F2", it.no ? size : size + 3, x, this.y - (it.no ? 0 : 1), label, it.no ? GREEN : GOLD));
+          const name = wrapPdfText(it.text, size, colW - gutter - 2, "regular", 1)[0];
+          this.cmds().push(textCmd("F1", size, x + gutter, this.y, name, DARK));
+        }
+        this.y -= rowH;
+      }
+      this.y -= pad;
+      r0 += fit;
+      if (r0 < rows) this.newPage();
+    }
+    this.gap(4);
+  }
   rule() { this.ensure(14); this.cmds().push(`${GOLD} RG .8 w ${LEFT} ${this.y+4} m ${RIGHT} ${this.y+4} l S`); this.y -= 12; }
   gap(h = 5) { this.y -= h; }
   /**
@@ -277,8 +310,25 @@ class Composer {
   rich(text: unknown) {
     const lines = plainText(text).replace(/\r/g, "").replace(/\t/g, "   ").split("\n");
     let lastWasItem = false, blank = false;
-    for (const raw of lines) {
+    const itemRe = /^\s*(?:(\d{1,3})[.)]|[-*\u2022])\s+(.*)$/;
+    for (let li = 0; li < lines.length; li++) {
+      const raw = lines[li];
       const line = raw.replace(/\s+$/, "");
+      // A run of 4+ short list items with no description lines (e.g. committee member names) prints in a 2-3 column grid.
+      if (itemRe.test(line)) {
+        const group: Array<{ no: string | null; text: string }> = [];
+        let j = li;
+        while (j < lines.length) {
+          const mm = lines[j].match(itemRe);
+          if (!mm) break;
+          const txt = clean(mm[2]).replace(/\s*:\s*$/, "");
+          const next = lines[j + 1] || "";
+          if (/\s*:\s*$/.test(mm[2]) || txt.length > 38 || (/^\s{2,}\S/.test(next) && !itemRe.test(next))) { group.length = 0; break; }
+          group.push({ no: mm[1] || null, text: txt });
+          j++;
+        }
+        if (group.length >= 4) { this.grid(group); li = j - 1; lastWasItem = false; blank = false; continue; }
+      }
       const t = line.trim();
       if (!t) { if (!blank) this.gap(5); blank = true; continue; }
       blank = false;
