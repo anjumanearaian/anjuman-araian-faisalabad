@@ -1,3 +1,5 @@
+import { buildPreview, previewHtml } from "./lib/sharePreview";
+import { stampImage, stampKindFor } from "./lib/watermark";
 import { privateDocument, mayRead, mayUpload, storageCategory } from "./lib/documentAccess";
 import "dotenv/config";
 import express, { Request, Response, NextFunction } from "express";
@@ -527,13 +529,28 @@ app.get("/api/files/:id", async (req: Request, res: Response, next: NextFunction
     }
     const file = await prisma.storedFile.findUnique({ where: { id, category: meta.category } });
     if (!file) return void res.status(404).json({ error: "File not found" });
-    res.setHeader("Content-Type", file.mimeType);
-    res.setHeader("Content-Length", String(file.size));
-    res.setHeader("Content-Disposition", `inline; filename="${file.originalName.replace(/[\"\r\n]/g, "")}"`);
+    // GOV-09: identity documents and payment proofs are served with the anjumanearaian.org stamp.
+    const kind = stampKindFor(meta.category);
+    const served = kind ? await stampImage(Buffer.from(file.data), file.mimeType, kind) : { data: Buffer.from(file.data), mimeType: file.mimeType, stamped: false };
+    const name = file.originalName.replace(/[\"\r\n]/g, "").replace(/\.(png|webp|jpe?g)$/i, served.stamped ? ".jpg" : "$&");
+    res.setHeader("Content-Type", served.mimeType);
+    res.setHeader("Content-Length", String(served.data.length));
+    res.setHeader("Content-Disposition", `inline; filename="${name}"`);
     res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("X-Robots-Tag", "noindex, noarchive, nosnippet");
-    res.send(Buffer.from(file.data));
+    res.send(served.data);
   } catch (error) { next(error); }
+});
+
+// GOV-14: link preview page for social apps (see vercel.json crawler rewrites). Public, cached, no personal data.
+app.get("/api/share-preview", async (req: Request, res: Response) => {
+  let preview;
+  try { preview = await buildPreview(String(req.query.target || "/")); }
+  catch { preview = await buildPreview("/").catch(() => null); }
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
+  res.setHeader("X-Robots-Tag", "noindex");
+  res.send(previewHtml(preview || { title: "Anjuman-e-Araian Faisalabad", description: "", image: "https://anjumanearaian.org/og/anjuman-share.png", url: "https://anjumanearaian.org/", imageAlt: "Anjuman-e-Araian Faisalabad" }));
 });
 
 // Daily birthday automation. Vercel sends CRON_SECRET as a bearer token.

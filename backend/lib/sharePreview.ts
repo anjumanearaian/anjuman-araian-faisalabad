@@ -1,0 +1,62 @@
+// GOV-14: link previews (thumbnail + title + summary) for WhatsApp, Facebook, LinkedIn, X and Telegram.
+// These apps read the page without running scripts, so a crawler request for a shared link is answered
+// with a tiny HTML page that carries the right tags and then forwards people to the real page.
+// Rishta previews use the same privacy-safe card as the share panel: no name, photo or contact, ever.
+import prisma from "./prisma";
+import { basicCard, publicShareAllowed } from "./matrimonialCard";
+
+const ORIGIN = "https://anjumanearaian.org";
+const DEFAULT_IMAGE = ORIGIN + "/og/anjuman-share.png";
+const RISHTA_IMAGE = ORIGIN + "/og/rishta-share.png";
+const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const plain = (html: unknown, max = 200) => { const t = String(html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim(); return t.length > max ? t.slice(0, max - 1).trimEnd() + "…" : t; };
+
+export type Preview = { title: string; description: string; image: string; url: string; imageAlt: string };
+
+export function previewHtml(p: Preview) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Anjuman-e-Araian Faisalabad">
+<meta property="og:title" content="${esc(p.title)}"><meta property="og:description" content="${esc(p.description)}">
+<meta property="og:url" content="${esc(p.url)}"><meta property="og:image" content="${esc(p.image)}"><meta property="og:image:secure_url" content="${esc(p.image)}">
+<meta property="og:image:alt" content="${esc(p.imageAlt)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.title)}"><meta name="twitter:description" content="${esc(p.description)}"><meta name="twitter:image" content="${esc(p.image)}">
+<link rel="canonical" href="${esc(p.url)}"><meta http-equiv="refresh" content="0;url=${esc(p.url)}"></head>
+<body><p><a href="${esc(p.url)}">${esc(p.title)}</a></p></body></html>`;
+}
+
+function firstImage(images: unknown) {
+  let list: unknown = images;
+  if (typeof images === "string") { try { list = JSON.parse(images); } catch { list = images.split(","); } }
+  const first = Array.isArray(list) ? String(list.find((x) => typeof x === "string" && x.trim()) || "") : "";
+  if (!first) return null;
+  if (first.startsWith("https://")) return first;
+  if (first.startsWith("/")) return ORIGIN + first;
+  return null;
+}
+
+/** target is the site path that was shared, e.g. /rishta/AAF-MAT-1A2B3C4D or /updates/<id>/<slug>. */
+export async function buildPreview(target: string): Promise<Preview> {
+  const path = ("/" + String(target || "").replace(/^\/+/, "")).split("?")[0].slice(0, 300);
+  const fallback: Preview = { title: "Anjuman-e-Araian Faisalabad", description: "Official platform of Anjuman-e-Araian Faisalabad: membership, welfare, news, events, business directory and rishta service.", image: DEFAULT_IMAGE, url: ORIGIN + (path.startsWith("/") ? path : "/"), imageAlt: "Anjuman-e-Araian Faisalabad" };
+
+  let m = /^\/rishta\/(AAF-MAT-[0-9A-F]{8})$/i.exec(path);
+  if (m) {
+    const code = m[1].toUpperCase();
+    const base: Preview = { ...fallback, title: `Rishta ${code} · Anjuman-e-Araian Faisalabad`, description: "Verified, privacy-protected rishta profile. Name, photo and contact are shared only after both families agree.", image: RISHTA_IMAGE, url: ORIGIN + "/rishta/" + code, imageAlt: "Anjuman-e-Araian rishta service" };
+    const rows: any[] = await prisma.$queryRaw`SELECT * FROM "Matrimonial" WHERE upper(substring(replace("id",'-','') from 1 for 8))=${code.slice(8)} AND "isActive"=true AND "status"='approved' AND "showOnPortal"=true LIMIT 2`;
+    const p = rows.length === 1 ? rows[0] : null;
+    if (!p || !publicShareAllowed({ ...p, privacyData: typeof p.privacyData === "object" && p.privacyData ? p.privacyData : {} })) return base;
+    const c = basicCard({ ...p, privacyData: p.privacyData || {}, preferenceData: p.preferenceData || {}, profileData: p.profileData || {} });
+    const who = [c.gender === "female" ? "Girl" : "Boy", c.age ? c.age + " years" : "", c.city || ""].filter(Boolean).join(", ");
+    const what = [c.education, c.profession].filter(Boolean).join(" · ");
+    return { ...base, title: `Rishta: ${who} · ${code}`, description: `${what ? what + ". " : ""}Verified through Anjuman-e-Araian Faisalabad. Name, photo and contact are shared only after both families agree.` };
+  }
+
+  m = /^\/updates\/([0-9a-f-]{36})(?:\/[^/]*)?$/i.exec(path);
+  if (m) {
+    const item = await prisma.content.findFirst({ where: { id: m[1], status: "published" }, select: { title: true, body: true, images: true, category: true } });
+    if (item) return { ...fallback, title: `${item.title} · Anjuman-e-Araian Faisalabad`, description: plain(item.body) || item.category, image: firstImage(item.images) || DEFAULT_IMAGE, imageAlt: item.title };
+  }
+  return fallback;
+}

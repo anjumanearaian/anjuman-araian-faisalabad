@@ -9,6 +9,8 @@ import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview,mandatoryFeeOutstanding,MANDATORY_FEE_MESSAGE,feeBlocksApproval,contactHeldForFee,CONTACT_FEE_MESSAGE} from "../lib/advanceFeeControl";
 import {AFFIDAVIT_VERSION,AFFIDAVIT_RELATIONS} from "../lib/matrimonialAffidavit";
 import {basicCard,publicCardUrl,publicShareAllowed} from "../lib/matrimonialCard";
+import {stampImage,stampKindFor} from "../lib/watermark";
+import {alertNewProfile,alertShareReady,readAlertRecipients,writeAlertRecipients,shareText,waTo} from "../lib/matrimonialAlerts";
 import {VISIBILITY_ACTIONS,CONCERN_CATEGORIES,CONCERN_STATES,REFERENCE_OUTCOMES,concernTransitionAllowed} from "../lib/matrimonialSafeguards";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
@@ -118,7 +120,7 @@ async function writeExtendedProfile(id: string, body: any, req: Request, admin=f
 async function linkedMemberForUser(user:any){if(!user?.id)return null;return prisma.member.findFirst({where:{OR:[{authUserId:user.id},...(user.email?[{email:{equals:user.email,mode:"insensitive" as const}}]:[])],status:"approved"}});}
 
 router.post("/private-upload", requireMember, privateUpload.single("file"), async(req:Request,res:Response,next:NextFunction)=>{try{if(!req.file)return void res.status(400).json({error:"No file uploaded"});if(!validSignature(req.file))return void res.status(400).json({error:"Uploaded file content does not match its declared type."});const category=String(req.body?.category||"matrimonial-document").slice(0,40);if(!category.startsWith("matrimonial-"))return void res.status(400).json({error:"Invalid private matrimonial file category."});const stored=await prisma.storedFile.create({data:{originalName:req.file.originalname,mimeType:req.file.mimetype,size:req.file.size,category,data:req.file.buffer}});await audit(req,"private_file_uploaded",null,null,{fileId:stored.id,category,size:stored.size});res.status(201).json({url:`${PRIVATE_FILE_PREFIX}${stored.id}`});}catch(err){next(err);}});
-router.get("/private-file/:id", requireMember, async(req:Request,res:Response,next:NextFunction)=>{try{const user=(req as any).user||{},id=String(req.params.id),file=await prisma.storedFile.findUnique({where:{id}});if(!file||!String(file.category).startsWith("matrimonial-"))return void res.status(404).json({error:"Private file not found"});const url=`${PRIVATE_FILE_PREFIX}${id}`,role=String(user.role||"");let allowed=MATRIMONIAL_ADMIN_ROLES.has(role)||(file.category==="matrimonial-payment-proof"&&FINANCE_ROLES.has(role));if(!allowed&&user.id){const owned=await prisma.$queryRaw<any[]>`SELECT "id" FROM "Matrimonial" WHERE "authUserId"=${user.id} AND ("photoUrl"=${url} OR "paymentProofUrl"=${url} OR COALESCE("additionalPhotos",'') LIKE ${`%${url}%`} OR "profileData"->>'cnicFrontUrl'=${url} OR "profileData"->>'cnicBackUrl'=${url}) LIMIT 1`;allowed=owned.length>0;}if(!allowed&&user.id&&file.category==="matrimonial-photo"){const released=await prisma.$queryRaw<any[]>`SELECT mr."id" FROM "MatrimonialMatchRequest" mr JOIN "Matrimonial" mine ON mine."authUserId"=${user.id} JOIN "Matrimonial" other ON other."photoUrl"=${url} WHERE mr."status"='accepted' AND mine."candidateConsent" AND other."candidateConsent" AND mine."candidateConsentAt" IS NOT NULL AND other."candidateConsentAt" IS NOT NULL AND mine."relationToCandidate"='Self' AND other."relationToCandidate"='Self' AND mine."applicationSource"='self_service' AND other."applicationSource"='self_service' AND mine.age ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND other.age ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND mine."verificationStatus" IN ('identity_checked','committee_verified') AND other."verificationStatus" IN ('identity_checked','committee_verified')  AND mine.status='approved' AND other.status='approved' AND mine."showOnPortal" AND other."showOnPortal" AND other."authUserId" IS NOT NULL AND mine."authUserId"<>other."authUserId" AND mine."isActive" AND other."isActive" AND mine."privacyData"->>'photoVisibility'='mutual_interest' AND other."privacyData"->>'photoVisibility'='mutual_interest' AND COALESCE(other."privacyData"->>'privateIntro','false')='false' AND COALESCE(mine."privacyData"->>'privateIntro','false')='false' AND mr."photoAccessStatus"='released' AND ((mr."requesterProfileId"=mine."id" AND mr."targetProfileId"=other."id") OR (mr."targetProfileId"=mine."id" AND mr."requesterProfileId"=other."id")) LIMIT 1`;allowed=released.length>0;}if(!allowed)return void res.status(403).json({error:"This private matrimonial file is not available to your account."});res.setHeader("Content-Type",file.mimeType);res.setHeader("Content-Length",String(file.size));res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Robots-Tag","noindex, noarchive, nosnippet");res.setHeader("Content-Disposition",`inline; filename="${file.originalName.replace(/[\"\r\n]/g,"")}"`);res.send(Buffer.from(file.data));}catch(err){next(err);}});
+router.get("/private-file/:id", requireMember, async(req:Request,res:Response,next:NextFunction)=>{try{const user=(req as any).user||{},id=String(req.params.id),file=await prisma.storedFile.findUnique({where:{id}});if(!file||!String(file.category).startsWith("matrimonial-"))return void res.status(404).json({error:"Private file not found"});const url=`${PRIVATE_FILE_PREFIX}${id}`,role=String(user.role||"");let allowed=MATRIMONIAL_ADMIN_ROLES.has(role)||(file.category==="matrimonial-payment-proof"&&FINANCE_ROLES.has(role));if(!allowed&&user.id){const owned=await prisma.$queryRaw<any[]>`SELECT "id" FROM "Matrimonial" WHERE "authUserId"=${user.id} AND ("photoUrl"=${url} OR "paymentProofUrl"=${url} OR COALESCE("additionalPhotos",'') LIKE ${`%${url}%`} OR "profileData"->>'cnicFrontUrl'=${url} OR "profileData"->>'cnicBackUrl'=${url}) LIMIT 1`;allowed=owned.length>0;}if(!allowed&&user.id&&file.category==="matrimonial-photo"){const released=await prisma.$queryRaw<any[]>`SELECT mr."id" FROM "MatrimonialMatchRequest" mr JOIN "Matrimonial" mine ON mine."authUserId"=${user.id} JOIN "Matrimonial" other ON other."photoUrl"=${url} WHERE mr."status"='accepted' AND mine."candidateConsent" AND other."candidateConsent" AND mine."candidateConsentAt" IS NOT NULL AND other."candidateConsentAt" IS NOT NULL AND mine."relationToCandidate"='Self' AND other."relationToCandidate"='Self' AND mine."applicationSource"='self_service' AND other."applicationSource"='self_service' AND mine.age ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND other.age ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND mine."verificationStatus" IN ('identity_checked','committee_verified') AND other."verificationStatus" IN ('identity_checked','committee_verified')  AND mine.status='approved' AND other.status='approved' AND mine."showOnPortal" AND other."showOnPortal" AND other."authUserId" IS NOT NULL AND mine."authUserId"<>other."authUserId" AND mine."isActive" AND other."isActive" AND mine."privacyData"->>'photoVisibility'='mutual_interest' AND other."privacyData"->>'photoVisibility'='mutual_interest' AND COALESCE(other."privacyData"->>'privateIntro','false')='false' AND COALESCE(mine."privacyData"->>'privateIntro','false')='false' AND mr."photoAccessStatus"='released' AND ((mr."requesterProfileId"=mine."id" AND mr."targetProfileId"=other."id") OR (mr."targetProfileId"=mine."id" AND mr."requesterProfileId"=other."id")) LIMIT 1`;allowed=released.length>0;}if(!allowed)return void res.status(403).json({error:"This private matrimonial file is not available to your account."});const served=await stampImage(Buffer.from(file.data),file.mimeType,stampKindFor(file.category)||"document");res.setHeader("Content-Type",served.mimeType);res.setHeader("Content-Length",String(served.data.length));res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Robots-Tag","noindex, noarchive, nosnippet");res.setHeader("Content-Disposition",`inline; filename="${file.originalName.replace(/[\"\r\n]/g,"")}"`);res.send(served.data);}catch(err){next(err);}});
 function normalized(value: any) {
   return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -371,6 +373,29 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
   }catch(e){next(e);}
 });
 router.get("/public-stats",async(_req,res,next)=>{try{const rows=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))='pakistan')::int pakistan,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))<>'pakistan')::int overseas,COUNT(*) FILTER(WHERE "verificationStatus" IN('verified','committee_verified','identity_checked'))::int verified FROM "Matrimonial" WHERE "isActive"=true AND "status"='approved' AND "showOnPortal"=true`;const r=rows[0]||{};res.json({total:Number(r.total||0),pakistan:Number(r.pakistan||0),overseas:Number(r.overseas||0),verified:Number(r.verified||0),privacy:"Individual profiles, names, photos and contacts are never public."});}catch(e){next(e);}});
+// Office alert recipients (up to 5): who receives new-profile and ready-to-share emails.
+router.get("/alert-recipients",requireMatrimonialAdmin,async(_req,res,next)=>{res.set("Cache-Control","private, no-store");try{res.json({recipients:await readAlertRecipients()});}catch(e){next(e);}});
+router.put("/alert-recipients",requireMatrimonialAdmin,async(req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{
+    if(String((req as any).user?.role||"")!=="super_admin")return void res.status(403).json({error:"Only the Super Admin can change alert recipients."});
+    const body=z.object({recipients:z.array(z.object({name:z.string().trim().min(2).max(120),email:z.string().trim().email().max(200).nullable().optional().or(z.literal("")),phone:z.string().trim().max(30).nullable().optional()}).strict()).max(5)}).strict().parse(req.body);
+    const saved=await writeAlertRecipients(body.recipients.map(r=>({name:r.name,email:r.email||null,phone:r.phone||null})));
+    await audit(req,"alert_recipients_updated",null,null,{count:saved.length}).catch(()=>{});
+    res.json({recipients:saved});
+  }catch(e){if(e instanceof z.ZodError)return void res.status(400).json({error:"Enter a name for each person and a valid email (or leave it empty)."});next(e);}
+});
+// WhatsApp text + per-recipient WhatsApp links for one share-ready profile (staff only).
+router.get("/:id/team-share",requireMatrimonialAdmin,async(req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{
+    const rows:any[]=await prisma.$queryRaw`SELECT * FROM "Matrimonial" WHERE "id"=${String(req.params.id)} LIMIT 1`;
+    const p=rows[0]?fullProfile(rows[0]):null;
+    if(!p||!publicShareAllowed(p))return void res.status(409).json({error:"Share is available after approval, verification and the candidate's permission for group sharing."});
+    const c=basicCard(p),text=shareText(c,"ur"),list=await readAlertRecipients();
+    res.json({text,textEn:shareText(c,"en"),url:c.url,team:list.map(r=>({name:r.name,whatsapp:r.phone?waTo(r.phone,text):null}))});
+  }catch(e){next(e);}
+});
 router.get("/manager",requireMatrimonialAdmin,async(_req,res,next)=>{try{const r=await prisma.$queryRaw<any[]>`SELECT "id","name","phone","email","notificationMode","publicContact","isActive","updatedAt" FROM "MatrimonialManagerSetting" WHERE "id"='primary' LIMIT 1`;res.json(r[0]||null);}catch(e){next(e);}});
 // GOV-03/09/11: internal office acceptance is not candidate approval.
 // No profile, consent, payment, visibility, or account mutation.
@@ -684,6 +709,8 @@ async function submissionNotice(req:Request,id:string,timing:string){
       "<p>Reference "+profileCode(id)+" requires "+(finance?"finance review":"administrative review")+". Sign in to the authorized dashboard.</p>"))).sent;
   }catch{sent=false;}
   await audit(req,"application_notification",id,null,{recipient:finance?"finance":"admin",sent,configured:Boolean(address)}).catch(()=>console.error("Notification audit failed"));
+  // Office team alert (privacy-safe summary + case link) to the chosen recipients.
+  try{const r=await alertNewProfile(id);await audit(req,"team_alert_new_profile",id,null,{sent:r.sent}).catch(()=>{});}catch{console.error("Team alert failed");}
 }
 async function decisionNotice(req:Request,id:string,status:string,owner:string,balance:{fee:number;paid:number;due:number}|null|undefined){
       const recipient=await authEmail(owner);
@@ -692,6 +719,8 @@ async function decisionNotice(req:Request,id:string,status:string,owner:string,b
         "Pay the outstanding balance before normal case closure. Sign in for payment instructions. Do not duplicate a payment under review."].join("\n"):"";
       const delivery=recipient?await sendEmail(recipient,"Your matrimonial profile status",emailFrame("Matrimonial profile update",`<p>Your private record <strong>${profileCode(id)}</strong> has a recorded administrative decision. Sign in to view your status. Approval is not publication permission.</p><pre>${notice}</pre>`),balance?[{filename:"Fee-statement.pdf",content:feeStatementPdf(profileCode(id),balance),contentType:"application/pdf"}]:[]).catch(()=>({sent:false})):{sent:false};
       await audit(req,"profile_decision_notification",id,null,{status,sent:delivery?.sent===true}).catch(()=>console.error("Decision delivery audit failed"));
+      // Approved + candidate allowed group sharing → the team receives the ready WhatsApp group text.
+      if(status==="approved"){try{const r=await alertShareReady(id);if(r.shareable)await audit(req,"team_alert_share_ready",id,null,{sent:r.sent}).catch(()=>{});}catch{console.error("Share-ready alert failed");}}
 }
 type NotificationKind="application_notification"|"profile_decision_notification";
 async function latestNotification(tx:Prisma.TransactionClient,id:string,kind:NotificationKind){
@@ -849,7 +878,7 @@ router.post("/match-requests/:id/family",requireMember,candidateAccount,async(re
         if(!peerPhoto)return;
         const f=await tx.storedFile.findUnique({where:{id:peer.photoUrl.slice(PRIVATE_FILE_PREFIX.length)}});
         if(!f||f.category!=="matrimonial-photo"||!["image/jpeg","image/png","image/webp"].includes(f.mimeType)||f.size>2800000)return;
-        photo="data:"+f.mimeType+";base64,"+Buffer.from(f.data).toString("base64");
+        {const st=await stampImage(Buffer.from(f.data),f.mimeType,"photo");photo="data:"+st.mimeType+";base64,"+st.data.toString("base64");}
         await tx.$executeRaw`INSERT INTO "FamilyIntroEvent" ("requestId","actorId",action) VALUES (${id},${me},'showPhoto')`;
       }
       return {view:closed?{closed:true}:{...s,photo,peerPhoto,canOffer:mayOffer(own),email:s.mutual?peer.accountEmail:undefined},

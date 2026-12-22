@@ -36,9 +36,18 @@ export function MatrimonialSharePanel() {
           <button type="button" onClick={() => share(c, text)} style={{ ...action, background: GREEN }}>Share…</button>
           <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ ...action, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}>Open card</a>
         </div>
+        <TeamButtons id={c.id} />
       </article>; })}</div>}
   </section>;
 }
 const card: React.CSSProperties = { background: "white", border: "1px solid #e9e3da", borderRadius: 14, padding: 20, marginBottom: 18 };
 const pill = (on: boolean): React.CSSProperties => ({ minHeight: 44, padding: "8px 14px", borderRadius: 22, border: `1px solid ${GREEN}`, background: on ? GREEN : "white", color: on ? "white" : GREEN, fontWeight: 700, fontSize: 15, cursor: "pointer" });
 const action: React.CSSProperties = { display: "inline-flex", alignItems: "center", minHeight: 44, padding: "8px 12px", borderRadius: 8, color: "white", textDecoration: "none", fontWeight: 700, fontSize: 15, border: 0, cursor: "pointer", boxSizing: "border-box" };
+
+// Send the same group text to each alert recipient's WhatsApp (opens WhatsApp with the text ready).
+function TeamButtons({ id }: { id: string }) {
+  const [team, setTeam] = useState<Array<{ name: string; whatsapp: string | null }> | null>(null), [err, setErr] = useState("");
+  if (!team) return <button type="button" onClick={() => apiClient<{ team: Array<{ name: string; whatsapp: string | null }> }>(`/matrimonial/${id}/team-share`, { cache: "no-store" }).then((d) => setTeam(d.team)).catch((e) => setErr(e?.message || "Unavailable"))} style={{ marginTop: 8, background: "none", border: 0, color: GREEN, textDecoration: "underline", cursor: "pointer", fontSize: 14, padding: 0 }}>{err || "Send to team on WhatsApp ▾"}</button>;
+  const withPhone = team.filter((t) => t.whatsapp);
+  return <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>{withPhone.length ? withPhone.map((t) => <a key={t.name} href={t.whatsapp!} target="_blank" rel="noopener noreferrer" style={{ ...action, background: "#15803d", fontSize: 13, padding: "6px 10px" }}>WhatsApp → {t.name}</a>) : <span style={{ fontSize: 13, color: "#777" }}>Add WhatsApp numbers in “Alert recipients” above.</span>}</div>;
+}

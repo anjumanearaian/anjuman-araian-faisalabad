@@ -16,6 +16,39 @@
   ],
   "rewrites": [
     {
+      "source": "/rishta/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/rishta/:code"
+    },
+    {
+      "source": "/updates/:id/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/updates/:id/:slug"
+    },
+    {
+      "source": "/updates/:id",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/updates/:id"
+    },
+    {
       "source": "/members/verify/:code",
       "destination": "/api/__proxy__member-card?code=:code"
     },
