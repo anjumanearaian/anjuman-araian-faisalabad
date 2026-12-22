@@ -11,4 +11,8 @@ assert.equal(fieldReleaseAllowed(a,b,"contact"),true);
 assert.equal(fieldReleaseAllowed(a,{...b,privacyData:{}},"contact"),false);
 assert.equal(fieldReleaseAllowed(a,{...b,privacyData:{photoVisibility:"admin_only"}},"photo"),false);
 assert.equal(fieldReleaseAllowed(a,{...b,candidateConsent:false},"photo"),false);
+// A relative's file: only the server-recorded call with the candidate counts.
+const g={...a,relationToCandidate:"Sister",applicationSource:"guardian_service",profileData:{officeConsent:{agreed:true,by:"officer",at:"2026-12-23T00:00:00Z",method:"phone"}}};
+assert.equal(recordedAdultSelfConsent(g),true);assert.equal(adultMatchReviewAllowed(g),true);
+for(const change of [{profileData:{}},{profileData:{officeConsent:{agreed:false,by:"officer",at:"2026-12-23T00:00:00Z"}}},{profileData:{officeConsent:{agreed:true,at:"2026-12-23T00:00:00Z"}}},{candidateConsent:false},{age:"17"},{relationToCandidate:"Self"},{relationToCandidate:"Neighbour"},{applicationSource:"admin_manual"},{authUserId:null}])assert.equal(recordedAdultSelfConsent({...g,...change}),false,JSON.stringify(change));
 console.log("21 synthetic interim consent-gate assertions passed");

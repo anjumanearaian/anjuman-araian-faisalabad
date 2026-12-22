@@ -9,6 +9,9 @@ const jsonValue = (value: any) => value && typeof value === "object" && !Array.i
 export const PUBLIC_SITE="https://anjumanearaian.org";
 export const publicCardUrl=(id:string)=>PUBLIC_SITE+"/rishta/"+profileCode(id);
 export const publicShareAllowed=(p:any)=>Boolean(p&&adultMatchReviewAllowed(p)&&jsonValue(p.privacyData).shareGroup===true);
+// The website list is wider than a shared link, so it needs the answer to the question that names the website.
+export const LISTING_NOTICE_VERSIONS=["2026-12-23-v2"];
+export const publicListAllowed=(p:any)=>{const a=jsonValue(jsonValue(p?.privacyData).sharingAnswer);return publicShareAllowed(p)&&a.answer==="yes"&&LISTING_NOTICE_VERSIONS.includes(a.noticeVersion);};
 // Public text must never carry contact details: drop any value with a phone number, email or link.
 const CONTACT_LIKE=/\d[\d\s().-]{5,}\d|@|https?:|www\.|\.(com|pk|net|org)\b/i;
 const safeWord=(v:unknown,max=60)=>{const t=cleanText(v);return t&&t.length<=max&&!CONTACT_LIKE.test(t)&&/^[\p{L}\p{M}\p{N} .,()&/+-]+$/u.test(t)?t:undefined;};

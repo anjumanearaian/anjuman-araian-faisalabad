@@ -1,3 +1,4 @@
+import { OutcomeForm, Stars } from "../components/matrimonial/OutcomeForm";
 import { CandidatePrivacyControls, ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
 import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import {apiClient} from "../lib/apiClient";
@@ -63,7 +64,7 @@ export function MatrimonialMemberOnlyPage() {
               <p style={body}>Pakistan-based and overseas applicants may use the service. A verified email account is required before creating a candidate profile or viewing anonymized matches. Anjuman membership can be linked where available, but it is not required simply to start a matrimonial application.</p>
               <div style={{ display: "grid", gap: 9, marginTop: 18 }}>
                 <Step n="1" text="Verify email or Google account"/>
-                <Step n="2" text="Adults only: submit your own profile; family assistance remains a draft"/>
+                <Step n="2" text="Fill the form for yourself or for your son, daughter, brother or sister"/>
                 <Step n="3" text="Set layered partner preferences and privacy controls"/>
                 <Step n="4" text="Receive compatibility scores and send interest without exposing contact details"/>
               </div>
@@ -73,10 +74,11 @@ export function MatrimonialMemberOnlyPage() {
         ) : (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 18 }}>
-              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>Review your own submitted files and their current status. Family-prepared information is a draft only until the adult candidate independently signs in and consents.</p></div>
-              <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link>
+              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>See your files and their status. If you filled the form for a family member, the office will call the candidate before approval.</p></div>
+              <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link><Link to="/rishtas" style={secondaryLink}>See rishta profiles · رشتے دیکھیں</Link>
             </div>
 
+            <ClosedFiles/>
             <LegacyConsentAcknowledgement/>
             <ReportConcern/>
             {loading ? <div style={{ padding: 36, textAlign: "center", color: "#3d4c44" }}>Loading candidate records...</div> : profiles.length ? (
@@ -86,10 +88,11 @@ export function MatrimonialMemberOnlyPage() {
                     <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#3d4c44", fontSize: 15, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/><Badge text={`Finance: ${p.paymentStatus||"pending"}`}/></div>
                   </div>
-                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
+                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.applicationSource==="guardian_service"&&!p.candidateConsent&&p.status!=="rejected"?"The office will call the candidate to confirm. دفتر امیدوار کو فون کر کے تصدیق کرے گا۔":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
                   <ServiceBalance id={p.id}/>
                   <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
+                  {p.profileData?.outcomeReport?<p role="status" style={{...body,background:"#fff8e6",padding:12,borderRadius:8}}>You told us: <strong>{REPORTS[p.profileData.outcomeReport.result]}</strong>. The office will confirm and close this file.</p>:<OutcomeForm id={p.id} onSaved={()=>window.location.reload()}/>}
                   <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)}/>
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
@@ -118,6 +121,12 @@ const body: React.CSSProperties = { color: "#3d4c44", fontSize: 15, lineHeight: 
 const primaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", borderRadius: 8, padding: "10px 14px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
 const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d4ded7", borderRadius: 8, padding: "9px 13px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
 
+const REPORTS:Record<string,string>={married_anjuman:"marriage through the Anjuman · انجمن کے ذریعے شادی",married_other:"marriage from another source · کسی اور ذریعے سے شادی",stop_searching:"you are no longer looking · تلاش بند"};
+function ClosedFiles(){
+  const [rows,setRows]=useState<any[]>([]);
+  useEffect(()=>{let live=true;apiClient<{closed?:any[]}>("/matrimonial/mine").then(r=>{if(live)setRows(r.closed||[])}).catch(()=>{});return()=>{live=false}},[]);
+  return <>{rows.map(r=><article key={r.id} style={{...card,padding:20,marginBottom:14}}><strong style={{color:GREEN,fontSize:17}}>{r.profileCode} · {r.name}</strong><p style={{...body,margin:"6px 0"}}>This file is closed. · یہ فائل بند ہے۔</p>{r.outcomeReport?.rating?<p style={body}>Your rating: <Stars value={r.outcomeReport.rating}/></p>:<OutcomeForm id={r.id} closed source={r.closure?.source} onSaved={()=>window.location.reload()}/>}</article>)}</>;
+}
 function ServiceBalance({id}:{id:string}){
   const [label,setLabel]=useState("Checking balance…");
   useEffect(()=>{

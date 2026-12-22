@@ -8,7 +8,8 @@ import {recordedAdultSelfConsent,adultMatchReviewAllowed,adultPairReviewAllowed,
 import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview,mandatoryFeeOutstanding,MANDATORY_FEE_MESSAGE,feeBlocksApproval,contactHeldForFee,CONTACT_FEE_MESSAGE} from "../lib/advanceFeeControl";
 import {AFFIDAVIT_VERSION,AFFIDAVIT_RELATIONS} from "../lib/matrimonialAffidavit";
-import {basicCard,publicCardUrl,publicShareAllowed} from "../lib/matrimonialCard";
+import {CandidateConsentSchema,GuardianSchema,OutcomeReportSchema,SERVER_OWNED_PROFILE_KEYS,isGuardianRelation} from "../lib/matrimonialGuardian";
+import {LISTING_NOTICE_VERSIONS,basicCard,publicCardUrl,publicListAllowed,publicShareAllowed} from "../lib/matrimonialCard";
 import {stampImage,stampKindFor} from "../lib/watermark";
 import {alertLegalRequest,alertNewProfile,alertShareReady,readAlertRecipients,writeAlertRecipients,shareText,waTo} from "../lib/matrimonialAlerts";
 import {LegalRequestSchema,type LegalTopic} from "../lib/matrimonialLegalRequest";
@@ -115,7 +116,7 @@ async function writeExtendedProfile(id: string, body: any, req: Request, admin=f
   const legalRequest=typeof body.legalAssistanceRequested==="boolean"?body.legalAssistanceRequested:null;
   const privacyJson=JSON.stringify({profileVisibility:"matches_only",photoVisibility:"admin_only",contactVisibility:"admin_only",broadLocation:false,showHeight:false,...jsonValue(body.privacyData)});
   const user=(req as any).user||{};
-  await tx.$executeRaw`UPDATE "Matrimonial" SET "country"=${body.country||"Pakistan"},"province"=${body.province||null},"dateOfBirth"=${body.dateOfBirth||null},"heightCm"=${body.heightCm??null},"maritalStatus"=${body.maritalStatus||null},"nationality"=${body.nationality||null},"residenceStatus"=${body.residenceStatus||null},"employmentType"=${body.employmentType||null},"employerType"=${body.employerType||null},"incomeBand"=${body.incomeBand||null},"currency"=${body.currency||"PKR"},"profileData"=(${profileJson}::jsonb - 'references' - 'referenceHistory' - 'legalAssistanceRequested') || jsonb_strip_nulls(jsonb_build_object('references', "profileData"->'references', 'referenceHistory', "profileData"->'referenceHistory')) || CASE WHEN ${legalRequest}::boolean IS NULL THEN jsonb_strip_nulls(jsonb_build_object('legalAssistanceRequested', "profileData"->'legalAssistanceRequested')) ELSE jsonb_build_object('legalAssistanceRequested', ${legalRequest}::boolean) END,"preferenceData"=${preferenceJson}::jsonb,"privacyData"=${privacyJson}::jsonb,"candidateConsent"=CASE WHEN ${existingOfficeEdit} AND "applicationSource"='self_service' THEN false ELSE ${Boolean(body.candidateConsent)} END,"candidateConsentAt"=CASE WHEN ${existingOfficeEdit} AND "applicationSource"='self_service' THEN NULL WHEN ${Boolean(body.candidateConsent)} THEN COALESCE("candidateConsentAt",CURRENT_TIMESTAMP) ELSE NULL END,"applicationSource"=CASE WHEN ${existingOfficeEdit} THEN "applicationSource" ELSE ${admin?"admin_manual":body.applicationSource||(body.relationToCandidate&&body.relationToCandidate!=="Self"?"guardian_service":"self_service")} END,"sourceAdminId"=CASE WHEN ${existingOfficeEdit} THEN "sourceAdminId" ELSE ${admin?user.id||null:null} END,"sourceAdminName"=CASE WHEN ${existingOfficeEdit} THEN "sourceAdminName" ELSE ${admin?user.username||user.email||null:null} END,"profileCompleteness"=${matrimonialProfileCompleteness(body)},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${id}`;
+  await tx.$executeRaw`UPDATE "Matrimonial" SET "country"=${body.country||"Pakistan"},"province"=${body.province||null},"dateOfBirth"=${body.dateOfBirth||null},"heightCm"=${body.heightCm??null},"maritalStatus"=${body.maritalStatus||null},"nationality"=${body.nationality||null},"residenceStatus"=${body.residenceStatus||null},"employmentType"=${body.employmentType||null},"employerType"=${body.employerType||null},"incomeBand"=${body.incomeBand||null},"currency"=${body.currency||"PKR"},"profileData"=(${profileJson}::jsonb - 'references' - 'referenceHistory' - 'legalAssistanceRequested' - 'officeConsent' - 'outcomeReport' - 'closure') || jsonb_strip_nulls(jsonb_build_object('references', "profileData"->'references', 'referenceHistory', "profileData"->'referenceHistory', 'outcomeReport', "profileData"->'outcomeReport', 'closure', "profileData"->'closure', 'officeConsent', CASE WHEN ${existingOfficeEdit} THEN "profileData"->'officeConsent' END)) || CASE WHEN ${legalRequest}::boolean IS NULL THEN jsonb_strip_nulls(jsonb_build_object('legalAssistanceRequested', "profileData"->'legalAssistanceRequested')) ELSE jsonb_build_object('legalAssistanceRequested', ${legalRequest}::boolean) END,"preferenceData"=${preferenceJson}::jsonb,"privacyData"=${privacyJson}::jsonb,"candidateConsent"=CASE WHEN ${existingOfficeEdit} AND "applicationSource"='guardian_service' THEN "candidateConsent" WHEN ${existingOfficeEdit} AND "applicationSource"='self_service' THEN false ELSE ${Boolean(body.candidateConsent)} END,"candidateConsentAt"=CASE WHEN ${existingOfficeEdit} AND "applicationSource"='guardian_service' THEN "candidateConsentAt" WHEN ${existingOfficeEdit} AND "applicationSource"='self_service' THEN NULL WHEN ${Boolean(body.candidateConsent)} THEN COALESCE("candidateConsentAt",CURRENT_TIMESTAMP) ELSE NULL END,"applicationSource"=CASE WHEN ${existingOfficeEdit} THEN "applicationSource" ELSE ${admin?"admin_manual":body.applicationSource||(body.relationToCandidate&&body.relationToCandidate!=="Self"?"guardian_service":"self_service")} END,"sourceAdminId"=CASE WHEN ${existingOfficeEdit} THEN "sourceAdminId" ELSE ${admin?user.id||null:null} END,"sourceAdminName"=CASE WHEN ${existingOfficeEdit} THEN "sourceAdminName" ELSE ${admin?user.username||user.email||null:null} END,"profileCompleteness"=${matrimonialProfileCompleteness(body)},"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${id}`;
   if(legalRequest!==null)await audit(req,"legal_assistance_intake_preference",id,null,{requested:legalRequest,noticeVersion:"2026-12-14-v1",disclosureAuthorized:false},tx);
 }
 async function linkedMemberForUser(user:any){if(!user?.id)return null;return prisma.member.findFirst({where:{OR:[{authUserId:user.id},...(user.email?[{email:{equals:user.email,mode:"insensitive" as const}}]:[])],status:"approved"}});}
@@ -193,7 +194,7 @@ router.get("/published", requireMember, async (req, res, next) => {
     const own = account ? await prisma.$queryRaw<Candidate[]>`
       SELECT id, gender, city, requirements, education, profession FROM "Matrimonial"
       WHERE "authUserId" = ${account} AND status='approved' AND "isActive" AND "showOnPortal"
-        AND "candidateConsent" AND "candidateConsentAt" IS NOT NULL AND "relationToCandidate"='Self' AND "applicationSource"='self_service' AND "age" ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND "verificationStatus" IN ('identity_checked','committee_verified')
+        AND "candidateConsent" AND "candidateConsentAt" IS NOT NULL AND (("relationToCandidate"='Self' AND "applicationSource"='self_service') OR ("relationToCandidate"<>'Self' AND "applicationSource"='guardian_service' AND "profileData"#>>'{officeConsent,agreed}'='true')) AND "age" ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND "verificationStatus" IN ('identity_checked','committee_verified')
       LIMIT 2
     ` : [];
     const requester = own.length === 1 ? own[0] : null;
@@ -206,7 +207,7 @@ router.get("/published", requireMember, async (req, res, next) => {
       FROM "Matrimonial"
       WHERE "authUserId" IS DISTINCT FROM ${account} AND gender <> ${requester.gender}
         AND status='approved' AND "isActive" AND "showOnPortal" AND "candidateConsent"
-        AND "candidateConsentAt" IS NOT NULL AND "relationToCandidate"='Self' AND "applicationSource"='self_service' AND "age" ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND "verificationStatus" IN ('identity_checked','committee_verified') AND "authUserId" IS NOT NULL
+        AND "candidateConsentAt" IS NOT NULL AND (("relationToCandidate"='Self' AND "applicationSource"='self_service') OR ("relationToCandidate"<>'Self' AND "applicationSource"='guardian_service' AND "profileData"#>>'{officeConsent,agreed}'='true')) AND "age" ~ '^(1[89]|[2-9][0-9]|10[0-9]|110)$' AND "verificationStatus" IN ('identity_checked','committee_verified') AND "authUserId" IS NOT NULL
       ORDER BY "isFeatured" DESC, "createdAt" DESC, id
       LIMIT ${limit} OFFSET ${(page - 1) * limit}
     ` : [];
@@ -298,7 +299,7 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
   }catch(e){next(e);}
 });
 const minuteText=z.string().trim().max(600).refine(cleanMinuteText,"Do not enter phone, identity or email details in minutes.");
-const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),debtOverride:z.boolean().optional(),overrideReason:z.string().trim().max(200).optional(),version:z.string().max(25),authorised:z.literal(true),minutes:z.object({channel:z.enum(minuteChannels),summary:minuteText,decision:minuteText,followUp:minuteText}).strict().optional()}).strict();
+const reviewSchema=z.object({outcome:z.enum(outcomes),nextStep:z.enum(steps),nextDate:z.string().max(10),evidence:z.string().trim().max(60).regex(/^[a-zA-Z0-9 _/-]*$/),marriageSource:z.enum(["anjuman","other"]).optional(),debtOverride:z.boolean().optional(),overrideReason:z.string().trim().max(200).optional(),version:z.string().max(25),authorised:z.literal(true),minutes:z.object({channel:z.enum(minuteChannels),summary:minuteText,decision:minuteText,followUp:minuteText}).strict().optional()}).strict();
 router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
     if(["lawyer_propose","lawyer_approve","lawyer_suspend"].includes(req.body?.action)){
@@ -364,6 +365,9 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
       const details={reviewVersion:savedReview.version,officerRole:String((req as any).user.role),...(minutes||{}),outcome,nextStep};
       await tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" ("profileId",action,"actorId","actorRole",details) VALUES (${id},'case_review_minutes_v1',${actor},${(req as any).user.role},${JSON.stringify(details)}::jsonb)`;
       if(outcome!=="follow_up"){
+        const closure={outcome,source:outcome==="married_reported"?parsed.data.marriageSource||null:null,at:new Date().toISOString()};
+        await tx.$executeRaw`UPDATE "Matrimonial" SET "profileData"=COALESCE("profileData",'{}'::jsonb)||jsonb_build_object('closure',${JSON.stringify(closure)}::jsonb) WHERE id=${id}`;
+        await audit(req,"case_closed_v1",id,null,closure,tx);
         await tx.$executeRaw`UPDATE "Matrimonial" SET "isActive"=false,"showOnPortal"=false,"updatedAt"=now() WHERE id=${id}`;
         await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET status='closed',"photoAccessStatus"='locked',"contactAccessStatus"='locked',"updatedAt"=now() WHERE ("requesterProfileId"=${id} OR "targetProfileId"=${id}) AND status IN ('pending_admin','awaiting_target','accepted')`;
       }
@@ -460,7 +464,9 @@ async function submissionDocument(req:Request,res:Response,next:NextFunction,off
 router.get("/mine/:id/submission-summary",requireMember,candidateAccount,(req,res,next)=>submissionDocument(req,res,next,false));
 router.get("/:id/submission-summary",requireMatrimonialAdmin,(req,res,next)=>submissionDocument(req,res,next,true));
 
-router.get("/mine",requireMember,candidateAccount,async(req,res,next)=>{try{const profiles=await rawProfilesByUser((req as any).user.id);res.json({profiles,profile:profiles[0]||null});}catch(e){next(e);}});
+router.get("/mine",requireMember,candidateAccount,async(req,res,next)=>{try{const userId=(req as any).user.id,profiles=await rawProfilesByUser(userId);
+  const done=await prisma.$queryRaw<any[]>`SELECT id,name,"profileData","updatedAt" FROM "Matrimonial" WHERE "authUserId"=${userId} AND "isActive"=false AND "profileData" ? 'closure' ORDER BY "updatedAt" DESC LIMIT 20`;
+  res.json({profiles,profile:profiles[0]||null,closed:done.map(p=>({id:p.id,profileCode:profileCode(p.id),name:p.name,closure:jsonValue(p.profileData).closure,outcomeReport:jsonValue(p.profileData).outcomeReport||null}))});}catch(e){next(e);}});
 
 // AEA-MAT-02 (owner decision): show every compatible candidate at 50% or above, with no fixed count.
 const MATCH_DISPLAY_THRESHOLD=50;
@@ -764,8 +770,24 @@ router.post("/:id/notices",requireMatrimonialAdmin,async(req,res,next)=>{
     res.json(await latestNotification(prisma,id,kind));
   }catch(e){next(e)}
 });
-router.post("/submit",requireMember,candidateAccount,validate(MatrimonialSchema),async(req,res,next)=>{try{const body=req.body,user=(req as any).user,member=await linkedMemberForUser(user),existing=body.profileId?await rawProfile(body.profileId):null;if(body.profileId&&(!existing||existing.authUserId!==user.id))return void res.status(404).json({error:"Candidate profile not found for this account."});if(body.relationToCandidate!=="Self"||body.applicationSource!=="self_service"||body.candidateConsent!==true||(existing&&!recordedAdultSelfConsent(existing)&&existing.relationToCandidate!=="Self"))return void res.status(409).json({error:"Family-managed submission requires separately verified candidate consent and delegation. Do not submit personal records on another person’s behalf."});if(existing&&existing.applicationSource!=="self_service")return void res.status(409).json({error:"Legacy case ownership must be reconciled separately; do not change its original registration source."});const photos=(body.additionalPhotos||[]).filter((s:string)=>s&&!s.startsWith("data:"));const feePolicy=existing?null:await readMatrimonialRates(prisma);const feeAmount=existing?.feeAmount??matrimonialQuote(feePolicy!,Boolean(member)).fee;const signed=declaration.safeParse(body.profileData?.declaration);
+router.post("/submit",requireMember,candidateAccount,validate(MatrimonialSchema),async(req,res,next)=>{try{const body=req.body,user=(req as any).user,member=await linkedMemberForUser(user),existing=body.profileId?await rawProfile(body.profileId):null;if(body.profileId&&(!existing||existing.authUserId!==user.id))return void res.status(404).json({error:"Candidate profile not found for this account."});// GOV-03/09: own file, or a relative's file that waits for the office to speak to the candidate.
+const guardian=isGuardianRelation(body.relationToCandidate),source=guardian?"guardian_service":"self_service";
+if((!guardian&&body.relationToCandidate!=="Self")||(body.applicationSource!==undefined&&body.applicationSource!==source))return void res.status(400).json({error:"Choose who this form is for."});
+if(existing&&!["self_service","guardian_service"].includes(existing.applicationSource))return void res.status(409).json({error:"Legacy case ownership must be reconciled separately. Please contact the office."});
+if(existing&&(existing.applicationSource!==source||(existing.relationToCandidate||"Self")!==body.relationToCandidate))return void res.status(409).json({error:"Who this file is for cannot be changed after it is sent. Please contact the office."});
+for(const key of SERVER_OWNED_PROFILE_KEYS)delete body.profileData[key];
+if(guardian){
+  const family=GuardianSchema.safeParse(body.profileData.guardian);
+  if(!family.success)return void res.status(400).json({error:"Write the candidate's phone number and tick that the candidate knows about this form."});
+  body.profileData.guardian=family.data;body.candidateConsent=false;
+}else{
+  delete body.profileData.guardian;
+  if(body.candidateConsent!==true)return void res.status(409).json({error:"The candidate must tick the consent box."});
+}
+body.applicationSource=source;
+const photos=(body.additionalPhotos||[]).filter((s:string)=>s&&!s.startsWith("data:"));const feePolicy=existing?null:await readMatrimonialRates(prisma);const feeAmount=existing?.feeAmount??matrimonialQuote(feePolicy!,Boolean(member)).fee;const signed=declaration.safeParse(body.profileData?.declaration);
 const unspecified=unspecifiedOther(body);if(unspecified)return void res.status(400).json({error:"Specify the Other value for "+unspecified+"."});
+if(signed.success&&guardian===(signed.data.affidavit.relation==="Self"))return void res.status(400).json({error:guardian?"Sign the affidavit as father, mother, brother, sister or guardian.":"The candidate must sign the affidavit personally."});
 if(!signed.success||signed.data.fee!==feeAmount)return void res.status(409).json({error:"Review the current fee and complete the declaration."});
 // GOV-03/09: the optional lawyer request is checked here and kept private in the case file.
 const wantsLawyer=body.legalAssistanceRequested===true,askedBefore=jsonValue(existing?.profileData).legalAssistanceRequested===true;
@@ -984,6 +1006,61 @@ router.get("/:id/office/:doc",requireMatrimonialAdmin,async(req,res,next)=>{
 // Shown publicly ONLY when the adult candidate is approved, verified, consented and has allowed
 // WhatsApp/group sharing. Never includes name, phone, address, CNIC, photo or exact family details.
 const SHAREABLE_SQL=`SELECT * FROM "Matrimonial" WHERE "isActive"=true AND "status"='approved' AND "showOnPortal"=true AND "candidateConsent"=true ORDER BY "updatedAt" DESC LIMIT 2000`;
+// GOV-03/09: an officer spoke to the candidate about a file sent by a relative and records the answer.
+router.post("/:id/candidate-consent",requireMatrimonialAdmin,async(req,res,next)=>{
+  try{
+    const id=String(req.params.id),input=CandidateConsentSchema.safeParse(req.body),user=(req as any).user;
+    if(!input.success)return void res.status(400).json({error:"Confirm that you spoke to the candidate, choose the answer and write a short note."});
+    const {answer,method,shareIntroduction,note,expectedUpdatedAt}=input.data,agreed=answer==="agreed";
+    const profile=await prisma.$transaction(async tx=>{
+      const p=await rawProfile(id,tx,true);
+      if(!p?.isActive||p.applicationSource!=="guardian_service"||!isGuardianRelation(p.relationToCandidate)||!isAdultCandidateAge(p.age))throw caseConflict("This step is only for an open file that a relative sent for an adult candidate.");
+      if(!sameCandidateRevision(expectedUpdatedAt,p.updatedAt))throw caseConflict("The file changed. Reload it first.");
+      const at=new Date().toISOString(),officeConsent={agreed,method,by:user.id,role:user.role,at,shareIntroduction:agreed&&shareIntroduction};
+      const share=agreed&&shareIntroduction,privacy={...p.privacyData,shareGroup:share,shareInstitution:share,shareAgeRange:share,sharePreferences:share,
+        ...(share?{broadLocation:true,showHeight:true}:{}),sharingAnswer:{answer:share?"yes":"no",noticeVersion:LISTING_NOTICE_VERSIONS[0],at,recordedBy:"office"}};
+      await tx.$executeRaw`UPDATE "Matrimonial" SET "candidateConsent"=${agreed},"candidateConsentAt"=CASE WHEN ${agreed}::boolean THEN CURRENT_TIMESTAMP END,"showOnPortal"=false,
+        status=${agreed?p.status:"rejected"},"privacyData"=${JSON.stringify(privacy)}::jsonb,
+        "profileData"=COALESCE("profileData",'{}'::jsonb)||jsonb_build_object('officeConsent',${JSON.stringify(officeConsent)}::jsonb),"updatedAt"=now() WHERE id=${id}`;
+      await audit(req,"office_candidate_consent_v1",id,null,{...officeConsent,note,relation:p.relationToCandidate},tx);
+      return rawProfile(id,tx);
+    });
+    res.json(profile);
+  }catch(e:any){if(e?.status===409)return void res.status(409).json({error:e.message});next(e);}
+});
+// GOV-03/06: the family tells the office how the search ended and rates the Anjuman's service (never a person).
+router.post("/mine/:id/outcome",requireMember,candidateAccount,async(req,res,next)=>{
+  try{
+    const id=String(req.params.id),input=OutcomeReportSchema.safeParse(req.body),user=(req as any).user;
+    if(!input.success)return void res.status(400).json({error:"Choose what happened. If the marriage was through the Anjuman, choose 1 to 5 stars."});
+    await prisma.$transaction(async tx=>{
+      const p=await rawProfile(id,tx,true);
+      if(!p||p.authUserId!==user.id||(!p.isActive&&!p.profileData.closure))throw caseConflict("Candidate profile not found for this account.",404);
+      const report={...input.data,at:new Date().toISOString()};
+      await tx.$executeRaw`UPDATE "Matrimonial" SET "showOnPortal"=false,"profileData"=COALESCE("profileData",'{}'::jsonb)||jsonb_build_object('outcomeReport',${JSON.stringify(report)}::jsonb),"updatedAt"=now() WHERE id=${id}`;
+      await audit(req,"candidate_outcome_reported_v1",id,null,report,tx);
+    });
+    await sendEmail(MASTER_EMAIL,"Family update · "+profileCode(id),emailFrame("Matrimonial Help Desk","<p>The family sent an update about file "+profileCode(id)+". Open the case to read it and close the file.</p>")).catch(()=>console.error("Outcome notice failed"));
+    res.json({saved:true});
+  }catch(e:any){if(e?.status===404)return void res.status(404).json({error:e.message});next(e);}
+});
+router.get("/:id/balance",requireMatrimonialAdmin,async(req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{const p=await rawProfile(String(req.params.id));if(!p)return void res.sendStatus(404);res.json(await account(prisma,p));}catch(e:any){if(e?.status===409)return void res.status(409).json({error:e.message});next(e);}
+});
+router.get("/outcomes-summary",requireMatrimonialAdmin,async(_req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{
+    const [row]=await prisma.$queryRaw<any[]>`SELECT
+      count(*) FILTER (WHERE "profileData"#>>'{closure,outcome}'='married_reported' AND "profileData"#>>'{closure,source}'='anjuman')::int AS "throughAnjuman",
+      count(*) FILTER (WHERE "profileData"#>>'{closure,outcome}'='married_reported' AND "profileData"#>>'{closure,source}'='other')::int AS "throughOther",
+      count(*) FILTER (WHERE "isActive" AND "profileData" ? 'outcomeReport')::int AS "waitingToClose",
+      count(*) FILTER (WHERE "isActive" AND "applicationSource"='guardian_service' AND NOT "candidateConsent" AND status='pending')::int AS "waitingForCall",
+      count("profileData"#>>'{outcomeReport,rating}')::int AS ratings,
+      round(avg(("profileData"#>>'{outcomeReport,rating}')::numeric),1)::float8 AS average FROM "Matrimonial"`;
+    res.json(row);
+  }catch(e){next(e);}
+});
 // AEA-MAT-04 / Matrimonial 2.0 §23. The candidate can pause or withdraw their own profile at any time.
 // Not conditional on payment. Hides it from matching and sharing at once and locks released photo/contact.
 router.post("/mine/:id/visibility",requireMember,candidateAccount,async(req,res,next)=>{
@@ -1073,6 +1150,14 @@ router.get("/card/:code",async(req,res,next)=>{
     const p=rows.length===1?fullProfile(rows[0]):null;
     if(!p||!publicShareAllowed(p))return void res.status(404).json({error:"Profile not available."});
     res.json({card:basicCard(p)});
+  }catch(e){next(e);}
+});
+// GOV-06/09: small public profiles, like the member directory but without name, photo or contact.
+router.get("/cards",async(_req,res,next)=>{
+  res.set("Cache-Control","no-store");res.set("X-Robots-Tag","noindex");
+  try{
+    const raw:any[]=await prisma.$queryRawUnsafe<any[]>(SHAREABLE_SQL);
+    res.json({cards:raw.map(fullProfile).filter(publicListAllowed).slice(0,500).map(basicCard)});
   }catch(e){next(e);}
 });
 router.get("/share-candidates",requireMatrimonialAdmin,async(req,res,next)=>{

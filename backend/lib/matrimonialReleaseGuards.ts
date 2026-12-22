@@ -23,7 +23,7 @@ export function storedApprovalBlockers(profile: any, selfConsentRecorded: boolea
   const issues:string[]=[];
   if(!["pending","partial","submitted","received","verified","rejected"].includes(profile?.paymentStatus))issues.push("Resolve unknown financial state. No waiver permitted.");
   if (profile?.isActive !== true) issues.push("Active candidate record required.");
-  if (!selfConsentRecorded) issues.push("Recorded adult candidate self-consent required. Representative or office-reported consent needs separate verification.");
+  if (!selfConsentRecorded) issues.push(profile?.applicationSource==="guardian_service" ? "Call the candidate and record the answer (step 1). The family sent this form." : "Recorded adult candidate self-consent required. Representative or office-reported consent needs separate verification.");
   if (!["identity_checked","committee_verified"].includes(profile?.verificationStatus)) issues.push("Complete official identity verification first.");
   for (const [key,label] of [["name","name"],["city","city"],["education","education"],["profession","profession"],["contact","private contact"]]) {
     if (typeof profile?.[key]!=="string" || !profile[key].trim()) issues.push("Required "+label+" is missing.");

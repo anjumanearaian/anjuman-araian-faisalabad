@@ -17,16 +17,16 @@ export function rankOptions(options: readonly string[], query: string): string[]
   return [...starts, ...words, ...inside];
 }
 
-type Props = { label: string; value: string; options: readonly string[]; onChange: (v: string) => void; multi?: boolean; invalid?: boolean; placeholder?: string };
+type Props = { label: string; value: string; options: readonly string[]; onChange: (v: string) => void; multi?: boolean; fixed?: boolean; invalid?: boolean; placeholder?: string };
 const split = (v: string) => v.split(",").map(x => x.trim()).filter(Boolean);
 
-export function SearchPicker({ label, value, options, onChange, multi = false, invalid = false, placeholder = "Type to search · نام لکھیں" }: Props) {
+export function SearchPicker({ label, value, options, onChange, multi = false, fixed = false, invalid = false, placeholder = "Type to search · نام لکھیں" }: Props) {
   const id = useId(), box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [active, setActive] = useState(0);
   const chosen = multi ? split(value) : [];
   const shown = useMemo(() => rankOptions(options, query).filter(o => !chosen.includes(o)), [options, query, value]);
   const typed = query.trim().replace(/,/g, " ");
-  const isNew = typed.length >= 2 && !options.some(o => o.toLowerCase() === typed.toLowerCase()) && !chosen.includes(typed);
+  const isNew = !fixed && typed.length >= 2 && !options.some(o => o.toLowerCase() === typed.toLowerCase()) && !chosen.includes(typed);
   const rows = isNew ? [...shown, typed] : shown;
 
   useEffect(() => {

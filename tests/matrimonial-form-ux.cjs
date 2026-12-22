@@ -28,6 +28,21 @@ const good = { topic: "advice", callTime: "any", note: "", agreed: true, noticeV
 assert.ok(server.LegalRequestSchema.safeParse(good).success);
 for (const bad of [{ ...good, agreed: false }, { ...good, topic: "x" }, { ...good, note: "a".repeat(501) }, { ...good, extra: 1 }]) assert.equal(server.LegalRequestSchema.safeParse(bad).success, false);
 
+// A relative needs a phone number for the candidate, never an email; the browser cannot write office facts.
+const G = load("backend/lib/matrimonialGuardian.ts");
+assert.ok(G.GuardianSchema.safeParse({ candidatePhone: "03001234567", candidateInformed: true, noticeVersion: "v" }).success);
+for (const bad of [{ candidatePhone: "0300", candidateInformed: true, noticeVersion: "v" }, { candidatePhone: "03001234567", candidateInformed: false, noticeVersion: "v" }]) assert.equal(G.GuardianSchema.safeParse(bad).success, false);
+assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["officeConsent", "outcomeReport", "closure"]);
+assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_anjuman" }).success, false, "marriage through the Anjuman needs a rating");
+assert.ok(G.OutcomeReportSchema.safeParse({ result: "married_other" }).success);
+assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_other", rating: 6 }).success, false);
+// The website list needs the answer to the question that names the website.
+const { publicListAllowed, LISTING_NOTICE_VERSIONS } = load("backend/lib/matrimonialCard.ts");
+const listed = { id: "x", authUserId: "u", relationToCandidate: "Self", applicationSource: "self_service", age: "25", candidateConsent: true, candidateConsentAt: "2026-12-01T00:00:00Z", isActive: true, status: "approved", showOnPortal: true, verificationStatus: "identity_checked", privacyData: { shareGroup: true, sharingAnswer: { answer: "yes", noticeVersion: LISTING_NOTICE_VERSIONS[0] } } };
+assert.equal(publicListAllowed(listed), true);
+for (const privacyData of [{ shareGroup: true }, { ...listed.privacyData, shareGroup: false }, { shareGroup: true, sharingAnswer: { answer: "yes", noticeVersion: "2026-12-23-v1" } }]) assert.equal(publicListAllowed({ ...listed, privacyData }), false);
+assert.ok(fs.readFileSync(path.join(root, "src/app/components/matrimonial/MatrimonialFormDialogs.tsx"), "utf8").includes(`SHARING_NOTICE_VERSION = "${LISTING_NOTICE_VERSIONS[0]}"`));
+
 // Sharing is a question the candidate answers: nothing is on before the answer.
 const page = fs.readFileSync(path.join(root, "src/app/pages/MatrimonialPage.tsx"), "utf8");
 assert.ok(!/shareGroup:\s*true/.test(page) && !/shareChoice:\s*"yes"\s*,\s*references/.test(page));
