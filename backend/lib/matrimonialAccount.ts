@@ -4,6 +4,23 @@ export const financeCleared=(status:unknown)=>["verified","received"].includes(S
 export function validAmount(n:unknown):n is number {
   return typeof n==="number" && Number.isSafeInteger(n) && n>0 && n<=1_000_000_000;
 }
+// A case fee may be 0 (free period or approved free rate). Positive amounts still use validAmount.
+export function validFee(n:unknown):n is number {
+  return typeof n==="number" && Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000;
+}
+// Per-case revision: never below money already received, no change while a receipt is pending,
+// 0 only when nothing has been paid. Raising a fee still requires the candidate's new acknowledgement.
+export function caseFeeChangeError(next:unknown,current:number,paid:number,pendingReceipt:boolean,role:string,original:number,discountLimit:number):string|null{
+  if(!validFee(next))return "Enter a whole-rupee fee from 0.";
+  if(pendingReceipt)return "Resolve pending receipts before changing the fee.";
+  if(next===current)return "The fee is unchanged.";
+  if(next<paid)return "The fee cannot be lower than amounts already received.";
+  if(role==="super_admin")return null;
+  if(next===0)return "Only the Super Admin can make a case free.";
+  if(next>original)return "Only the Super Admin can raise a case fee.";
+  if(!validAmount(discountLimit)||original-next>discountLimit)return "Outside delegated discount limit. Refer to Super Admin.";
+  return null;
+}
 export function canPost(quote:number,paid:number,amount:number,currency:string){
   return currency==="PKR" && validAmount(quote) && Number.isSafeInteger(paid) && paid>=0 &&
     validAmount(amount) && amount<=quote-paid;
@@ -19,6 +36,11 @@ export async function account(tx:Prisma.TransactionClient,p:{id:string;feeAmount
     FROM "PaymentSubmission" s LEFT JOIN "FinanceTransaction" f ON f.id=s."financeTransactionId"
     WHERE s."sourceType"='matrimonial' AND s."sourceRecordId"=${p.id} AND s.status='approved'`;
   const paid=row.paid===0 && financeCleared(p.paymentStatus)?p.feeAmount:row.paid;
+  if(p.feeAmount===0){
+    // Free case: any recorded money must be reconciled (refund or fee revision) by Finance first.
+    if(row.invalid||row.paid!==0)throw Object.assign(new Error("Reconcile the case with Finance before proceeding."),{status:409});
+    return {paid:0,due:0,fee:0};
+  }
   if(!validAmount(p.feeAmount)||row.invalid||!Number.isSafeInteger(paid)||paid<0||paid>p.feeAmount||
     (financeCleared(p.paymentStatus)&&paid!==p.feeAmount))
     throw Object.assign(new Error("Reconcile the case with Finance before proceeding."),{status:409});

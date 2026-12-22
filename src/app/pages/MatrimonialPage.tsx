@@ -99,7 +99,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const [initializing, setInitializing] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
-  const [quote,setQuote]=useState<{fee:number;paid:number;due:number}|null>(null);
+  const [quote,setQuote]=useState<{fee:number;paid:number;due:number;basis?:string;freeUntil?:string|null}|null>(null);
+  const free=quote?.fee===0;
   const [truth,sign]=useState(false),[obligation,acceptFee]=useState(false);
   const page=Number.isInteger(form.page)&&form.page!>=1&&form.page!<=6?form.page!:1;
   const go=(n:number)=>{setForm(old=>({...old,page:n}));window.scrollTo({top:160,behavior:"smooth"});};
@@ -108,7 +109,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     if(!authenticated)return;
     let cancelled=false;
     setQuote(null);
-    apiClient<{fee:number;paid:number;due:number}>("/matrimonial/service-quote"+(requestedId?"?id="+encodeURIComponent(requestedId):""))
+    apiClient<{fee:number;paid:number;due:number;basis?:string;freeUntil?:string|null}>("/matrimonial/service-quote"+(requestedId?"?id="+encodeURIComponent(requestedId):""))
       .then(q=>{if(!cancelled)setQuote(q)}).catch(()=>{if(!cancelled)setQuote(null)});
     return ()=>{cancelled=true};
   },[authenticated,requestedId]);
@@ -227,7 +228,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     else if (!form.candidateConsent) next.candidateConsent = "The adult candidate must personally confirm consent.";
     if (form.ageMin && form.ageMax && Number(form.ageMin) > Number(form.ageMax)) next.ageMax = "Maximum preferred age must be greater than minimum age.";
     if (form.heightMin && form.heightMax && Number(form.heightMin) > Number(form.heightMax)) next.heightMax = "Maximum preferred height must be greater than minimum height.";
-    if(!form.timing||!truth||!obligation||!quote)next.form="Review your fee, select payment timing and sign both declarations.";
+    if((!free&&!form.timing)||!truth||!obligation||!quote)next.form=free?"Sign both declarations.":"Review your fee, select payment timing and sign both declarations.";
     if(Object.keys(next).length)go(next.name||next.age||next.contact?1:next.city||next.education||next.profession||next.country||next.employmentType||next.residenceStatus?2:next.ageMax||next.heightMax?4:next.photoUrl?5:6);
     setErrors(next);
     if (Object.keys(next).length) window.setTimeout(() => document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
@@ -241,7 +242,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     setSaving(true); setErrors({});
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
-      declaration:{timing:form.timing,fee:quote?.fee,truth,obligation},
+      declaration:{timing:free?"now":form.timing,fee:quote?.fee,truth,obligation},
       personality:form.personality,familyValues:form.familyValues,region:form.region,
       familySetup: form.familySetup, sect: form.sect, languages: splitValues(form.languages), hobbies: form.hobbies, familyNotes: form.familyNotes,
       relocation: form.relocation, employmentType: form.employmentType, employerType: form.employerType, incomeBand: form.incomeBand, nationality: form.nationality, residenceStatus: form.residenceStatus,
@@ -405,14 +406,17 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <div className="grid2" style={grid2}>{[["Candidate name",form.name],["Location",[form.city,form.province,form.country].filter(Boolean).join(", ")],["Education",form.education],["Profession",form.profession],["Employment",form.employmentType],["Organization type",form.employerType]].map(([label,value])=><div key={label} style={{background:"#f4f8f4",padding:12,borderRadius:8,overflowWrap:"anywhere"}}><small style={{color:"#526159"}}>{label}</small><div style={{fontWeight:700,marginTop:4}}>{value||"Not recorded"}</div></div>)}</div>
           <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:12}}>{["Profile","Career","Family","Preferences","Privacy"].map((label,i)=><button key={label} type="button" style={secondaryLink} onClick={()=>go(i+1)}>Review {label}</button>)}</div>
         </section>
-        {quote?<div className="grid2" style={{...grid2,marginBottom:16}}>{[["Service fee",quote.fee],["Verified receipts",quote.paid],["Outstanding",quote.due]].map(([label,value])=><div key={String(label)} style={{background:"#f4f8f4",padding:12,borderRadius:8}}><small>{label}</small><div style={{fontSize:18,fontWeight:700,color:GREEN}}>PKR {Number(value).toLocaleString("en-PK")}</div></div>)}</div>:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
-        <fieldset><legend>Payment timing · فیس کی ادائیگی</legend>
+        {free&&<div role="status" style={{background:"#ecf8ef",border:"1px solid #9fd3ad",padding:14,borderRadius:8,marginBottom:16,color:GREEN,fontWeight:700}}>
+          This service is currently FREE · یہ سروس فی الحال مفت ہے{quote?.freeUntil?` (free period until ${new Date(quote.freeUntil+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"})})`:""}. No payment or receipt is needed.
+        </div>}
+        {quote&&!free?<div className="grid2" style={{...grid2,marginBottom:16}}>{[["Service fee",quote.fee],["Verified receipts",quote.paid],["Outstanding",quote.due]].map(([label,value])=><div key={String(label)} style={{background:"#f4f8f4",padding:12,borderRadius:8}}><small>{label}</small><div style={{fontSize:18,fontWeight:700,color:GREEN}}>PKR {Number(value).toLocaleString("en-PK")}</div></div>)}</div>:quote?null:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
+        {!free&&<fieldset><legend>Payment timing · فیس کی ادائیگی</legend>
         {(["now","later"] as const).map(v=><label key={v} style={{display:"block",padding:10}}><input type="radio" name="timing" checked={form.timing===v} onChange={()=>set("timing",v)}/>{v==="now"?" Pay now · ابھی":" Pay later · بعد میں"}</label>)}
         {form.timing==="now"&&<div>          <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
-          <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/></div>}</fieldset>
+          <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/></div>}</fieldset>}
         <Consent error={errors.candidateConsent} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
         <Toggle label="I declare my information is accurate and will report changes. میری معلومات درست ہیں اور میں تبدیلی سے آگاہ کروں گا یا گی۔" checked={truth} onChange={sign}/>
-        <Toggle label="I accept the fee and will settle the balance before case closure. میں کیس بند ہونے سے پہلے بقایا فیس ادا کرنے کا پابند ہوں۔" checked={obligation} onChange={acceptFee}/>
+        <Toggle label={free?"I understand this service is free for my case. If the Anjuman revises the fee, I will be asked to accept it first. میں سمجھتا/سمجھتی ہوں کہ میرے کیس کے لیے یہ سروس مفت ہے؛ فیس میں تبدیلی کی صورت میں پہلے میری منظوری لی جائے گی۔":"I accept the fee and will settle the balance before case closure. میں کیس بند ہونے سے پہلے بقایا فیس ادا کرنے کا پابند ہوں۔"} checked={obligation} onChange={acceptFee}/>
         <p style={{fontSize:14,lineHeight:1.6,color:GREEN}}>After successful submission, your private PDF summary and document controls appear on the confirmation screen. Nothing is sent automatically.</p>
         <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 11, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Compatibility scores are decision support, not a guarantee of suitability. Timeline and behavior answers are soft matching signals. Unknown information lowers confidence rather than automatically counting as a mismatch.</div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22, flexWrap: "wrap" }}><Link to="/matrimonial" style={secondaryLink}>Cancel</Link><button type="submit" disabled={saving || draftInFlight || Boolean(draftError) || Object.values(uploading).some(Boolean)} style={{ ...primaryButton, opacity: saving ? .6 : 1 }}>{saving ? <><Loader2 size={14} className="spin"/> Saving...</> : <><Heart size={14}/> Save & Submit for Review</>}</button></div>

@@ -9,9 +9,30 @@ export function isAdultCandidateAge(age: unknown): boolean {
   return /^\d{2,3}$/.test(value) && Number(value) >= 18 && Number(value) <= 110;
 }
 
+// AEA-MAT-02 (owner decision 22 Dec 2026): the approved schedule may set any whole-rupee rate,
+// including 0 (free), and an optional free period. It applies to NEW cases only; existing
+// quotes and receipts never change silently (GOV-04).
 export function validMatrimonialRates(member: unknown, nonMember: unknown): boolean {
-  return typeof member==="number" && Number.isSafeInteger(member) && member>0 && member<=1000000000 &&
-    typeof nonMember==="number" && Number.isSafeInteger(nonMember) && nonMember>0 && nonMember<=1000000000;
+  const ok=(n:unknown)=>typeof n==="number" && Number.isSafeInteger(n) && n>=0 && n<=1000000000;
+  return ok(member) && ok(nonMember);
+}
+export const karachiToday=(now=Date.now())=>new Date(now+5*3600000).toISOString().slice(0,10);
+// A real calendar date (Asia/Karachi), not in the past and at most three years ahead.
+export function validFreeUntil(value: unknown, today=karachiToday()): value is string {
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const t=Date.parse(value+"T00:00:00Z");
+  if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==value)return false;
+  const max=new Date(Date.parse(today+"T00:00:00Z")+3*366*86400000).toISOString().slice(0,10);
+  return value>=today && value<=max;
+}
+export function freePeriodActive(freeUntil: unknown, today=karachiToday()): boolean {
+  return typeof freeUntil==="string" && /^\d{4}-\d{2}-\d{2}$/.test(freeUntil) && today<=freeUntil;
+}
+// The single rule used for every new quote: free while the approved free period lasts, otherwise the rate.
+export function matrimonialQuote(rates:{member:number;nonMember:number;freeUntil?:string|null}, isMember:boolean, today=karachiToday()){
+  if(freePeriodActive(rates.freeUntil,today))return {fee:0,basis:"free_period" as const,freeUntil:rates.freeUntil as string};
+  const fee=isMember?rates.member:rates.nonMember;
+  return {fee,basis:fee===0?"free_rate" as const:isMember?"member_rate" as const:"non_member_rate" as const,freeUntil:null};
 }
 export function canApproveMatrimonialRate(actorId: string, role: string, proposerId: string, proposedBase: string, currentBase: string): boolean {
   return Boolean(actorId && proposerId && actorId!==proposerId && ["super_admin","finance_secretary"].includes(role) && proposedBase===currentBase);
