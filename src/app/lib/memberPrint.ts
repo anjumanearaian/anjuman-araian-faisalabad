@@ -93,7 +93,7 @@ export async function printMemberFormV2(m: Member) {
   const undertaking = `میں اقرار کرتا/کرتی ہوں کہ میں مسلمان ہوں، اللہ تعالیٰ کی وحدانیت اور حضرت محمد ﷺ کو اللہ تعالیٰ کا آخری نبی و رسول مانتا/مانتی ہوں۔ میں انجمنِ آرائیاں فیصل آباد کے دستور، مقاصد، قواعد و ضوابط اور مجاز فیصلوں کی پابندی اور برادری کی فلاح، اتحاد، تعلیم، سماجی خدمت اور باہمی احترام کے لیے ذمہ داری سے کام کرنے کا عہد کرتا/کرتی ہوں۔ میں انجمن کے نام، عہدے، ریکارڈ، مالی وسائل، سہولیات یا کسی کمیٹی/ذمہ داری کو ذاتی، کاروباری، گروہی یا سیاسی مقصد کے لیے استعمال نہیں کروں گا/گی اور اپنی سیاسی وابستگی کو انجمن کے غیر سیاسی کردار، مالی معاملات یا داخلی نظم پر اثر انداز نہیں ہونے دوں گا/گی۔ دستور و قواعد کی خلاف ورزی یا اختیارات کے غلط استعمال کی صورت میں مجاز باڈی مقررہ طریقۂ کار کے مطابق ذمہ داری ختم، رکنیت معطل یا منسوخ کر سکتی ہے۔`;
   const field = (label: string, value?: string | null, cls = "") => `<div class="field ${cls}"><span>${escapeHtml(label)}</span><b>${escapeHtml(value || "—")}</b></div>`;
 
-  const makePage = (copyLabel: string, officeRecord: boolean) => `<section class="sheet">
+  const makePage = (copyLabel: string, officeRecord: boolean) => `<section class="sheet" data-copy="${officeRecord ? "office" : "member"}">
     <div class="copytag">${escapeHtml(copyLabel)}</div>
     <div class="header">
       <img class="logo" src="${logoUrl}">
@@ -127,7 +127,8 @@ export async function printMemberFormV2(m: Member) {
   const eventRows = (name: string, event: DocumentEvent | null) => event
     ? `<h3>${escapeHtml(name)}</h3><dl><dt>Audit reference</dt><dd>${escapeHtml(event.id)}</dd><dt>Recorded by</dt><dd>${escapeHtml([event.actorName,event.actorRole].filter(Boolean).join(" / ") || "Not on file")}</dd><dt>Recorded at (UTC)</dt><dd>${escapeHtml(event.createdAt)}</dd><dt>Recorded reason</dt><dd>${escapeHtml(evidence.restrictedDetails ? "Restricted to Super Admin" : event.reason || "No separate reason recorded")}</dd></dl>`
     : `<h3>${escapeHtml(name)}</h3><p>Individual audit event not on file. No actor, date or reason has been inferred.</p>`;
-  const annex = `<section class="sheet evidence-sheet"><div class="header"><img class="logo" src="${logoUrl}"><div class="brand"><div class="eng">Anjuman-e-Araian Faisalabad</div><div class="ribbon">OFFICIAL OFFICE RECORD - AUDIT ANNEX</div></div></div><h2>Administrative record</h2><p>Member No. ${escapeHtml(m.memberNo)} / Form No. ${escapeHtml(m.formNo || "Not recorded")}</p><p>Current status: ${escapeHtml(evidence.status)} / Payment: ${escapeHtml(evidence.paymentStatus)}</p>${recorded ? '<p><b>Existing member: historical membership payment recorded. Not a new enrollment. No new receipt or revenue.</b></p>' + eventRows("Historical payment confirmation",evidence.historical) : ""}${evidence.status==="approved" ? eventRows("Administrative approval",evidence.approval) : ""}<p>Compare the audit references with the protected system record. This print is not a digitally signed receipt or certificate. The system audit trail is authoritative.</p><p>Generated: ${escapeHtml(generated)}</p></section>`;
+  const annex = `<section class="sheet evidence-sheet" data-copy="annex"><div class="header"><img class="logo" src="${logoUrl}"><div class="brand"><div class="eng">Anjuman-e-Araian Faisalabad</div><div class="ribbon">OFFICIAL OFFICE RECORD - AUDIT ANNEX</div></div></div><h2>Administrative record</h2><p>Member No. ${escapeHtml(m.memberNo)} / Form No. ${escapeHtml(m.formNo || "Not recorded")}</p><p>Current status: ${escapeHtml(evidence.status)} / Payment: ${escapeHtml(evidence.paymentStatus)}</p>${recorded ? '<p><b>Existing member: historical membership payment recorded. Not a new enrollment. No new receipt or revenue.</b></p>' + eventRows("Historical payment confirmation",evidence.historical) : ""}${evidence.status==="approved" ? eventRows("Administrative approval",evidence.approval) : ""}<p>Compare the audit references with the protected system record. This print is not a digitally signed receipt or certificate. The system audit trail is authoritative.</p><p>Generated: ${escapeHtml(generated)}</p></section>`;
+  const hasAnnex = Boolean(recorded || evidence.status === "approved");
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(m.memberNo || m.formNo)} - Membership Form</title><style>
     @page{size:A4 portrait;margin:7mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#edf0ed;font-family:Arial,"Segoe UI",sans-serif;color:#202722}
     .sheet{position:relative;width:196mm;height:283mm;margin:0 auto 10mm;background:white;border:1.4px solid #243b2f;border-top:7px solid #174e32;padding:7mm 9mm 20mm;overflow:hidden;page-break-after:always;break-after:page}.sheet:last-of-type{page-break-after:auto;break-after:auto}
@@ -139,12 +140,55 @@ export async function printMemberFormV2(m: Member) {
     .paygrid{background:#fbf8ef;border:1px solid #d8c68b;padding:1.1mm 2.5mm}.paygrid .field{min-height:8.2mm}.office-verify{display:grid;grid-template-columns:.7fr 1.25fr 1.15fr;gap:2mm 4mm;margin-top:2mm;padding:1.4mm 2.2mm;border:1px solid #dbe4de;background:#f8fbf9}.office-verify>div{min-width:0}.office-verify .docs{grid-column:1/-1;border-top:1px solid #e4e9e6;padding-top:1mm}.office-verify span{display:block;font-size:5.7px;text-transform:uppercase;color:#68736c;letter-spacing:.03em}.office-verify b{display:block;font-size:6.8px;color:#26372e;margin-top:.4mm;line-height:1.3;word-break:break-word}.copy-note{margin-top:1.8mm;padding:1.4mm 2.5mm;border-left:3px solid #c7a249;background:#fafbf9;font-size:6.6px;line-height:1.4;color:#536159}
     .signatures{display:grid;grid-template-columns:repeat(4,1fr);gap:5mm;text-align:center;align-items:end}.signature-box{min-width:0}.signature-space{height:8mm}.signature-line{border-bottom:1px solid #53655a;margin:0 1.5mm 1.2mm}.signature-box b{display:block;font-size:7.3px;color:#25372d;line-height:1.25;min-height:3.5mm}.signature-box small{display:block;font-size:5.8px;color:#6e766f;margin-top:.5mm;line-height:1.25;min-height:3.5mm}
     .evidence-sheet{font-size:11px;line-height:1.6;overflow-wrap:anywhere}.evidence-sheet h2{font-size:16px;color:#174e32}.evidence-sheet h3{font-size:13px;color:#174e32;border-bottom:1px solid #d9dfdb}.evidence-sheet dl{display:grid;grid-template-columns:38mm 1fr;gap:2mm 4mm;margin:3mm 0}.evidence-sheet dt{font-weight:bold}.evidence-sheet dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.footer{position:absolute;left:9mm;right:9mm;bottom:4.5mm;border-top:1px solid #d1d8d3;padding-top:1.8mm;display:grid;grid-template-columns:1fr 1.3fr;gap:5mm;align-items:end;font-size:6.5px;color:#58645d;background:#fff}.footer-left{display:grid;gap:.6mm}.footer-left b{color:#174e32;font-size:7.6px}.footer-left span{font-size:6px}.dev{text-align:right;line-height:1.35}.dev b{color:#174e32}.dev span{display:block;font-size:5.9px;margin-top:.5mm}
-    @media print{html,body{background:white}.sheet{margin:0}.sheet+.sheet{margin-top:0}}
-  </style></head><body>${makePage("MEMBERSHIP COPY", false)}${makePage("OFFICE RECORD COPY", true)}${recorded || evidence.status==="approved" ? annex : ""}<script>window.onload=()=>setTimeout(()=>window.print(),650)</script></body></html>`;
+    .print-bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;background:#174e32;color:white;padding:10px 12px;margin-bottom:10mm;font-size:14px}
+    .print-bar label{font-weight:700}.print-bar select,.print-bar button{font-size:15px;min-height:42px;border-radius:8px;padding:6px 12px;border:1px solid #d6c486}
+    .print-bar button{background:#fff9e9;color:#174e32;font-weight:800;cursor:pointer}.print-bar button.primary{background:#d6c486;color:#13311f}.print-bar small{flex-basis:100%;text-align:center;opacity:.85;font-size:12px}
+    body.only-member .sheet:not([data-copy="member"]),body.only-office .sheet:not([data-copy="office"]),body.office-annex .sheet[data-copy="member"],body.both .sheet[data-copy="annex"]{display:none}
+    body.only-member .sheet:not([data-copy="member"])+.sheet{margin-top:0}
+    .sheet.last-visible{page-break-after:auto;break-after:auto}
+    @media print{html,body{background:white}.print-bar{display:none}.sheet{margin:0}.sheet+.sheet{margin-top:0}}
+  </style></head><body class="all">
+    <div class="print-bar" role="toolbar" aria-label="Print or save options">
+      <label for="copy-choice">Pages:</label>
+      <select id="copy-choice">
+        <option value="all">Everything (${hasAnnex ? "3" : "2"} pages)</option>
+        <option value="both">Membership + Office copy (2 pages)</option>
+        <option value="only-member">Membership copy only (1 page) — for the member</option>
+        <option value="only-office">Office record copy only (1 page)</option>
+        ${hasAnnex ? '<option value="office-annex">Office copy + evidence annex (2 pages)</option>' : ""}
+      </select>
+      <button type="button" id="do-print" class="primary">Print</button>
+      <button type="button" id="do-pdf">Save as PDF</button>
+      <button type="button" id="do-close">Close</button>
+      <small>Save as PDF: in the print window choose “Save as PDF” (or “Microsoft Print to PDF”) as the printer. Only the pages you selected are included.</small>
+    </div>
+    ${makePage("MEMBERSHIP COPY", false)}${makePage("OFFICE RECORD COPY", true)}${hasAnnex ? annex : ""}</body></html>`;
 
   const w = window.open("", "_blank", "width=950,height=1150");
   if (!w) { alert("Please allow pop-ups to print the membership document."); return; }
   w.document.open();
   w.document.write(html);
   w.document.close();
+  wirePrintOptions(w);
+}
+
+// GOV-03/14: choose which copies to print or save as PDF. Handlers are attached from this page
+// (inline scripts in the pop-up would be blocked by the site's Content Security Policy).
+export function wirePrintOptions(w: Window) {
+  const d = w.document;
+  if (!d || typeof d.getElementById !== "function") return; // headless/test windows: page stays fully printable
+  const choice = d.getElementById("copy-choice") as HTMLSelectElement | null;
+  if (!choice) return;
+  const apply = () => {
+    d.body.className = choice.value;
+    const visible = Array.from(d.querySelectorAll<HTMLElement>(".sheet")).filter((el) => w.getComputedStyle(el).display !== "none");
+    d.querySelectorAll(".sheet").forEach((el) => el.classList.remove("last-visible"));
+    visible[visible.length - 1]?.classList.add("last-visible");
+  };
+  const print = () => { apply(); w.focus(); w.print(); };
+  choice.addEventListener("change", apply);
+  d.getElementById("do-print")?.addEventListener("click", print);
+  d.getElementById("do-pdf")?.addEventListener("click", print);
+  d.getElementById("do-close")?.addEventListener("click", () => w.close());
+  apply();
 }
