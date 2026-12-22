@@ -1,6 +1,7 @@
 import { apiClient } from "./apiClient";
 import { Member, blankFamily } from "./memberStore";
 import { normalizeMemberDisplay } from "./displayFormat";
+import { membershipLabel } from "./membershipCategory";
 
 export type MemberExportFormat = "xlsx" | "csv";
 
@@ -36,7 +37,7 @@ function memberRow(member: Member) {
     "Designation": m.designation || "",
     "Institution / Organization": m.institutionName || "",
     "Business Name": m.businessName || "",
-    "Membership Type": String(m.membershipType || "") === "life" ? "Lifetime Membership" : String(m.membershipType || "") === "ordinary" ? "Annual Membership" : String(m.membershipType || ""),
+    "Membership Type": m.membershipType ? membershipLabel(m.membershipType) : "",
     "Payment Status": m.paymentStatus || "",
     "Member Status": m.status || "",
     "Referral Status": m.referralStatus || "",

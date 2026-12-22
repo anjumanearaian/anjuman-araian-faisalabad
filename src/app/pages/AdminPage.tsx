@@ -22,6 +22,7 @@ import { getSiteSettings, saveSiteSettings, fetchSiteSettings, updateSiteSetting
 import { fetchAllMessages, updateMessageStatus, deleteMessage, MessageRequest, MessageStatus } from "../lib/messageStore";
 import { getRevenueRecords, getProfitSharing, saveProfitSharing, RevenueRecord, ProfitSharingConfig, logRevenueRecord } from "../lib/revenueStore";
 import { apiClient } from "../lib/apiClient";
+import { canonicalMembershipType } from "../lib/membershipCategory";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -494,7 +495,7 @@ function Dashboard() {
       const m = members.find((x) => x.id === id);
       if (m) {
         const settings = getSiteSettings();
-        const tier = settings.membershipTiers?.find((t) => t.type === m.membershipType);
+        const tier = settings.membershipTiers?.find((t) => t.type === (canonicalMembershipType(m.membershipType) || m.membershipType));
         if (tier) {
           logRevenueRecord({ customerName: m.fullName, itemType: "membership", itemName: tier.name, feeString: tier.fee });
         }
@@ -2596,11 +2597,14 @@ function SettingsTab() {
                 <Trash2 size={16} />
               </button>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 8 }}>
-                <FormField label="Internal ID (e.g. ordinary, life)" type="text" value={tier.type} onChange={(v) => {
-                  const newTiers = [...(settings.membershipTiers || [])];
-                  newTiers[idx].type = v;
-                  setSettings({ ...settings, membershipTiers: newTiers });
-                }} />
+                <label style={{ display: "grid", gap: 6, fontSize: 12, fontWeight: 700, color: "#194b35" }}>Category (fixed list)
+                  <select value={tier.type} onChange={(e) => {
+                    const newTiers = [...(settings.membershipTiers || [])];
+                    newTiers[idx].type = e.target.value;
+                    setSettings({ ...settings, membershipTiers: newTiers });
+                  }} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d1d5db" }}>
+                    <option value="ordinary">Annual Member</option><option value="life">Lifetime Member</option><option value="patron">Patron Member</option><option value="overseas">Overseas Member</option>
+                  </select></label>
                 <FormField label="Display Name" type="text" value={tier.name} onChange={(v) => {
                   const newTiers = [...(settings.membershipTiers || [])];
                   newTiers[idx].name = v;
@@ -2624,7 +2628,7 @@ function SettingsTab() {
           <button
             onClick={() => setSettings({
               ...settings,
-              membershipTiers: [...(settings.membershipTiers || []), { id: `t_${Date.now()}`, type: "new_tier", name: "New Tier", fee: "Free", description: "" }]
+              membershipTiers: [...(settings.membershipTiers || []), { id: `t_${Date.now()}`, type: "life", name: "New Tier", fee: "Free", description: "" }]
             })}
             style={{ ...actionBtn(GREEN, true), width: "fit-content", padding: "8px 16px", marginTop: 8 }}
           >

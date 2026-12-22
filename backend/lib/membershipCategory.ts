@@ -1,0 +1,31 @@
+// GOV-03/14 single source for membership category codes and their public labels.
+// The stored code "ordinary" is the long-standing internal key for the Annual category
+// (Finance receipts and reconciliation already map "Annual Membership Fee" to it).
+// It is never shown to people: every label says "Annual Member".
+export const MEMBERSHIP_CODES = ["ordinary", "life", "patron", "overseas"] as const;
+export type MembershipCode = (typeof MEMBERSHIP_CODES)[number];
+
+const ALIASES: Record<string, MembershipCode> = {
+  ordinary: "ordinary", "ordinary member": "ordinary", annual: "ordinary", "annual member": "ordinary", "annual membership": "ordinary", regular: "ordinary", "regular / annual member": "ordinary",
+  life: "life", lifetime: "life", "life member": "life", "lifetime member": "life", "life membership": "life", "lifetime membership": "life",
+  patron: "patron", "patron member": "patron",
+  overseas: "overseas", "overseas member": "overseas",
+};
+
+/** Maps any stored or typed spelling to the canonical code; null when it is not a known category. */
+export function canonicalMembershipType(value: unknown): MembershipCode | null {
+  const key = String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  return ALIASES[key] ?? null;
+}
+
+const LABELS: Record<MembershipCode, string> = { ordinary: "Annual Member", life: "Lifetime Member", patron: "Patron Member", overseas: "Overseas Member" };
+
+export function membershipLabel(value: unknown): string {
+  const code = canonicalMembershipType(value);
+  return code ? LABELS[code] : "Member";
+}
+
+/** Zod-friendly preprocessor: accepts legacy spellings such as "Patron" or "Annual Member". */
+export function membershipCodeInput(value: unknown): unknown {
+  return canonicalMembershipType(value) ?? value;
+}

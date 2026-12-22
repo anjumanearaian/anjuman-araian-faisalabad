@@ -49,6 +49,7 @@ import { MemberDocumentsUpload } from "../components/admin/MemberDocumentsUpload
 import { HistoricalMembersPanel, HistoricalReviewDialog } from "../components/admin/HistoricalMembersPanel";
 import logo from "../../imports/logo.png";
 import { Bell, Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -63,13 +64,15 @@ const MEMBERSHIP_LABELS: Record<string, string> = {
 };
 
 function membershipTypeLabel(value?: string | null) {
-  const key = String(value || "").trim().toLowerCase();
-  return MEMBERSHIP_LABELS[key] || (value ? String(value) : "Not specified");
+  // GOV-03/14: one label source; legacy spellings ("Ordinary Member", "Patron") are normalised.
+  if (!value) return "Not specified";
+  const code = canonicalMembershipType(value);
+  return code ? membershipLabel(code) : (MEMBERSHIP_LABELS[String(value).trim().toLowerCase()] || String(value));
 }
 
 function annualExpiryDate(member: Member) {
-  const type = String(member.membershipType || "").toLowerCase();
-  if (!["ordinary", "annual", "overseas"].includes(type) || !member.approvedAt) return null;
+  const type = canonicalMembershipType(member.membershipType) || "";
+  if (!["ordinary", "overseas"].includes(type) || !member.approvedAt) return null;
   const approved = new Date(member.approvedAt);
   if (Number.isNaN(approved.getTime())) return null;
   const expiry = new Date(approved);

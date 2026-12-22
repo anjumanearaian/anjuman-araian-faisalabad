@@ -4,7 +4,8 @@ const fs=require("node:fs");
 const esbuild=require("esbuild");
 const code=fs.readFileSync("backend/lib/membershipReceiptReconciliation.ts","utf8");
 const mod={exports:{}};
-new Function("module","exports",esbuild.transformSync(code,{loader:"ts",format:"cjs"}).code)(mod,mod.exports);
+// Bundle so the shared category module (GOV-03/14) is included; no network or database.
+new Function("module","exports","require",esbuild.buildSync({entryPoints:["backend/lib/membershipReceiptReconciliation.ts"],bundle:true,write:false,format:"cjs",platform:"node",external:["@prisma/client"]}).outputFiles[0].text)(mod,mod.exports,require);
 const {planPostedReceiptCorrection:plan}=mod.exports;
 const member={id:"member-test",status:"pending",paymentStatus:"verified",membershipType:"ordinary"};
 const receipt={id:"receipt-test",amount:3000,category:"Life Membership Fee",receiptNo:"TEST-ONLY"};

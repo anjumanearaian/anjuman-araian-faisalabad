@@ -1,6 +1,7 @@
 import express from "express";
 import prisma from "../lib/prisma";
 import { requireAdmin } from "../middleware/auth";
+import { canonicalMembershipType } from "../lib/membershipCategory";
 
 const router = express.Router();
 
@@ -16,7 +17,7 @@ router.get("/", requireAdmin, async (_req, res) => {
     ]);
 
     const defaultMembershipTiers = [
-      { type: "ordinary", name: "Regular / Annual Member", fee: "Rs. 1,000 / year" },
+      { type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year" },
       { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
       { type: "patron", name: "Patron Member", fee: "Rs. 25,000 once" },
       { type: "overseas", name: "Overseas Member", fee: "$100 / year" }
@@ -50,7 +51,7 @@ router.get("/", requireAdmin, async (_req, res) => {
     for (const m of approvedMembers) {
       const nameKey = m.fullName.toLowerCase().trim();
       if (!existingMembers.has(nameKey)) {
-        const tier = parsedTiers.find((t: any) => t.type === m.membershipType);
+        const tier = parsedTiers.find((t: any) => canonicalMembershipType(t.type) === canonicalMembershipType(m.membershipType));
         const itemName = tier?.name || `${m.membershipType.charAt(0).toUpperCase() + m.membershipType.slice(1)} Member`;
         const feeString = tier?.fee || "Rs. 0";
         records.push({ id: `synthetic-member-${m.id}`, customerName: m.fullName, itemType: "membership", itemName, amount: parseFeeAmount(feeString), paymentFrequency: determineFrequency(feeString), reference: `membership:${m.id}`, date: m.approvedAt || m.createdAt || new Date() });
