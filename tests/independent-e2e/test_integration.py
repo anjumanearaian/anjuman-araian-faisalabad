@@ -552,7 +552,8 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
         expect(steps).to_contain_text("The file is approved.",timeout=30000)
         assert code not in listed()
         steps.get_by_role("button",name=re.compile("Show for matching")).click()
-        expect(steps.get_by_role("button",name=re.compile("Hide this file"))).to_be_attached(timeout=30000)
+        expect(steps.locator("button",has_text="Hide this file")).to_be_attached(timeout=30000)
+        page.screenshot(path="audit-results/office-steps.png",full_page=True)
     finally:
         ctx.close()
     assert case()["candidateConsent"] is True and code in listed()

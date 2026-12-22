@@ -125,7 +125,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: issue68-independent-e2e-junit
-          path: audit-results/junit.xml
+          path: audit-results/
           if-no-files-found: warn
           retention-days: 7
   legacy-sql-http:
