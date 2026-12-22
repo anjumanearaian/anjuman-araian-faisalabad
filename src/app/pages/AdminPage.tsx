@@ -2242,7 +2242,7 @@ return (
                   {viewingMessage.message}
                 </div>
 
-                <MessageThread key={viewingMessage.id} messageId={viewingMessage.id} senderName={viewingMessage.name} />
+                <MessageThread key={viewingMessage.id} messageId={viewingMessage.id} senderName={viewingMessage.name} senderPhone={viewingMessage.phone} />
 
                 <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 24, flexWrap: "wrap" }}>
                   <button onClick={() => { handleDeleteMessage(viewingMessage.id); setViewingMessage(null); }} style={{ padding: "10px 20px", borderRadius: 8, border: "none", background: "#ef4444", color: "white", cursor: "pointer", fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>

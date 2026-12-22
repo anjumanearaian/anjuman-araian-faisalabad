@@ -24,3 +24,15 @@ assert.match(r("src/app/pages/AdminPage.tsx"), /<MessageThread key=\{viewingMess
 assert.match(r("src/app/routes.ts"), /messages\/conversation\/:id/);
 assert.match(r("vercel.json"), /"\/messages\/conversation\/\(\.\*\)"/);
 console.log("message-replies: ok");
+// WhatsApp channel
+assert.match(routes, /channel: z\.enum\(\["email", "whatsapp"\]\)/);
+assert.match(routes, /"https:\/\/wa\.me\/" \+ number \+ "\?text=" \+ encodeURIComponent/);
+assert.match(routes, /router\.post\("\/:id\/log-sender-reply", requireAdmin/);
+assert.match(mig, /"channel" TEXT NOT NULL DEFAULT 'email' CHECK \("channel" IN \('email', 'whatsapp', 'website'\)\)/);
+{
+  const src = routes.slice(routes.indexOf("export function whatsappNumber"), routes.indexOf("const paragraphs ="));
+  const fn = new Function(src.replace("export function whatsappNumber(raw: unknown): string | null", "return function (raw)").replace(/: string \| null|: unknown/g, ""))();
+  const cases = { "0300-1234567": "923001234567", "+92 300 1234567": "923001234567", "3001234567": "923001234567", "00923001234567": "923001234567", "+44 7700 900123": "447700900123", "12345": null, "": null };
+  for (const [k, v] of Object.entries(cases)) assert.strictEqual(fn(k), v, k);
+}
+console.log("message-replies whatsapp: ok");

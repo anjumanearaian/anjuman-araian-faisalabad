@@ -41,6 +41,7 @@ model MessageReply {
   body          String
   authorAdminId String?
   authorName    String?
+  channel       String   @default("email")
   emailSent     Boolean  @default(false)
   createdAt     DateTime @default(now())
 

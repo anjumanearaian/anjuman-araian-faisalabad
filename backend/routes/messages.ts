@@ -217,10 +217,18 @@ function tokenOk(id: string, email: string, token: unknown) {
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+// Pakistani numbers: 03xx… / 3xx… / +92… / 0092… → 92xxxxxxxxxx. Other international numbers are kept as dialled.
+export function whatsappNumber(raw: unknown): string | null {
+  let d = String(raw ?? "").replace(/\D/g, "");
+  if (d.startsWith("00")) d = d.slice(2);
+  if (/^03\d{9}$/.test(d)) d = "92" + d.slice(1);
+  else if (/^3\d{9}$/.test(d)) d = "92" + d;
+  return /^\d{10,15}$/.test(d) ? d : null;
+}
 const paragraphs = (t: string) => esc(t).split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
-type Reply = { id: string; direction: string; body: string; authorName: string | null; emailSent: boolean; createdAt: Date };
+type Reply = { id: string; direction: string; body: string; authorName: string | null; channel: string; emailSent: boolean; createdAt: Date };
 async function repliesFor(id: string): Promise<Reply[]> {
-  return prisma.$queryRaw<Reply[]>`SELECT id, direction, body, "authorName", "emailSent", "createdAt" FROM "MessageReply" WHERE "messageId" = ${id} ORDER BY "createdAt", id`;
+  return prisma.$queryRaw<Reply[]>`SELECT id, direction, body, "authorName", channel, "emailSent", "createdAt" FROM "MessageReply" WHERE "messageId" = ${id} ORDER BY "createdAt", id`;
 }
 
 router.get("/:id/thread", requireAdmin, async (req: Request, res: Response) => {
@@ -242,24 +250,47 @@ router.post("/:id/reply", requireAdmin, async (req: Request, res: Response) => {
   res.set("Cache-Control", "private, no-store");
   try {
     const id = String(req.params.id);
-    const { body } = z.object({ body: z.string().trim().min(2).max(5000) }).strict().parse(req.body);
+    const { body, channel } = z.object({ body: z.string().trim().min(2).max(5000), channel: z.enum(["email", "whatsapp"]).default("email") }).strict().parse(req.body);
     const message = await prisma.message.findUnique({ where: { id } });
     if (!message) return void res.sendStatus(404);
     const user = (req as any).user || {};
     const admin = user.id ? await prisma.admin.findUnique({ where: { id: user.id }, select: { username: true } }).catch(() => null) : null;
-    const authorName = "Anjuman-e-Araian Faisalabad";
     const link = SITE + "/messages/conversation/" + encodeURIComponent(id) + "?t=" + threadToken(id, message.email);
-    let sent = false;
-    try {
-      sent = Boolean((await sendEmail(message.email, "Reply from Anjuman-e-Araian Faisalabad",
-        emailFrame("Reply to your message", `<p>Dear ${esc(message.name)},</p>${paragraphs(body)}<p style="margin-top:18px"><a href="${esc(link)}" style="background:#1a4d2e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">View the conversation and reply</a></p><p style="color:#6b7280;font-size:13px">Please reply using the button above so your answer is kept with this conversation.</p><hr style="border:none;border-top:1px solid #e5e7eb"><p style="color:#6b7280;font-size:13px"><strong>Your message:</strong><br>${esc(message.message).replace(/\n/g, "<br>")}</p>`)))?.sent);
-    } catch { sent = false; }
-    const [row] = await prisma.$queryRaw<Reply[]>`INSERT INTO "MessageReply" ("messageId", direction, body, "authorAdminId", "authorName", "emailSent") VALUES (${id}, 'admin', ${body}, ${user.id || null}, ${admin?.username || authorName}, ${sent}) RETURNING id, direction, body, "authorName", "emailSent", "createdAt"`;
+    let sent = false, whatsappUrl: string | null = null;
+    if (channel === "whatsapp") {
+      const number = whatsappNumber(message.phone);
+      if (!number) return void res.status(400).json({ error: "This sender has no valid mobile number for WhatsApp." });
+      const text = `Assalam-o-Alaikum ${message.name},\n\n${body}\n\n— Anjuman-e-Araian Faisalabad\n\nView or reply to this conversation: ${link}`;
+      whatsappUrl = "https://wa.me/" + number + "?text=" + encodeURIComponent(text);
+    } else {
+      try {
+        sent = Boolean((await sendEmail(message.email, "Reply from Anjuman-e-Araian Faisalabad",
+          emailFrame("Reply to your message", `<p>Dear ${esc(message.name)},</p>${paragraphs(body)}<p style="margin-top:18px"><a href="${esc(link)}" style="background:#1a4d2e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">View the conversation and reply</a></p><p style="color:#6b7280;font-size:13px">Please reply using the button above so your answer is kept with this conversation.</p><hr style="border:none;border-top:1px solid #e5e7eb"><p style="color:#6b7280;font-size:13px"><strong>Your message:</strong><br>${esc(message.message).replace(/\n/g, "<br>")}</p>`)))?.sent);
+      } catch { sent = false; }
+    }
+    const [row] = await prisma.$queryRaw<Reply[]>`INSERT INTO "MessageReply" ("messageId", direction, body, "authorAdminId", "authorName", channel, "emailSent") VALUES (${id}, 'admin', ${body}, ${user.id || null}, ${admin?.username || "Anjuman-e-Araian Faisalabad"}, ${channel}, ${sent}) RETURNING id, direction, body, "authorName", channel, "emailSent", "createdAt"`;
     if (message.status === "unread") await prisma.message.update({ where: { id }, data: { status: "read" } });
-    res.status(201).json({ reply: row, emailSent: sent });
+    res.status(201).json({ reply: row, emailSent: sent, whatsappUrl });
   } catch (error) {
     if (error instanceof z.ZodError) return void res.status(400).json({ error: "Write a reply (2–5000 characters)." });
     console.error("reply", error); res.status(500).json({ error: "Could not save the reply." });
+  }
+});
+
+// The sender answered on WhatsApp or by phone — the admin logs it so the record stays complete.
+router.post("/:id/log-sender-reply", requireAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const id = String(req.params.id);
+    const { body } = z.object({ body: z.string().trim().min(2).max(5000) }).strict().parse(req.body);
+    const message = await prisma.message.findUnique({ where: { id }, select: { id: true, name: true } });
+    if (!message) return void res.sendStatus(404);
+    const user = (req as any).user || {};
+    const [row] = await prisma.$queryRaw<Reply[]>`INSERT INTO "MessageReply" ("messageId", direction, body, "authorAdminId", "authorName", channel) VALUES (${id}, 'sender', ${body}, ${user.id || null}, ${message.name}, 'whatsapp') RETURNING id, direction, body, "authorName", channel, "emailSent", "createdAt"`;
+    res.status(201).json({ reply: row });
+  } catch (error) {
+    if (error instanceof z.ZodError) return void res.status(400).json({ error: "Paste their reply (2–5000 characters)." });
+    res.status(500).json({ error: "Could not save it." });
   }
 });
 
@@ -287,7 +318,7 @@ router.post("/public/conversation/:id", async (req: Request, res: Response) => {
     // Simple flood guard: at most 10 sender answers per conversation per day.
     const [recent] = await prisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "MessageReply" WHERE "messageId" = ${id} AND direction = 'sender' AND "createdAt" > now() - interval '1 day'`;
     if ((recent?.n || 0) >= 10) return void res.status(429).json({ error: "Too many replies today. Please try again tomorrow." });
-    await prisma.$executeRaw`INSERT INTO "MessageReply" ("messageId", direction, body, "authorName") VALUES (${id}, 'sender', ${body}, ${message.name})`;
+    await prisma.$executeRaw`INSERT INTO "MessageReply" ("messageId", direction, body, "authorName", channel) VALUES (${id}, 'sender', ${body}, ${message.name}, 'website')`;
     await prisma.message.update({ where: { id }, data: { status: "unread" } });
     sendEmail(MASTER_EMAIL, "New reply in a message conversation · " + message.name,
       emailFrame("New reply from " + esc(message.name), paragraphs(body) + "<p>Open Admin → Messages to continue the conversation.</p>")).catch(() => {});
