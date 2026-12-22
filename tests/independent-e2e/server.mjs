@@ -56,6 +56,8 @@ mail.sendEmail = async (to, subject, html) => {
     assert.ok(code, "OTP template did not contain a six-digit code");
     fs.writeFileSync(inbox, JSON.stringify({ to, code }), { mode: 0o600 });
   }
+  // Subjects of fixture messages only, so a test can prove the office was told before the response.
+  if (subject.startsWith("New website message")) fs.appendFileSync(resolve(process.env.RUNNER_TEMP, "aea-test-office-mail.txt"), to + "|" + subject + "\n");
   return { sent: true, status: "smtp_accepted", messageId: "synthetic-mail" };
 };
 

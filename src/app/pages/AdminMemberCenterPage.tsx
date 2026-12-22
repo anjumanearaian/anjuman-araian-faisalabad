@@ -645,7 +645,7 @@ function MemberWhatsAppDialog({ member, onClose }: { member: Member; onClose: ()
   if (review === undefined) return null;
   const input = { fullName: member.fullName, memberNo: member.memberNo, status: member.status, paymentStatus: member.paymentStatus, membershipBasis: member.membershipBasis, category: membershipTypeLabel(member.membershipType), feePkr: review?.fee, receiptNo: member.membershipBasis === "historical" ? null : review?.matching?.receiptNo };
   const templates = [{ label: "Membership status", text: memberStatusMessage(input) }, ...(feeIsDue(input) ? [{ label: "Fee notice", text: memberFeeMessage(input) }] : [])];
-  return <WhatsAppSendDialog name={member.fullName} phone={member.whatsapp || member.phone} templates={templates} onClose={onClose}>
+  return <WhatsAppSendDialog name={member.fullName} phone={member.whatsapp || member.phone} email={member.email} templates={templates} onClose={onClose}>
     <ProtectedSummaryActions endpoint={"/members/" + encodeURIComponent(member.id) + "/share-summary"} />
     <p style={{ fontSize: 13, color: "#4b5563", margin: 0, lineHeight: 1.6 }}>WhatsApp does not let a website attach a file. Download the PDF, then attach it in the chat.</p>
   </WhatsAppSendDialog>;

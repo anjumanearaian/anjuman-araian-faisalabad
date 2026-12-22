@@ -9,7 +9,7 @@ const input: CSSProperties = { display: "block", width: "100%", boxSizing: "bord
 
 export type WhatsAppTemplate = { label: string; text: string };
 
-export function WhatsAppSendDialog({ name, phone, templates, children, onClose }: { name: string; phone?: string | null; templates: WhatsAppTemplate[]; children?: ReactNode; onClose: () => void }) {
+export function WhatsAppSendDialog({ name, phone, email, templates, children, onClose }: { name: string; phone?: string | null; email?: string | null; templates: WhatsAppTemplate[]; children?: ReactNode; onClose: () => void }) {
   const [number, setNumber] = useState(String(phone || ""));
   const [text, setText] = useState(templates[0]?.text || "");
   const [note, setNote] = useState("");
@@ -20,6 +20,7 @@ export function WhatsAppSendDialog({ name, phone, templates, children, onClose }
   }, [onClose]);
   const to = whatsappNumber(number);
   const mobile = isPhoneDevice();
+  const mail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim()) && !/\.local$/i.test(String(email).trim()) ? String(email).trim() : "";
   const opened = () => setNote("WhatsApp is opening with the message ready. Press Send there.");
   const copy = async () => { try { await navigator.clipboard.writeText(text); setNote("Message copied. Paste it in WhatsApp."); } catch { setNote("Could not copy. Select the message and copy it yourself."); } };
   return <div role="dialog" aria-modal="true" aria-label={"WhatsApp message to " + name} style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(0,0,0,.5)", display: "grid", placeItems: "center", padding: 16 }}>
@@ -40,6 +41,7 @@ export function WhatsAppSendDialog({ name, phone, templates, children, onClose }
           ? <a href={whatsappUniversalUrl(to, text)} target="_blank" rel="noopener noreferrer" onClick={opened} style={{ ...button, background: "#15803d", color: "white" }}>Open WhatsApp</a>
           : <><a href={whatsappAppUrl(to, text)} onClick={opened} style={{ ...button, background: "#15803d", color: "white" }}>Open WhatsApp app</a>
             <a href={whatsappWebUrl(to, text)} target="_blank" rel="noopener noreferrer" onClick={opened} style={{ ...button, background: "white", color: "#15803d", border: "1px solid #15803d" }}>Open WhatsApp Web</a></> : null}
+        {mail && text.trim() && <a href={"mailto:" + encodeURIComponent(mail) + "?subject=" + encodeURIComponent("Anjuman-e-Araian Faisalabad") + "&body=" + encodeURIComponent(text)} onClick={() => setNote("Your email program is opening with the message ready. Press Send there.")} style={{ ...button, background: "#1d4ed8", color: "white" }}>Send by email</a>}
         <button type="button" onClick={() => void copy()} disabled={!text.trim()} style={{ ...button, background: "#f1f5f2", color: GREEN }}>Copy message</button>
       </div>
       <p role="status" style={{ fontSize: 13, color: "#4b5563", lineHeight: 1.6, margin: "10px 0 0" }}>{note || (mobile ? "The message is sent only after you press Send in WhatsApp." : "The message is sent only after you press Send in WhatsApp. If the app does not open, use WhatsApp Web.")}</p>

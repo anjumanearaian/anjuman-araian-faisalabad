@@ -427,3 +427,12 @@ def test_restore_dialog_requires_written_reason(browser,api,tokens):
         assert sql(f"SELECT reason FROM \"MemberAuditLog\" WHERE \"memberId\"='{member_id}' AND action='status_approved'")=="Synthetic written restore reason"
     finally:
         ctx.close()
+
+def test_new_message_is_saved_and_office_is_emailed(api):
+    response_ok(request(api,"POST","/api/messages",data={"type":"contact","name":"Synthetic <b>Sender</b>","email":"sender@example.invalid","phone":"03000000010","message":"Synthetic message body"}))
+    log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
+    assert log.count("office@example.invalid|New website message · Synthetic <b>Sender</b>")==1
+    assert sql("SELECT status FROM \"Message\" WHERE email='sender@example.invalid'")=="unread"
+
+def test_public_services_directory_loads(api):
+    assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]

@@ -179,6 +179,13 @@ router.post("/", async (req: Request, res: Response)=>{
     });
 
 
+    // Tell the office. The hosting stops work once the response is sent, so the email is awaited; a mail
+    // problem never loses the saved message.
+    const number = whatsappNumber(newMessage.phone);
+    await sendEmail(MASTER_EMAIL, "New website message · " + String(newMessage.name).replace(/\s+/g, " ").slice(0, 80),
+      emailFrame("New message from " + esc(newMessage.name), `<p>Type: ${esc(newMessage.type)}<br>Email: ${esc(newMessage.email)}<br>Phone: ${esc(newMessage.phone || "Not given")}</p>${paragraphs(String(newMessage.message))}<p>Open Admin → Messages to reply by email${number ? " or WhatsApp" : ""}.</p>`))
+      .catch((error) => console.error("[MESSAGE_OFFICE_EMAIL_FAILED]", error?.code || "MAIL_FAILED"));
+
     res.status(201).json(newMessage);
 
 
@@ -320,7 +327,7 @@ router.post("/public/conversation/:id", async (req: Request, res: Response) => {
     if ((recent?.n || 0) >= 10) return void res.status(429).json({ error: "Too many replies today. Please try again tomorrow." });
     await prisma.$executeRaw`INSERT INTO "MessageReply" ("messageId", direction, body, "authorName", channel) VALUES (${id}, 'sender', ${body}, ${message.name}, 'website')`;
     await prisma.message.update({ where: { id }, data: { status: "unread" } });
-    sendEmail(MASTER_EMAIL, "New reply in a message conversation · " + message.name,
+    await sendEmail(MASTER_EMAIL, "New reply in a message conversation · " + message.name,
       emailFrame("New reply from " + esc(message.name), paragraphs(body) + "<p>Open Admin → Messages to continue the conversation.</p>")).catch(() => {});
     res.status(201).json({ saved: true });
   } catch (error) {
