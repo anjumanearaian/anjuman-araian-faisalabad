@@ -249,3 +249,53 @@ def test_registration_upload_finance(api,tokens):
     response_ok(request(api,"PATCH","/api/members/"+member["id"]+"/status",tokens["admin"],{"status":"approved"}))
     me=response_ok(request(api,"GET","/api/members/me",token))
     assert me["id"]==member["id"] and me["status"]=="approved"
+
+
+@pytest.mark.parametrize("path",[r for r in ROUTES if r.startswith("/admin")])
+def test_authenticated_admin_route(browser,tokens,path):
+    context,page=new_page(browser,1366,tokens["super_admin"],"super_admin")
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    try:
+        open_route(page,path)
+        expect(page.locator("body")).not_to_contain_text("Admin authorization required")
+        assert not errors, f"{path}: authenticated browser exception: {errors}"
+    finally:
+        context.close()
+
+def test_historical_api_no_finance_and_status_idempotency(api,tokens):
+    before=financial_snapshot()
+    code="QA-HIST-API-002"
+    p=historical_payload(code)
+    p.update(cnic="00000-0000003-1",phone="03000000003")
+    created=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    member_id=created["id"]
+    assert created["membershipBasis"]=="historical" and created["status"]=="approved"
+    assert request(api,"POST","/api/members/historical",tokens["super_admin"],p).status==409
+    reviewed=response_ok(request(api,"POST","/api/members/"+member_id+"/historical-review",tokens["super_admin"],{
+       "sourceType":"original_register","sourceReference":"Synthetic original register 2","reason":"Synthetic duplicate review only","decision":"approve"}))
+    assert reviewed["changed"] is False
+    assert financial_snapshot()==before
+    assert request(api,"PATCH","/api/members/"+member_id+"/status",tokens["super_admin"],{"status":"approved"}).status==200, "Idempotent historical approval must not require payment"
+    assert financial_snapshot()==before
+
+def test_missing_real_email_blocks_public_card(api,tokens):
+    p=historical_payload("QA-HIST-EMAIL-003")
+    p.update(email="",cnic="00000-0000004-1",phone="03000000004")
+    created=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    front=upload(api,tokens["super_admin"],"member-cnicFrontUrl")
+    back=upload(api,tokens["super_admin"],"member-cnicBackUrl")
+    response_ok(request(api,"PATCH","/api/members/"+created["id"],tokens["super_admin"],
+        {"cnicFrontUrl":front,"cnicBackUrl":back,"showOnWeb":True,"visibility":"public"}))
+    assert api.get(BASE+"/members/verify/QA-HIST-EMAIL-003").status==404, "Synthetic placeholder email must not satisfy real-email completeness"
+
+def test_approved_archived_member_not_assignable(api,tokens):
+    p=historical_payload("QA-HIST-ARCHIVE-004")
+    p.update(cnic="00000-0000005-1",phone="03000000005")
+    member=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    unit=response_ok(request(api,"POST","/api/governance/units",tokens["admin"],{"name":"Synthetic archive-test unit","type":"committee"}))
+    title="Synthetic archive-test role"
+    response_ok(request(api,"POST","/api/governance/roles",tokens["super_admin"],{"designation":title,"displayOrder":2}))
+    response_ok(request(api,"DELETE","/api/members/"+member["id"],tokens["super_admin"],{"reason":"Synthetic archive regression only"}))
+    result=request(api,"POST","/api/governance/assignments",tokens["admin"],{"memberId":member["id"],"organizationId":unit["id"],"role":title})
+    assert result.status in (400,409), "An archived member cannot receive an active role"
