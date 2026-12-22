@@ -61,7 +61,11 @@ function applySeo(pathname: string) {
   if (publicPage) canonical.href = canonicalUrl;
   else canonical.remove();
 
-  for (const selector of ['meta[property="og:image"]', 'meta[property="og:image:width"]', 'meta[property="og:image:height"]', 'meta[property="og:image:secure_url"]', 'meta[property="og:image:alt"]', 'meta[name="twitter:image"]']) document.head.querySelector(selector)?.remove();
+  // Link-preview thumbnail: always the Anjuman share image (rishta pages use the rishta image).
+  const shareImage = SITE_ORIGIN + (pathname.startsWith("/rishta") || pathname.startsWith("/matrimonial") ? "/og/rishta-share.png" : "/og/anjuman-share.png");
+  setMeta('meta[property="og:image"]', "property", "og:image", shareImage);
+  setMeta('meta[property="og:image:secure_url"]', "property", "og:image:secure_url", shareImage);
+  setMeta('meta[name="twitter:image"]', "name", "twitter:image", shareImage);
   document.getElementById("araian-route-jsonld")?.remove();
   if (pathname === "/") {
     const script = document.createElement("script");

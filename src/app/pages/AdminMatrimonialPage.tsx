@@ -1,3 +1,4 @@
+import { MatrimonialAlertRecipients } from "../components/admin/MatrimonialAlertRecipients";
 import { MatrimonialSharePanel } from "../components/admin/MatrimonialSharePanel";
 import { MatrimonialConcernsPanel } from "../components/admin/MatrimonialConcernsPanel";
 import {CaseReport} from "./CaseReport";
@@ -59,7 +60,7 @@ export function AdminMatrimonialPage(){
       <div style={{marginBottom:16}}><small style={{color:"#65756a"}}>Administration / Matrimonial / {tab==="overview"?"Overview":tab==="profiles"?"Candidate registry":tab==="requests"?"Interests & consent":"Case reports"}</small><h2 style={{margin:"5px 0",color:GREEN,fontSize:24}}>{tab==="overview"?"Overview":tab==="profiles"?"Candidate registry":tab==="requests"?"Interests & consent":"Case reports & closure"}</h2></div>
       {tab==="overview"&&<><div className="mat-stats" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:14,marginBottom:18}}><Stat t="Pending review" v={loading||error?null:counts.pending} onOpen={()=>openRegistry("pending")}/><Stat t="Approved candidates" v={loading||error?null:counts.approved} onOpen={()=>openRegistry("approved")}/><Stat t="Loaded candidate records" v={loading||error?null:counts.all} onOpen={()=>openRegistry("all")}/><Stat t="Interest & consent requests" v={loading||requestsError?null:requests.length} onOpen={()=>setTab("requests")}/></div><section style={card}><p style={{color:"#65756a",fontSize:13}}>Candidate counts refer to the loaded registry (up to 100 records), not the entire database. Identity and consent verification are reviewed in the individual file.</p><button type="button" style={{...tabBtn(false),minHeight:44}} onClick={()=>setTab("reports")}>Open case reports & closure</button></section></>}
       {tab==="reports"&&<CaseReport/>}
-      {tab==="share"&&<MatrimonialSharePanel/>}
+      {tab==="share"&&<><MatrimonialAlertRecipients/><MatrimonialSharePanel/></>}
       {tab==="concerns"&&<MatrimonialConcernsPanel/>}
 
       {tab==="overview"||tab==="reports"||tab==="share"||tab==="concerns"?null:loading?<div style={{padding:50,textAlign:"center",color:"#777"}}>Loading confidential matrimonial records...</div>:tab==="profiles"?<section style={card}>
