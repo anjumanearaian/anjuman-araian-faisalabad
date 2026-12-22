@@ -26,14 +26,14 @@ assert.ok(validFee(0)&&validFee(15000));
 for(const v of [-1,1.5,"0",NaN,1e10])assert.ok(!validFee(v));
 assert.ok(!validAmount(0),"payments themselves must still be positive");
 // Per-case revisions: up or down, never below money received, never during a pending receipt.
-assert.equal(caseFeeChangeError(0,15000,0,false,"super_admin",15000,0),null,"Super Admin may make an unpaid case free");
+assert.match(caseFeeChangeError(0,15000,0,false,"super_admin",15000,0),/two-person fee waiver/,"making a case free needs Super Admin + Finance (owner decision 2026-12-22)");
 assert.equal(caseFeeChangeError(20000,15000,3000,false,"super_admin",15000,0),null,"Super Admin may raise a fee");
 assert.equal(caseFeeChangeError(5000,0,0,false,"super_admin",0,0),null,"a free case can be given a fee later");
 assert.match(caseFeeChangeError(2000,15000,3000,false,"super_admin",15000,0),/already received/);
 assert.match(caseFeeChangeError(0,15000,3000,false,"super_admin",15000,0),/already received/);
 assert.match(caseFeeChangeError(10000,15000,0,true,"super_admin",15000,0),/pending receipts/);
 assert.match(caseFeeChangeError(15000,15000,0,false,"super_admin",15000,0),/unchanged/);
-assert.match(caseFeeChangeError(0,15000,0,false,"admin",15000,20000),/Only the Super Admin can make a case free/);
+assert.match(caseFeeChangeError(0,15000,0,false,"admin",15000,20000),/two-person fee waiver/);
 assert.match(caseFeeChangeError(16000,15000,0,false,"admin",15000,20000),/Only the Super Admin can raise/);
 assert.equal(caseFeeChangeError(12000,15000,0,false,"admin",15000,5000),null,"delegated discount within limit");
 assert.match(caseFeeChangeError(8000,15000,0,false,"admin",15000,5000),/delegated discount/);
