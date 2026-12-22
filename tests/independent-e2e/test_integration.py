@@ -8,6 +8,8 @@ import json
 import os
 import re
 import subprocess
+import time
+import shutil
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,6 +22,14 @@ assert os.environ.get("GITHUB_ACTIONS") == "true"
 assert os.environ.get("AEA_INDEPENDENT_AUDIT") == "1"
 assert os.environ.get("DATABASE_URL") == DB
 PASSWORD = "Synthetic-AEA-Only-2026!"
+_last_api = 0.0
+
+def pace():
+    # Respect the real API's 100 requests/minute loopback limiter; never spoof an IP.
+    global _last_api
+    time.sleep(max(0.0, 0.72 - (time.monotonic() - _last_api)))
+    _last_api = time.monotonic()
+
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=")
 ROUTES = sorted({"/"} | {"/" + p for p in re.findall(r'\bpath:\s*"([^"]+)"', Path("src/app/routes.ts").read_text()) if p != "*" and ":" not in p})
 ROUTE_PATTERNS = [re.compile("^/" + re.sub(r"/?:\w+\?", r"(?:/[^/]+)?", re.sub(r":\w+(?![\w?])", "[^/]+", p)) + "/?$") for p in re.findall(r'\bpath:\s*"([^"]+)"', Path("src/app/routes.ts").read_text()) if p != "*"]
@@ -41,6 +51,7 @@ def headers(token):
 
 def request(api, method, path, token=None, data=None):
     assert path.startswith("/api/"), "Only loopback API paths are permitted"
+    pace()
     return api.fetch(BASE + path, method=method, headers=headers(token) if token else {}, data=data, max_redirects=0)
 
 @pytest.fixture(scope="session")
@@ -50,7 +61,9 @@ def pw():
 
 @pytest.fixture(scope="session")
 def browser(pw):
-    b = pw.chromium.launch()
+    executable = os.environ.get("BROWSER_PATH") or shutil.which("google-chrome") or shutil.which("chromium")
+    assert executable, "A supported local Chromium executable is required"
+    b = pw.chromium.launch(executable_path=executable)
     yield b
     b.close()
 
@@ -71,7 +84,14 @@ def tokens(api):
 
 def new_page(browser, width, token=None, role=None):
     context = browser.new_context(viewport={"width":width,"height":900}, service_workers="block", reduced_motion="reduce")
-    context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == "127.0.0.1:43168" else route.abort())
+    def local_only(route):
+        url=urlsplit(route.request.url)
+        if url.netloc != "127.0.0.1:43168":
+            return route.abort()
+        if url.path.startswith("/api/"):
+            pace()
+        return route.continue_()
+    context.route("**/*", local_only)
     if token:
         context.add_init_script("sessionStorage.setItem('araian_admin_token',"+json.dumps(token)+");sessionStorage.setItem('araian_admin_role',"+json.dumps(role)+");")
     return context, context.new_page()
@@ -135,6 +155,7 @@ def test_api_permissions(api,tokens):
     assert request(api,"GET","/api/governance/public/meetings/not-real/document.pdf").status==404
 
 def upload(api,token,category):
+    pace()
     response=api.post(BASE+"/api/upload",headers=headers(token),multipart={"category":category,"file":{"name":"synthetic.png","mimeType":"image/png","buffer":PNG}})
     url=response_ok(response)["url"]
     assert url.startswith("/api/files/"),"Fixture must use local database storage"
