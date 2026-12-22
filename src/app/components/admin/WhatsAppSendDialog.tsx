@@ -22,6 +22,7 @@ export function WhatsAppSendDialog({ name, phone, email, templates, children, on
   const mobile = isPhoneDevice();
   const mail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || "").trim()) && !/\.local$/i.test(String(email).trim()) ? String(email).trim() : "";
   const opened = () => setNote("WhatsApp is opening with the message ready. Press Send there.");
+  const copyNumber = async () => { try { await navigator.clipboard.writeText("+" + to); setNote("Number copied. In WhatsApp press New chat and paste it there."); } catch { setNote("Could not copy. Select the number and copy it yourself."); } };
   const copy = async () => { try { await navigator.clipboard.writeText(text); setNote("Message copied. Paste it in WhatsApp."); } catch { setNote("Could not copy. Select the message and copy it yourself."); } };
   return <div role="dialog" aria-modal="true" aria-label={"WhatsApp message to " + name} style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(0,0,0,.5)", display: "grid", placeItems: "center", padding: 16 }}>
     <div style={{ background: "white", borderRadius: 14, width: "min(620px,100%)", maxHeight: "92vh", overflow: "auto", padding: 20, boxSizing: "border-box" }}>
@@ -42,9 +43,14 @@ export function WhatsAppSendDialog({ name, phone, email, templates, children, on
           : <><a href={whatsappAppUrl(to, text)} onClick={opened} style={{ ...button, background: "#15803d", color: "white" }}>Open WhatsApp app</a>
             <a href={whatsappWebUrl(to, text)} target="_blank" rel="noopener noreferrer" onClick={opened} style={{ ...button, background: "white", color: "#15803d", border: "1px solid #15803d" }}>Open WhatsApp Web</a></> : null}
         {mail && text.trim() && <a href={"mailto:" + encodeURIComponent(mail) + "?subject=" + encodeURIComponent("Anjuman-e-Araian Faisalabad") + "&body=" + encodeURIComponent(text)} onClick={() => setNote("Your email program is opening with the message ready. Press Send there.")} style={{ ...button, background: "#1d4ed8", color: "white" }}>Send by email</a>}
+        {to && <button type="button" onClick={() => void copyNumber()} style={{ ...button, background: "#f1f5f2", color: GREEN }}>Copy number</button>}
         <button type="button" onClick={() => void copy()} disabled={!text.trim()} style={{ ...button, background: "#f1f5f2", color: GREEN }}>Copy message</button>
       </div>
-      <p role="status" style={{ fontSize: 13, color: "#4b5563", lineHeight: 1.6, margin: "10px 0 0" }}>{note || (mobile ? "The message is sent only after you press Send in WhatsApp." : "The message is sent only after you press Send in WhatsApp. If the app does not open, use WhatsApp Web.")}</p>
+      <p role="status" style={{ fontSize: 13, color: "#4b5563", lineHeight: 1.6, margin: "10px 0 0" }}>{note || "The message is sent only after you press Send in WhatsApp."}</p>
+      {!mobile && <div style={{ fontSize: 14, color: "#4b5563", lineHeight: 1.6, marginTop: 8 }}>
+        <div>If WhatsApp opens but shows another chat: press Copy number, start a New chat and paste it, then come back for Copy message.</div>
+        <div dir="rtl" lang="ur" style={{ lineHeight: 2 }}>اگر واٹس ایپ کھلے مگر کوئی اور چیٹ نظر آئے: نمبر کاپی کریں، واٹس ایپ میں نئی چیٹ کھول کر وہاں پیسٹ کریں، پھر پیغام کاپی کر کے بھیج دیں۔</div>
+      </div>}
     </div>
   </div>;
 }

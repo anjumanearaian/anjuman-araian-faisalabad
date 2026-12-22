@@ -396,6 +396,7 @@ def test_member_whatsapp_opens_direct_chat(browser,api,tokens):
         assert app.startswith("whatsapp://send?phone=923000000008&text=")
         assert web.startswith("https://web.whatsapp.com/send?phone=923000000008&text=")
         expect(dialog.get_by_role("button",name="Fee notice")).to_have_count(0)
+        expect(dialog.get_by_role("button",name="Copy number")).to_be_visible()
         dialog.get_by_label("WhatsApp number").fill("0300")
         expect(dialog.get_by_role("link",name="Open WhatsApp app")).to_have_count(0)
     finally:
