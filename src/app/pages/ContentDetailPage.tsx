@@ -210,7 +210,7 @@ export function ContentDetailPage() {
           {event?.time && <span style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "#f5f5f4", color: "#5f5f5a", borderRadius: 999, padding: "5px 10px", fontSize: 12, fontWeight: 800 }}><Clock3 size={12} /> {event.time}</span>}
         </div>
 
-        <h1 style={{ fontFamily: "'Playfair Display', serif", color: GREEN, fontSize: "clamp(2rem,5vw,3.45rem)", lineHeight: 1.12, margin: "0 0 18px" }}>{item.title}</h1>
+        <h1 dir="auto" style={{ fontFamily: "'Playfair Display', serif", color: GREEN, fontSize: "clamp(2rem,5vw,3.45rem)", lineHeight: 1.12, margin: "0 0 18px" }}>{item.title}</h1>
         {event?.location && <p style={{ color: "#687069", display: "flex", alignItems: "flex-start", gap: 7, lineHeight: 1.5, margin: "0 0 24px" }}><MapPin size={17} color={GOLD} style={{ flexShrink: 0, marginTop: 3 }} /> {event.location}</p>}
 
         {images[0] && (

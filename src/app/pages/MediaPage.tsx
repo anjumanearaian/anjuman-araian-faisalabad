@@ -138,9 +138,9 @@ export function MediaPage() {
               setSearchParams(next, { replace: true });
             }} aria-label="Close album" style={{ position: "sticky", float: "right", top: 14, right: 14, margin: 14, zIndex: 2, width: 36, height: 36, borderRadius: "50%", border: "none", background: GREEN, color: "white", display: "grid", placeItems: "center", cursor: "pointer" }}><X size={20}/></button>
             <div style={{ padding: "28px 28px 10px" }}>
-              <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 26 }}>{selected.title}</h2>
+              <h2 dir="auto" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 26 }}>{selected.title}</h2>
               <p style={{ color: "#9ca3af", fontSize: 12, margin: "5px 0 0" }}>{new Date(selected.date).toLocaleDateString()} · {selected.photos.length} photos{selected.videos.length ? ` · ${selected.videos.length} video` : ""}</p>
-              {selected.caption && <p style={{ color: "#616b65", fontSize: 13, lineHeight: 1.6, maxWidth: 820 }}>{selected.caption}</p>}
+              {selected.caption && <p dir="auto" style={{ color: "#616b65", fontSize: 13, lineHeight: 1.6, maxWidth: 820 }}>{selected.caption}</p>}
             </div>
 
             {selected.photos.length > 0 && (

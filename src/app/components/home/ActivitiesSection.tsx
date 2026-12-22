@@ -31,7 +31,7 @@ export default function ActivitiesSection() {
           <div className="home-news-media">
             {item.images?.[0] ? <ResponsiveImage src={item.images[0]} alt={`${item.title} featured image`} widthHint={640} sizes="(max-width:820px) 100vw, 50vw" /> : <div className="home-news-fallback"><Newspaper size={28} /><span>Anjuman-e-Araian Faisalabad</span></div>}
           </div>
-          <div className="home-news-copy"><span className="home-meta"><CalendarDays size={14} /> {new Date(`${item.date}T00:00:00`).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })} · {item.category}</span><h3>{item.title}</h3><p>{excerpt}</p><Link to={contentDetailPath(item)}>Read full post <ArrowUpRight size={15} /></Link></div>
+          <div className="home-news-copy"><span className="home-meta"><CalendarDays size={14} /> {new Date(`${item.date}T00:00:00`).toLocaleDateString("en-PK", { day: "numeric", month: "short", year: "numeric" })} · {item.category}</span><h3 dir="auto">{item.title}</h3><p dir="auto">{excerpt}</p><Link to={contentDetailPath(item)}>Read full post <ArrowUpRight size={15} /></Link></div>
         </article>;
       })}</div> : <div className="home-empty">Official announcements, activities, news and events will appear here after publication.</div>}
     </div>
