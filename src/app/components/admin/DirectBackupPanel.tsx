@@ -16,7 +16,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const mb = (n: number) => (n / 1048576).toFixed(1) + " MB";
 
 async function call(path: string, body?: unknown, binary = false, attempt = 0): Promise<any> {
-  const res = await fetch("/api/direct-backup" + path, {
+  // Nested API paths must use the site's /api/__proxy__ convention on Vercel (e.g. /api/__proxy__direct-backup__start).
+  const res = await fetch(path ? "/api/__proxy__direct-backup__" + path.replace(/^\//, "") : "/api/direct-backup", {
     method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin",
     headers: { Authorization: "Bearer " + token(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
