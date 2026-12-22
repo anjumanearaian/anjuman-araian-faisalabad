@@ -43,6 +43,7 @@ const navLinks = [
     children: [
       { label: "Matrimonial", to: "/matrimonial" },
       { label: "Business Community", to: "/business" },
+      { label: "Services Directory", to: "/services" },
       { label: "Overseas Members", to: "/overseas" },
       { label: "Events & Meetings", to: "/updates?section=events" },
     ],

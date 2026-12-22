@@ -144,6 +144,10 @@
       "destination": "/seo-pages/business.html"
     },
     {
+      "source": "/services",
+      "destination": "/seo-pages/services.html"
+    },
+    {
       "source": "/matrimonial",
       "destination": "/seo-pages/matrimonial.html"
     },

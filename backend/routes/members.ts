@@ -1008,6 +1008,10 @@ router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Re
 
 // GOV-03/09/14: birthday announcement is opt-in only. Stored in the member's own record (customFields).
 // Only the member (or an admin) can switch it; the year and age are never published.
+function plausibleBirthDate(value: string) {
+  const date = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value && date.getUTCFullYear() >= 1900 && date.getTime() < Date.now();
+}
 async function birthdayAccess(req: Request, id: string) {
   const user: any = (req as any).user || {};
   if (["admin", "super_admin", "welfare_manager"].includes(String(user.role))) return true;
@@ -1029,14 +1033,17 @@ router.put("/:id/birthday-announcement", requireMember, async (req: Request, res
   res.set("Cache-Control", "private, no-store");
   try {
     const id = z.string().uuid().parse(req.params.id);
-    const { announce } = z.object({ announce: z.boolean() }).strict().parse(req.body);
+    const { announce, dob } = z.object({ announce: z.boolean(), dob: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(plausibleBirthDate).optional() }).strict().parse(req.body);
     if (!(await birthdayAccess(req, id))) return void res.status(403).json({ error: "Access denied" });
     if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived record." });
     const changed = await prisma.$executeRaw`UPDATE "Member" SET "customFields" = COALESCE("customFields", '{}'::jsonb) || jsonb_build_object('announceBirthday', ${announce}::boolean), "updatedAt" = now() WHERE id = ${id}`;
     if (!changed) return void res.sendStatus(404);
-    res.json({ announce });
+    // Fills a blank date only. A recorded date of birth stays an identity field that the office corrects.
+    if (dob) await prisma.$executeRaw`UPDATE "Member" SET dob = ${dob}, "updatedAt" = now() WHERE id = ${id} AND COALESCE(dob, '') = ''`;
+    const [row]: Array<{ hasDob: boolean }> = await prisma.$queryRaw`SELECT (COALESCE(dob,'') <> '') AS "hasDob" FROM "Member" WHERE id = ${id}`;
+    res.json({ announce, hasDob: !!row?.hasDob });
   } catch (e) {
-    if (e instanceof z.ZodError) return void res.status(400).json({ error: "Choose yes or no." });
+    if (e instanceof z.ZodError) return void res.status(400).json({ error: "Enter a valid date of birth and choose yes or no." });
     next(e);
   }
 });

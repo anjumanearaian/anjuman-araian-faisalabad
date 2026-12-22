@@ -17,7 +17,7 @@ const members = fs.readFileSync("backend/routes/members.ts", "utf8");
 const opt = members.split("async function birthdayAccess")[1].split('router.patch("/:id", requireMember')[0];
 assert.ok(opt.includes('user.role === "member") return user.id === id'), "a member can switch only their own opt-in");
 assert.ok(opt.includes("m.authUserId === user.id"), "applicant only for own record");
-assert.ok(opt.includes("z.object({ announce: z.boolean() }).strict()"), "strict boolean input");
+assert.match(opt, /z\.object\(\{ announce: z\.boolean\(\), dob: [^\n]*\.refine\(plausibleBirthDate\)\.optional\(\) \}\)\.strict\(\)/, "strict input: boolean choice and an optional valid date");
 assert.ok(opt.includes("jsonb_build_object('announceBirthday'"), "stored on the member record, merged not replaced");
 
 const popup = fs.readFileSync("src/app/components/AnnouncementPopup.tsx", "utf8");

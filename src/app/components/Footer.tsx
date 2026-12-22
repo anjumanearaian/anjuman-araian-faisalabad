@@ -56,6 +56,7 @@ export default function Footer() {
               <Link to="/members" style={linkStyle}>Member Directory</Link>
               <Link to="/updates" style={linkStyle}>Recent Updates</Link>
               <Link to="/business" style={linkStyle}>Business Community</Link>
+              <Link to="/services" style={linkStyle}>Services Directory</Link>
               <Link to="/media" style={linkStyle}>Gallery</Link>
               <Link to="/contact" style={linkStyle}>Contact Us</Link>
             </div>

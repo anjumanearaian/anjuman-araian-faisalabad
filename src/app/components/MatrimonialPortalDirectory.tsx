@@ -98,6 +98,7 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 24, paddingBottom: 14, borderBottom: "2px solid #f5f5f5", flexWrap: "wrap" }}>
         <div><h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>Matrimonial Directory</h3><p style={{ margin: "4px 0 0", color: "#888", fontSize: 12 }}>Approved members only · privacy-controlled by the administrator</p></div>
+        <Link to="/matrimonial/new" style={{ display: "inline-flex", alignItems: "center", minHeight: 40, background: GREEN, color: "white", border: `1px solid ${GREEN}`, borderRadius: 8, padding: "8px 14px", textDecoration: "none", fontSize: 14, fontWeight: 700 }}>Add or update a rishta profile</Link>
         <Link to="/matrimonial/requests" style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#f0f7f3", color: GREEN, border: "1px solid rgba(26,77,46,.15)", borderRadius: 8, padding: "8px 12px", textDecoration: "none", fontWeight: 700, fontSize: 12 }}><Inbox size={14} /> My Match Requests</Link>
       </div>
 

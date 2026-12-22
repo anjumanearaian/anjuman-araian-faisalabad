@@ -1,0 +1,31 @@
+/* Member portal self-service forms and the services directory. Scoped to .aea-self. */
+.aea-self{color:#1f2937;font-size:1rem;line-height:1.5}
+.aea-self h3,.aea-self h4{margin:0;color:#1a4d2e;font-family:"Playfair Display",Georgia,serif;line-height:1.25}
+.aea-self h3{font-size:1.3rem}
+.aea-self h4{font-size:1.1rem}
+.aea-self__head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.aea-self__section{margin-top:28px}
+.aea-self__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:14px}
+.aea-self__wide{grid-column:1/-1}
+.aea-self label{display:block;color:#1a4d2e;font-weight:700}
+.aea-self input:not([type=checkbox]),.aea-self select,.aea-self textarea{display:block;width:100%;box-sizing:border-box;min-height:46px;margin-top:6px;padding:10px 12px;border:1px solid #bfd0c4;border-radius:8px;background:#fff;color:#1f2937;font:inherit;font-weight:400}
+.aea-self input:focus-visible,.aea-self select:focus-visible,.aea-self textarea:focus-visible,.aea-self button:focus-visible,.aea-self a:focus-visible{outline:3px solid #c8a04a;outline-offset:2px}
+.aea-self__check{display:flex!important;gap:12px;align-items:flex-start;font-weight:400!important;color:#1f2937!important}
+.aea-self__check input{flex:0 0 22px;width:22px;height:22px;margin:2px 0 0}
+.aea-self__actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.aea-self__button{display:inline-flex;align-items:center;justify-content:center;min-height:46px;box-sizing:border-box;padding:10px 20px;border:1px solid #1a4d2e;border-radius:8px;background:#1a4d2e;color:#fff;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.aea-self__button--plain{background:#fff;color:#1a4d2e}
+.aea-self__button--whatsapp{border-color:#157a3c;background:#157a3c}
+.aea-self__button:disabled{opacity:.6;cursor:not-allowed}
+.aea-self__card{padding:18px;border:1px solid #dbe5de;border-radius:12px;background:#fff}
+.aea-self__card p{margin:6px 0 0;overflow-wrap:anywhere}
+.aea-self__list{display:grid;gap:14px;margin-top:16px}
+.aea-self__muted{color:#55635a}
+.aea-self__status{display:inline-block;padding:3px 10px;border-radius:99px;font-weight:700;font-size:.9rem}
+.aea-self__notice{margin:14px 0 0;padding:12px 16px;border-radius:8px;background:#dcfce7;color:#166534}
+.aea-self__notice--error{background:#fee2e2;color:#991b1b}
+.aea-self__directory{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px;margin-top:24px}
+.aea-self__directory .aea-self__card{display:flex;flex-direction:column}
+.aea-self__directory .aea-self__actions{margin-top:auto;padding-top:16px}
+.aea-self__filters{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px}
+@media(max-width:768px){.aea-self__grid,.aea-self__filters{grid-template-columns:minmax(0,1fr)}}
