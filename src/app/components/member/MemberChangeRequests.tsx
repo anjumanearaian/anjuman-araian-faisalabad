@@ -5,11 +5,13 @@ import type { Member } from "../../lib/memberStore";
 import { apiClient } from "../../lib/apiClient";
 import { openDocument } from "../../lib/openDocument";
 import { uploadFile } from "../../lib/upload";
+import { OtherChoice, unresolvedOther } from "../ui/OtherChoice";
 import { changeFieldLabels, fetchMyChanges, isDocumentField, sendChange, withdrawChange, type ChangeField, type OwnChange } from "../../lib/memberChangeStore";
 import "../../../styles/member-self-service.css";
 
 const DOCUMENTS: ChangeField[] = ["photoUrl", "cnicFrontUrl", "cnicBackUrl"];
 const DETAILS: ChangeField[] = ["fullName", "fatherName", "cnic", "dob"];
+const REASONS = { photo: ["New photo", "Present photo is old or unclear"], cnic: ["CNIC expired, new card issued", "Present copy is unclear", "Wrong file was uploaded"] };
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 
 function useChanges() {
@@ -51,8 +53,8 @@ export function ApprovedDocuments({ member, onChanged }: { member: Member; onCha
   const submit = () => {
     if (!editing) return;
     if (!file) return setError("Choose the new file first.");
-    if (reason.trim().length < 5) return setError("Write the reason for the change.");
-    void run(async () => { await sendChange(editing, await uploadFile(file, `member-${editing}`), reason.trim()); setEditing(null); await load(); }, "Request sent. Your present document stays on record until the office approves.");
+    if (unresolvedOther(reason) || reason.trim().length < 5) return setError("Select or write the reason for the change.");
+    void run(async () => { await sendChange(editing, await uploadFile(file, `member-${editing}`), reason.trim()); setEditing(null); await load(); }, "Sent to the office. Your present document stays until they approve the new one.");
   };
   const withdraw = (id: string) => void run(async () => { await withdrawChange(id); await load(); }, "Request withdrawn.");
   const savePatch = (body: object) => apiClient(`/members/${member.id}`, { method: "PATCH", body: JSON.stringify(body) });
@@ -60,7 +62,7 @@ export function ApprovedDocuments({ member, onChanged }: { member: Member; onCha
   const addReceipt = (chosen?: File) => { if (chosen) void run(async () => { await savePatch({ paymentProofUrl: await uploadFile(chosen, "member-paymentProofUrl") }); await onChanged(); }, "Receipt sent to Finance for checking."); };
 
   return <div className="aea-self">
-    <p style={{ margin: "0 0 16px" }}>Your membership is approved, so these documents are locked. To change one, send a request; the office compares both versions and decides.</p>
+    <p style={{ margin: "0 0 16px" }}>Your membership is approved, so these documents are locked. If your CNIC has expired or you have a new photo, upload the new one here. The old one stays until the office checks and approves the new one.</p>
     {message && <p role="status" className="aea-self__notice">{message}</p>}
     {error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}
     <div className="aea-self__grid">
@@ -69,13 +71,13 @@ export function ApprovedDocuments({ member, onChanged }: { member: Member; onCha
         {!url && <p className="aea-self__muted">Not on record yet.</p>}
         {editing === field ? <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
           <div className="aea-self__grid"><label>New file<input type="file" accept={field === "photoUrl" ? "image/jpeg,image/png,image/webp" : ACCEPT} onChange={(e) => setFile(e.target.files?.[0] || null)} /></label>
-            <label>Reason for the change<input value={reason} maxLength={500} placeholder="For example: CNIC renewed" onChange={(e) => setReason(e.target.value)} /></label></div>
+            <div><span style={{ display: "block", color: "#1a4d2e", fontWeight: 700 }}>Reason for the change</span><OtherChoice label="Reason for the change" value={reason} options={field === "photoUrl" ? REASONS.photo : REASONS.cnic} maxLength={300} onChange={setReason} /></div></div>
           <div className="aea-self__actions"><button className="aea-self__button" disabled={busy}>{busy ? "Sending…" : "Send request"}</button><button type="button" className="aea-self__button aea-self__button--plain" disabled={busy} onClick={() => setEditing(null)}>Cancel</button></div>
         </form> : <>
           <RequestState change={change} busy={busy} onWithdraw={withdraw} />
           <div className="aea-self__actions" style={{ marginTop: 12 }}>
             {url && <button type="button" className="aea-self__button aea-self__button--plain" onClick={() => void openDocument(url)}>{change?.status === "pending" ? "View present file" : "View"}</button>}
-            {change?.status !== "pending" && <button type="button" className="aea-self__button aea-self__button--plain" disabled={busy} onClick={() => { setEditing(field); setFile(null); setReason(""); setError(""); setMessage(""); }}>{url ? "Request a change" : "Send for approval"}</button>}
+            {change?.status !== "pending" && <button type="button" className="aea-self__button aea-self__button--plain" disabled={busy} onClick={() => { setEditing(field); setFile(null); setReason(""); setError(""); setMessage(""); }}>{url ? "Upload a new one" : "Upload"}</button>}
           </div>
         </>}
       </section>; })}

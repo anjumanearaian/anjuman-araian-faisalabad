@@ -9,6 +9,7 @@ import { ownMember } from "../lib/ownMember";
 import { FIELD_LABELS, REQUEST_FIELDS, recordIsOpen, validChange, type RequestField } from "../lib/memberChangePolicy";
 
 const router = Router();
+const SITE = (process.env.PUBLIC_SITE_URL || "https://anjumanearaian.org").replace(/\/$/, "");
 const RequestSchema = z.object({
   field: z.enum(REQUEST_FIELDS),
   newValue: z.string().trim().min(1, "Enter the new value.").max(1000),
@@ -49,7 +50,7 @@ router.post("/", requireMember, async (req: Request, res: Response, next: NextFu
       VALUES (${member.id}, ${field}, ${oldValue}, ${newValue}, ${reason})
       ON CONFLICT ("memberId", field) WHERE status = 'pending' DO NOTHING RETURNING id`;
     if (!rows.length) return void res.status(409).json({ error: "A request for this is already waiting. Withdraw it first to send another." });
-    await mail(MASTER_EMAIL, `Member change request: ${FIELD_LABELS[field]}`, `<p><strong>${esc(member.fullName)}</strong> (${esc(member.memberNo)}) asks to change: <strong>${esc(FIELD_LABELS[field])}</strong>.</p><p>Reason: ${esc(reason)}</p><p>Compare the old and new versions in Admin, Members. The record has not changed.</p>`);
+    await mail(MASTER_EMAIL, `Member change request: ${FIELD_LABELS[field]}`, `<p><strong>${esc(member.fullName)}</strong> (${esc(member.memberNo)}) asks to change: <strong>${esc(FIELD_LABELS[field])}</strong>.</p><p>Reason: ${esc(reason)}</p><p><a href="${SITE}/admin/members?request=${rows[0].id}">Open this request and compare old and new</a></p><p>The record has not changed.</p>`);
     res.status(201).json({ id: rows[0].id, status: "pending" });
   } catch (error) { if (!invalid(res, error)) next(error); }
 });
