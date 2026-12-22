@@ -7,11 +7,16 @@ const { canonicalMembershipType, membershipLabel, MEMBERSHIP_CODES } = require("
 const cases = {
   "life": "life", "Life": "life", "Lifetime Member": "life", "lifetime membership": "life",
   "ordinary": "ordinary", "Ordinary Member": "ordinary", "Annual Member": "ordinary", "annual": "ordinary",
-  "Patron": "patron", "patron": "patron", "Overseas": "overseas",
+  "Patron": "patron", "patron": "patron", "Overseas": "overseas", "overseas_life": "overseas_life",
 };
 for (const [input, code] of Object.entries(cases)) assert.equal(canonicalMembershipType(input), code, input);
 for (const bad of ["", "executive", "corporate", "xyz", null, undefined]) assert.equal(canonicalMembershipType(bad), null, String(bad));
-assert.deepEqual([...MEMBERSHIP_CODES].sort(), ["life", "ordinary", "overseas", "patron"]);
+assert.deepEqual([...MEMBERSHIP_CODES].sort(), ["life", "ordinary", "overseas", "overseas_life", "patron"]);
+const { SELECTABLE_MEMBERSHIP_CODES, isOverseasCategory } = require("../backend/dist/lib/membershipCategory.js");
+assert.deepEqual([...SELECTABLE_MEMBERSHIP_CODES].sort(), ["life", "ordinary", "overseas", "overseas_life"], "Patron is no longer offered");
+assert.equal(canonicalMembershipType("Overseas Lifetime Member"), "overseas_life"); assert.equal(canonicalMembershipType("Overseas Annual"), "overseas");
+assert.ok(isOverseasCategory("overseas_life") && isOverseasCategory("overseas") && !isOverseasCategory("life"));
+assert.equal(membershipLabel("overseas_life"), "Overseas Lifetime Member"); assert.equal(membershipLabel("overseas"), "Overseas Annual Member");
 
 for (const v of ["ordinary", "Ordinary Member", "Annual Member"]) assert.equal(membershipLabel(v), "Annual Member");
 assert.equal(membershipLabel("life"), "Lifetime Member");

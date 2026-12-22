@@ -11,7 +11,8 @@ const MEMBERSHIP_LABELS: Record<string, string> = {
   life: "Lifetime Membership",
   lifetime: "Lifetime Membership",
   patron: "Patron Membership",
-  overseas: "Overseas Membership",
+  overseas: "Overseas Annual Membership",
+  overseas_life: "Overseas Lifetime Membership",
 };
 
 function membershipTypeLabel(value?: string | null) {

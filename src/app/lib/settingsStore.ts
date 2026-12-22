@@ -57,8 +57,8 @@ const defaultSettings: SiteSettings = {
   membershipTiers: [
     { id: "t1", type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year", description: "Voting rights, welfare access and member directory" },
     { id: "t2", type: "life", name: "Life Member", fee: "Rs. 3,000 once", description: "Permanent membership with all regular-member benefits" },
-    { id: "t3", type: "patron", name: "Patron Member", fee: "Rs. 25,000 once", description: "All life benefits + advisory seat + VIP access" },
-    { id: "t4", type: "overseas", name: "Overseas Member", fee: "$100 / year", description: "International networking, overseas chapter access, newsletter" }
+    { id: "t5", type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price", description: "Permanent membership for Anjuman members living abroad" },
+    { id: "t4", type: "overseas", name: "Overseas Annual Member", fee: "$100 / year", description: "International networking, overseas chapter access, newsletter" }
   ],
   matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: "Rs. 5,000 once", description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
@@ -76,6 +76,17 @@ function publishSettings(settings: SiteSettings) {
   settingsListeners.forEach((listener) => listener());
   return cachedSettings;
 }
+
+// GOV-03/14: tier "type" is always a canonical code; Patron is no longer offered; an Overseas Lifetime
+// tier is added (price to be set by the admin) when the saved list does not have one yet.
+function normaliseTiers(list: MembershipTier[] | undefined): MembershipTier[] {
+  const tiers = (list || []).map((t) => ({ ...t, type: canonicalMembershipType(t.type) || t.type, name: /^(regular \/ )?annual member$|^ordinary member$/i.test(String(t.name || "")) ? "Annual Member" : t.name }))
+    .filter((t) => t.type !== "patron");
+  if (!tiers.some((t) => t.type === "overseas_life")) tiers.push({ id: "t5", type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price", description: "Permanent membership for Anjuman members living abroad" } as MembershipTier);
+  return tiers;
+}
+/** Tiers shown to applicants: only those with a price set. */
+export const publicTiers = (list: MembershipTier[] | undefined) => (list || []).filter((t) => !/set price/i.test(String(t.fee || "")));
 
 export function subscribeSiteSettings(listener: () => void) {
   settingsListeners.add(listener);
@@ -116,7 +127,7 @@ export async function fetchSiteSettings(options: { throwOnError?: boolean } = {}
           ...defaultSettings, ...data,
           paymentMethods: publicSafePaymentMethods(data.paymentMethods),
           // GOV-03/14: tier "type" is always a canonical category code (legacy saved values: "Annual Member", "Patron").
-          membershipTiers: (data.membershipTiers ?? defaultSettings.membershipTiers)?.map((t: MembershipTier) => ({ ...t, type: canonicalMembershipType(t.type) || t.type, name: /^(regular \/ )?annual member$|^ordinary member$/i.test(String(t.name || "")) ? "Annual Member" : t.name })),
+          membershipTiers: normaliseTiers(data.membershipTiers ?? defaultSettings.membershipTiers),
           matrimonialPackages: data.matrimonialPackages ?? defaultSettings.matrimonialPackages,
         });
       }).finally(() => { settingsRequest = undefined; });

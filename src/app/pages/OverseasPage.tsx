@@ -20,7 +20,7 @@ export function OverseasPage() {
     ]).then(([chaps, membersRes]) => {
       if (isMounted) {
         setChapters(chaps);
-        const overseas = membersRes.data.filter((m: Member) => m.status === "approved" && m.membershipType === "overseas");
+        const overseas = membersRes.data.filter((m: Member) => m.status === "approved" && (m.membershipType === "overseas" || m.membershipType === "overseas_life"));
         setOverseasMembers(overseas);
         setLoading(false);
       }

@@ -19,8 +19,8 @@ router.get("/", requireAdmin, async (_req, res) => {
     const defaultMembershipTiers = [
       { type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year" },
       { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
-      { type: "patron", name: "Patron Member", fee: "Rs. 25,000 once" },
-      { type: "overseas", name: "Overseas Member", fee: "$100 / year" }
+      { type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price" },
+      { type: "overseas", name: "Overseas Annual Member", fee: "$100 / year" }
     ];
     const defaultMatrimonialPackages = [
       { name: "Member Matrimonial Application", fee: "Rs. 3,000 once", isFeatured: false },

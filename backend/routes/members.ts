@@ -8,7 +8,7 @@ import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { MEMBERSHIP_CODES, canonicalMembershipType, membershipCodeInput } from "../lib/membershipCategory";
+import { MEMBERSHIP_CODES, SELECTABLE_MEMBERSHIP_CODES, canonicalMembershipType, membershipCodeInput, isOverseasCategory } from "../lib/membershipCategory";
 
 import prisma from "../lib/prisma";
 import { hasCurrentRole, requireAdmin, requireWelfareAdmin, requireMember, requireSuperAdmin } from "../middleware/auth";
@@ -93,7 +93,7 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
- const input=z.object({type:z.preprocess(membershipCodeInput,z.enum(MEMBERSHIP_CODES)),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction","posted_receipt_correction"]).optional(),receiptId:z.string().uuid().optional(),expectedReceiptUpdatedAt:z.string().datetime().optional(),confirmedPostedReceipt:z.literal(true).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
+ const input=z.object({type:z.preprocess(membershipCodeInput,z.enum(SELECTABLE_MEMBERSHIP_CODES)),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction","posted_receipt_correction"]).optional(),receiptId:z.string().uuid().optional(),expectedReceiptUpdatedAt:z.string().datetime().optional(),confirmedPostedReceipt:z.literal(true).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
  const who=await adminActor(req);
  if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
  const saved=await prisma.$transaction(async tx=>{
@@ -317,7 +317,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     memberData.district = canonicalLocation(memberData.district);
     memberData.designation = canonicalDesignation(memberData.designation);
     // GOV-03/14: store only canonical category codes, whatever spelling the saved tier list carries.
-    { const code = canonicalMembershipType(memberData.membershipType); if (!code) return void res.status(400).json({ error: "Choose Lifetime or Annual membership." }); memberData.membershipType = code; }
+    { const code = canonicalMembershipType(memberData.membershipType); if (!code || code === "patron") return void res.status(400).json({ error: "Choose Lifetime or Annual membership." }); memberData.membershipType = code; }
 
     const existing = await prisma.member.findFirst({ where: { OR: [{ email: memberData.email }, { cnic: memberData.cnic }] }, select: { email: true, cnic: true } });
     if (existing) return void res.status(409).json({ error: "An existing membership uses this identity or email. Sign in to the original verified account and use Resubmit for Review if the application was rejected. Contact the office if you cannot access that account." });
@@ -363,7 +363,10 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
         SELECT to_regclass('"PaymentSubmission"') IS NOT NULL AS available
       `;
       if (queue.available && created.paymentProofUrl) {
-        const payment = membershipPayment(created.membershipType);
+        const tierRow = await tx.siteSettings.findUnique({ where: { id: "settings" }, select: { membershipTiers: true } });
+        const tierList = Array.isArray(tierRow?.membershipTiers) ? (tierRow!.membershipTiers as any[]) : defaultTiers;
+        const tier = tierList.find((t: any) => canonicalMembershipType(t?.type) === created.membershipType);
+        const payment = membershipPayment(created.membershipType, tier ? parseAmount(String(tier.fee || "")) : null);
         const senderName = paymentSenderName || created.fullName;
         const documents = created.additionalPhotos || "[]";
         const sourceKey = `membership-registration:${created.id}`;
@@ -560,7 +563,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const isRenewal = status === "approved" && current.status === "expired";
     const historicalPayment = current.paymentStatus === "recorded";
     if(status==="approved"&&current.status==="approved")return void res.json(current);
-    if(status==="approved"&&!historicalPayment&&current.membershipType!=="overseas"){
+    if(status==="approved"&&!historicalPayment&&!isOverseasCategory(current.membershipType)){
       const review=await membershipFeeReview(prisma,id,current.membershipType);
       if(!review.exactFull)return void res.status(409).json({error:"A matching posted receipt for this category's configured fee is required. Review Fee & category; installments require separate reconciliation."});
     }
@@ -572,7 +575,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const who = await adminActor(req);
     const result = await prisma.$transaction(async (tx) => {
       let postedReceipt:any=null;
-      if(status==="approved"&&!historicalPayment&&current.membershipType!=="overseas"){
+      if(status==="approved"&&!historicalPayment&&!isOverseasCategory(current.membershipType)){
         const [locked]=await tx.$queryRaw<Array<{status:string;paymentStatus:string;membershipType:string;isArchived:boolean}>>`SELECT status,"paymentStatus","membershipType","isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
         if(!locked||locked.isArchived||locked.status!==current.status||locked.paymentStatus!==current.paymentStatus||locked.membershipType!==current.membershipType)
           throw Object.assign(new Error("Membership changed. Refresh before approval."),{status:409});

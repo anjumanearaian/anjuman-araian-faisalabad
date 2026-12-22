@@ -2599,7 +2599,7 @@ function SettingsTab() {
                     newTiers[idx].type = e.target.value;
                     setSettings({ ...settings, membershipTiers: newTiers });
                   }} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d1d5db" }}>
-                    <option value="ordinary">Annual Member</option><option value="life">Lifetime Member</option><option value="patron">Patron Member</option><option value="overseas">Overseas Member</option>
+                    <option value="ordinary">Annual Member</option><option value="life">Lifetime Member</option><option value="overseas_life">Overseas Lifetime Member</option><option value="overseas">Overseas Annual Member</option>
                   </select></label>
                 <FormField label="Display Name" type="text" value={tier.name} onChange={(v) => {
                   const newTiers = [...(settings.membershipTiers || [])];
