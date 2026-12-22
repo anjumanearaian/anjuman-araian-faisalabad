@@ -9,6 +9,7 @@ const jwt=require("jsonwebtoken");
 const id="00000000-0000-4000-8000-000000000001";
 const start=Date.parse("2026-12-14T00:00:00Z");
 let record, audits=[], sent=[], failAudit=false, feeAckPending=false, sequence=0;
+let mandatoryFee=false;
 const copy=value=>structuredClone(value);
 const reset=(patch={})=>{
   record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{},preferenceData:{},privacyData:{},...patch};
@@ -38,6 +39,9 @@ const db={
     if(sql.includes("family_offer")||sql.includes("family_accepted")){
       return audits.filter(a=>(sql.includes("family_offer")?a[2]==="family_offer":["family_accepted","family_revoked"].includes(a[2]))&&JSON.parse(a.at(-1)).key===args[0]).map(a=>({actorId:a[3],details:JSON.parse(a.at(-1))}));
     }
+    // AEA-MAT-03: the approval checklist reads the approved fee schedule (synthetic: compulsory fee switch).
+    if(sql.includes("to_regclass('public.\"MatrimonialAuditLog\"')"))return [{available:true}];
+    if(sql.includes("action='fee_policy_approved_v1'"))return mandatoryFee?[{id:"FEE1",actorId:"f",details:{member:5000,nonMember:15000,mandatoryAdvance:true,advanceStage:"office_processing",freeUntil:null}}]:[];
     if(sql.includes("service_fee_adjusted"))return feeAckPending?[{pending:1}]:[];
     if(sql.includes("sum(f.amount)"))return [{paid:0,invalid:0}];
     throw new Error("Unexpected synthetic query");
@@ -121,6 +125,12 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     eq((await request("GET","?id="+id,undefined,token("member","fixture-member"))).status,403);
     eq((await request("GET","?id="+id,undefined,token("matrimonial_manager","revoked"))).status,403);
     const loaded=await request("GET","?id="+id);eq(loaded.status,200);eq(loaded.data.profiles[0].approvalBlockers,[]);eq(loaded.cache,"private, no-store");
+    // AEA-MAT-03: compulsory fee switch ON — an unverified paid case is blocked even for admins; verified is not.
+    mandatoryFee=true;reset({paymentStatus:"pending"});
+    const gated=await request("GET","?id="+id);eq(gated.data.profiles[0].approvalBlockers.some(x=>/Finance must verify/.test(x)),true);
+    reset({paymentStatus:"verified"});eq((await request("GET","?id="+id)).data.profiles[0].approvalBlockers.some(x=>/Finance must verify/.test(x)),false);
+    reset({paymentStatus:"pending",feeAmount:0});eq((await request("GET","?id="+id)).data.profiles[0].approvalBlockers.some(x=>/Finance must verify/.test(x)),false);
+    mandatoryFee=false;reset();
     eq((await request("GET","?id=missing")).status,404);
     eq((await decide({},token("finance_secretary"))).status,403);
     eq((await decide({},token("matrimonial_manager","officer-fixture",-1))).status,401);

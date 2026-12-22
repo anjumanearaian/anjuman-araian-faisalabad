@@ -150,6 +150,15 @@
   ],
   "headers": [
     {
+      "source": "/rishta/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        }
+      ]
+    },
+    {
       "source": "/members/verify/(.*)",
       "headers": [
         {

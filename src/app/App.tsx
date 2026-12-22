@@ -55,7 +55,7 @@ function RouteMetadata({ observedPath }: { observedPath: string }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const pathname = window.location.pathname.replace(/\/$/, "") || "/";
-    const privateRoute = pathname.startsWith("/admin") || pathname.startsWith("/member/") || pathname === "/business/submit" || ["/matrimonial/new", "/matrimonial/matches", "/matrimonial/requests"].includes(pathname);
+    const privateRoute = pathname.startsWith("/admin") || pathname.startsWith("/member/") || pathname.startsWith("/rishta/") || pathname === "/business/submit" || ["/matrimonial/new", "/matrimonial/matches", "/matrimonial/requests"].includes(pathname);
     const isUpdateDetail = pathname.startsWith("/updates/");
     const meta = SEO[pathname] || (isUpdateDetail
       ? { title: `Official Update | ${SITE_NAME}`, description: "Official community update from Anjuman-e-Araian Faisalabad." }

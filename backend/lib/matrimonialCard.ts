@@ -1,0 +1,32 @@
+// AEA-MAT-03 / GOV-03/09. Basic rishta card: the only profile view allowed outside the matching flow.
+// Shown publicly ONLY when the adult candidate is approved, verified, consented and has allowed
+// WhatsApp/group sharing. Never includes name, phone, address, CNIC, photo or exact family details.
+import { adultMatchReviewAllowed } from "./matrimonialConsentGate";
+import { scopedVerificationLabel } from "./matrimonialSafeguards";
+export const profileCode = (id: string) => `AAF-MAT-${String(id).replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+const cleanText = (v: unknown) => String(v ?? "").trim();
+const jsonValue = (value: any) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
+export const PUBLIC_SITE="https://anjumanearaian.org";
+export const publicCardUrl=(id:string)=>PUBLIC_SITE+"/rishta/"+profileCode(id);
+export const publicShareAllowed=(p:any)=>Boolean(p&&adultMatchReviewAllowed(p)&&jsonValue(p.privacyData).shareGroup===true);
+// Public text must never carry contact details: drop any value with a phone number, email or link.
+const CONTACT_LIKE=/\d[\d\s().-]{5,}\d|@|https?:|www\.|\.(com|pk|net|org)\b/i;
+const safeWord=(v:unknown,max=60)=>{const t=cleanText(v);return t&&t.length<=max&&!CONTACT_LIKE.test(t)&&/^[\p{L}\p{M}\p{N} .,()&/+-]+$/u.test(t)?t:undefined;};
+export function basicCard(p:any){
+  const privacy=jsonValue(p.privacyData),pref=jsonValue(p.preferenceData),profile=jsonValue(p.profileData);
+  const list=(e:any)=>{const v=Array.isArray(e?.primary)?e.primary.join(", "):e?.primary;return safeWord(v,80);};
+  const age=pref.age;
+  return {
+    profileCode:profileCode(p.id),gender:p.gender==="female"?"female":"male",age:/^\d{2,3}$/.test(String(p.age))?String(p.age):undefined,
+    city:privacy.broadLocation===false?undefined:safeWord(p.city),country:safeWord(p.country)||"Pakistan",
+    education:safeWord(p.education,80),profession:safeWord(p.profession,80),maritalStatus:safeWord(p.maritalStatus||profile.maritalStatus),
+    heightCm:privacy.showHeight===false?undefined:(Number.isInteger(p.heightCm)?p.heightCm:undefined),
+    familySetup:safeWord(profile.familySetup),
+    verified:["identity_checked","committee_verified"].includes(p.verificationStatus),
+    verification:scopedVerificationLabel(p.verificationStatus),
+    preferredAge:privacy.shareAgeRange===true&&Number.isInteger(age?.min)&&Number.isInteger(age?.max)&&age.min>=18&&age.min<=age.max&&age.max<=110?`${age.min}–${age.max}`:undefined,
+    preferredEducation:privacy.sharePreferences===true?list(pref.education):undefined,
+    preferredProfession:privacy.sharePreferences===true?list(pref.profession):undefined,
+    url:publicCardUrl(p.id),
+  };
+}

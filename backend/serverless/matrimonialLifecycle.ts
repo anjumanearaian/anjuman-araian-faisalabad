@@ -88,7 +88,7 @@ async function recalculateAlerts(profileId: string, user: any) {
     FROM "Matrimonial" m
     LEFT JOIN "AuthUser" a ON a."id"=m."authUserId"
     WHERE m."id"<>${profileId} AND m."isActive"=true AND m."status"='approved' AND m."showOnPortal"=true AND m."gender"<>${current.gender}
-    ORDER BY m."updatedAt" DESC LIMIT 300`;
+    ORDER BY m."updatedAt" DESC LIMIT 2000`;
   let notifications = 0;
   for (const raw of targets) {
     const target = { ...raw, profileData: jsonObject(raw.profileData), preferenceData: jsonObject(raw.preferenceData), privacyData: jsonObject(raw.privacyData), profileCode: code(raw.id), email: clean(raw.email) || clean(raw.accountEmail) };

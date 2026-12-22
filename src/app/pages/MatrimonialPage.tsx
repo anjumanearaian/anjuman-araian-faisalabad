@@ -10,6 +10,8 @@ import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { BehaviorQuestionnaire, ReadinessPanel, TimelineField } from "../components/matrimonial/MatrimonialSmartFields";
 import { apiClient } from "../lib/apiClient";
 import { uploadFile } from "../lib/upload";
+import { AFFIDAVIT_VERSION, AFFIDAVIT_RELATIONS, AFFIDAVIT_UR, AFFIDAVIT_EN } from "../lib/matrimonialAffidavit";
+import { CompatibilityScience, type ValueAnswers, type ScaleAnswers } from "../components/matrimonial/CompatibilityScience";
 import { createMatrimonial, fetchMyMatrimonialProfiles, MatrimonialProfile } from "../lib/matrimonialStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { PaymentInstructions } from "../components/PaymentInstructions";
@@ -31,10 +33,17 @@ const COMMON_COUNTRIES = ["Pakistan", "United Arab Emirates", "Saudi Arabia", "Q
 const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Other family member"];
 
 type Layer = { primary: string; secondary: string; acceptable: string; importance: string };
+// AEA-MAT-03: standard Pakistani rishta biodata family details (stored privately in profileData.family).
+type FamilyDetails = { fatherName: string; fatherOccupation: string; motherOccupation: string; brothers: string; brothersMarried: string; sisters: string; sistersMarried: string; houseStatus: string; biradari: string; motherTongue: string; aboutMe: string; aboutFamily: string };
+const blankFamily = (): FamilyDetails => ({ fatherName: "", fatherOccupation: "", motherOccupation: "", brothers: "", brothersMarried: "", sisters: "", sistersMarried: "", houseStatus: "", biradari: "Arain", motherTongue: "Punjabi", aboutMe: "", aboutFamily: "" });
+const HOUSE_OPTIONS = ["", "Own house", "Rented", "Family / joint house", "Apartment (own)", "Prefer not to say"];
+const TONGUE_OPTIONS = ["Punjabi", "Urdu", "Saraiki", "Pashto", "Sindhi", "English", "Other"];
 type FormState = {
   profileId: string;
   shareGroup?:boolean;shareInstitution?:boolean;sharePreferences?:boolean;shareAgeRange?:boolean;page?:number; timing?:"now"|"later"; personality?:string; familyValues?:string; region?:string;
   legalAssistanceRequested?: boolean;
+  family: FamilyDetails; cnicFrontUrl: string; cnicBackUrl: string;
+  values: ValueAnswers; emotional: ScaleAnswers; personalityItems: ScaleAnswers;
   legalAssistanceExisting?: boolean;
   name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string;
   maritalStatus: string; country: string; province: string; city: string; nationality: string; residenceStatus: string;
@@ -60,6 +69,8 @@ const blank = (): FormState => ({
   educationPref: blankLayer(), professionPref: blankLayer(), countryPref: blankLayer(), cityPref: blankLayer(), maritalPref: blankLayer(), residencePref: blankLayer(), familyPref: blankLayer(), sectPref: blankLayer(), relocationPref: blankLayer(),
   incomeMinimum: "", incomeImportance: "preferred", partnerNotes: "",
   photoVisibility: "admin_only", contactVisibility: "admin_only", broadLocation: false, showHeight: false,
+  family: blankFamily(), cnicFrontUrl: "", cnicBackUrl: "",
+  values: {}, emotional: {}, personalityItems: {},
 });
 
 function splitValues(value: string) { return value.split(",").map((v) => v.trim()).filter(Boolean); }
@@ -83,6 +94,9 @@ function fromProfile(p: MatrimonialProfile): FormState {
     educationPref: layerFrom(pref.education), professionPref: layerFrom(pref.profession), countryPref: layerFrom(pref.country), cityPref: layerFrom(pref.city), maritalPref: layerFrom(pref.maritalStatus), residencePref: layerFrom(pref.residenceStatus), familyPref: layerFrom(pref.familySetup), sectPref: layerFrom(pref.sect), relocationPref: layerFrom(pref.relocation),
     incomeMinimum: pref.income?.minimum ? String(pref.income.minimum) : "", incomeImportance: pref.income?.importance || "preferred", partnerNotes: pref.notes || "",
     photoVisibility: privacy.photoVisibility || "mutual_interest", contactVisibility: privacy.contactVisibility || "mutual_interest", broadLocation: privacy.broadLocation !== false, showHeight: privacy.showHeight !== false,
+    family: { ...blankFamily(), ...(profile.family && typeof profile.family === "object" ? Object.fromEntries(Object.entries(profile.family).map(([k, v]) => [k, String(v ?? "")])) : {}) } as FamilyDetails,
+    cnicFrontUrl: typeof profile.cnicFrontUrl === "string" ? profile.cnicFrontUrl : "", cnicBackUrl: typeof profile.cnicBackUrl === "string" ? profile.cnicBackUrl : "",
+    values: profile.values && typeof profile.values === "object" ? profile.values : {}, emotional: profile.emotional && typeof profile.emotional === "object" ? profile.emotional : {}, personalityItems: profile.personalityItems && typeof profile.personalityItems === "object" ? profile.personalityItems : {},
   };
 }
 
@@ -99,8 +113,11 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const [initializing, setInitializing] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
-  const [quote,setQuote]=useState<{fee:number;paid:number;due:number}|null>(null);
+  const [quote,setQuote]=useState<{fee:number;paid:number;due:number;basis?:string;freeUntil?:string|null}|null>(null);
+  const free=quote?.fee===0;
   const [truth,sign]=useState(false),[obligation,acceptFee]=useState(false);
+  const [affidavitOpen,setAffidavitOpen]=useState(false),[signer,setSigner]=useState<{name:string;relation:string;read:boolean}>({name:"",relation:"Self",read:false});
+  const setFamily=(k:keyof FamilyDetails,v:string)=>setForm(old=>({...old,family:{...old.family,[k]:v}}));
   const page=Number.isInteger(form.page)&&form.page!>=1&&form.page!<=6?form.page!:1;
   const go=(n:number)=>{setForm(old=>({...old,page:n}));window.scrollTo({top:160,behavior:"smooth"});};
   useEffect(()=>{sign(false);acceptFee(false)},[form,quote]);
@@ -108,7 +125,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     if(!authenticated)return;
     let cancelled=false;
     setQuote(null);
-    apiClient<{fee:number;paid:number;due:number}>("/matrimonial/service-quote"+(requestedId?"?id="+encodeURIComponent(requestedId):""))
+    apiClient<{fee:number;paid:number;due:number;basis?:string;freeUntil?:string|null}>("/matrimonial/service-quote"+(requestedId?"?id="+encodeURIComponent(requestedId):""))
       .then(q=>{if(!cancelled)setQuote(q)}).catch(()=>{if(!cancelled)setQuote(null)});
     return ()=>{cancelled=true};
   },[authenticated,requestedId]);
@@ -203,12 +220,12 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const setBehavior = (key:BehaviorKey,value:number|undefined) => setForm((old) => ({...old,behaviorAnswers:{...old.behaviorAnswers,[key]:value}}));
   const changeProvince = (province: string) => { const cities = citiesForProvince(province); setForm((old) => ({ ...old, province, city: cities.includes(old.city) ? old.city : (cities[0] || "") })); };
 
-  const upload = (key: "photoUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const upload = (key: "photoUrl" | "paymentProofUrl" | "cnicFrontUrl" | "cnicBackUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     const max = file.type.startsWith("image/") ? 12 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > max) { setErrors((old) => ({ ...old, [key]: "File is too large." })); return; }
     setUploading((old) => ({ ...old, [key]: true }));
-    try { set(key, await uploadFile(file, key === "photoUrl" ? "matrimonial-photo" : "matrimonial-payment-proof")); }
+    try { set(key, await uploadFile(file, key === "photoUrl" ? "matrimonial-photo" : key === "paymentProofUrl" ? "matrimonial-payment-proof" : "matrimonial-cnic")); }
     catch (e: any) { setErrors((old) => ({ ...old, [key]: e?.message || "Upload failed." })); }
     finally { setUploading((old) => ({ ...old, [key]: false })); e.target.value = ""; }
   };
@@ -223,12 +240,14 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     for(const key of ["country","employmentType","residenceStatus"] as const)if(unresolvedOther(form[key]))next[key]="Specify the selected Other value.";
     if (!form.contact.trim()) next.contact = "A private contact / WhatsApp number is required.";
     if (!form.photoUrl) next.photoUrl = "A candidate photograph is required for verification. It remains private under your photo setting.";
+    if (!form.cnicFrontUrl) next.cnicFrontUrl = "Upload the front of the CNIC / B-Form. It is seen only by the authorised office.";
+    if (!form.cnicBackUrl) next.cnicBackUrl = "Upload the back of the CNIC / B-Form.";
     if(form.relationToCandidate!=="Self") next.candidateConsent="Family registration is not yet authorized. Do not submit another person’s profile until their independent consent and delegation are verified.";
     else if (!form.candidateConsent) next.candidateConsent = "The adult candidate must personally confirm consent.";
     if (form.ageMin && form.ageMax && Number(form.ageMin) > Number(form.ageMax)) next.ageMax = "Maximum preferred age must be greater than minimum age.";
     if (form.heightMin && form.heightMax && Number(form.heightMin) > Number(form.heightMax)) next.heightMax = "Maximum preferred height must be greater than minimum height.";
-    if(!form.timing||!truth||!obligation||!quote)next.form="Review your fee, select payment timing and sign both declarations.";
-    if(Object.keys(next).length)go(next.name||next.age||next.contact?1:next.city||next.education||next.profession||next.country||next.employmentType||next.residenceStatus?2:next.ageMax||next.heightMax?4:next.photoUrl?5:6);
+    if((!free&&!form.timing)||!truth||!obligation||!quote)next.form=free?"Sign the affidavit and the declaration.":"Review your fee, select payment timing, sign the affidavit and the fee declaration.";
+    if(Object.keys(next).length)go(next.name||next.age||next.contact?1:next.city||next.education||next.profession||next.country||next.employmentType||next.residenceStatus?2:next.ageMax||next.heightMax?4:next.photoUrl||next.cnicFrontUrl||next.cnicBackUrl?5:6);
     setErrors(next);
     if (Object.keys(next).length) window.setTimeout(() => document.querySelector('[data-error="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
     return Object.keys(next).length === 0;
@@ -241,7 +260,9 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     setSaving(true); setErrors({});
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
-      declaration:{timing:form.timing,fee:quote?.fee,truth,obligation},
+      declaration:{timing:free?"now":form.timing,fee:quote?.fee,truth,obligation,affidavit:{version:AFFIDAVIT_VERSION,signerName:signer.name.trim(),relation:signer.relation,accepted:true}},
+      family:form.family,cnicFrontUrl:form.cnicFrontUrl,cnicBackUrl:form.cnicBackUrl,
+      values:form.values,emotional:form.emotional,personalityItems:form.personalityItems,
       personality:form.personality,familyValues:form.familyValues,region:form.region,
       familySetup: form.familySetup, sect: form.sect, languages: splitValues(form.languages), hobbies: form.hobbies, familyNotes: form.familyNotes,
       relocation: form.relocation, employmentType: form.employmentType, employerType: form.employerType, incomeBand: form.incomeBand, nationality: form.nationality, residenceStatus: form.residenceStatus,
@@ -284,7 +305,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   return <div className="aea-form-page">
     <PageHeader title={form.profileId ? "Edit Candidate Profile" : "Create Candidate Profile"} subtitle="Structured profile, layered preferences and privacy-first matching" breadcrumb={["Home", "Matrimonial", form.profileId ? "Edit Profile" : "New Profile"]}/>
     <section style={{ maxWidth: 1000, margin: "0 auto", padding: "30px 20px 72px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}><Link to="/matrimonial" style={{ color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 12, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14}/> Dashboard</Link><span role="status" className="aea-save-status">{saveState}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 14 }}><Link to="/matrimonial" style={{ color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 15, display: "inline-flex", alignItems: "center", gap: 5 }}><ArrowLeft size={14}/> Dashboard</Link><span role="status" className="aea-save-status">{saveState}</span></div>
       {draftError&&<div role="alert" style={errorBox}>{draftError}<div><button type="button" style={primaryButton} onClick={()=>{draftFailed.current=false;setDraftError("");setDraftRetry(v=>v+1);}}>Retry save</button> <button type="button" style={primaryButton} onClick={()=>{if(window.confirm("Reload saved data? Unsaved changes on this screen may be lost."))window.location.reload()}}>Reload saved draft</button></div></div>}
       <button type="button" style={secondaryLink} onClick={async()=>{
         const url=location.origin+"/matrimonial/new";
@@ -293,7 +314,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         catch{setSaveState("Sharing cancelled or unavailable")}
       }}>Share blank registration link · خالی فارم شیئر کریں</button>
       <details style={{...detailsBox,background:"white",marginTop:12}}><summary style={summaryStyle}>Profile completeness · تفصیل</summary><ReadinessPanel readiness={readiness} title="Your Profile & Match Readiness"/></details>
-      <div style={{ background: "#f0f7f3", border: "1px solid #d7e7dc", borderRadius: 11, padding: 13, marginBottom: 16, display: "flex", gap: 9 }}><ShieldCheck size={18} color={GREEN}/><div style={{ color: "#526159", fontSize: 12, lineHeight: 1.65 }}><strong>Privacy rule:</strong> candidate photographs, names and contacts are not public. The matching engine initially uses anonymized profile codes. Photo/contact release follows the privacy setting and mutual-consent workflow.</div></div>
+      <div style={{ background: "#f0f7f3", border: "1px solid #d7e7dc", borderRadius: 11, padding: 13, marginBottom: 16, display: "flex", gap: 9 }}><ShieldCheck size={18} color={GREEN}/><div style={{ color: "#526159", fontSize: 15, lineHeight: 1.65 }}><strong>Privacy rule:</strong> candidate photographs, names and contacts are not public. The matching engine initially uses anonymized profile codes. Photo/contact release follows the privacy setting and mutual-consent workflow.</div></div>
       {errors.form && <div style={errorBox}>{errors.form}</div>}
       <form className="mat-registration-form" noValidate onSubmit={e=>{if(page===6&&!relative)void submit(e);else e.preventDefault()}} style={card}>
         <nav aria-label="Registration steps" style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:16}}>
@@ -355,6 +376,21 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Field label="Hobbies / Interests"><input placeholder="Reading, sports, travel..." style={input} value={form.hobbies} onChange={(e) => set("hobbies", e.target.value)}/></Field>
           <div style={{ gridColumn: "span 2" }}><Field label="Family Notes"><textarea rows={3} style={{ ...input, resize: "vertical" }} value={form.familyNotes} onChange={(e) => set("familyNotes", e.target.value)}/></Field></div>
         </div>
+        <h3 style={subHead}>Family details · خاندانی معلومات</h3>
+        <div className="grid2" style={grid2}>
+          <Field label="Father's name · والد کا نام"><input style={input} value={form.family.fatherName} onChange={e=>setFamily("fatherName",e.target.value)}/></Field>
+          <Field label="Father's occupation · والد کا پیشہ"><input style={input} placeholder="Business, government service, retired..." value={form.family.fatherOccupation} onChange={e=>setFamily("fatherOccupation",e.target.value)}/></Field>
+          <Field label="Mother's occupation · والدہ کا پیشہ"><input style={input} placeholder="Housewife, teacher..." value={form.family.motherOccupation} onChange={e=>setFamily("motherOccupation",e.target.value)}/></Field>
+          <Field label="Biradari / caste · برادری"><input style={input} value={form.family.biradari} onChange={e=>setFamily("biradari",e.target.value)}/></Field>
+          <Field label="Brothers (total / married) · بھائی"><div style={{display:"flex",gap:8}}><input aria-label="Total brothers" inputMode="numeric" style={input} placeholder="Total" value={form.family.brothers} onChange={e=>setFamily("brothers",e.target.value.replace(/\D/g,"").slice(0,2))}/><input aria-label="Married brothers" inputMode="numeric" style={input} placeholder="Married" value={form.family.brothersMarried} onChange={e=>setFamily("brothersMarried",e.target.value.replace(/\D/g,"").slice(0,2))}/></div></Field>
+          <Field label="Sisters (total / married) · بہنیں"><div style={{display:"flex",gap:8}}><input aria-label="Total sisters" inputMode="numeric" style={input} placeholder="Total" value={form.family.sisters} onChange={e=>setFamily("sisters",e.target.value.replace(/\D/g,"").slice(0,2))}/><input aria-label="Married sisters" inputMode="numeric" style={input} placeholder="Married" value={form.family.sistersMarried} onChange={e=>setFamily("sistersMarried",e.target.value.replace(/\D/g,"").slice(0,2))}/></div></Field>
+          <Field label="House · رہائش"><select style={input} value={form.family.houseStatus} onChange={e=>setFamily("houseStatus",e.target.value)}>{HOUSE_OPTIONS.map(x=><option key={x} value={x}>{x||"Select"}</option>)}</select></Field>
+          <Field label="Mother tongue · مادری زبان"><select style={input} value={form.family.motherTongue} onChange={e=>setFamily("motherTongue",e.target.value)}>{TONGUE_OPTIONS.map(x=><option key={x}>{x}</option>)}</select></Field>
+          <div style={{gridColumn:"1 / -1"}}><Field label="About me · اپنے بارے میں"><textarea rows={3} maxLength={600} style={{...input,resize:"vertical"}} placeholder="Education, work, nature, interests — no phone numbers or addresses." value={form.family.aboutMe} onChange={e=>setFamily("aboutMe",e.target.value)}/></Field></div>
+          <div style={{gridColumn:"1 / -1"}}><Field label="About my family · خاندان کے بارے میں"><textarea rows={3} maxLength={600} style={{...input,resize:"vertical"}} value={form.family.aboutFamily} onChange={e=>setFamily("aboutFamily",e.target.value)}/></Field></div>
+        </div>
+        <p style={{...muted,marginTop:8}}>Family details are private. They are shared with the other family only after both sides accept the interest.</p>
+        <CompatibilityScience values={form.values} emotional={form.emotional} personality={form.personalityItems} onValues={v=>set("values",v)} onEmotional={v=>set("emotional",v)} onPersonality={v=>set("personalityItems",v)}/>
         <div style={{marginTop:11}}><BehaviorQuestionnaire answers={form.behaviorAnswers} onChange={setBehavior}/></div>
 
         <details style={detailsBox}><summary style={summaryStyle}>Family values and personality · اختیاری</summary>
@@ -383,10 +419,13 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <Toggle label="Allow broad city/region on anonymized match card" checked={form.broadLocation} onChange={(v) => set("broadLocation", v)}/>
           <Toggle label="Allow height on anonymized match card" checked={form.showHeight} onChange={(v) => set("showHeight", v)}/>
           <UploadBox title="Candidate Photo *" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} error={errors.photoUrl} image/>
+          <UploadBox title="CNIC / B-Form — front * · شناختی کارڈ (سامنے)" value={form.cnicFrontUrl} loading={Boolean(uploading.cnicFrontUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicFrontUrl")} error={errors.cnicFrontUrl}/>
+          <UploadBox title="CNIC / B-Form — back * · شناختی کارڈ (پیچھے)" value={form.cnicBackUrl} loading={Boolean(uploading.cnicBackUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicBackUrl")} error={errors.cnicBackUrl}/>
 
 
         </div>
-        <div style={{ marginTop: 12 }}><MultiImageUpload label="Additional Candidate Documents / Photos (private)" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
+        <p style={{...muted,marginTop:8}}>CNIC images are used only for identity verification by the authorised office. They are never shown to other candidates or shared anywhere.</p>
+        <div style={{ marginTop: 12 }}><MultiImageUpload label="Other documents — education certificates, etc. (private) · دیگر دستاویزات / تعلیمی اسناد" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
 
 
         <details style={detailsBox}><summary style={summaryStyle}>Optional legal assistance · اختیاری قانونی معاونت</summary><LegalAssistanceRequest checked={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} onChange={v=>set("legalAssistanceRequested",v)}/></details>
@@ -405,16 +444,24 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <div className="grid2" style={grid2}>{[["Candidate name",form.name],["Location",[form.city,form.province,form.country].filter(Boolean).join(", ")],["Education",form.education],["Profession",form.profession],["Employment",form.employmentType],["Organization type",form.employerType]].map(([label,value])=><div key={label} style={{background:"#f4f8f4",padding:12,borderRadius:8,overflowWrap:"anywhere"}}><small style={{color:"#526159"}}>{label}</small><div style={{fontWeight:700,marginTop:4}}>{value||"Not recorded"}</div></div>)}</div>
           <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:12}}>{["Profile","Career","Family","Preferences","Privacy"].map((label,i)=><button key={label} type="button" style={secondaryLink} onClick={()=>go(i+1)}>Review {label}</button>)}</div>
         </section>
-        {quote?<div className="grid2" style={{...grid2,marginBottom:16}}>{[["Service fee",quote.fee],["Verified receipts",quote.paid],["Outstanding",quote.due]].map(([label,value])=><div key={String(label)} style={{background:"#f4f8f4",padding:12,borderRadius:8}}><small>{label}</small><div style={{fontSize:18,fontWeight:700,color:GREEN}}>PKR {Number(value).toLocaleString("en-PK")}</div></div>)}</div>:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
-        <fieldset><legend>Payment timing · فیس کی ادائیگی</legend>
+        {free&&<div role="status" style={{background:"#ecf8ef",border:"1px solid #9fd3ad",padding:14,borderRadius:8,marginBottom:16,color:GREEN,fontWeight:700}}>
+          This service is currently FREE · یہ سروس فی الحال مفت ہے{quote?.freeUntil?` (free period until ${new Date(quote.freeUntil+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"})})`:""}. No payment or receipt is needed.
+        </div>}
+        {quote&&!free?<div className="grid2" style={{...grid2,marginBottom:16}}>{[["Service fee",quote.fee],["Verified receipts",quote.paid],["Outstanding",quote.due]].map(([label,value])=><div key={String(label)} style={{background:"#f4f8f4",padding:12,borderRadius:8}}><small>{label}</small><div style={{fontSize:18,fontWeight:700,color:GREEN}}>PKR {Number(value).toLocaleString("en-PK")}</div></div>)}</div>:quote?null:<p role="alert">Fee unavailable. Reload your saved draft to check the current amount.</p>}
+        {!free&&<fieldset><legend>Payment timing · فیس کی ادائیگی</legend>
         {(["now","later"] as const).map(v=><label key={v} style={{display:"block",padding:10}}><input type="radio" name="timing" checked={form.timing===v} onChange={()=>set("timing",v)}/>{v==="now"?" Pay now · ابھی":" Pay later · بعد میں"}</label>)}
         {form.timing==="now"&&<div>          <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
-          <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/></div>}</fieldset>
+          <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/></div>}</fieldset>}
         <Consent error={errors.candidateConsent} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
-        <Toggle label="I declare my information is accurate and will report changes. میری معلومات درست ہیں اور میں تبدیلی سے آگاہ کروں گا یا گی۔" checked={truth} onChange={sign}/>
-        <Toggle label="I accept the fee and will settle the balance before case closure. میں کیس بند ہونے سے پہلے بقایا فیس ادا کرنے کا پابند ہوں۔" checked={obligation} onChange={acceptFee}/>
+        <div style={{border:`2px solid ${truth?"#16a34a":GOLD}`,borderRadius:10,padding:14,margin:"12px 0",background:truth?"#f0fdf4":"#fffbeb"}}>
+          <strong style={{color:GREEN,fontSize:16}}>Affidavit · حلفیہ بیان {truth?"✓ signed":"(required)"}</strong>
+          {truth?<p style={{...muted,margin:"6px 0 0"}}>Signed by {signer.name} ({signer.relation}). <button type="button" style={linkButton} onClick={()=>{sign(false);setAffidavitOpen(true)}}>Read again</button></p>
+            :<div><p style={{...muted,margin:"6px 0 10px"}}>Before submitting, read and sign the affidavit that all information is true.</p><button type="button" style={affidavitButton} onClick={()=>setAffidavitOpen(true)}>Read and sign affidavit · حلفیہ بیان پڑھیں</button></div>}
+        </div>
+        {affidavitOpen&&<AffidavitDialog signer={signer} onSigner={setSigner} defaultName={form.name} onCancel={()=>setAffidavitOpen(false)} onSign={()=>{sign(true);setAffidavitOpen(false)}}/>}
+        <Toggle label={free?"I understand this service is free for my case. If the Anjuman revises the fee, I will be asked to accept it first. میں سمجھتا/سمجھتی ہوں کہ میرے کیس کے لیے یہ سروس مفت ہے؛ فیس میں تبدیلی کی صورت میں پہلے میری منظوری لی جائے گی۔":"I accept the fee and will settle the balance before case closure. میں کیس بند ہونے سے پہلے بقایا فیس ادا کرنے کا پابند ہوں۔"} checked={obligation} onChange={acceptFee}/>
         <p style={{fontSize:14,lineHeight:1.6,color:GREEN}}>After successful submission, your private PDF summary and document controls appear on the confirmation screen. Nothing is sent automatically.</p>
-        <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 11, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Compatibility scores are decision support, not a guarantee of suitability. Timeline and behavior answers are soft matching signals. Unknown information lowers confidence rather than automatically counting as a mismatch.</div>
+        <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 14, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Compatibility scores are decision support, not a guarantee of suitability. Timeline and behavior answers are soft matching signals. Unknown information lowers confidence rather than automatically counting as a mismatch.</div>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 22, flexWrap: "wrap" }}><Link to="/matrimonial" style={secondaryLink}>Cancel</Link><button type="submit" disabled={saving || draftInFlight || Boolean(draftError) || Object.values(uploading).some(Boolean)} style={{ ...primaryButton, opacity: saving ? .6 : 1 }}>{saving ? <><Loader2 size={14} className="spin"/> Saving...</> : <><Heart size={14}/> Save & Submit for Review</>}</button></div>
         </div>
         <div style={{display:"flex",gap:12,flexWrap:"wrap",marginTop:18}}>
@@ -428,24 +475,60 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   </div>;
 }
 
-function Section({ n, title: text, subtitle }: { n: string; title: string; subtitle: string }) { return <div style={{ borderBottom: "1px solid #eee", paddingBottom: 9, margin: "27px 0 15px" }}><div style={{ display: "flex", gap: 8, alignItems: "center" }}><span style={{ width: 25, height: 25, display: "grid", placeItems: "center", background: GREEN, color: "white", borderRadius: "50%", fontSize: 11, fontWeight: 900 }}>{n}</span><h3 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 18 }}>{text}</h3></div><p style={{ margin: "5px 0 0 33px", color: "#777", fontSize: 11, lineHeight: 1.55 }}>{subtitle}</p></div>; }
-function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) { return <div data-error={error ? "true" : undefined}><label style={labelStyle}>{label}</label>{children}{error && <div style={{ color: "#b91c1c", fontSize: 10, marginTop: 4 }}>{error}</div>}</div>; }
-function Consent({ checked, onChange, error }: { checked: boolean; onChange: (v:boolean)=>void; error?: string }) { return <div data-error={error ? "true" : undefined} style={{ border: `1px solid ${error ? "#ef4444" : "#d8e5dc"}`, background: "#f7fbf8", borderRadius: 9, padding: 12, marginTop: 8 }}><label style={{ display: "flex", gap: 9, alignItems: "flex-start", cursor: "pointer", color: "#46544b", fontSize: 12, lineHeight: 1.6 }}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }}/><span><strong style={{ color: GREEN }}>Candidate consent *</strong><br/>I am the adult candidate and voluntarily consent to creation of my own profile and review of my information. No family representative may confirm this on my behalf.<br/><small lang="ur" dir="rtl" style={{display:"block",marginTop:3,color:"#708078"}}>صرف بالغ امیدوار اپنی آزادانہ رضامندی دے سکتا ہے۔ خاندان کا کوئی فرد اس کی جگہ رضامندی نہیں دے سکتا۔</small></span></label>{error && <div style={{ color: "#b91c1c", fontSize: 10, marginTop: 5 }}>{error}</div>}</div>; }
+function Section({ n, title: text, subtitle }: { n: string; title: string; subtitle: string }) { return <div style={{ borderBottom: "1px solid #eee", paddingBottom: 9, margin: "27px 0 15px" }}><div style={{ display: "flex", gap: 8, alignItems: "center" }}><span style={{ width: 25, height: 25, display: "grid", placeItems: "center", background: GREEN, color: "white", borderRadius: "50%", fontSize: 14, fontWeight: 900 }}>{n}</span><h3 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 18 }}>{text}</h3></div><p style={{ margin: "5px 0 0 33px", color: "#777", fontSize: 14, lineHeight: 1.55 }}>{subtitle}</p></div>; }
+function Field({ label, error, children }: { label: string; error?: string; children: React.ReactNode }) { return <div data-error={error ? "true" : undefined}><label style={labelStyle}>{label}</label>{children}{error && <div style={{ color: "#b91c1c", fontSize: 14, marginTop: 4 }}>{error}</div>}</div>; }
+function Consent({ checked, onChange, error }: { checked: boolean; onChange: (v:boolean)=>void; error?: string }) { return <div data-error={error ? "true" : undefined} style={{ border: `1px solid ${error ? "#ef4444" : "#d8e5dc"}`, background: "#f7fbf8", borderRadius: 9, padding: 12, marginTop: 8 }}><label style={{ display: "flex", gap: 9, alignItems: "flex-start", cursor: "pointer", color: "#46544b", fontSize: 15, lineHeight: 1.6 }}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }}/><span><strong style={{ color: GREEN }}>Candidate consent *</strong><br/>I am the adult candidate and voluntarily consent to creation of my own profile and review of my information. No family representative may confirm this on my behalf.<br/><small lang="ur" dir="rtl" style={{display:"block",marginTop:3,color:"#708078"}}>صرف بالغ امیدوار اپنی آزادانہ رضامندی دے سکتا ہے۔ خاندان کا کوئی فرد اس کی جگہ رضامندی نہیں دے سکتا۔</small></span></label>{error && <div style={{ color: "#b91c1c", fontSize: 14, marginTop: 5 }}>{error}</div>}</div>; }
 function Importance({ value, onChange }: { value: string; onChange: (v:string)=>void }) { return <Field label="Importance"><select style={input} value={value} onChange={(e) => onChange(e.target.value)}>{IMPORTANCE_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></Field>; }
-function RangePreference({ title, min, max, importance, onMin, onMax, onImportance, error }: any) { return <div style={{ border: "1px solid #ece7de", borderRadius: 10, padding: 12 }}><strong style={{ color: GREEN, fontSize: 12 }}>{title}</strong><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}><input placeholder="Min" inputMode="numeric" style={input} value={min} onChange={(e) => onMin(e.target.value.replace(/[^0-9]/g,""))}/><input placeholder="Max" inputMode="numeric" style={inputError(error)} value={max} onChange={(e) => onMax(e.target.value.replace(/[^0-9]/g,""))}/></div><select style={{ ...input, marginTop: 8 }} value={importance} onChange={(e) => onImportance(e.target.value)}>{IMPORTANCE_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select>{error && <div style={{ color: "#b91c1c", fontSize: 10, marginTop: 4 }}>{error}</div>}</div>; }
-function PreferenceLayer({ title: text, value, onChange, hint }: { title: string; value: Layer; onChange: (k:keyof Layer,v:string)=>void; hint?: string }) { return <div style={{ border: "1px solid #ece7de", borderRadius: 10, padding: 13, marginBottom: 10 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}><strong style={{ color: GREEN, fontSize: 12 }}>{text}</strong><select style={{ ...input, width: 160 }} value={value.importance} onChange={(e) => onChange("importance", e.target.value)}>{IMPORTANCE_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></div>{hint && <div style={{ color: "#999", fontSize: 10, margin: "5px 0" }}>{hint}</div>}<div className="pref-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginTop: 8 }}><input style={input} placeholder="Primary · پہلی ترجیح" value={value.primary} onChange={(e) => onChange("primary", e.target.value)}/><input style={input} placeholder="Secondary · دوسری ترجیح" value={value.secondary} onChange={(e) => onChange("secondary", e.target.value)}/><input style={input} placeholder="Acceptable · قابلِ قبول" value={value.acceptable} onChange={(e) => onChange("acceptable", e.target.value)}/></div></div>; }
+function RangePreference({ title, min, max, importance, onMin, onMax, onImportance, error }: any) { return <div style={{ border: "1px solid #ece7de", borderRadius: 10, padding: 12 }}><strong style={{ color: GREEN, fontSize: 15 }}>{title}</strong><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 8 }}><input placeholder="Min" inputMode="numeric" style={input} value={min} onChange={(e) => onMin(e.target.value.replace(/[^0-9]/g,""))}/><input placeholder="Max" inputMode="numeric" style={inputError(error)} value={max} onChange={(e) => onMax(e.target.value.replace(/[^0-9]/g,""))}/></div><select style={{ ...input, marginTop: 8 }} value={importance} onChange={(e) => onImportance(e.target.value)}>{IMPORTANCE_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select>{error && <div style={{ color: "#b91c1c", fontSize: 14, marginTop: 4 }}>{error}</div>}</div>; }
+function PreferenceLayer({ title: text, value, onChange, hint }: { title: string; value: Layer; onChange: (k:keyof Layer,v:string)=>void; hint?: string }) { return <div style={{ border: "1px solid #ece7de", borderRadius: 10, padding: 13, marginBottom: 10 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}><strong style={{ color: GREEN, fontSize: 15 }}>{text}</strong><select style={{ ...input, width: 160 }} value={value.importance} onChange={(e) => onChange("importance", e.target.value)}>{IMPORTANCE_OPTIONS.map((x) => <option key={x}>{x}</option>)}</select></div>{hint && <div style={{ color: "#999", fontSize: 14, margin: "5px 0" }}>{hint}</div>}<div className="pref-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8, marginTop: 8 }}><input style={input} placeholder="Primary · پہلی ترجیح" value={value.primary} onChange={(e) => onChange("primary", e.target.value)}/><input style={input} placeholder="Secondary · دوسری ترجیح" value={value.secondary} onChange={(e) => onChange("secondary", e.target.value)}/><input style={input} placeholder="Acceptable · قابلِ قبول" value={value.acceptable} onChange={(e) => onChange("acceptable", e.target.value)}/></div></div>; }
 function Toggle({ label, checked, onChange }: { label:string; checked:boolean; onChange:(v:boolean)=>void }) { return <label style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid #e4e9e5", borderRadius: 8, padding: 11, color: "#556059", fontSize: 14, cursor: "pointer" }}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)}/>{label}</label>; }
-function UploadBox({ title: text, value, loading, accept, onChange, error, image = false }: any) { return <div data-error={error ? "true" : undefined}><label style={labelStyle}>{text}</label><label style={{ minHeight: 112, border: `2px dashed ${error ? "#ef4444" : value ? GOLD : "#ccd8cf"}`, borderRadius: 9, display: "grid", placeItems: "center", cursor: "pointer", background: value ? "#fff9ef" : "#fafbf9", padding: 9, textAlign: "center" }}>{loading ? <Loader2 className="spin"/> : value ? (image ? <img src={value} alt="Private candidate preview" style={{ maxHeight: 95, maxWidth: "100%", objectFit: "contain" }}/> : <div style={{ color: GREEN, fontWeight: 800 }}><FileCheck2 size={20}/><div style={{ fontSize: 11 }}>File uploaded · click to replace</div></div>) : <div style={{ color: "#888", fontSize: 11 }}><Upload size={20}/><div>Click to upload</div></div>}<input type="file" accept={accept} style={{ display: "none" }} onChange={onChange}/></label>{error && <div style={{ color: "#b91c1c", fontSize: 10, marginTop: 4 }}>{error}</div>}</div>; }
+function UploadBox({ title: text, value, loading, accept, onChange, error, image = false }: any) { return <div data-error={error ? "true" : undefined}><label style={labelStyle}>{text}</label><label style={{ minHeight: 112, border: `2px dashed ${error ? "#ef4444" : value ? GOLD : "#ccd8cf"}`, borderRadius: 9, display: "grid", placeItems: "center", cursor: "pointer", background: value ? "#fff9ef" : "#fafbf9", padding: 9, textAlign: "center" }}>{loading ? <Loader2 className="spin"/> : value ? (image ? <img src={value} alt="Private candidate preview" style={{ maxHeight: 95, maxWidth: "100%", objectFit: "contain" }}/> : <div style={{ color: GREEN, fontWeight: 800 }}><FileCheck2 size={20}/><div style={{ fontSize: 14 }}>File uploaded · click to replace</div></div>) : <div style={{ color: "#888", fontSize: 14 }}><Upload size={20}/><div>Click to upload</div></div>}<input type="file" accept={accept} style={{ display: "none" }} onChange={onChange}/></label>{error && <div style={{ color: "#b91c1c", fontSize: 14, marginTop: 4 }}>{error}</div>}</div>; }
 function Responsive() { return <style>{`@keyframes spin{to{transform:rotate(360deg)}} .spin{animation:spin .9s linear infinite}.mat-registration-form [hidden]{display:none!important}.mat-registration-form button:focus-visible{outline:3px solid #c8a04a;outline-offset:2px}@media(max-width:760px){.mat-registration-form{padding:16px!important}.grid2,.pref-grid,.timeline-grid,.readiness-grid,.payment-account-grid{grid-template-columns:1fr!important}.grid2>[style*="span 2"]{grid-column:span 1!important}input,select,textarea{font-size:16px!important}}`}</style>; }
-const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", border: "1px solid rgba(26,77,46,.2)", borderRadius: 8, padding: "10px 11px", background: "white", color: "#26352d", fontSize: 15, minHeight:44 };
+const input: React.CSSProperties = { width: "100%", boxSizing: "border-box", border: "1px solid rgba(26,77,46,.25)", borderRadius: 9, padding: "12px 13px", background: "white", color: "#26352d", fontSize: 17, minHeight:44 };
 const inputError = (error?: string): React.CSSProperties => error ? { ...input, borderColor: "#ef4444", boxShadow: "0 0 0 2px rgba(239,68,68,.08)" } : input;
-const labelStyle: React.CSSProperties = { display: "block", color: GREEN, fontSize: 14, fontWeight: 800, marginBottom: 6 };
-const grid2: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 12 };
+const labelStyle: React.CSSProperties = { display: "block", color: GREEN, fontSize: 16, fontWeight: 800, marginBottom: 7, lineHeight: 1.4 };
+const grid2: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 16 };
 const card: React.CSSProperties = { background: "white", border: "1px solid #e9e3da", borderRadius: 15, padding: 26, boxShadow: "0 6px 28px rgba(0,0,0,.055)" };
 const title: React.CSSProperties = { color: GREEN, fontFamily: "'Playfair Display', serif", margin: "12px 0 8px" };
-const muted: React.CSSProperties = { color: "#666", fontSize: 13, lineHeight: 1.7 };
+const muted: React.CSSProperties = { color: "#555", fontSize: 15, lineHeight: 1.7 };
 const primaryButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 15px", textDecoration: "none", fontSize: 14, fontWeight: 800, minHeight:44, cursor: "pointer" };
-const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d5ded8", borderRadius: 8, padding: "9px 14px", textDecoration: "none", fontSize: 12, fontWeight: 800 };
+const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d5ded8", borderRadius: 8, padding: "9px 14px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
 const detailsBox: React.CSSProperties = { border: "1px solid #e8e3da", borderRadius: 10, padding: "0 13px", marginBottom: 12 };
-const summaryStyle: React.CSSProperties = { padding: "12px 0", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, color: GREEN, fontWeight: 800, fontSize: 12 };
-const errorBox: React.CSSProperties = { background: "#fee2e2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 9, padding: 12, marginBottom: 14, lineHeight: 1.6, fontSize: 12 };
+const summaryStyle: React.CSSProperties = { padding: "14px 0", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, color: GREEN, fontWeight: 800, fontSize: 16 };
+const errorBox: React.CSSProperties = { background: "#fee2e2", color: "#b91c1c", border: "1px solid #fecaca", borderRadius: 9, padding: 14, marginBottom: 14, lineHeight: 1.6, fontSize: 15 };
+
+// AEA-MAT-03: the affidavit (حلفیہ بیان) is read in full and signed in a dialog before submission.
+function AffidavitDialog({ signer, onSigner, defaultName, onCancel, onSign }: { signer: { name: string; relation: string; read: boolean }; onSigner: (s: { name: string; relation: string; read: boolean }) => void; defaultName: string; onCancel: () => void; onSign: () => void }) {
+  const name = signer.name || (signer.relation === "Self" ? defaultName : "");
+  const ready = signer.read && name.trim().length >= 3;
+  return <div role="dialog" aria-modal="true" aria-labelledby="affidavit-title" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.55)", zIndex: 1000, display: "grid", placeItems: "center", padding: 12 }}>
+    <div style={{ background: "white", borderRadius: 14, maxWidth: 720, width: "100%", maxHeight: "92vh", overflowY: "auto", padding: "22px 20px", boxShadow: "0 20px 60px rgba(0,0,0,.3)" }}>
+      <h2 id="affidavit-title" style={{ color: GREEN, margin: "0 0 4px", fontSize: 22 }}>حلفیہ بیان · Affidavit</h2>
+      <p style={{ ...muted, marginTop: 0 }}>Anjuman-e-Araian Faisalabad · Matrimonial service · version {AFFIDAVIT_VERSION}</p>
+      <div dir="rtl" lang="ur" style={{ fontFamily: '"Noto Nastaliq Urdu","Noto Naskh Arabic","Jameel Noori Nastaleeq",serif', fontSize: 19, lineHeight: 2.1, background: "#faf7f2", border: "1px solid #e9dfc9", borderRadius: 10, padding: "12px 16px" }}>
+        <p style={{ margin: "0 0 6px" }}>میں <b>{name || "________"}</b> ({signer.relation === "Self" ? "امیدوار خود" : signer.relation})، {AFFIDAVIT_UR[0]}</p>
+        <ol style={{ margin: 0, paddingInlineStart: 26 }}>{AFFIDAVIT_UR.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
+      </div>
+      <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 15 }}>English translation</summary>
+        <p style={{ fontSize: 15, lineHeight: 1.7, margin: "8px 0 4px" }}>{AFFIDAVIT_EN[0]}</p>
+        <ol style={{ fontSize: 15, lineHeight: 1.7, margin: 0 }}>{AFFIDAVIT_EN.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
+      </details>
+      <div className="grid2" style={{ ...grid2, marginTop: 14 }}>
+        <Field label="Signed by · دستخط کنندہ"><select style={input} value={signer.relation} onChange={e => onSigner({ ...signer, relation: e.target.value })}>{AFFIDAVIT_RELATIONS.map(r => <option key={r} value={r}>{r === "Self" ? "Candidate (self) · امیدوار خود" : r}</option>)}</select></Field>
+        <Field label="Full name of signer · مکمل نام"><input style={input} value={name} onChange={e => onSigner({ ...signer, name: e.target.value })}/></Field>
+      </div>
+      <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 14, fontSize: 16, lineHeight: 1.6, cursor: "pointer" }}>
+        <input type="checkbox" style={{ width: 22, height: 22, marginTop: 3, flexShrink: 0 }} checked={signer.read} onChange={e => onSigner({ ...signer, name, read: e.target.checked })}/>
+        <span>میں نے یہ حلفیہ بیان پڑھ لیا ہے، سمجھ لیا ہے اور اس سے متفق ہوں۔ · I have read, understood and agree to this affidavit.</span>
+      </label>
+      <p style={{ ...muted, fontSize: 13 }}>The date, time, signer and affidavit version are recorded with your application.</p>
+      <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 10 }}>
+        <button type="button" style={secondaryLink} onClick={onCancel}>Cancel</button>
+        <button type="button" disabled={!ready} style={{ ...affidavitButton, opacity: ready ? 1 : .5 }} onClick={() => { onSigner({ ...signer, name: name.trim() }); onSign(); }}>Sign affidavit · دستخط کریں</button>
+      </div>
+    </div>
+  </div>;
+}
+const subHead: React.CSSProperties = { color: GREEN, fontSize: 18, margin: "22px 0 10px", fontWeight: 800 };
+const affidavitButton: React.CSSProperties = { background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "12px 18px", minHeight: 48, fontWeight: 800, fontSize: 16, cursor: "pointer" };
+const linkButton: React.CSSProperties = { background: "none", border: 0, color: GREEN, textDecoration: "underline", cursor: "pointer", fontSize: "inherit", padding: 0 };

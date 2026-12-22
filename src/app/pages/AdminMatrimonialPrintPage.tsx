@@ -1,4 +1,5 @@
 type Review={version?:string;outcome:string;nextStep:string;createdAt:string;nextDate:string|null;evidence:string;minutes?:{officerRole?:string;channel?:string;summary?:string;decision?:string;followUp?:string}|null};
+import { ReferenceCheckPanel } from "../components/admin/ReferenceCheckPanel";
 import {apiClient} from "../lib/apiClient";
 import {OfficePdfExport} from "../components/admin/OfficePdfExport";
 import {FamilySummary} from "./FamilySummary";
@@ -83,6 +84,7 @@ export function AdminMatrimonialPrintPage(){
       {files.map((f,i)=><button key={f.id} style={btn} onClick={()=>download(f)}>Download {i+1} · {f.kind} · {f.id}</button>)}
       <p role="status">{notice}</p>
     </div>
+    {id&&<ReferenceCheckPanel profileId={id} updatedAt={String(profile.updatedAt)} references={references}/>}
     {id&&<OfficePdfExport key={id} profileId={id}/>}
     <article className="print-sheet" style={sheet}>
       <header style={{borderBottom:`3px solid ${GOLD}`,paddingBottom:16,marginBottom:20,display:"flex",justifyContent:"space-between",gap:20,alignItems:"flex-start"}}><div><div style={{color:GREEN,fontSize:24,fontWeight:800}}>Anjuman-e-Araian Faisalabad</div><div style={{fontSize:14,color:"#555",marginTop:3}}>Confidential Matrimonial Candidate Form</div><div lang="ur" dir="rtl" style={{fontSize:15,color:GREEN,lineHeight:1.8}}>خفیہ امیدوار ریکارڈ | ازدواجی معاونت مرکز</div><div style={{fontSize:14,color:"#888",marginTop:5}}>Authorized private matching document · not for public distribution</div></div><div style={{textAlign:"right"}}><div style={{fontWeight:800,color:GREEN}}>{profile.profileCode}</div><div style={{fontSize:14,color:"#777",marginTop:4}}>Printed: {new Date().toLocaleString()}</div></div></header>
@@ -97,12 +99,15 @@ export function AdminMatrimonialPrintPage(){
         </div>
         <div style={{fontSize:15,lineHeight:1.8}}><b>Office record · {profile.profileCode}</b>
           <div>Approval · {profile.status} | References recorded · {references.length}</div>
-          <div>CNIC front · {files.some(f=>f.kind==="cnic-front")?"On file":"Missing"} | Back · {files.some(f=>f.kind==="cnic-back")?"On file":"Missing"}</div>
+          <div>CNIC front · {files.some(f=>f.kind==="cnic-front")||d.cnicFrontUrl?"On file":"Missing"} | Back · {files.some(f=>f.kind==="cnic-back")||d.cnicBackUrl?"On file":"Missing"}</div>
+          {(d.cnicFrontUrl||d.cnicBackUrl)&&<div className="print-actions" style={{display:"flex",gap:8,flexWrap:"wrap"}}>{d.cnicFrontUrl&&<a href={d.cnicFrontUrl} target="_blank" rel="noreferrer">Candidate CNIC front</a>}{d.cnicBackUrl&&<a href={d.cnicBackUrl} target="_blank" rel="noreferrer">Candidate CNIC back</a>}</div>}
+          <div>Affidavit · {d.declaration?.affidavit?.version?`${d.declaration.affidavit.version} signed by ${d.declaration.affidavit.signerName} (${d.declaration.affidavit.relation})${d.declaration.at?" on "+new Date(d.declaration.at).toLocaleString("en-PK",{timeZone:"Asia/Karachi"}):""}`:"Not signed"}</div>
           <div>Other office evidence · {files.filter(f=>f.kind==="supporting").length}</div>
           <div>Receipt · {profile.paymentProofUrl?"On file":"Missing"} | Supporting uploads · {profile.additionalPhotos?.length||0}</div>
           <div>Document receipt does not establish verification.</div>
         </div>
       </div>
+      {d.family&&<Section title="Family details · خاندانی معلومات"><Grid><Item k="Father's name" v={d.family.fatherName}/><Item k="Father's occupation" v={d.family.fatherOccupation}/><Item k="Mother's occupation" v={d.family.motherOccupation}/><Item k="Biradari" v={d.family.biradari}/><Item k="Brothers (married)" v={d.family.brothers?`${d.family.brothers} (${d.family.brothersMarried||0})`:""}/><Item k="Sisters (married)" v={d.family.sisters?`${d.family.sisters} (${d.family.sistersMarried||0})`:""}/><Item k="House" v={d.family.houseStatus}/><Item k="Mother tongue" v={d.family.motherTongue}/><Item k="About me" v={d.family.aboutMe}/><Item k="About family" v={d.family.aboutFamily}/></Grid></Section>}
       <Section title="Family record · internal"><Grid>{Object.entries(pref.household||{}).map(([k,v])=><Item key={k} k={k} v={v}/>)}</Grid></Section>
       <Section title="Candidate Identification"><Grid><Item k="Full Name" v={profile.name}/><Item k="Candidate Email" v={profile.email}/><Item k="Private Contact" v={profile.contact}/><Item k="Managed For" v={profile.relationToCandidate}/><Item k="Gender" v={profile.gender}/><Item k="Age" v={profile.age}/><Item k="Date of Birth" v={profile.dateOfBirth}/><Item k="Height" v={profile.heightCm?`${profile.heightCm} cm`:""}/><Item k="Marital Status" v={profile.maritalStatus}/><Item k="Candidate Consent" v={profile.candidateConsent?"Checkbox recorded; independent verification required":"Not recorded"}/></Grid></Section>
       <Section title="Location, Education & Career"><Grid><Item k="Country" v={profile.country}/><Item k="Province / State" v={profile.province}/><Item k="City" v={profile.city}/><Item k="Nationality" v={profile.nationality}/><Item k="Residence / Visa" v={profile.residenceStatus}/><Item k="Education" v={profile.education}/><Item k="Profession" v={profile.profession}/><Item k="Employment Type" v={profile.employmentType||d.employmentType}/><Item k="Employer Type" v={profile.employerType||d.employerType}/><Item k="Income Band" v={profile.incomeBand||d.incomeBand}/><Item k="Currency" v={profile.currency}/></Grid></Section>

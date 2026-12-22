@@ -26,3 +26,37 @@ GOV-01/04/05/09/11/12. Source and tests only; nothing applied to production.
 - **Test Restore**: `restore-test.mjs <decrypted-dir> [report.json]` verifies every SHA-256, checks that the dump contains Member, StoredFile, HistoricalMembership, FinanceTransaction, PaymentSubmission, RLS policies and triggers, then restores into an **empty** database named `aea_restore_*` on a local or explicitly declared isolated host in a single transaction, and reconciles exactly. It refuses Supabase/production hosts, the `aea_backup` service, `DATABASE_URL` and non-empty targets. Output is a `VERIFIED PASS`/`VERIFIED FAIL` report.
 - Decryption stays offline with the custodian's private identity: `age -d -i <identity> -o snapshot.tar <archive>.tar.age && mkdir d && tar -xf snapshot.tar -C d`, then `node verify.mjs <archive> d` and `node restore-test.mjs d report.json`.
 - Production restore remains out of scope: no automatic overwrite path exists. Any production restore requires a fresh verified safety backup, a comparison report and explicit owner authorization (GOV-01/11).
+
+## AEA-BK-03 | One-click encrypted complete backup from the Admin Panel (2026-12-21)
+GOV-01/04/05/09/10/11/12. Owner decision (Issue #68 thread, 21 Dec 2026): provide a direct Admin Panel
+download now (path B) and keep the private GitHub worker (AEA-BK-02, path A) for automatic weekly backups.
+This intentionally relaxes the AEA-BK-02 note "no database export inside the web request", with these
+compensating controls:
+- Super Admin only (current-role check on every request), Production deployment only (Preview refused because
+  it shares production data), disabled unless `AEA_DIRECT_BACKUP_ENABLED=true` and `AEA_BACKUP_AGE_RECIPIENT`
+  holds a valid classic age **public** key. A private key is never accepted or stored online.
+- Every part is read in a `REPEATABLE READ READ ONLY` transaction and **encrypted on the server** before it leaves,
+  so a stolen admin session obtains ciphertext only. No writes, DDL, or restore paths exist on the website.
+- The part plan is server-built and HMAC-signed; the browser cannot request other SQL or alter/omit parts.
+  Start is limited to 6 per hour per admin; responses are `no-store`; logs contain IDs and counts only.
+- Start/end reconciliation (exact row counts, schema object counts, monetary totals, migration count) is sealed in the
+  encrypted manifest; if records changed during the backup the file is flagged "re-run advised".
+
+**Contents** (`AEA-Complete-Backup-<UTC time>.aea.tar`): `RESTORE-INSTRUCTIONS.txt`, `receipt.json` (IDs, commit,
+deployment, counts of parts; no personal data), `manifest.json.age`, `schema.json` (tables, columns, sequences,
+constraints, indexes, functions, triggers, RLS policies, grants), all rows of all public tables, all binary
+attachments (`StoredFile.data`, `MatrimonialOfficeEvidence.content`, sliced at 2 MB), migration history, environment
+variable **names** only, and `checksums.sha256`. Website source for the same release: "Download Website Backup".
+
+**Owner setup (one time)**
+1. Use the existing offline key pair of the local recovery kit, or create one offline: `age-keygen -o aea-backup-identity.txt`.
+   Keep the identity file (AGE-SECRET-KEY-1…) offline in two places, e.g. E:\Anjuman-Recovery and a second drive.
+2. Vercel > Project > Settings > Environment Variables, **Production only**: `AEA_BACKUP_AGE_RECIPIENT=age1…` (public key)
+   and `AEA_DIRECT_BACKUP_ENABLED=true`. Redeploy production. Confirm the key fingerprint shown in the panel.
+3. Admin Panel > Complete Backup > **Create & Download Complete Backup**; move the file to E:\Anjuman-Backup.
+4. **Verify Backup File** (browser, no key) and then the offline restore test:
+   `cd scripts/recovery && npm ci && set PGDATABASE=aea_restore_test && node direct-restore.mjs <file> <identity.txt> report.json`
+   against an EMPTY local PostgreSQL 17 database. Only `VERIFIED PASS` counts as a recovery test.
+
+Production restore remains a separate, explicitly authorized operation (fresh safety backup, comparison report, conflict
+review). Nothing here overwrites production.

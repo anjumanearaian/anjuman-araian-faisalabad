@@ -11,11 +11,17 @@ import { put } from "@vercel/blob";
 import { emailFrame, emailConfigured, sendEmail } from "./lib/email";
 
 import prisma from "./lib/prisma";
-import { MATRIMONIAL_DEFAULT_FEE } from "./lib/matrimonialBaselinePolicy";
+import { MATRIMONIAL_DEFAULT_FEE, freePeriodActive } from "./lib/matrimonialBaselinePolicy";
+// Public price label: shows the approved free period, a free rate, or the rupee amount.
+function matrimonialFeeLabel(fee: number, freeUntil: string | null) {
+  if (freePeriodActive(freeUntil)) return `Free until ${new Date(freeUntil + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
+  return fee === 0 ? "Free" : `Rs. ${fee.toLocaleString("en-PK")} once`;
+}
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
 import onlineBackupRouter from "./routes/onlineBackup";
+import directBackupRouter from "./routes/directBackup";
 import businessesRouter from "./routes/businesses";
 import matrimonialRouter from "./routes/matrimonial";
 
@@ -141,6 +147,7 @@ import servicesRouter from "./routes/services";
 app.use("/api/auth", authRouter);
 app.use("/api/members", membersRouter);
 app.use("/api/online-backup", onlineBackupRouter);
+app.use("/api/direct-backup", directBackupRouter);
 app.use("/api/businesses", businessesRouter);
 app.use("/api/matrimonial", matrimonialRouter);
 app.use("/api/content", contentRouter);
@@ -357,8 +364,8 @@ app.get("/api/settings", async (req: Request, res: Response, next: NextFunction)
     const membershipTiers = Array.isArray(settings.membershipTiers) ? (settings.membershipTiers as any[]).map((tier) => tier.type === "ordinary" ? { ...tier, name: "Regular / Annual Member", fee: "Rs. 1,000 / year" } : tier.type === "life" ? { ...tier, fee: "Rs. 3,000 once" } : tier) : settings.membershipTiers;
     const feePolicy=await readMatrimonialRates(prisma);
     const matrimonialPackages = [
-      { id: "mp1", name: "Member Matrimonial Application", fee: `Rs. ${feePolicy.member.toLocaleString("en-PK")} once`, description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
-      { id: "mp2", name: "Non-Member Matrimonial Application", fee: `Rs. ${feePolicy.nonMember.toLocaleString("en-PK")} once`, description: "For a new applicant, including verification and office processing.", isFeatured: false },
+      { id: "mp1", name: "Member Matrimonial Application", fee: matrimonialFeeLabel(feePolicy.member, feePolicy.freeUntil), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
+      { id: "mp2", name: "Non-Member Matrimonial Application", fee: matrimonialFeeLabel(feePolicy.nonMember, feePolicy.freeUntil), description: "For a new applicant, including verification and office processing.", isFeatured: false },
     ];
     res.json({ ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers, matrimonialPackages, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} });
   } catch (err) {

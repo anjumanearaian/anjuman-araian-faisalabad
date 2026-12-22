@@ -231,17 +231,17 @@ export function AdminMatrimonialProfilePage() {
       <p style={{fontSize:13,lineHeight:1.6}}>Finance clearance and official verification remain separate. Saving a form does not certify consent or authorize publication.</p>
       {loadedProfile&&<div>
         <CaseNotifications key={loadedProfile.id+loadedProfile.updatedAt} id={loadedProfile.id} canRetry={["admin","super_admin"].includes(String(role))}/>
-        <p>Service fee PKR {loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
+        <p>Service fee {loadedProfile.feeAmount===0?"FREE":"PKR "+loadedProfile.feeAmount} · Payment timing {loadedProfile.profileData?.declaration?.timing||"Not recorded"}</p>
         {role==="super_admin"&&<button type="button" style={primary} disabled={saving||unsaved} onClick={async()=>{
           const fee=Number(window.prompt("Revised service fee, PKR",String(loadedProfile.feeAmount)));
-          if(!Number.isSafeInteger(fee)||fee<=0){setError("Enter a positive whole-rupee service fee. Full fee waiver is not permitted.");return;}
+          if(!Number.isSafeInteger(fee)||fee<0){setError("Enter a whole-rupee service fee (0 = free). Only the Super Admin can make a case free or raise a fee.");return;}
           const reason=window.prompt("Reason for revision. This will return the case to review and disable visibility.");
           if(!reason||reason.trim().length<5){setError("Record an official reason of at least five characters.");return;}
           setSaving(true);
           try{await apiClient("/matrimonial/"+loadedProfile.id+"/service-fee",{method:"PATCH",body:JSON.stringify({fee,reason,expectedUpdatedAt:loadedProfile.updatedAt})});window.location.reload()}
           catch(e:any){setError(e.message);setSaving(false)}
         }}>Revise service fee</button>}
-        {!["verified","received"].includes(loadedProfile.paymentStatus||"")&&<p>Approval leaves the fee outstanding. Record the reason in official remarks. Finance must verify receipts separately.</p>}
+        {loadedProfile.feeAmount!==0&&!["verified","received"].includes(loadedProfile.paymentStatus||"")&&<p>Approval leaves the fee outstanding. Record the reason in official remarks. Finance must verify receipts separately.</p>}
       </div>}
       {loadedProfile&&loadedProfile.applicationSource!=="self_service"&&<LegacyConsentOffice key={loadedProfile.id+loadedProfile.updatedAt} profile={loadedProfile} canManage={role==="super_admin"&&!unsaved}/>}
       {loadedProfile && loadedProfile.status!=="approved" && <div style={{borderTop:"1px solid #e8e3da",paddingTop:12}}>
