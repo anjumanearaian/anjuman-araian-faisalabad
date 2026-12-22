@@ -1,0 +1,130 @@
+// GOV-03/04/09/14: read-only views over the single member record.
+// - Executive Dues Register: year-wise executive fee, arrears and meeting attendance.
+// - Data Health: records that disagree with each other, for the admin to correct in Member Center.
+// No endpoint here writes data. Corrections use the existing audited Member Center and Finance actions.
+import { Router, Request, Response, NextFunction } from "express";
+import { z } from "zod";
+import prisma from "../lib/prisma";
+import { requireAdmin, requireFinanceAdmin } from "../middleware/auth";
+import { buildDuesRegister, duesCsv, EXECUTIVE_FEE_HEAD, DEFAULT_EXECUTIVE_FEE, type DuesMember, type DuesPayment, type DuesAttendance } from "../lib/executiveDues";
+import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
+
+const router = Router();
+// Admin, Super Admin, Finance Secretary and Assistant Finance Secretary.
+const requireDuesAccess = requireFinanceAdmin;
+
+const duesQuery = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  startYear: z.coerce.number().int().min(2000).max(2100).optional(),
+});
+
+async function loadRegister(req: Request) {
+  const q = duesQuery.parse(req.query);
+  const thisYear = new Date().getFullYear();
+  const year = q.year ?? thisYear;
+  const startYear = q.startYear ?? Math.min(year, 2026);
+
+  const [head]: Array<{ defaultAmount: number | null }> = await prisma.$queryRaw`
+    SELECT "defaultAmount" FROM "FinanceHead" WHERE name=${EXECUTIVE_FEE_HEAD} AND "isActive" LIMIT 1`;
+  const fee = head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : DEFAULT_EXECUTIVE_FEE;
+
+  const memberRows: Array<{ id: string; memberNo: string; fullName: string; membershipType: string; posts: string[] | null; inCabinet: boolean }> = await prisma.$queryRaw`
+    SELECT m.id, m."memberNo", m."fullName", m."membershipType",
+      array_remove(array_agg(DISTINCT a.role), NULL) AS posts,
+      COALESCE(bool_or(u.type = 'cabinet'), false) AS "inCabinet"
+    FROM "Member" m
+    LEFT JOIN "OrganizationAssignment" a ON a."memberId" = m.id AND a."isActive"
+    LEFT JOIN "OrganizationUnit" u ON u.id = a."organizationId" AND u."isActive"
+    WHERE m.status = 'approved' AND NOT COALESCE(m."isArchived", false)
+    GROUP BY m.id`;
+  const payments: Array<{ memberId: string; amount: number; date: Date; receiptNo: string | null }> = await prisma.$queryRaw`
+    SELECT "memberId", amount, "transactionDate" AS date, "receiptNo" FROM "FinanceTransaction"
+    WHERE category = ${EXECUTIVE_FEE_HEAD} AND status = 'posted' AND type = 'revenue' AND direction = 'credit' AND "memberId" IS NOT NULL`;
+  const attendance: Array<{ memberId: string; meetingDate: string; status: string }> = await prisma.$queryRaw`
+    SELECT ma."memberId", gm.date AS "meetingDate", ma.status FROM "MeetingAttendance" ma
+    JOIN "GovernanceMeeting" gm ON gm.id = ma."meetingId"
+    WHERE ma."memberId" IS NOT NULL AND gm.status <> 'cancelled' AND gm.date LIKE ${String(year) + "%"}`;
+
+  const members: DuesMember[] = memberRows.map(r => ({ id: r.id, memberNo: r.memberNo, fullName: r.fullName, membershipType: r.membershipType, posts: r.posts || [], inCabinet: r.inCabinet }));
+  return buildDuesRegister({ members, payments: payments as DuesPayment[], attendance: attendance as DuesAttendance[], year, startYear, fee });
+}
+
+router.get("/executive-dues", requireDuesAccess, async (req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const reg = await loadRegister(req);
+    res.json({ ...reg, rows: reg.rows.map(r => ({ ...r, membershipLabel: membershipLabel(r.membershipType) })), feeHead: EXECUTIVE_FEE_HEAD });
+  } catch (e) {
+    if (e instanceof z.ZodError) return void res.status(400).json({ error: "Choose a valid year." });
+    next(e);
+  }
+});
+
+router.get("/executive-dues.csv", requireDuesAccess, async (req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const reg = await loadRegister(req);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="Executive-Dues-${reg.summary.year}.csv"`);
+    res.send(duesCsv(reg, membershipLabel));
+  } catch (e) {
+    if (e instanceof z.ZodError) return void res.status(400).json({ error: "Choose a valid year." });
+    next(e);
+  }
+});
+
+type Issue = { memberNo: string; fullName: string; detail: string };
+type Check = { key: string; title: string; fix: string; severity: "high" | "medium" | "low"; items: Issue[] };
+
+router.get("/health", requireAdmin, async (_req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const active: Array<{ id: string; memberNo: string; fullName: string; fatherName: string; cnic: string; phone: string; membershipType: string; paymentStatus: string; status: string }> = await prisma.$queryRaw`
+      SELECT id, "memberNo", "fullName", "fatherName", cnic, phone, "membershipType", "paymentStatus", status FROM "Member" WHERE NOT COALESCE("isArchived", false)`;
+    const checks: Check[] = [];
+
+    checks.push({ key: "category", title: "Membership category not recognised", severity: "high",
+      fix: "Member Center → Edit → Fee & category correction. Choose Lifetime or Annual.",
+      items: active.filter(m => canonicalMembershipType(m.membershipType) !== m.membershipType).map(m => ({ memberNo: m.memberNo, fullName: m.fullName, detail: "Stored as \u201c" + m.membershipType + "\u201d" })) });
+
+    type ActiveRow = typeof active[number];
+    const groups = (key: (m: ActiveRow) => string, label: string): Issue[] => {
+      const map = new Map<string, ActiveRow[]>();
+      for (const m of active) { const k = key(m); if (!k) continue; map.set(k, [...(map.get(k) || []), m]); }
+      return [...map.values()].filter((g: ActiveRow[]) => g.length > 1).flatMap((g: ActiveRow[]) => g.map((m: ActiveRow) => ({ memberNo: m.memberNo, fullName: m.fullName, detail: label + " also on " + g.filter((x: ActiveRow) => x.id !== m.id).map((x: ActiveRow) => x.memberNo).join(", ") })));
+    };
+    checks.push({ key: "dup_member_no", title: "Same member number on two records", severity: "high",
+      fix: "Keep the correct record. Archive the copy from Member Center (archive keeps history; nothing is deleted).",
+      items: groups(m => m.memberNo.toUpperCase().replace(/[^A-Z0-9]/g, ""), "Member No") });
+    checks.push({ key: "dup_cnic", title: "Same CNIC on two records", severity: "high",
+      fix: "Check both records. Archive the duplicate or correct the wrong CNIC.",
+      items: groups(m => { const d = String(m.cnic || "").replace(/\D/g, ""); return d.length === 13 ? d : ""; }, "CNIC") });
+    checks.push({ key: "dup_name", title: "Same name and father's name", severity: "medium",
+      fix: "Usually the same person entered twice. Compare CNIC and phone, then archive the copy.",
+      items: groups(m => (m.fullName + "|" + m.fatherName).toLowerCase().replace(/\s+/g, " ").trim(), "Name + father") });
+
+    const unknownPosts: Array<{ memberNo: string; fullName: string; role: string }> = await prisma.$queryRaw`
+      SELECT m."memberNo", m."fullName", a.role FROM "OrganizationAssignment" a JOIN "Member" m ON m.id = a."memberId"
+      WHERE a."isActive" AND NOT EXISTS (SELECT 1 FROM "GovernanceRoleMaster" r WHERE r.designation = a.role AND r."isActive")`;
+    checks.push({ key: "post_not_in_roles", title: "Post not in the Roles list", severity: "medium",
+      fix: "Add the post in Governance → Roles, or reassign the member to an existing post.",
+      items: unknownPosts.map(r => ({ memberNo: r.memberNo, fullName: r.fullName, detail: r.role })) });
+
+    const paidNoReceipt: Array<{ memberNo: string; fullName: string; paymentStatus: string }> = await prisma.$queryRaw`
+      SELECT m."memberNo", m."fullName", m."paymentStatus" FROM "Member" m
+      WHERE NOT COALESCE(m."isArchived", false) AND m."paymentStatus" IN ('verified','received') AND COALESCE(m."membershipBasis",'standard') <> 'historical'
+        AND NOT EXISTS (SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId" = m.id AND f.status = 'posted' AND f.type = 'revenue')`;
+    checks.push({ key: "paid_no_receipt", title: "Marked paid but no posted Finance receipt", severity: "high",
+      fix: "Finance → record or link the receipt to this member.",
+      items: paidNoReceipt.map(r => ({ memberNo: r.memberNo, fullName: r.fullName, detail: "Payment status: " + r.paymentStatus })) });
+
+    const pendingApproved = active.filter(m => m.status === "approved" && ["pending", "submitted"].includes(m.paymentStatus));
+    checks.push({ key: "approved_payment_pending", title: "Approved member, payment still pending", severity: "low",
+      fix: "Old members: Finance records the legacy payment. New members: Finance verifies the proof.",
+      items: pendingApproved.map(m => ({ memberNo: m.memberNo, fullName: m.fullName, detail: membershipLabel(m.membershipType) + " · " + m.paymentStatus })) });
+
+    res.json({ generatedAt: new Date().toISOString(), totalActive: active.length, checks: checks.map(c => ({ ...c, count: c.items.length })) });
+  } catch (e) { next(e); }
+});
+
+export default router;
