@@ -400,3 +400,30 @@ def test_member_whatsapp_opens_direct_chat(browser,api,tokens):
         expect(dialog.get_by_role("link",name="Open WhatsApp app")).to_have_count(0)
     finally:
         ctx.close()
+
+def test_restore_dialog_requires_written_reason(browser,api,tokens):
+    p=historical_payload("QA-HIST-REASON-008")
+    p.update(cnic="00000-0000009-1",phone="03000000009")
+    member_id=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))["id"]
+    response_ok(request(api,"PATCH","/api/members/"+member_id+"/status",tokens["super_admin"],{"status":"suspended"}))
+    status=f"SELECT status FROM \"Member\" WHERE id='{member_id}'"
+    ctx,page=new_page(browser,1366,tokens["super_admin"],"super_admin")
+    try:
+        open_route(page,"/admin/members")
+        row=page.get_by_role("row").filter(has_text="QA-HIST-REASON-008")
+        row.get_by_role("button",name="Reactivate",exact=True).click()
+        dialog=page.get_by_role("dialog")
+        dialog.get_by_role("button",name="Restore member").click()
+        expect(dialog.locator("#restore-reason")).to_have_attribute("aria-invalid","true")
+        dialog.get_by_role("button",name="Cancel").click()
+        expect(dialog).to_have_count(0)
+        assert sql(status)=="suspended"
+        row.get_by_role("button",name="Reactivate",exact=True).click()
+        dialog.locator("#restore-reason").fill("Synthetic written restore reason")
+        with page.expect_response(lambda r:r.request.method=="PATCH" and member_id in r.url,timeout=20000) as saved:
+            dialog.get_by_role("button",name="Restore member").click()
+        assert saved.value.status==200
+        assert sql(status)=="approved"
+        assert sql(f"SELECT reason FROM \"MemberAuditLog\" WHERE \"memberId\"='{member_id}' AND action='status_approved'")=="Synthetic written restore reason"
+    finally:
+        ctx.close()

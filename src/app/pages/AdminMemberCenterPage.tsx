@@ -53,6 +53,7 @@ import logo from "../../imports/logo.png";
 import { Bell, Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 import { smartSearchMatch } from "../lib/smartSearch";
+import { RestoreReasonDialog } from "../components/admin/RestoreReasonDialog";
 import { WhatsAppSendDialog } from "../components/admin/WhatsAppSendDialog";
 import { feeIsDue, memberFeeMessage, memberStatusMessage } from "../lib/whatsapp";
 
@@ -136,6 +137,7 @@ export function AdminMemberCenterPage() {
   const [saving, setSaving] = useState(false);
   const [historicalReview, setHistoricalReview] = useState<Member | null>(null);
   const [whatsappFor, setWhatsappFor] = useState<Member | null>(null);
+  const [restoreFor, setRestoreFor] = useState<{ name: string; memberNo?: string; done: (reason?: string) => void } | null>(null);
   const [matchRequests, setMatchRequests] = useState<any[]>([]);
   const [auditFor, setAuditFor] = useState<Member | null>(null);
   const [auditRows, setAuditRows] = useState<MemberAuditRow[]>([]);
@@ -293,6 +295,10 @@ export function AdminMemberCenterPage() {
       if (!note || note.trim().length < 5) { setError("No changes saved. Enter a verified original receipt/register reference (at least 5 characters) to record an old payment."); return; }
       historicalNote = note.trim();
     }
+    // Ask before anything is saved, so Cancel leaves the whole record unchanged.
+    const restoring = Boolean(!profileOnly && selected && form.status === "approved" && !["approved", "expired"].includes(selected.status) && selected.membershipBasis === "historical");
+    const restoreNote = restoring ? await restoreReason(selected!) : undefined;
+    if (restoring && !restoreNote) return;
     setSaving(true); setError(""); setMessage("");
     const payload: Record<string, any> = {
       ...form,
@@ -320,7 +326,7 @@ export function AdminMemberCenterPage() {
         }
         savedId = selected.id;
         if (recordHistorical) { await recordHistoricalMembershipPayment(selected.id, historicalNote); correctionSaved = true; }
-        if (!profileOnly && form.status && form.status !== selected.status) { await updateMemberStatus(selected.id, form.status, undefined, form.adminNote, form.status === "approved" && selected.membershipBasis === "historical" ? restoreReason() : undefined); correctionSaved = true; }
+        if (!profileOnly && form.status && form.status !== selected.status) { await updateMemberStatus(selected.id, form.status, undefined, form.adminNote, restoreNote); correctionSaved = true; }
       } else {
         const created = await createAdminMember({ ...payload, status: form.status });
         savedId = created.id;
@@ -347,17 +353,15 @@ export function AdminMemberCenterPage() {
   };
 
   // GOV-14: a historical membership is restored by a Super Admin with a written reason, not by a payment.
-  const restoreReason = () => {
-    if (!isSuperAdmin) { setError("Only a Super Admin can restore a historical membership."); return undefined; }
-    const reason = prompt("Reason for restoring this historical membership (at least 10 characters):")?.trim();
-    if (reason !== undefined && reason.length < 10) { setError("Write a reason of at least 10 characters."); return undefined; }
-    return reason;
-  };
+  const restoreReason = (m: Pick<Member, "fullName" | "memberNo">) => new Promise<string | undefined>((resolve) => {
+    if (!isSuperAdmin) { setError("Only a Super Admin can restore a historical membership."); resolve(undefined); return; }
+    setRestoreFor({ name: m.fullName, memberNo: m.memberNo, done: (reason) => { setRestoreFor(null); resolve(reason); } });
+  });
 
   const approve = async (m: Member) => {
     const historical = m.membershipBasis === "historical" && m.status !== "expired";
-    if (!confirm(historical ? `Restore the approved historical membership of ${m.fullName}? No payment or finance record is changed.` : `Approve ${m.fullName}? Payment must already be Received, Verified or Recorded.`)) return;
-    const reason = historical ? restoreReason() : undefined; if (historical && !reason) return;
+    if (!historical && !confirm(`Approve ${m.fullName}? Payment must already be Received, Verified or Recorded.`)) return;
+    const reason = historical ? await restoreReason(m) : undefined; if (historical && !reason) return;
     try { await updateMemberStatus(m.id, "approved", undefined, m.adminNote, reason); setMessage(`${m.fullName} approved.`); await loadMembers(); }
     catch (e: any) { setError(e?.message || "Approval failed."); }
   };
@@ -412,9 +416,9 @@ export function AdminMemberCenterPage() {
 
   const toggleSuspend = async (m: Member) => {
     const nextStatus: MemberStatus = m.status === "suspended" ? "approved" : "suspended";
-    if (!confirm(`${nextStatus === "suspended" ? "Suspend" : "Reactivate"} ${m.fullName}?`)) return;
     const historical = nextStatus === "approved" && m.membershipBasis === "historical";
-    const reason = historical ? restoreReason() : undefined; if (historical && !reason) return;
+    if (!historical && !confirm(`${nextStatus === "suspended" ? "Suspend" : "Reactivate"} ${m.fullName}?`)) return;
+    const reason = historical ? await restoreReason(m) : undefined; if (historical && !reason) return;
     try { await updateMemberStatus(m.id, nextStatus, undefined, m.adminNote, reason); setMessage(`${m.fullName} is now ${nextStatus}.`); await loadMembers(); }
     catch (e: any) { setError(e?.message || "Status update failed."); }
   };
@@ -488,6 +492,7 @@ export function AdminMemberCenterPage() {
 
       {view === "historical" && isSuperAdmin && <HistoricalPaymentRegister onRecorded={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Refresh the registry and review archive status."); }} />}
       {view === "historical-members" && isSuperAdmin && <HistoricalMembersPanel onChanged={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Check the Archived Members tab."); }} />}
+      {restoreFor && <RestoreReasonDialog name={restoreFor.name} memberNo={restoreFor.memberNo} onCancel={() => restoreFor.done()} onConfirm={(reason) => restoreFor.done(reason)} />}
       {whatsappFor && <MemberWhatsAppDialog member={whatsappFor} onClose={() => setWhatsappFor(null)} />}
       {historicalReview && <HistoricalReviewDialog member={historicalReview} onClose={() => setHistoricalReview(null)} onDone={(msg) => { setHistoricalReview(null); setMessage(msg); void loadMembers(true); }} />}
       {view === "notifications" && <MembershipNotificationStatus />}
