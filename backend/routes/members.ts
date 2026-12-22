@@ -1003,6 +1003,41 @@ router.patch("/:id/recorded-payment", requireAdmin, async (req: Request, res: Re
   }
 });
 
+// GOV-03/09/14: birthday announcement is opt-in only. Stored in the member's own record (customFields).
+// Only the member (or an admin) can switch it; the year and age are never published.
+async function birthdayAccess(req: Request, id: string) {
+  const user: any = (req as any).user || {};
+  if (["admin", "super_admin", "welfare_manager"].includes(String(user.role))) return true;
+  if (user.role === "member") return user.id === id;
+  if (user.role === "applicant") { const m = await prisma.member.findUnique({ where: { id }, select: { authUserId: true } }); return !!m && m.authUserId === user.id; }
+  return false;
+}
+router.get("/:id/birthday-announcement", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const id = z.string().uuid().parse(req.params.id);
+    if (!(await birthdayAccess(req, id))) return void res.status(403).json({ error: "Access denied" });
+    const [row]: Array<{ announce: boolean; hasDob: boolean }> = await prisma.$queryRaw`SELECT COALESCE(("customFields"->>'announceBirthday')::boolean, false) AS announce, (COALESCE(dob,'') <> '') AS "hasDob" FROM "Member" WHERE id = ${id}`;
+    if (!row) return void res.sendStatus(404);
+    res.json(row);
+  } catch (e) { next(e); }
+});
+router.put("/:id/birthday-announcement", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const id = z.string().uuid().parse(req.params.id);
+    const { announce } = z.object({ announce: z.boolean() }).strict().parse(req.body);
+    if (!(await birthdayAccess(req, id))) return void res.status(403).json({ error: "Access denied" });
+    if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived record." });
+    const changed = await prisma.$executeRaw`UPDATE "Member" SET "customFields" = COALESCE("customFields", '{}'::jsonb) || jsonb_build_object('announceBirthday', ${announce}::boolean), "updatedAt" = now() WHERE id = ${id}`;
+    if (!changed) return void res.sendStatus(404);
+    res.json({ announce });
+  } catch (e) {
+    if (e instanceof z.ZodError) return void res.status(400).json({ error: "Choose yes or no." });
+    next(e);
+  }
+});
+
 router.patch("/:id", requireMember, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = String(req.params.id);

@@ -82,6 +82,7 @@ export function emailFrame(title: string, body: string) {
     <div style="padding:24px;color:#374151;line-height:1.7">
       ${body}
       <p style="margin-top:24px;color:#6b7280">Anjuman-e-Araian Faisalabad<br>${OFFICIAL_EMAIL}</p>
+      <p style="margin-top:18px;padding-top:12px;border-top:1px solid #e5e7eb;color:#9ca3af;font-size:12px">Platform developed by Muhammad Atif Naseem · The Vet Connect · <a href="https://vetnewsandviews.com" style="color:#9ca3af">The Veterinary News &amp; Views</a> · <a href="https://anjumanearaian.org/developer" style="color:#9ca3af">About the developer</a></p>
     </div>
   </div>`;
 }

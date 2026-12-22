@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { Navbar } from "./Navbar";
 import Footer from "./Footer";
 import { WhatsAppButton } from "./WhatsAppButton";
+import { AnnouncementPopup } from "./AnnouncementPopup";
 import { fetchSiteSettings } from "../lib/settingsStore";
 import publicPageSeo from "../lib/publicPageSeo.json";
 
@@ -102,6 +103,7 @@ export function Layout() {
       <main style={{ flex: 1 }}><Outlet /></main>
       <Footer />
       <WhatsAppButton />
+      <AnnouncementPopup />
     </div>
   );
 }

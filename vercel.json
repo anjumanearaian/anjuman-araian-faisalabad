@@ -60,6 +60,10 @@
       "destination": "/api/__proxy__public-updates-sitemap"
     },
     {
+      "source": "/developer",
+      "destination": "/seo-pages/developer.html"
+    },
+    {
       "source": "/about",
       "destination": "/seo-pages/about.html"
     },

@@ -125,7 +125,18 @@ export function DataHealthPanel({ onOpenMember }: { onOpenMember?: (memberNo: st
   return <section style={panel} aria-label="Data Health">
     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
       <h2 style={{ color: GREEN, margin: 0, fontSize: 22 }}>Data Health</h2>
-      <button type="button" onClick={load} style={button()}>Run checks again</button>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button type="button" onClick={load} style={button()}>Run checks again</button>
+        <button type="button" style={button(true)} onClick={async () => {
+          setError("");
+          try {
+            const text = await apiClient<string>("/data-hub/complete-file.csv");
+            const url = URL.createObjectURL(new Blob([typeof text === "string" ? text : JSON.stringify(text)], { type: "text/csv;charset=utf-8" }));
+            const a = document.createElement("a"); a.href = url; a.download = `Anjuman-Complete-Member-Data-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          } catch (e: any) { setError(e?.message || "Download failed (Super Admin only)."); }
+        }}>Download complete data file (Excel)</button>
+      </div>
     </div>
     <p style={{ color: "#555", fontSize: 14, lineHeight: 1.6 }}>Every member has one record. These checks list records that disagree, with the fix for each. Nothing is changed here; open the member to correct it, and the change shows on the card, directory, exports and Finance.</p>
     {error && <p role="alert" style={{ color: "#991b1b" }}>{error}</p>}

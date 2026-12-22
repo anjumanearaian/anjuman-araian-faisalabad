@@ -1975,7 +1975,7 @@ return (
             <div>
               <label style={{ display: "block", color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Category</label>
               <select value={newsForm.category} onChange={(e) => setNewsForm((f) => ({ ...f, category: e.target.value }))} style={selectStyle}>
-                {["Announcement", "News", "Press Release", "Activity", "Minutes", "Event Report", "Technical Report", "Management Review", "Education", "Welfare", "Organisation", "Overseas"].map((c) => <option key={c}>{c}</option>)}
+                {["Announcement", "Condolence", "Urgent Notice", "News", "Press Release", "Activity", "Minutes", "Event Report", "Technical Report", "Management Review", "Education", "Welfare", "Organisation", "Overseas"].map((c) => <option key={c}>{c}</option>)}
               </select>
             </div>
             <div>

@@ -5,7 +5,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
-import { requireAdmin, requireFinanceAdmin } from "../middleware/auth";
+import { requireAdmin, requireFinanceAdmin, requireSuperAdmin } from "../middleware/auth";
 import { buildDuesRegister, duesCsv, EXECUTIVE_FEE_HEAD, DEFAULT_EXECUTIVE_FEE, type DuesMember, type DuesPayment, type DuesAttendance } from "../lib/executiveDues";
 import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 
@@ -131,6 +131,85 @@ router.get("/health", requireAdmin, async (_req: Request, res: Response, next: N
       items: pendingApproved.map(m => ({ memberNo: m.memberNo, fullName: m.fullName, detail: membershipLabel(m.membershipType) + " · " + m.paymentStatus })) });
 
     res.json({ generatedAt: new Date().toISOString(), totalActive: active.length, checks: checks.map(c => ({ ...c, count: c.items.length })) });
+  } catch (e) { next(e); }
+});
+
+// GOV-03/09/14: Complete data file — one row per active member, joined from every linked table.
+// Super Admin only (contains CNIC, contacts and finance). Read-only; formula-safe CSV for Excel.
+const cell = (v: unknown) => { const t = String(v ?? "").replace(/\r?\n/g, " "); return '"' + (/^[=+\-@\t\r]/.test(t) ? "'" + t : t).replace(/"/g, '""') + '"'; };
+const day = (v: unknown) => { if (!v) return ""; const d = new Date(String(v)); return Number.isNaN(d.getTime()) ? String(v) : d.toISOString().slice(0, 10); };
+
+router.get("/complete-file.csv", requireSuperAdmin, async (_req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const rows: any[] = await prisma.$queryRaw`
+      SELECT m.id, m."memberNo", m."formNo", m."fullName", m."fatherName", m.cnic, m.dob, m.gender, m."bloodGroup", m.email, m.phone, m.whatsapp,
+        m.address, m."localArea", m.city, m.district, m.province, m.education, m.occupation, m.designation, m."institutionName", m."businessName",
+        m."membershipType", m."membershipBasis", m."paymentStatus", m.status, m."showOnWeb", m.visibility, m."createdAt", m."approvedAt", m."updatedAt",
+        au.email AS "loginEmail",
+        f."spouseName", f."familyBranch", f.caste, f."familyCity", f."familyContactName", f."familyContactNumber", f."emergencyContactName", f."emergencyContactNumber", f."emergencyRelationship",
+        (SELECT string_agg(concat_ws(' | ', c."fullName", c.dob, c.education), ' ; ') FROM "MemberChild" c WHERE c."memberId" = m.id) AS children,
+        (SELECT count(*)::int FROM "MemberChild" c WHERE c."memberId" = m.id) AS "childrenCount",
+        (SELECT string_agg(a.role || ' — ' || u.name || COALESCE(' (' || a.period || ')', ''), ' ; ' ORDER BY a.rank) FROM "OrganizationAssignment" a JOIN "OrganizationUnit" u ON u.id = a."organizationId" WHERE a."memberId" = m.id AND a."isActive") AS posts,
+        (SELECT string_agg(to_char(t."transactionDate", 'YYYY-MM-DD') || ' ' || t.category || ' Rs ' || t.amount::bigint || COALESCE(' #' || t."receiptNo", ''), ' ; ' ORDER BY t."transactionDate") FROM "FinanceTransaction" t WHERE t."memberId" = m.id AND t.status = 'posted') AS payments,
+        (SELECT COALESCE(sum(t.amount), 0)::bigint FROM "FinanceTransaction" t WHERE t."memberId" = m.id AND t.status = 'posted' AND t.direction = 'credit') AS "totalPaid",
+        (SELECT count(*)::int FROM "MeetingAttendance" ma JOIN "GovernanceMeeting" g ON g.id = ma."meetingId" WHERE ma."memberId" = m.id AND ma.status IN ('present','late','online') AND g.status <> 'cancelled') AS "meetingsAttended",
+        (SELECT string_agg(b."businessName" || ' [' || b.status || '/' || b."paymentStatus" || ']', ' ; ') FROM "Business" b WHERE (m.email <> '' AND lower(b.email) = lower(m.email)) OR (au.email IS NOT NULL AND lower(b.email) = lower(au.email))) AS businesses,
+        (SELECT string_agg(mt.name || ' [' || mt.status || '/' || mt."paymentStatus" || ']', ' ; ') FROM "Matrimonial" mt WHERE m."authUserId" IS NOT NULL AND mt."authUserId" = m."authUserId") AS matrimonial
+      FROM "Member" m
+      LEFT JOIN "AuthUser" au ON au.id = m."authUserId"
+      LEFT JOIN "FamilyInfo" f ON f."memberId" = m.id
+      WHERE NOT COALESCE(m."isArchived", false)
+      ORDER BY m."memberNo"`;
+    const cols: Array<[string, (r: any) => unknown]> = [
+      ["Member No", r => r.memberNo], ["Form No", r => r.formNo], ["Full Name", r => r.fullName], ["Father / Husband", r => r.fatherName], ["CNIC", r => r.cnic],
+      ["Date of Birth", r => r.dob], ["Gender", r => r.gender], ["Blood Group", r => r.bloodGroup], ["Email (profile)", r => r.email], ["Login Email", r => r.loginEmail],
+      ["Mobile", r => r.phone], ["WhatsApp", r => r.whatsapp], ["Address", r => r.address], ["Local Area", r => r.localArea], ["City", r => r.city], ["District", r => r.district], ["Province", r => r.province],
+      ["Education", r => r.education], ["Occupation", r => r.occupation], ["Designation (job)", r => r.designation], ["Institution", r => r.institutionName], ["Business (profile)", r => r.businessName],
+      ["Membership Category", r => membershipLabel(r.membershipType)], ["Membership Basis", r => r.membershipBasis], ["Payment Status", r => r.paymentStatus], ["Member Status", r => r.status],
+      ["Public Card", r => (r.showOnWeb || r.visibility === "public") ? "Yes" : "No"],
+      ["Anjuman Posts", r => r.posts], ["Finance Payments (posted)", r => r.payments], ["Total Paid (Rs)", r => r.totalPaid], ["Meetings Attended", r => r.meetingsAttended],
+      ["Spouse", r => r.spouseName], ["Family Branch", r => r.familyBranch], ["Caste / Biradari", r => r.caste], ["Family City", r => r.familyCity],
+      ["Family Contact", r => [r.familyContactName, r.familyContactNumber].filter(Boolean).join(" · ")], ["Emergency Contact", r => [r.emergencyContactName, r.emergencyRelationship, r.emergencyContactNumber].filter(Boolean).join(" · ")],
+      ["Children Count", r => r.childrenCount], ["Children", r => r.children], ["Business Directory Listings", r => r.businesses], ["Matrimonial Profiles", r => r.matrimonial],
+      ["Created", r => day(r.createdAt)], ["Approved", r => day(r.approvedAt)], ["Last Updated", r => day(r.updatedAt)],
+    ];
+    const csv = "\ufeff" + [cols.map(([h]) => cell(h)).join(","), ...rows.map(r => cols.map(([, f]) => cell(f(r))).join(","))].join("\r\n");
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="Anjuman-Complete-Member-Data-${stamp}.csv"`);
+    res.send(csv);
+  } catch (e) { next(e); }
+});
+
+// GOV-03/09/14: public pop-up feed. Birthdays: only approved members who opted in; name, member no,
+// highest post and (only for public cards) photo. Never the date, year or age. Notices: published
+// news in the Condolence or Urgent Notice category from the last 7 days.
+router.get("/public/announcements", async (_req: Request, res: Response, next: NextFunction) => {
+  res.set("Cache-Control", "public, max-age=300");
+  try {
+    const now = new Date(Date.now() + 5 * 3600 * 1000); // Asia/Karachi (UTC+5, no DST)
+    const mm = String(now.getUTCMonth() + 1).padStart(2, "0"), dd = String(now.getUTCDate()).padStart(2, "0");
+    const birthdays: Array<{ fullName: string; memberNo: string; photoUrl: string | null; publicCard: boolean; post: string | null }> = await prisma.$queryRaw`
+      SELECT m."fullName", m."memberNo", m."photoUrl", (m."showOnWeb" OR m.visibility = 'public') AS "publicCard",
+        (SELECT a.role FROM "OrganizationAssignment" a LEFT JOIN "GovernanceRoleMaster" r ON r.designation = a.role
+          WHERE a."memberId" = m.id AND a."isActive" ORDER BY COALESCE(r."displayOrder", 9999), a.rank LIMIT 1) AS post
+      FROM "Member" m
+      WHERE m.status = 'approved' AND NOT COALESCE(m."isArchived", false)
+        AND COALESCE((m."customFields"->>'announceBirthday')::boolean, false)
+        AND ((m.dob ~ '^\d{4}-\d{2}-\d{2}' AND substr(m.dob, 6, 5) = ${mm + "-" + dd})
+          OR (m.dob ~ '^\d{2}[-/]\d{2}[-/]\d{4}' AND substr(m.dob, 4, 2) = ${mm} AND substr(m.dob, 1, 2) = ${dd}))
+      ORDER BY m."fullName" LIMIT 20`;
+    const since = new Date(now.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+    const notices: Array<{ id: string; title: string; category: string; date: string }> = await prisma.$queryRaw`
+      SELECT id, title, category, date FROM "Content"
+      WHERE type = 'news' AND status = 'published' AND lower(category) IN ('condolence', 'urgent notice') AND date >= ${since}
+      ORDER BY date DESC LIMIT 5`;
+    res.json({
+      date: now.toISOString().slice(0, 10),
+      birthdays: birthdays.map(b => ({ name: b.fullName, memberNo: b.memberNo, post: b.post, photo: b.publicCard && b.photoUrl && /^(\/api\/files\/|\/uploads\/|https:\/\/)/.test(b.photoUrl) ? b.photoUrl : null, card: b.publicCard ? "/members/verify/" + encodeURIComponent(b.memberNo) : null })),
+      notices,
+    });
   } catch (e) { next(e); }
 });
 
