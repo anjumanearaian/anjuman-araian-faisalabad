@@ -1,10 +1,13 @@
-import { canonicalMembershipType } from "./membershipCategory";
+import { canonicalMembershipType, isOverseasCategory } from "./membershipCategory";
 // GOV-03/04/05/09/11/14/15: correct one explicitly confirmed full-value posted receipt.
-export function membershipPayment(type: string) {
-  const key = String(type || "ordinary").toLowerCase();
+// tierFee: the price set in Site Settings → Membership Pricing (used for overseas USD tiers).
+export function membershipPayment(type: string, tierFee?: number | null) {
+  const key = canonicalMembershipType(type) || String(type || "ordinary").toLowerCase();
+  const set = (fallback: number) => (typeof tierFee === "number" && Number.isFinite(tierFee) && tierFee > 0 ? tierFee : fallback);
   if (["life", "lifetime"].includes(key)) return { category: "Life Membership Fee", amount: 3000, currency: "PKR" };
   if (key === "patron") return { category: "Patron Membership Fee", amount: 25000, currency: "PKR" };
-  if (key === "overseas") return { category: "Overseas Membership Fee", amount: 100, currency: "USD" };
+  if (key === "overseas_life") return { category: "Overseas Life Membership Fee", amount: set(0), currency: "USD" };
+  if (key === "overseas") return { category: "Overseas Membership Fee", amount: set(100), currency: "USD" };
   return { category: "Annual Membership Fee", amount: 1000, currency: "PKR" };
 }
 
@@ -16,14 +19,14 @@ export function parseAmount(fee: string) {
 
 export const defaultTiers = [
   { type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year" },
-  { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
-  { type: "patron", name: "Patron Member", fee: "Rs. 25,000 once" },
-  { type: "overseas", name: "Overseas Member", fee: "$100 / year" },
+  { type: "life", name: "Lifetime Member", fee: "Rs. 3,000 once" },
+  { type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price" },
+  { type: "overseas", name: "Overseas Annual Member", fee: "$100 / year" },
 ];
 
 
  
-export const membershipCategoryByReceipt: Readonly<Record<string,string>> = Object.freeze({"Annual Membership Fee":"ordinary","Life Membership Fee":"life","Patron Membership Fee":"patron"});
+export const membershipCategoryByReceipt: Readonly<Record<string,string>> = Object.freeze({"Annual Membership Fee":"ordinary","Life Membership Fee":"life","Patron Membership Fee":"patron","Overseas Membership Fee":"overseas","Overseas Life Membership Fee":"overseas_life"});
 type Receipt = {id:string;amount:number;category:string;receiptNo:string|null};
 type Payment = {status:string;financeTransactionId:string|null;sourceType:string;sourceRecordId:string|null;memberId:string|null};
 type Current = {id:string;status:string;paymentStatus:string;membershipType:string};
@@ -46,10 +49,10 @@ export async function membershipFeeReview(db:any,id:string,type:string){
  const settings=await db.siteSettings.findUnique({where:{id:"settings"}});
  const tiers=Array.isArray(settings?.membershipTiers)&&settings.membershipTiers.length?settings.membershipTiers:defaultTiers;
  const tier=tiers.find((x:any)=>canonicalMembershipType(x.type)===type)||defaultTiers.find(x=>x.type===type);
- const fee=type==="overseas"?null:parseAmount(tier?.fee||"");
- const rows=await db.financeTransaction.findMany({where:{memberId:id,status:"posted",direction:"credit",type:"revenue",category:{in:["Annual Membership Fee","Life Membership Fee","Patron Membership Fee","Overseas Membership Fee"]}},orderBy:[{transactionDate:"desc"},{createdAt:"desc"}],take:20,select:{id:true,amount:true,category:true,receiptNo:true,transactionDate:true,updatedAt:true}});
+ const fee=isOverseasCategory(type)?null:parseAmount(tier?.fee||"");
+ const rows=await db.financeTransaction.findMany({where:{memberId:id,status:"posted",direction:"credit",type:"revenue",category:{in:["Annual Membership Fee","Life Membership Fee","Patron Membership Fee","Overseas Membership Fee","Overseas Life Membership Fee"]}},orderBy:[{transactionDate:"desc"},{createdAt:"desc"}],take:20,select:{id:true,amount:true,category:true,receiptNo:true,transactionDate:true,updatedAt:true}});
  const latest=rows[0]||null,matching=rows.find((x:any)=>x.category===membershipPayment(type).category)||null;
- return {rows,label:tier?.name||type,fee:fee&&Number.isFinite(fee)?fee:null,currency:type==="overseas"?"USD":"PKR",latest,matching,exactFull:Boolean(fee&&matching&&Number(matching.amount)===fee)};
+ return {rows,label:tier?.name||type,fee:fee&&Number.isFinite(fee)?fee:null,currency:isOverseasCategory(type)?"USD":"PKR",latest,matching,exactFull:Boolean(fee&&matching&&Number(matching.amount)===fee)};
 }
 
 export async function postedReceiptDecision(db:any,current:Current,type:string,receiptId:string){

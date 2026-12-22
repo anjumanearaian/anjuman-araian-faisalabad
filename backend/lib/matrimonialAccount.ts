@@ -15,8 +15,9 @@ export function caseFeeChangeError(next:unknown,current:number,paid:number,pendi
   if(pendingReceipt)return "Resolve pending receipts before changing the fee.";
   if(next===current)return "The fee is unchanged.";
   if(next<paid)return "The fee cannot be lower than amounts already received.";
+  // Owner decision 2026-12-22: waiving a case (fee 0) needs two people — Super Admin and Finance.
+  if(next===0)return "Making a case free needs the two-person fee waiver (Super Admin and Finance).";
   if(role==="super_admin")return null;
-  if(next===0)return "Only the Super Admin can make a case free.";
   if(next>original)return "Only the Super Admin can raise a case fee.";
   if(!validAmount(discountLimit)||original-next>discountLimit)return "Outside delegated discount limit. Refer to Super Admin.";
   return null;

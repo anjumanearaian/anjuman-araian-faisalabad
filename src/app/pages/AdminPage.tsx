@@ -23,6 +23,7 @@ import { fetchAllMessages, updateMessageStatus, deleteMessage, MessageRequest, M
 import { getRevenueRecords, getProfitSharing, saveProfitSharing, RevenueRecord, ProfitSharingConfig, logRevenueRecord } from "../lib/revenueStore";
 import { apiClient } from "../lib/apiClient";
 import { canonicalMembershipType } from "../lib/membershipCategory";
+import { excerptFromHtml } from "../lib/contentSeo";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -40,7 +41,7 @@ function StatusBadge({ status }: { status: ContentStatus }) {
 }
 
 function actionBtn(color: string, subtle = false): React.CSSProperties {
-  return { display: "inline-flex", alignItems: "center", gap: 4, backgroundColor: subtle ? "#f5f5f5" : `${color}15`, color: subtle ? "#555" : color, border: `1px solid ${subtle ? "#e5e5e5" : `${color}40`}`, borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "'Lato', sans-serif" };
+  return { display: "inline-flex", alignItems: "center", gap: 4, backgroundColor: subtle ? "#f5f5f5" : `${color}15`, color: subtle ? "#555" : color, border: `1px solid ${subtle ? "#e5e5e5" : `${color}40`}`, borderRadius: 8, padding: "6px 10px", minHeight: 36, minWidth: 36, justifyContent: "center", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "'Lato', sans-serif" };
 }
 
 // ── News mini-form ──────────────────────────────────────────────────────────
@@ -964,7 +965,7 @@ return (
           </div>
 
           <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
+            <table className="rtable" style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
               <thead>
                 <tr style={{ backgroundColor: "#f8f5ef" }}>
                   {["Title", "Category", "Date", "Status", "Actions"].map((h) => (
@@ -975,17 +976,22 @@ return (
               <tbody>
                 {paginatedNews.data.map((item, i) => (
                   <tr key={item.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
-                    <td style={{ padding: "14px 16px", maxWidth: 320 }}>
-                      <p style={{ color: GREEN, fontSize: 14, fontWeight: 600, margin: 0, lineHeight: 1.4 }}>{item.title}</p>
-                      <p style={{ color: "#aaa", fontSize: 12, margin: "3px 0 0" }}>{item.body.slice(0, 60)}…</p>
+                    <td className="rt-title" style={{ padding: "14px 16px", maxWidth: 420 }}>
+                      <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                        {item.images?.[0] ? <img src={item.images[0]} alt="" loading="lazy" width={64} height={48} style={{ width: 64, height: 48, objectFit: "cover", borderRadius: 8, flexShrink: 0, background: "#f0f0f0" }} /> : <div aria-hidden style={{ width: 64, height: 48, borderRadius: 8, flexShrink: 0, background: "linear-gradient(135deg,#e8f1ec,#f8f5ef)" }} />}
+                        <div style={{ minWidth: 0 }}>
+                          <p dir="auto" style={{ color: GREEN, fontSize: 15, fontWeight: 700, margin: 0, lineHeight: 1.45 }}>{item.title}</p>
+                          <p dir="auto" style={{ color: "#777", fontSize: 13, margin: "4px 0 0", lineHeight: 1.5 }}>{excerptFromHtml(item.body, 110)}</p>
+                        </div>
+                      </div>
                     </td>
-                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
-                      <span style={{ backgroundColor: "#f0f7f3", color: GREEN, fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 8 }}>{item.category}</span>
+                    <td data-label="Category" style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                      <span style={{ backgroundColor: "#f0f7f3", color: GREEN, fontSize: 12, fontWeight: 700, padding: "4px 10px", borderRadius: 999 }}>{item.category}</span>
                     </td>
-                    <td style={{ padding: "14px 16px", color: "#666", fontSize: 13, whiteSpace: "nowrap" }}>{new Date(item.date).toLocaleDateString()}</td>
-                    <td style={{ padding: "14px 16px" }}><StatusBadge status={item.status} /></td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "nowrap" }}>
+                    <td data-label="Date" style={{ padding: "14px 16px", color: "#666", fontSize: 13, whiteSpace: "nowrap" }}>{new Date(item.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</td>
+                    <td data-label="Status" style={{ padding: "14px 16px" }}><StatusBadge status={item.status} /></td>
+                    <td className="rt-actions" style={{ padding: "14px 16px" }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <button onClick={() => openEditNews(item)} style={actionBtn("#3b82f6")} title="Edit"><Edit2 size={12} /></button>
                         {item.status !== "published" && <button onClick={() => setNewsStatus(item.id, "published")} style={actionBtn("#15803d")} title="Publish"><CheckCircle size={12} /></button>}
                         {item.status === "published" && <button onClick={() => setNewsStatus(item.id, "draft")} style={actionBtn("#854d0e")} title="Unpublish"><EyeOff size={12} /></button>}
@@ -1025,7 +1031,7 @@ return (
           </div>
 
           <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
+            <table className="rtable" style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
               <thead>
                 <tr style={{ backgroundColor: "#f8f5ef" }}>
                   {["Title", "Date / Time", "Location", "Category", "Status", "Actions"].map((h) => (
@@ -1036,20 +1042,20 @@ return (
               <tbody>
                 {paginatedEvents.data.map((ev, i) => (
                   <tr key={ev.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
-                    <td style={{ padding: "14px 16px", maxWidth: 240 }}>
-                      <p style={{ color: GREEN, fontSize: 14, fontWeight: 600, margin: 0, lineHeight: 1.4 }}>{ev.title}</p>
+                    <td className="rt-title" style={{ padding: "14px 16px", maxWidth: 300 }}>
+                      <p dir="auto" style={{ color: GREEN, fontSize: 15, fontWeight: 700, margin: 0, lineHeight: 1.45 }}>{ev.title}</p>
                     </td>
-                    <td style={{ padding: "14px 16px", color: "#666", fontSize: 13, whiteSpace: "nowrap" }}>
-                      <div>{new Date(ev.date).toLocaleDateString()}</div>
-                      {ev.time && <div style={{ color: "#aaa", fontSize: 12 }}>{ev.time}</div>}
+                    <td data-label="Date / Time" style={{ padding: "14px 16px", color: "#666", fontSize: 13, whiteSpace: "nowrap" }}>
+                      <div>{new Date(ev.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</div>
+                      {ev.time && <div style={{ color: "#999", fontSize: 12 }}>{ev.time}</div>}
                     </td>
-                    <td style={{ padding: "14px 16px", color: "#666", fontSize: 13, maxWidth: 180 }}>{ev.location}</td>
-                    <td style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
-                      <span style={{ backgroundColor: "#f0f7f3", color: GREEN, fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 8 }}>{ev.category}</span>
+                    <td data-label="Location" dir="auto" style={{ padding: "14px 16px", color: "#666", fontSize: 13, maxWidth: 220, lineHeight: 1.5 }}>{ev.location}</td>
+                    <td data-label="Category" style={{ padding: "14px 16px", whiteSpace: "nowrap" }}>
+                      <span style={{ backgroundColor: "#f0f7f3", color: GREEN, fontSize: 12, fontWeight: 700, padding: "4px 10px", borderRadius: 999 }}>{ev.category}</span>
                     </td>
-                    <td style={{ padding: "14px 16px" }}><StatusBadge status={ev.status} /></td>
-                    <td style={{ padding: "14px 16px" }}>
-                      <div style={{ display: "flex", gap: 6 }}>
+                    <td data-label="Status" style={{ padding: "14px 16px" }}><StatusBadge status={ev.status} /></td>
+                    <td className="rt-actions" style={{ padding: "14px 16px" }}>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <button onClick={() => openEditEvent(ev)} style={actionBtn("#3b82f6")} title="Edit"><Edit2 size={12} /></button>
                         {ev.status !== "published" && <button onClick={() => setEventStatus(ev.id, "published")} style={actionBtn("#15803d")} title="Publish"><CheckCircle size={12} /></button>}
                         {ev.status === "published" && <button onClick={() => setEventStatus(ev.id, "draft")} style={actionBtn("#854d0e")} title="Unpublish"><EyeOff size={12} /></button>}
@@ -2502,9 +2508,7 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Homepage Hero Slider</h3>
-        <div style={{ marginBottom: 32 }}>
-          <MultiImageUpload label="Hero Images (will rotate on Homepage)" images={settings.heroSlides || []} onChange={(imgs) => setSettings({ ...settings, heroSlides: imgs })} />
-        </div>
+        <p style={{ background: "#f0f7f3", borderRadius: 10, padding: 14, fontSize: 14, color: "#333", marginBottom: 32 }}>The homepage slider is now managed with all photos and videos in <strong>Media Gallery → Homepage Slider</strong>.</p>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Constitution and PDF Documents</h3>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20, marginBottom: 32 }}>
@@ -2533,8 +2537,6 @@ function SettingsTab() {
           />
         </div>
 
-        <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Home Page Slider Images</h3>
-        <MultiImageUpload label="Upload Slider Images" images={settings.heroSlides || []} onChange={(imgs) => setSettings({ ...settings, heroSlides: imgs })} />
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
           <DollarSign size={18} /> Payment Methods
@@ -2603,7 +2605,7 @@ function SettingsTab() {
                     newTiers[idx].type = e.target.value;
                     setSettings({ ...settings, membershipTiers: newTiers });
                   }} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d1d5db" }}>
-                    <option value="ordinary">Annual Member</option><option value="life">Lifetime Member</option><option value="patron">Patron Member</option><option value="overseas">Overseas Member</option>
+                    <option value="ordinary">Annual Member</option><option value="life">Lifetime Member</option><option value="overseas_life">Overseas Lifetime Member</option><option value="overseas">Overseas Annual Member</option>
                   </select></label>
                 <FormField label="Display Name" type="text" value={tier.name} onChange={(v) => {
                   const newTiers = [...(settings.membershipTiers || [])];
@@ -2826,6 +2828,25 @@ function OverseasTab() {
 }
 
 // ── Media Tab ────────────────────────────────────────────────────────────────
+// GOV-03/14: the homepage hero slider lives with the rest of the media. Saves only heroSlides.
+function HeroSliderPanel() {
+  const [slides, setSlides] = useState<string[] | null>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { fetchSiteSettings().then((s) => setSlides(s.heroSlides || [])).catch(() => setSlides([])); }, []);
+  if (slides === null) return null;
+  return <section style={{ background: "white", border: "1px solid #eee", borderRadius: 14, padding: 18, marginBottom: 22 }} aria-label="Homepage slider">
+    <h3 style={{ color: GREEN, margin: "0 0 6px", fontSize: 18 }}>Homepage Slider</h3>
+    <p style={{ color: "#555", fontSize: 14, margin: "0 0 12px" }}>These photos rotate at the top of the homepage. Use 1920 × 1080 landscape images; keep people away from the edges.</p>
+    <MultiImageUpload label="Slider photos" images={slides} onChange={setSlides} />
+    <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
+      <button type="button" disabled={busy} onClick={async () => { setBusy(true); setMsg(""); try { await updateSiteSettings({ heroSlides: slides }); setMsg("✓ Homepage slider saved."); } catch (e: any) { setMsg(e?.message || "Could not save the slider."); } finally { setBusy(false); } }}
+        style={{ background: GREEN, color: "white", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 700, fontSize: 15, minHeight: 44, cursor: "pointer" }}>{busy ? "Saving…" : "Save slider"}</button>
+      {msg && <span role="status" style={{ fontSize: 14, color: msg.startsWith("✓") ? "#166534" : "#991b1b" }}>{msg}</span>}
+    </div>
+  </section>;
+}
+
 function MediaTab() {
   const [albums, setAlbums] = useState<MediaAlbum[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2983,12 +3004,13 @@ function MediaTab() {
 
   return (
     <div>
+      <HeroSliderPanel />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: 0 }}>
             Media Gallery <span style={{ color: "#aaa", fontSize: 15, fontWeight: 400 }}>({albums.length} event folders)</span>
           </h2>
-          <p style={{ color: "#777", fontSize: 12, margin: "5px 0 0" }}>Every event is managed as a separate folder. Maximum 50 photos and one video per event.</p>
+          <p style={{ color: "#777", fontSize: 12, margin: "5px 0 0" }}>Every event is a folder with up to 50 photos and one YouTube video. Folders appear on the public Media page; videos also show on the homepage.</p>
         </div>
         <button onClick={openNewAlbum} style={actionBtn(GREEN)}>
           <Plus size={14} /> Create Event Album
@@ -2996,7 +3018,7 @@ function MediaTab() {
       </div>
 
       <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "auto", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif", minWidth: 820 }}>
+        <table className="rtable rtable-media" style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
           <thead>
             <tr style={{ backgroundColor: "#f8f5ef" }}>
               {["Cover", "Event Folder", "Photos", "Video", "Date", "Actions"].map((h) => (
@@ -3011,26 +3033,26 @@ function MediaTab() {
               <tr><td colSpan={6} style={{ padding: "40px 14px", textAlign: "center", color: "#888" }}>No event albums yet. Create the first folder above.</td></tr>
             ) : albums.map((album, i) => (
               <tr key={album.key} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
-                <td style={{ padding: "14px 16px", width: 100 }}>
+                <td className="rt-cover" style={{ padding: "14px 16px", width: 100 }}>
                   {album.photos[0]?.url ? (
                     <img src={album.photos[0].url} alt={album.title} style={{ width: 82, height: 60, objectFit: "cover", borderRadius: 7, display: "block", border: "1px solid #eee" }} />
                   ) : (
                     <div style={{ width: 82, height: 60, borderRadius: 7, display: "grid", placeItems: "center", background: "#eef7f1", color: GREEN }}><ImageIcon size={22}/></div>
                   )}
                 </td>
-                <td style={{ padding: "14px 16px", maxWidth: 430 }}>
-                  <p style={{ color: GREEN, fontSize: 13, fontWeight: 800, margin: 0 }}>{album.title}</p>
-                  {album.caption && <p style={{ color: "#888", fontSize: 11, margin: "3px 0 0", lineHeight: 1.45 }}>{album.caption}</p>}
+                <td className="rt-title" style={{ padding: "14px 16px", maxWidth: 430 }}>
+                  <p dir="auto" style={{ color: GREEN, fontSize: 15, fontWeight: 800, margin: 0 }}>{album.title}</p>
+                  {album.caption && <p dir="auto" style={{ color: "#777", fontSize: 13, margin: "4px 0 0", lineHeight: 1.5 }}>{album.caption}</p>}
                 </td>
-                <td style={{ padding: "14px 16px" }}>
-                  <span style={{ background: "#e0f2fe", color: "#0369a1", borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 800 }}>{album.photos.length} / 50</span>
+                <td data-label="Photos" style={{ padding: "14px 16px" }}>
+                  <span style={{ background: "#e0f2fe", color: "#0369a1", borderRadius: 20, padding: "4px 10px", fontSize: 12, fontWeight: 800 }}>{album.photos.length} / 50</span>
                 </td>
-                <td style={{ padding: "14px 16px" }}>
+                <td data-label="Video" style={{ padding: "14px 16px" }}>
                   <span style={{ background: album.videos.length ? "#fef3c7" : "#f3f4f6", color: album.videos.length ? "#92400e" : "#6b7280", borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 800 }}>{album.videos.length ? "1 video" : "No video"}</span>
                 </td>
-                <td style={{ padding: "14px 16px", fontSize: 12, color: "#555", whiteSpace: "nowrap" }}>{new Date(album.date).toLocaleDateString()}</td>
-                <td style={{ padding: "14px 16px" }}>
-                  <div style={{ display: "flex", gap: 8 }}>
+                <td data-label="Date" style={{ padding: "14px 16px", fontSize: 13, color: "#555", whiteSpace: "nowrap" }}>{new Date(album.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</td>
+                <td className="rt-actions" style={{ padding: "14px 16px" }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button onClick={() => openAlbum(album)} style={actionBtn("#0ea5e9")} title="Manage album"><Edit2 size={12}/> Manage</button>
                     <button onClick={() => void deleteAlbum(album)} style={actionBtn("#6b7280", true)} title="Delete complete event folder"><Trash2 size={12}/></button>
                   </div>
@@ -3066,8 +3088,8 @@ function MediaTab() {
           />
 
           <div>
-            <FormField label="Event Video URL (maximum 1)" type="url" value={form.videoUrl} onChange={(v) => setForm({ ...form, videoUrl: v })} placeholder="YouTube, Vimeo or direct MP4 link" />
-            <p style={{ color: "#888", fontSize: 11, lineHeight: 1.5, margin: "6px 0 0" }}>For long videos, use a YouTube/Vimeo link instead of storing a large video file on the website.</p>
+            <FormField label="Event Video — YouTube link (maximum 1 per album)" type="url" value={form.videoUrl} onChange={(v) => setForm({ ...form, videoUrl: v })} placeholder="https://www.youtube.com/watch?v=… (or Vimeo / MP4)" />
+            <p style={{ color: "#888", fontSize: 11, lineHeight: 1.5, margin: "6px 0 0" }}>Upload the video to the Anjuman YouTube channel and paste its link here. Visitors see a thumbnail and the video streams from YouTube only when they press Play, so the website stays fast. Albums with a YouTube link also appear in “Event Videos” on the homepage.</p>
           </div>
 
           <div style={{ background: "#f7faf8", border: "1px solid #dfe9e2", borderRadius: 8, padding: "11px 13px", color: "#5f6c64", fontSize: 11, lineHeight: 1.55 }}>

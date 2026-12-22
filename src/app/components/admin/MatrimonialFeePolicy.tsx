@@ -1,6 +1,6 @@
 import {useState,useEffect} from "react";
 import {apiClient} from "../../lib/apiClient";
-type Stage="document_review"|"office_processing";
+type Stage="document_review"|"office_processing"|"contact_closure";
 type Rates={version:string;member:number;nonMember:number;mandatoryAdvance:boolean;advanceStage:Stage;freeUntil?:string|null;freeNow?:boolean};
 type State={available:boolean;active:Rates;pending:null|{id:string;member:number;nonMember:number;freeUntil?:string|null;mandatoryAdvance:boolean;advanceStage:Stage;reason:string;baseVersion:string;canApprove?:boolean;approvalBlocker?:string|null;requiresSingleOfficerReason?:boolean};singleSuperAdminMode?:boolean};
 const endpoint="/finance/payment-submissions";
@@ -27,8 +27,19 @@ export function MatrimonialFeePolicy(){
  <label>Non-member rate (PKR, 0 = free)<input required type="number" min={0} max={1000000000} step={1} value={nonMember} onChange={e=>setNonMember(e.target.value)} style={input}/></label>
  <label>Free for all new applications until (optional) · مفت مدت کی آخری تاریخ<input type="date" min={today} value={freeUntil} onChange={e=>setFreeUntil(e.target.value)} style={input}/></label>
  {freeUntil&&<button type="button" onClick={()=>setFreeUntil("")} style={{...button,background:"#6b7280"}}>Remove free period</button>}
- <label style={{fontWeight:700}}><input type="checkbox" checked={mandatory} onChange={e=>setMandatory(e.target.checked)}/> Fee is compulsory · فیس لازمی ہے — when ON, a case with a fee above 0 cannot be approved or shown for matching until Finance verifies the payment.</label>
- <label>Applicable stage<select style={input} value={stage} onChange={e=>setStage(e.target.value as Stage)}><option value="office_processing">Before further office processing</option><option value="document_review">Before office document review</option></select></label>
+ <div style={{background:"#f0f7f3",border:"1px solid #d6e6dc",borderRadius:10,padding:14,fontSize:15,lineHeight:1.6}}>
+  <strong>How the fee works</strong>
+  <ol style={{margin:"6px 0 0",paddingLeft:20}}>
+   <li><strong>Rates:</strong> the member and non-member rates below are the fee quoted to each new case (0 = free).</li>
+   <li><strong>Free period:</strong> optional — every new application until that date is quoted 0; after it, the rates apply automatically.</li>
+   <li><strong>Compulsory switch:</strong> when ON, payment must be verified by Finance at the stage you choose. When OFF, the fee is still quoted and recorded but nothing waits for it.</li>
+   <li><strong>Recommended stage — “Before contacts are shared and the file is closed”:</strong> registration, documents, review and matching all continue free; contact details are released and the file is closed only after Finance verifies the payment.</li>
+   <li><strong>Waiver:</strong> a single case can be made free only with the two-person waiver on that case (Super Admin + Finance).</li>
+   <li>Every change here is a proposal that a <em>different</em> authorised officer must approve.</li>
+  </ol>
+ </div>
+ <label style={{fontWeight:700}}><input type="checkbox" checked={mandatory} onChange={e=>setMandatory(e.target.checked)}/> Fee is compulsory · فیس لازمی ہے — Finance must verify payment at the stage selected below.</label>
+ <label>Applicable stage<select style={input} value={stage} onChange={e=>setStage(e.target.value as Stage)}><option value="contact_closure">Before contacts are shared and the file is closed (recommended)</option><option value="office_processing">Before further office processing (blocks approval)</option><option value="document_review">Before office document review (blocks approval)</option></select></label>
  <p>Currently {state.active.mandatoryAdvance?"ON":"OFF"} · {state.active.advanceStage.replace(/_/g," ")}. The switch applies to current office review scheduling; existing quoted amounts and receipts remain unchanged.</p>
  <label>Official reason<textarea required minLength={5} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} style={input}/></label>
  <button disabled={busy} type="submit" style={button}>Submit rate proposal</button></form>

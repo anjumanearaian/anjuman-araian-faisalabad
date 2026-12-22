@@ -188,9 +188,9 @@ export function UpdatesPage() {
                       {event?.time && <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><Clock3 size={13} color={GOLD} /> {event.time}</span>}
                     </div>
 
-                    <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 21, lineHeight: 1.3, margin: "0 0 10px" }}>{item.title}</h2>
+                    <h2 dir="auto" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 21, lineHeight: 1.3, margin: "0 0 10px" }}>{item.title}</h2>
                     {event?.location && <p style={{ display: "flex", gap: 6, alignItems: "flex-start", color: "#7b837d", fontSize: 12, margin: "0 0 10px" }}><MapPin size={14} color={GOLD} style={{ flexShrink: 0, marginTop: 2 }} /> {event.location}</p>}
-                    <p style={{ color: "#5f685f", lineHeight: 1.65, fontSize: 13, margin: "0 0 16px" }}>{excerptFromHtml(body, 155)}</p>
+                    <p dir="auto" style={{ color: "#5f685f", lineHeight: 1.65, fontSize: 13, margin: "0 0 16px" }}>{excerptFromHtml(body, 155)}</p>
                     <Link to={contentDetailPath(item)} style={{ marginTop: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Open full post <ArrowUpRight size={15} /></Link>
                   </div>
                 </article>

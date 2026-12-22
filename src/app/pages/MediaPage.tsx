@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { PageHeader } from "../components/PageHeader";
 import { X, Play, ChevronLeft, ChevronRight, Images } from "lucide-react";
 import { fetchMediaAlbums, MediaAlbum } from "../lib/mediaStore";
+import { VideoEmbed } from "../components/VideoEmbed";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -137,9 +138,9 @@ export function MediaPage() {
               setSearchParams(next, { replace: true });
             }} aria-label="Close album" style={{ position: "sticky", float: "right", top: 14, right: 14, margin: 14, zIndex: 2, width: 36, height: 36, borderRadius: "50%", border: "none", background: GREEN, color: "white", display: "grid", placeItems: "center", cursor: "pointer" }}><X size={20}/></button>
             <div style={{ padding: "28px 28px 10px" }}>
-              <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 26 }}>{selected.title}</h2>
+              <h2 dir="auto" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 26 }}>{selected.title}</h2>
               <p style={{ color: "#9ca3af", fontSize: 12, margin: "5px 0 0" }}>{new Date(selected.date).toLocaleDateString()} · {selected.photos.length} photos{selected.videos.length ? ` · ${selected.videos.length} video` : ""}</p>
-              {selected.caption && <p style={{ color: "#616b65", fontSize: 13, lineHeight: 1.6, maxWidth: 820 }}>{selected.caption}</p>}
+              {selected.caption && <p dir="auto" style={{ color: "#616b65", fontSize: 13, lineHeight: 1.6, maxWidth: 820 }}>{selected.caption}</p>}
             </div>
 
             {selected.photos.length > 0 && (
@@ -153,19 +154,10 @@ export function MediaPage() {
             )}
 
             {selected.videos.map((video) => {
-              const embed = videoEmbedUrl(video.url);
               return (
                 <div key={video.id} style={{ padding: "0 28px 30px" }}>
                   <div style={{ color: GREEN, fontWeight: 800, fontSize: 14, display: "flex", alignItems: "center", gap: 7, marginBottom: 10 }}><Play size={16} fill={GOLD} color={GOLD}/> Event Video</div>
-                  {isDirectVideo(video.url) ? (
-                    <video src={video.url} controls preload="metadata" style={{ width: "100%", maxHeight: 560, borderRadius: 10, background: "#111" }} />
-                  ) : embed ? (
-                    <div style={{ position: "relative", paddingTop: "56.25%", borderRadius: 10, overflow: "hidden", background: "#111" }}>
-                      <iframe src={embed} title={selected.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
-                    </div>
-                  ) : (
-                    <a href={video.url} target="_blank" rel="noreferrer" style={{ color: GREEN, fontWeight: 700 }}>Open event video</a>
-                  )}
+                  <VideoEmbed url={video.url} title={selected.title} />
                 </div>
               );
             })}
