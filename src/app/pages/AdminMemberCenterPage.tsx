@@ -1,3 +1,4 @@
+import { MemberChangeReviewPanel } from "../components/admin/MemberChangeReviewPanel";
 import { apiClient } from "../lib/apiClient";
 import { MembershipNotificationStatus } from "../components/admin/MembershipNotificationStatus";
 import { memberCardReadiness } from "../lib/memberCardReadiness";
@@ -454,6 +455,8 @@ export function AdminMemberCenterPage() {
   };
 
   if (!isAdmin) {
+    // An emailed request link must survive the sign-in step.
+    if (params.get("request")) { try { sessionStorage.setItem("aea_admin_return", window.location.pathname + window.location.search); } catch { /* sign-in still works */ } }
     return <div style={{ minHeight: "100vh", background: "#f8f5ef", display: "grid", placeItems: "center", padding: 24 }}><div style={{ background: "white", maxWidth: 520, padding: 34, borderRadius: 14, boxShadow: "0 8px 35px rgba(0,0,0,.08)", textAlign: "center" }}><ShieldCheck size={38} color={GREEN} /><h2 style={{ color: GREEN }}>Admin authorization required</h2><p style={{ color: "#666", lineHeight: 1.7 }}>Sign in from the main Admin Panel first, then open the Member & Approval Center.</p><Link to="/admin" style={{ display: "inline-block", background: GREEN, color: "white", padding: "10px 18px", borderRadius: 8, textDecoration: "none", fontWeight: 700 }}>Open Admin Panel</Link></div></div>;
   }
 
@@ -466,6 +469,7 @@ export function AdminMemberCenterPage() {
         </button>{isSuperAdmin && <button type="button" onClick={() => setView("historical-members")} style={tabButton(view === "historical-members")}><History size={15}/> Historical Members</button>}{isSuperAdmin && <button type="button" onClick={() => setView("historical")} style={tabButton(view === "historical")}><History size={15}/> Historical Payment Register</button>}{isSuperAdmin && <button type="button" onClick={() => setView("executive-dues")} style={tabButton(view === "executive-dues")}><Crown size={15}/> Executive Dues</button>}{isSuperAdmin && <button type="button" onClick={() => setView("data-health")} style={tabButton(view === "data-health")}><ShieldCheck size={15}/> Data Health</button>}
       </div>
       {message && <Notice success text={message} />}{error && <Notice text={error} />}
+      <MemberChangeReviewPanel onApplied={() => void loadMembers(true)} onOpenProfile={(id) => { const member = members.find((m) => m.id === id); if (member) startEdit(member); else setError("The member list is still loading. Try again in a moment."); }} />
 
       {view === "historical" && isSuperAdmin && <HistoricalPaymentRegister onRecorded={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Refresh the registry and review archive status."); }} />}
       {view === "historical-members" && isSuperAdmin && <HistoricalMembersPanel onChanged={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Check the Archived Members tab."); }} />}

@@ -144,6 +144,7 @@ import eventsRouter from "./routes/events";
 import homepageRouter from "./routes/homepage";
 import servicesRouter from "./routes/services";
 import serviceListingsRouter from "./routes/serviceListings";
+import memberChangesRouter from "./routes/memberChanges";
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
 app.use("/api/auth", authRouter);
@@ -166,6 +167,7 @@ app.use("/api/events", eventsRouter);
 app.use("/api/homepage", homepageRouter);
 app.use("/api/services", servicesRouter);
 app.use("/api/service-listings", serviceListingsRouter);
+app.use("/api/member-changes", memberChangesRouter);
 
 app.use("/api/forms", formDraftsRouter);
 

@@ -72,7 +72,9 @@ function LoginScreen() {
     const success = await login(email, password);
     if (success) {
       setError("");
-      navigate("/admin");
+      let returnTo = "";
+      try { returnTo = sessionStorage.getItem("aea_admin_return") || ""; sessionStorage.removeItem("aea_admin_return"); } catch { /* open the dashboard */ }
+      navigate(returnTo.startsWith("/admin/members?request=") ? returnTo : "/admin");
     } else {
       setError("Invalid email or password. Please try again.");
     }

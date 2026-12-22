@@ -5,6 +5,7 @@ import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireMember, requireWelfareAdmin } from "../middleware/auth";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
+import { ownMember, type OwnMember } from "../lib/ownMember";
 
 const router = Router();
 const MAX_PER_MEMBER = 5;
@@ -24,16 +25,6 @@ const ReviewSchema = z.object({ status: z.enum(["approved", "rejected"]), note: 
   .refine((v) => v.status !== "rejected" || v.note.length >= 3, "Write a short reason for the member.");
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
-type OwnMember = { id: string; fullName: string; memberNo: string; status: string };
-/** The signed-in person's own member record; null for administrators and unlinked accounts. */
-async function ownMember(req: Request): Promise<OwnMember | null> {
-  const user = (req as any).user || {};
-  if (!["member", "applicant"].includes(String(user.role))) return null;
-  const rows: OwnMember[] = user.role === "member"
-    ? await prisma.$queryRaw`SELECT id, "fullName", "memberNo", status FROM "Member" WHERE id = ${String(user.id)} AND NOT COALESCE("isArchived", false)`
-    : await prisma.$queryRaw`SELECT id, "fullName", "memberNo", status FROM "Member" WHERE "authUserId" = ${String(user.id)} AND NOT COALESCE("isArchived", false) LIMIT 1`;
-  return rows[0] || null;
-}
 function invalid(res: Response, error: unknown) {
   if (!(error instanceof z.ZodError)) return false;
   res.status(400).json({ error: error.issues[0]?.message || "Check the form and try again.", details: error.flatten().fieldErrors });

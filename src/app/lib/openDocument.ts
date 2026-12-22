@@ -27,3 +27,14 @@ export async function openDocument(url: string) {
     if (!tab.closed) tab.document.body.textContent = "This document is unavailable or access has expired.";
   }
 }
+
+/** Loads a document for side-by-side viewing. Private files need the session token; the caller revokes the URL. */
+export async function loadDocumentPreview(url: string): Promise<{ src: string; image: boolean }> {
+  if (!isStoredDocument(url)) return { src: url, image: !/\.pdf($|\?)/i.test(url) };
+  const token = location.pathname.startsWith("/admin") ? sessionStorage.getItem("araian_admin_token") : localStorage.getItem("araian_member_token");
+  const response = await fetch(url, { headers: token ? { Authorization: "Bearer " + token } : {}, cache: "no-store", redirect: "error" });
+  if (!response.ok) throw new Error("This document is unavailable.");
+  const blob = await response.blob();
+  const image = /^image\/(jpeg|png|webp|gif)$/i.test(blob.type);
+  return { src: image ? URL.createObjectURL(blob) : "", image };
+}
