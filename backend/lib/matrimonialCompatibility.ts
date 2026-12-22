@@ -1,3 +1,4 @@
+import { valuesCompatibility, emotionalCompatibility, personalityCompatibility } from "./matrimonialScience";
 const BEHAVIOR_KEYS = [
   "familyInvolvement",
   "communicationDirectness",
@@ -144,6 +145,12 @@ function directional(owner: any, candidate: any) {
 
   add("Marriage timeline", timelineCompatibility(owner, candidate), "important", "marriageTiming");
   add("Lifestyle & behavior", behaviorCompatibility(owner, candidate), "important", "behaviorLifestyle");
+  // AEA-MAT-05: research-based optional modules (skipped unless both sides answered).
+  const values = valuesCompatibility(owner, candidate);
+  add("Values & life expectations", values, "very important", "valuesExpectations");
+  if (values.dealBreakerConflict) mustFail = true;
+  add("Conflict & emotional style", emotionalCompatibility(owner, candidate), "important", "emotionalCompatibility");
+  add("Personality similarity", personalityCompatibility(owner, candidate), "nice to have", "personality");
 
   const raw = knownWeight ? Math.round(earned / knownWeight * 100) : 50;
   const confidence = totalWeight ? Math.round(knownWeight / totalWeight * 100) : 50;
@@ -156,6 +163,9 @@ function directional(owner: any, candidate: any) {
       corePreferences: categoryAverage(details, "corePreferences"),
       marriageTiming: categoryAverage(details, "marriageTiming"),
       behaviorLifestyle: categoryAverage(details, "behaviorLifestyle"),
+      valuesExpectations: categoryAverage(details, "valuesExpectations"),
+      emotionalCompatibility: categoryAverage(details, "emotionalCompatibility"),
+      personality: categoryAverage(details, "personality"),
     },
   };
 }
@@ -164,7 +174,7 @@ export function matrimonialCompatibility(a: any, b: any) {
   const ab = directional(a, b), ba = directional(b, a), eligible = ab.eligible && ba.eligible;
   let mutual = Math.round((ab.score + ba.score) / 2);
   if (!eligible) mutual = Math.min(39, mutual);
-  const keys = ["corePreferences", "marriageTiming", "behaviorLifestyle"] as const;
+  const keys = ["corePreferences", "marriageTiming", "behaviorLifestyle", "valuesExpectations", "emotionalCompatibility", "personality"] as const;
   const categoryScores: Record<string, number> = {};
   for (const key of keys) {
     const values = [ab.categoryScores[key], ba.categoryScores[key]].filter((v): v is number => typeof v === "number");

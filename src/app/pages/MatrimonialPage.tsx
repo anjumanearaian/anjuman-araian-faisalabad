@@ -11,6 +11,7 @@ import { BehaviorQuestionnaire, ReadinessPanel, TimelineField } from "../compone
 import { apiClient } from "../lib/apiClient";
 import { uploadFile } from "../lib/upload";
 import { AFFIDAVIT_VERSION, AFFIDAVIT_RELATIONS, AFFIDAVIT_UR, AFFIDAVIT_EN } from "../lib/matrimonialAffidavit";
+import { CompatibilityScience, type ValueAnswers, type ScaleAnswers } from "../components/matrimonial/CompatibilityScience";
 import { createMatrimonial, fetchMyMatrimonialProfiles, MatrimonialProfile } from "../lib/matrimonialStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { PaymentInstructions } from "../components/PaymentInstructions";
@@ -42,6 +43,7 @@ type FormState = {
   shareGroup?:boolean;shareInstitution?:boolean;sharePreferences?:boolean;shareAgeRange?:boolean;page?:number; timing?:"now"|"later"; personality?:string; familyValues?:string; region?:string;
   legalAssistanceRequested?: boolean;
   family: FamilyDetails; cnicFrontUrl: string; cnicBackUrl: string;
+  values: ValueAnswers; emotional: ScaleAnswers; personalityItems: ScaleAnswers;
   legalAssistanceExisting?: boolean;
   name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string;
   maritalStatus: string; country: string; province: string; city: string; nationality: string; residenceStatus: string;
@@ -68,6 +70,7 @@ const blank = (): FormState => ({
   incomeMinimum: "", incomeImportance: "preferred", partnerNotes: "",
   photoVisibility: "admin_only", contactVisibility: "admin_only", broadLocation: false, showHeight: false,
   family: blankFamily(), cnicFrontUrl: "", cnicBackUrl: "",
+  values: {}, emotional: {}, personalityItems: {},
 });
 
 function splitValues(value: string) { return value.split(",").map((v) => v.trim()).filter(Boolean); }
@@ -93,6 +96,7 @@ function fromProfile(p: MatrimonialProfile): FormState {
     photoVisibility: privacy.photoVisibility || "mutual_interest", contactVisibility: privacy.contactVisibility || "mutual_interest", broadLocation: privacy.broadLocation !== false, showHeight: privacy.showHeight !== false,
     family: { ...blankFamily(), ...(profile.family && typeof profile.family === "object" ? Object.fromEntries(Object.entries(profile.family).map(([k, v]) => [k, String(v ?? "")])) : {}) } as FamilyDetails,
     cnicFrontUrl: typeof profile.cnicFrontUrl === "string" ? profile.cnicFrontUrl : "", cnicBackUrl: typeof profile.cnicBackUrl === "string" ? profile.cnicBackUrl : "",
+    values: profile.values && typeof profile.values === "object" ? profile.values : {}, emotional: profile.emotional && typeof profile.emotional === "object" ? profile.emotional : {}, personalityItems: profile.personalityItems && typeof profile.personalityItems === "object" ? profile.personalityItems : {},
   };
 }
 
@@ -258,6 +262,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     const profileData = {
       declaration:{timing:free?"now":form.timing,fee:quote?.fee,truth,obligation,affidavit:{version:AFFIDAVIT_VERSION,signerName:signer.name.trim(),relation:signer.relation,accepted:true}},
       family:form.family,cnicFrontUrl:form.cnicFrontUrl,cnicBackUrl:form.cnicBackUrl,
+      values:form.values,emotional:form.emotional,personalityItems:form.personalityItems,
       personality:form.personality,familyValues:form.familyValues,region:form.region,
       familySetup: form.familySetup, sect: form.sect, languages: splitValues(form.languages), hobbies: form.hobbies, familyNotes: form.familyNotes,
       relocation: form.relocation, employmentType: form.employmentType, employerType: form.employerType, incomeBand: form.incomeBand, nationality: form.nationality, residenceStatus: form.residenceStatus,
@@ -385,6 +390,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
           <div style={{gridColumn:"1 / -1"}}><Field label="About my family · خاندان کے بارے میں"><textarea rows={3} maxLength={600} style={{...input,resize:"vertical"}} value={form.family.aboutFamily} onChange={e=>setFamily("aboutFamily",e.target.value)}/></Field></div>
         </div>
         <p style={{...muted,marginTop:8}}>Family details are private. They are shared with the other family only after both sides accept the interest.</p>
+        <CompatibilityScience values={form.values} emotional={form.emotional} personality={form.personalityItems} onValues={v=>set("values",v)} onEmotional={v=>set("emotional",v)} onPersonality={v=>set("personalityItems",v)}/>
         <div style={{marginTop:11}}><BehaviorQuestionnaire answers={form.behaviorAnswers} onChange={setBehavior}/></div>
 
         <details style={detailsBox}><summary style={summaryStyle}>Family values and personality · اختیاری</summary>

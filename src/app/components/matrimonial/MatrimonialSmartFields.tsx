@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from "../../lib/matrimonialScience";
 import { BarChart3, Brain, CalendarClock, Gauge, Info } from "lucide-react";
 import {
   BEHAVIOR_QUESTIONS,
@@ -119,6 +120,7 @@ function ScoreBar({ label, value, muted = false }: { label:string; value:number;
 }
 
 function prettyCategory(value: string) {
+  if (CATEGORY_LABELS[value]) return CATEGORY_LABELS[value];
   return value.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase());
 }
 
