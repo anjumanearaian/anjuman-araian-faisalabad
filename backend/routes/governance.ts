@@ -3,6 +3,7 @@ import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireAdmin, requireSuperAdmin } from "../middleware/auth";
 import { createMeetingDocumentPdf, MeetingDocumentType } from "../lib/meetingDocumentPdf";
+import { buildLeadership, key as roleKeyOf } from "../lib/leadership";
 
 const router = Router();
 
@@ -225,6 +226,26 @@ router.get("/meetings/:id/document.pdf", requireAdmin, async (req, res, next) =>
     const meeting = await meetingForDocument(id);
     if (!meeting) return void res.status(404).json({ error: "Meeting not found." });
     return void sendMeetingPdf(res, meeting, type, mode);
+  } catch (error) { next(error); }
+});
+
+// GOV-01/05/14: public leadership, ordered by the Roles list (the same list the admin edits).
+// Only names, posts, city and photo are returned; no contact data.
+router.get("/public/leadership", async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const [roles, assignments] = await Promise.all([
+      prisma.governanceRoleMaster.findMany({ where: { isActive: true }, select: { designation: true, displayOrder: true } }),
+      prisma.organizationAssignment.findMany({
+        where: { isActive: true, organization: { isActive: true }, member: { status: "approved" } },
+        select: { role: true, rank: true, period: true, memberId: true, organization: { select: { name: true, type: true } }, member: { select: { fullName: true, city: true, photoUrl: true } } },
+      }),
+    ]);
+    const archived: Array<{ id: string }> = await prisma.$queryRaw`SELECT "id" FROM "Member" WHERE COALESCE("isArchived", false) = true`;
+    const hidden = new Set(archived.map((r) => r.id));
+    const order = new Map<string, number>(roles.map((r: { designation: string; displayOrder: number }) => [roleKeyOf(r.designation), r.displayOrder]));
+    const rows = assignments.filter((a: any) => !hidden.has(a.memberId)).map((a: any) => ({ memberId: a.memberId, fullName: a.member.fullName, city: a.member.city, photoUrl: a.member.photoUrl, role: a.role, rank: a.rank, period: a.period, unitName: a.organization.name, unitType: a.organization.type }));
+    res.set("Cache-Control", "public, max-age=60, s-maxage=300");
+    res.json(buildLeadership(rows, order));
   } catch (error) { next(error); }
 });
 
