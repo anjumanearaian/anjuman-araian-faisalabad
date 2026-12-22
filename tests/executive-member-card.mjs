@@ -49,6 +49,11 @@ assert.ok(!html.includes("PRIVATE-SENTINEL"));
 assert.ok(html.includes("noindex, follow")&&html.includes("og:title")&&html.includes("Download PNG card")&&html.includes("Download QR"));
 assert.ok(html.includes('<html lang="en" dir="ltr">'));
 assert.ok(html.includes('OFFICIAL DIGITAL MEMBERSHIP CARD'));
+// Heading follows the active cabinet assignment only (no "Executive" label for ordinary members).
+assert.ok(html.includes("<h1>Executive Member Profile</h1>"),"role holder is labelled executive");
+const plainCard=renderExecutiveCard({code:"AAF-00002",name:"Ordinary Member",photo:"",membership:"Lifetime Member",role:"",designation:"Owner / Proprietor",profession:"Agriculture",education:"Matric",organization:"City Motors"});
+assert.ok(plainCard.includes("<h1>Member Profile</h1>")&&!plainCard.includes("Executive Member Profile"),"member without a post is not labelled executive");
+assert.ok(!plainCard.includes(">Anjuman Role<"),"no role row without an assignment");
 assert.ok(html.indexOf('class="placeholder"')<html.indexOf('class="identity-info"'));
 assert.match(fs.readFileSync("public/member-executive-card.css","utf8"),/grid-template-columns:84px minmax\(0,1fr\)/);
 assert.equal(await findPublicCard("invalid/code"),null);
