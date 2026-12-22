@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
 import { fetchAllBusinesses, businessCategories, sponsorshipPackages, Business } from "../lib/businessStore";
 import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -28,11 +29,8 @@ export function BusinessPage() {
   const availableCategories=Array.from(new Set([...businessCategories,...businesses.map(b=>b.category).filter(Boolean)]));
 
   const filtered = businesses.filter((b) => {
-    const matchesSearch =
-      b.businessName.toLowerCase().includes(search.toLowerCase()) ||
-      b.ownerName.toLowerCase().includes(search.toLowerCase()) ||
-      b.description.toLowerCase().includes(search.toLowerCase()) ||
-      b.productsServices.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = !search.trim() ||
+      smartSearchMatch([b.businessName, b.ownerName, b.category, (b as any).city, b.description, b.productsServices], search);
 
     const matchesCategory = selectedCategory ? b.category === selectedCategory : true;
     const matchesCity = selectedCity ? b.city === selectedCity : true;

@@ -2,6 +2,7 @@
 // nothing here edits data. Fixes happen in Member Center (audited) or Finance (receipts).
 import { useEffect, useMemo, useState } from "react";
 import { apiClient } from "../../lib/apiClient";
+import { smartSearchMatch } from "../../lib/smartSearch";
 
 const GREEN = "#194b35";
 const GOLD = "#b8862f";
@@ -56,7 +57,7 @@ export function ExecutiveDuesPanel() {
     if (filter === "paid" && !(r.status === "paid" || r.status === "advance")) return false;
     if (filter === "attendance" && r.attendanceMet) return false;
     const q = search.trim().toLowerCase();
-    return !q || (r.fullName + " " + r.memberNo + " " + r.posts.join(" ")).toLowerCase().includes(q);
+    return !q || smartSearchMatch([r.fullName, r.memberNo, ...r.posts], q);
   }), [data, filter, search]);
 
   async function downloadCsv() {

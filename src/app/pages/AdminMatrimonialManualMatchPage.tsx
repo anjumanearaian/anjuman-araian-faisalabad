@@ -7,6 +7,7 @@ import {
 import { useAdmin } from "../context/AdminContext";
 import { MatchDistribution, MatchScoreGraph, ScoreRing } from "../components/matrimonial/MatrimonialSmartFields";
 import { fetchAllMatrimonials, MatrimonialProfile } from "../lib/matrimonialStore";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN="#1a4d2e", GOLD="#c8a04a", TEAL="#0f766e", BLUE="#2563eb", PURPLE="#7c3aed";
 type PreviewMatch=MatrimonialProfile&{mutualScore:number;requesterToTargetScore:number;targetToRequesterScore:number;scoreConfidence:number;eligible:boolean;breakdown?:any};
@@ -43,7 +44,7 @@ export function AdminMatrimonialManualMatchPage(){
   if(!isAdmin||!allowed)return <Navigate to="/admin" replace/>;
   const eligibleProfiles=profiles.filter(p=>p.status==="approved"&&p.showOnPortal&&p.isActive!==false);
   const requester=profiles.find(p=>p.id===requesterId);
-  const visible=useMemo(()=>matches.filter(m=>(m.mutualScore||0)>=minScore&&(!search.trim()||`${m.profileCode||""} ${m.name||""} ${m.city||""} ${m.education||""} ${m.profession||""}`.toLowerCase().includes(search.trim().toLowerCase()))),[matches,minScore,search]);
+  const visible=useMemo(()=>matches.filter(m=>(m.mutualScore||0)>=minScore&&(!search.trim()||smartSearchMatch([m.profileCode,m.name,m.city,m.education,m.profession],search))),[matches,minScore,search]);
   const excellent=matches.filter(m=>(m.mutualScore||0)>=80).length;
   const strong=matches.filter(m=>(m.mutualScore||0)>=70).length;
 

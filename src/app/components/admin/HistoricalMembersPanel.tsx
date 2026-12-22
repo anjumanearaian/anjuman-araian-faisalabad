@@ -6,6 +6,7 @@ import {
   addHistoricalMember, fetchHistoricalRegistry, reviewHistoricalMembership, fetchHistoricalCandidates, bulkApproveHistorical, type HistoricalCandidate,
   HISTORICAL_SOURCE_LABELS, type HistoricalEvidence, type HistoricalRegistryRow, type HistoricalSourceType, type Member, type MembershipType,
 } from "../../lib/memberStore";
+import { smartSearchMatch } from "../../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -150,7 +151,7 @@ export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged
       setForm(blankAdd()); setShowAdd(false); await refresh(); onChanged();
     } catch (e: any) { setError(e?.message || "Historical member could not be added."); } finally { setBusy(false); }
   }
-  const visible = rows.filter(r => !q.trim() || [r.fullName, r.memberNo, r.fatherName, r.city].join(" ").toLowerCase().includes(q.trim().toLowerCase()));
+  const visible = rows.filter(r => !q.trim() || smartSearchMatch([r.fullName, r.memberNo, r.fatherName, r.city], q));
   return <div>
     <section style={panel}>
       <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 10, alignItems: "center" }}>

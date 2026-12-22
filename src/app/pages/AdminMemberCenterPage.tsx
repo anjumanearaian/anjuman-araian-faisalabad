@@ -51,6 +51,7 @@ import { ExecutiveDuesPanel, DataHealthPanel } from "../components/admin/DataHub
 import logo from "../../imports/logo.png";
 import { Bell, Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -532,7 +533,7 @@ function HistoricalPaymentRegister({onRecorded,onOpenProfile}:{onRecorded:()=>vo
   }
   useEffect(()=>{void refresh();},[]);
   const visible=rows.filter(r=>(filter==="all"||(filter==="review"?r.status!=="approved":r.paymentStatus===filter))&&
-    (!query.trim()||[r.fullName,r.memberNo].some(v=>String(v||"").toLowerCase().includes(query.trim().toLowerCase()))));
+    (!query.trim()||smartSearchMatch([r.fullName,r.memberNo,(r as any).fatherName,(r as any).phone,(r as any).cnic],query)));
   async function save(){
     if(busy||!loaded||!selected.length||note.trim().length<5)return;
     if(!window.confirm("Confirm "+selected.length+" selected members paid before the online system, based on the old register. No new revenue or receipt will be posted."))return;

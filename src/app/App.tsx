@@ -7,7 +7,6 @@ import { MemberProvider, useMember } from "./context/MemberContext";
 import { AdminDashboardNavigation } from "./components/admin/AdminDashboardNavigation";
 import { OperationsFinanceRedirect } from "./components/admin/OperationsFinanceRedirect";
 import { AdminSmartMemberSelectors } from "./components/admin/AdminSmartMemberSelectors";
-import { AdminRoleAssignmentEditor } from "./components/admin/AdminRoleAssignmentEditor";
 import { AdminMatrimonialRoleOption } from "./components/admin/AdminMatrimonialRoleOption";
 import { AdminMatrimonialUrduHints } from "./components/admin/AdminMatrimonialUrduHints";
 import { AdminMatrimonialIdentityReferences } from "./components/admin/AdminMatrimonialIdentityReferences";
@@ -61,7 +60,8 @@ function RouteMetadata({ observedPath }: { observedPath: string }) {
       ? { title: `Official Update | ${SITE_NAME}`, description: "Official community update from Anjuman-e-Araian Faisalabad." }
       : { title: SITE_NAME, description: DEFAULT_DESCRIPTION });
 
-    document.title = meta.title;
+    // A private page that manages its own title (e.g. the Operations Center tabs) keeps it.
+    if (!(privateRoute && document.body.dataset.pageOwnsTitle === "1")) document.title = meta.title;
     upsertMeta('meta[name="description"]', { name: "description", content: meta.description });
     upsertMeta('meta[name="robots"]', { name: "robots", content: privateRoute ? "noindex, nofollow, noarchive, nosnippet" : "index, follow" });
     upsertMeta('meta[property="og:title"]', { property: "og:title", content: meta.title });
@@ -143,7 +143,6 @@ export default function App() {
       <AdminDashboardNavigation />
       <OperationsFinanceRedirect />
       <AdminSmartMemberSelectors />
-      <AdminRoleAssignmentEditor />
       <AdminMatrimonialRoleOption />
       <AdminMatrimonialUrduHints />
       <AdminMatrimonialIdentityReferences />
