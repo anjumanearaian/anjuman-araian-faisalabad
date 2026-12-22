@@ -120,6 +120,7 @@ export const router = createBrowserRouter([
       { path: "matrimonial/matches", lazy: lazyPage(() => import("./pages/MatrimonialMatchesPage"), "MatrimonialMatchesPage") },
       { path: "matrimonial/requests", lazy: lazyPage(() => import("./pages/MatrimonialRequestsPage"), "MatrimonialRequestsPage") },
       { path: "rishta/:code", lazy: lazyPage(() => import("./pages/RishtaCardPage"), "RishtaCardPage") },
+      { path: "services", lazy: lazyPage(() => import("./pages/ServicesDirectoryPage"), "ServicesDirectoryPage") },
       { path: "business", lazy: lazyPage(() => import("./pages/BusinessPage"), "BusinessPage") },
       { path: "business/submit", lazy: lazyPage(() => import("./pages/BusinessSubmitVerifiedPage"), "BusinessSubmitVerifiedPage") },
       { path: "member/register", lazy: lazyPage(() => import("./pages/MemberRegisterPage"), "MemberRegisterPage") },

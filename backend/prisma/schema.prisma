@@ -108,6 +108,7 @@ model Member {
   meetingAttendance       MeetingAttendance[]
   financeTransactions     FinanceTransaction[]
   historicalMembership    HistoricalMembership?
+  serviceListings         ServiceListing[]
 
   @@index([status])
   @@index([membershipType])
@@ -165,6 +166,30 @@ model MemberChild {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([memberId])
+}
+
+// GOV-03/09/14: services offered by approved members; public only after office review.
+model ServiceListing {
+  id          String    @id @default(uuid())
+  memberId    String
+  member      Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  title       String
+  category    String
+  city        String
+  area        String    @default("")
+  description String
+  phone       String
+  whatsapp    String    @default("")
+  memberOffer String    @default("")
+  status      String    @default("pending")
+  reviewNote  String?
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@index([status, createdAt])
   @@index([memberId])
 }
 

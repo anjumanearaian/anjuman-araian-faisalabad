@@ -1,6 +1,6 @@
 import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMember } from "../context/MemberContext";
 import {
   statusColors,
@@ -19,6 +19,8 @@ import { Edit2, LogOut, Upload, CheckCircle, Clock, Shield, Users, MessageCircle
 import { MemberDirectory } from "../components/MemberDirectory";
 import { MatrimonialPortalDirectory } from "../components/MatrimonialPortalDirectory";
 import { BirthdayOptIn } from "../components/BirthdayOptIn";
+import { FamilyEditor } from "../components/member/FamilyEditor";
+import { MemberServices } from "../components/member/MemberServices";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -45,7 +47,10 @@ const labelStyle: React.CSSProperties = {
 export function MemberPortalPage() {
   const { member, logout, refresh } = useMember();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<"directory" | "matrimonial" | "profile" | "edit" | "password" | "documents" | "family">("profile");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<"directory" | "matrimonial" | "profile" | "edit" | "password" | "documents" | "family" | "services">(() => (searchParams.get("tab") === "services" ? "services" : searchParams.get("tab") === "family" ? "family" : "profile"));
+  const [familyEdit, setFamilyEdit] = useState(false);
+  const [familySaved, setFamilySaved] = useState(false);
   const [editForm, setEditForm] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -219,6 +224,7 @@ export function MemberPortalPage() {
     { key: "password", label: "Login Security" },
     { key: "documents", label: "Documents" },
     { key: "family", label: "Family Info 🔒" },
+    { key: "services", label: "My Business and Services" },
   ];
 
   return (
@@ -284,7 +290,7 @@ export function MemberPortalPage() {
         <div>
           <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
             {tabs.map((t) => (
-              <button key={t.key} onClick={() => t.key === "edit" ? startEdit() : setTab(t.key)} style={{ display: "block", width: "100%", textAlign: "left", padding: "14px 20px", border: "none", borderBottom: "1px solid #f5f5f5", cursor: "pointer", backgroundColor: tab === t.key ? "#f0f7f3" : "white", color: tab === t.key ? GREEN : "#555", fontWeight: tab === t.key ? 700 : 400, fontSize: 14, fontFamily: "'Lato', sans-serif", borderLeft: tab === t.key ? `3px solid ${GREEN}` : "3px solid transparent" }}>
+              <button key={t.key} onClick={() => { setFamilyEdit(false); setFamilySaved(false); if (t.key === "edit") startEdit(); else setTab(t.key); }} style={{ display: "block", width: "100%", textAlign: "left", padding: "14px 20px", border: "none", borderBottom: "1px solid #f5f5f5", cursor: "pointer", backgroundColor: tab === t.key ? "#f0f7f3" : "white", color: tab === t.key ? GREEN : "#555", fontWeight: tab === t.key ? 700 : 400, fontSize: 14, fontFamily: "'Lato', sans-serif", borderLeft: tab === t.key ? `3px solid ${GREEN}` : "3px solid transparent" }}>
                 {t.label}
               </button>
             ))}
@@ -308,7 +314,7 @@ export function MemberPortalPage() {
                 <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>My Profile</h3>
                 <button onClick={startEdit} style={{ display: "flex", alignItems: "center", gap: 6, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}><Edit2 size={14} /> Edit</button>
               </div>
-              {member.status === "approved" && <BirthdayOptIn memberId={member.id} />}
+              {member.status === "approved" && <BirthdayOptIn memberId={member.id} onDobSaved={() => void refresh()} />}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }} className="info-grid">
                 {[
                   ["Form No.", member.formNo], ["Registration / Member No.", member.memberNo],
@@ -428,20 +434,29 @@ export function MemberPortalPage() {
             </div>
           )}
 
+          {tab === "services" && <MemberServices member={member} />}
+
           {tab === "family" && (
             <div>
-              <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, marginBottom: 16, paddingBottom: 14, borderBottom: "2px solid #f5f5f5" }}>Family Information</h3>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 16, paddingBottom: 14, borderBottom: "2px solid #f5f5f5" }}>
+                <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>Family Information</h3>
+                {!familyEdit && <button type="button" onClick={() => { setFamilySaved(false); setFamilyEdit(true); }} style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer" }}><Edit2 size={14} /> {family?.spouseName || family?.familyCity || family?.familyContactName || member.children?.length ? "Edit" : "Add"} family information</button>}
+              </div>
+              {familySaved && <Notice type="success" text="Family information saved." />}
               <div style={{ backgroundColor: "#fef9c3", border: "1px solid #fde047", borderRadius: 8, padding: "12px 16px", marginBottom: 24 }}><p style={{ color: "#854d0e", fontSize: 13, margin: 0, lineHeight: 1.7 }}>🔒 <strong>Private:</strong> This information is visible only to you and authorized Anjuman administrators. It is not published in the public directory.</p></div>
-              {family && Object.values(family).some(Boolean) ? (
+              {familyEdit ? (
+                <FamilyEditor member={member} onCancel={() => setFamilyEdit(false)} onSaved={async () => { await refresh(); setFamilyEdit(false); setFamilySaved(true); }} />
+              ) : (family && Object.entries(family).some(([key, value]) => value && !["id", "memberId"].includes(key))) || member.children?.length ? (
                 <div>
-                  <Subsection title="Spouse and Children" items={[["Spouse Name", family.spouseName], ["Number of Children", family.childrenCount], ["Children Details", family.childrenDetails]]} />
-                  <Subsection title="Family / Branch" items={[["Family Branch", family.familyBranch], ["Family City / Area", family.familyCity], ["Family Contact Person", family.familyContactName], ["Family Contact Number", family.familyContactNumber]]} />
-                  <Subsection title="Emergency Contact" items={[["Emergency Contact Name", family.emergencyContactName], ["Emergency Contact Number", family.emergencyContactNumber], ["Relationship", family.emergencyRelationship]]} />
+                  <Subsection title="Spouse and Children" items={[["Spouse Name", family?.spouseName], ["Number of Children", family?.childrenCount], ["Children Details", family?.childrenDetails]]} />
+                  {!!member.children?.length && <Subsection title="Children" items={member.children.map((child, i) => [`Child ${i + 1}`, [child.fullName, child.dob && new Date(child.dob).toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" }), child.education].filter(Boolean).join(", ")])} />}
+                  <Subsection title="Family / Branch" items={[["Family Branch", family?.familyBranch], ["Family City / Area", family?.familyCity], ["Family Contact Person", family?.familyContactName], ["Family Contact Number", family?.familyContactNumber]]} />
+                  <Subsection title="Emergency Contact" items={[["Emergency Contact Name", family?.emergencyContactName], ["Emergency Contact Number", family?.emergencyContactNumber], ["Relationship", family?.emergencyRelationship]]} />
                 </div>
               ) : (
                 <div style={{ textAlign: "center", padding: "40px 0", color: "#aaa" }}><Users size={40} style={{ margin: "0 auto 12px", display: "block" }} /><p>No family information recorded yet.</p></div>
               )}
-              <div style={{ marginTop: 24, padding: "16px 20px", backgroundColor: "#f0f7f3", borderRadius: 10, border: "1px solid rgba(26,77,46,0.1)", display: "flex", gap: 10, alignItems: "flex-start" }}><MessageCircle size={16} color={GREEN} style={{ flexShrink: 0, marginTop: 2 }} /><p style={{ color: "#555", fontSize: 13, lineHeight: 1.8, margin: 0 }}>For sensitive family-data corrections, contact the Anjuman office or WhatsApp at <strong>+{getSiteSettings().whatsappNumber}</strong>.</p></div>
+              <div style={{ marginTop: 24, padding: "16px 20px", backgroundColor: "#f0f7f3", borderRadius: 10, border: "1px solid rgba(26,77,46,0.1)", display: "flex", gap: 10, alignItems: "flex-start" }}><MessageCircle size={16} color={GREEN} style={{ flexShrink: 0, marginTop: 2 }} /><p style={{ color: "#555", fontSize: 13, lineHeight: 1.8, margin: 0 }}>If something here needs the office, contact the Anjuman or WhatsApp at <strong>+{String(getSiteSettings().whatsappNumber || "").replace(/^\++/, "")}</strong>.</p></div>
             </div>
           )}
         </div>

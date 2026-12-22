@@ -2,6 +2,7 @@ import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { openDocument } from "../lib/openDocument";
 import { useEffect, useMemo, useState } from "react";
 import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
+import { ServiceListingsPanel } from "../components/admin/ServiceListingsPanel";
 import { Link, Navigate } from "react-router";
 import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
@@ -240,6 +241,7 @@ export function AdminBusinessCenterPage() {
 
         {error && <div style={errorBox}>{error}</div>}
         {success && <div style={successBox}>{success}</div>}
+        <ServiceListingsPanel />
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 18 }}>
           {(["all", "pending", "approved", "rejected"] as const).map((s) => <button key={s} onClick={() => setStatusFilter(s)} style={{ background: statusFilter === s ? GREEN : "white", color: statusFilter === s ? "white" : GREEN, border: `1px solid ${statusFilter === s ? GREEN : "#e5e1d8"}`, borderRadius: 12, padding: 15, cursor: "pointer", textAlign: "left", boxShadow: "0 2px 10px rgba(0,0,0,.04)" }}><div style={{ fontSize: 12, textTransform: "capitalize", opacity: .8 }}>{s === "all" ? "All Businesses" : s}</div><strong style={{ fontSize: 25 }}>{counts[s]}</strong></button>)}

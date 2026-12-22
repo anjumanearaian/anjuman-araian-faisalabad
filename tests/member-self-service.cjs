@@ -1,0 +1,21 @@
+// GOV-03/09/14: member self-service (family record, one-time date of birth, services directory).
+const assert = require("node:assert/strict"), fs = require("node:fs");
+const r = (p) => fs.readFileSync(p, "utf8");
+const mig = r("backend/prisma/migrations/20261222160000_service_listings/migration.sql");
+assert.ok(!/DROP (TABLE|COLUMN)|TRUNCATE|DELETE FROM|ALTER TABLE "(?!ServiceListing)/i.test(mig), "migration is additive");
+assert.match(mig, /ENABLE ROW LEVEL SECURITY/);
+const api = r("backend/routes/serviceListings.ts");
+const block = (start) => { const i = api.indexOf(start); assert.ok(i > 0, start); const j = api.indexOf("\nrouter.", i + 5); return api.slice(i, j < 0 ? undefined : j); };
+for (const start of ['router.put("/:id", requireMember', 'router.delete("/:id", requireMember']) assert.match(block(start), /"memberId" = \$\{member\.id\}/, start + " is limited to the owner");
+assert.match(block('router.put("/:id", requireMember'), /status = 'pending'/, "a changed listing is reviewed again");
+const pub = block('router.get("/published"');
+assert.match(pub, /s\.status = 'approved' AND m\.status = 'approved'/);
+assert.ok(!/memberNo|memberId" AS|reviewNote|m\.phone|m\.email|cnic|dob/i.test(pub), "public feed has listing data only");
+for (const route of ['router.get("/admin", requireWelfareAdmin', 'router.patch("/:id/status", requireWelfareAdmin']) assert.ok(api.includes(route), route);
+const members = r("backend/routes/members.ts");
+assert.match(members, /SET dob = \$\{dob\}, "updatedAt" = now\(\) WHERE id = \$\{id\} AND COALESCE\(dob, ''\) = ''/, "date of birth fills a blank only");
+assert.match(members, /else for \(const key of identityFields\) memberEditableFields\.delete\(key\)/, "identity stays locked after approval");
+const portal = r("src/app/pages/MemberPortalPage.tsx");
+assert.match(portal, /<FamilyEditor/); assert.match(portal, /<MemberServices/);
+assert.match(r("src/app/components/member/FamilyEditor.tsx"), /children\.length \? \{ children:/, "an empty child list never resets the saved count");
+console.log("member-self-service: ok");
