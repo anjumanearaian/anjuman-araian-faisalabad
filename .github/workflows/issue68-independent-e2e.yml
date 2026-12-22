@@ -26,12 +26,12 @@ jobs:
           cache: npm
       - id: install
         run: npm ci --no-audit --no-fund
-      - name: Locked stability, auth, payment and build verification
-        if: steps.install.outcome == 'success'
-        run: npm run verify:locked
       - name: Frontend and backend type checking
-        if: always() && steps.install.outcome == 'success'
+        if: steps.install.outcome == 'success'
         run: npm run check
+      - name: Locked stability, auth, payment and build verification
+        if: always() && steps.install.outcome == 'success'
+        run: npm run verify:locked
       - name: Existing targeted Issue 68 regression commands
         if: always() && steps.install.outcome == 'success'
         run: |
@@ -100,7 +100,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname'
       - name: Install pinned Playwright browser test tooling
         run: |
-          python -m pip install playwright==1.51.1 pytest==8.3.5
+          python -m pip install playwright==1.51.0 pytest==8.3.5
           python -m playwright install --with-deps chromium
       - name: Run independent Playwright regression and real HTTP/DB transitions
         run: |
