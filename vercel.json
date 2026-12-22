@@ -226,6 +226,19 @@
       ]
     },
     {
+      "source": "/messages/conversation/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    },
+    {
       "source": "/matrimonial/requests",
       "headers": [
         {

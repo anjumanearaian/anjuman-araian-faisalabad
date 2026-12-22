@@ -90,6 +90,7 @@ export const router = createBrowserRouter([
       { index: true, Component: HomePage },
       { path: "about", lazy: lazyPage(() => import("./pages/AboutPage"), "AboutPage") },
       { path: "developer", lazy: lazyPage(() => import("./pages/DeveloperPage"), "DeveloperPage") },
+      { path: "messages/conversation/:id", lazy: lazyPage(() => import("./pages/MessageConversationPage"), "MessageConversationPage") },
       { path: "vision-mission", lazy: lazyPage(() => import("./pages/VisionMissionPage"), "VisionMissionPage") },
       { path: "history", lazy: lazyPage(() => import("./pages/HistoryPage"), "HistoryPage") },
       { path: "constitution", lazy: lazyPage(() => import("./pages/ConstitutionPage"), "ConstitutionPage") },
