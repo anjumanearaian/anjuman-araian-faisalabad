@@ -28,9 +28,13 @@ export function validFreeUntil(value: unknown, today=karachiToday()): value is s
 export function freePeriodActive(freeUntil: unknown, today=karachiToday()): boolean {
   return typeof freeUntil==="string" && /^\d{4}-\d{2}-\d{2}$/.test(freeUntil) && today<=freeUntil;
 }
-// The single rule used for every new quote: free while the approved free period lasts, otherwise the rate.
-export function matrimonialQuote(rates:{member:number;nonMember:number;freeUntil?:string|null}, isMember:boolean, today=karachiToday()){
-  if(freePeriodActive(rates.freeUntil,today))return {fee:0,basis:"free_period" as const,freeUntil:rates.freeUntil as string};
+// Who the free period covers: "members" = approved Anjuman members only (non-members still pay their rate);
+// "all" = every new application. Records approved before this option existed mean "all".
+export type FreeScope = "members" | "all";
+export const freeScopeOf = (v: unknown): FreeScope => v === "members" ? "members" : "all";
+// The single rule used for every new quote: free while the approved free period lasts (for those it covers), otherwise the rate.
+export function matrimonialQuote(rates:{member:number;nonMember:number;freeUntil?:string|null;freeScope?:FreeScope}, isMember:boolean, today=karachiToday()){
+  if(freePeriodActive(rates.freeUntil,today)&&(freeScopeOf(rates.freeScope)==="all"||isMember))return {fee:0,basis:"free_period" as const,freeUntil:rates.freeUntil as string};
   const fee=isMember?rates.member:rates.nonMember;
   return {fee,basis:fee===0?"free_rate" as const:isMember?"member_rate" as const:"non_member_rate" as const,freeUntil:null};
 }
