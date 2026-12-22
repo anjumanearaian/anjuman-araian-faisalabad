@@ -1,7 +1,6 @@
 import { Router, Request, Response } from "express";
 import { randomUUID } from "node:crypto";
 import rateLimit from "express-rate-limit";
-import { Encrypter } from "age-encryption";
 import prisma from "../lib/prisma";
 import { requireSuperAdmin } from "../middleware/auth";
 import {
@@ -32,7 +31,11 @@ async function readOnly<T>(fn: (q: Query) => Promise<T>): Promise<T> {
     return fn((sql, params = []) => tx.$queryRawUnsafe(sql, ...params) as Promise<any[]>);
   }, { timeout: 55_000, maxWait: 10_000 });
 }
+// Loaded on first use so a library problem can only affect backups, never the rest of the API.
+let ageModule: Promise<typeof import("age-encryption")> | null = null;
 async function encrypt(data: Uint8Array) {
+  ageModule ??= Promise.resolve().then(() => require("age-encryption") as typeof import("age-encryption"));
+  const { Encrypter } = await ageModule;
   const e = new Encrypter();
   e.addRecipient(recipient()!);
   return Buffer.from(await e.encrypt(data));
