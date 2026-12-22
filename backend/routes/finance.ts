@@ -562,7 +562,14 @@ router.post("/heads", requireFinanceAdmin, async (req, res, next) => {
 router.patch("/heads/:id", requireFinanceAdmin, async (req, res, next) => {
   try {
     const data = HeadSchema.partial().parse(req.body);
-    const head = await prisma.financeHead.update({ where: { id: String(req.params.id) }, data });
+    const id = String(req.params.id), who = await actor(req);
+    const head = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const before = await tx.financeHead.findUnique({ where: { id } });
+      const updated = await tx.financeHead.update({ where: { id }, data });
+      // GOV-09: a change to a fee head (e.g. the Executive Committee contribution) is recorded with who and when.
+      await tx.financeAuditLog.create({ data: { action: "fee_head_updated", actorAdminId: who.id, actorName: who.name, beforeData: before as any, afterData: updated as any } });
+      return updated;
+    });
     res.json(head);
   } catch (error) { next(error); }
 });
@@ -869,7 +876,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
   try {
     if(["matrimonial_fee_propose","matrimonial_fee_approve"].includes(req.body?.action)){
       const schema=z.discriminatedUnion("action",[
-        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().nonnegative().max(1000000000),nonMember:z.number().int().nonnegative().max(1000000000),freeUntil:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),mandatoryAdvance:z.boolean().optional(),advanceStage:z.enum(["document_review","office_processing"]).optional(),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
+        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().nonnegative().max(1000000000),nonMember:z.number().int().nonnegative().max(1000000000),freeUntil:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),freeScope:z.enum(["members","all"]).optional(),mandatoryAdvance:z.boolean().optional(),advanceStage:z.enum(["document_review","office_processing","contact_closure"]).optional(),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
         z.object({action:z.literal("matrimonial_fee_approve"),proposalId:z.string().uuid(),baseVersion:z.string().max(100),singleOfficerReason:z.string().trim().min(10).max(500).optional()}).strict()
       ]);
       const parsed=schema.safeParse(req.body);

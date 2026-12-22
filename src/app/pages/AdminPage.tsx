@@ -25,6 +25,7 @@ import { apiClient } from "../lib/apiClient";
 import { canonicalMembershipType } from "../lib/membershipCategory";
 import { excerptFromHtml } from "../lib/contentSeo";
 import { MessageThread } from "../components/admin/MessageThread";
+import { ExecutiveFeeSetting } from "../components/admin/ExecutiveFeeSetting";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -2590,6 +2591,7 @@ function SettingsTab() {
           <Crown size={18} /> Membership Pricing and Tiers
         </h3>
         <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Configure the pricing and benefits for each membership tier. Do not change the "Internal ID" unless necessary.</p>
+        <ExecutiveFeeSetting />
 
         <div style={{ display: "grid", gap: 16 }}>
           {(settings.membershipTiers || []).map((tier, idx) => (
