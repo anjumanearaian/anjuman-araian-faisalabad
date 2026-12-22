@@ -4,15 +4,16 @@ import logo from "../../../imports/logo.png";
 import { optimizedImageUrl } from "../../lib/imageOptimization";
 import { fetchHomepageStatistics, fetchMemberDirectory, type DirectoryMember, type MemberDirectorySummary } from "../../lib/memberDirectoryStore";
 import { membershipLabel } from "../../lib/membershipCategory";
+import LiveNumber from "./LiveNumber";
 import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings, type MembershipTier } from "../../lib/settingsStore";
 
-const REFRESH_MS = 60_000;
+const REFRESH_MS = 20_000;
 const CARD_MS = 5_000;
 
-/** Settings hold fees as text such as "Rs. 3,000 once"; show the amount only. */
-function feeAmount(tier: MembershipTier) {
-  const amount = String(tier.fee || "").match(/Rs\.?\s*([\d,]+)/i)?.[1];
-  return amount ? `Rs ${amount}` : tier.fee;
+/** Settings hold fees as text such as "Rs. 3,000 once"; the amount is shown as a live number. */
+function Fee({ tier, active, ready }: { tier: MembershipTier; active: boolean; ready: boolean }) {
+  const amount = Number(String(tier.fee || "").match(/Rs\.?\s*([\d,]+)/i)?.[1]?.replace(/,/g, ""));
+  return <strong>{amount > 0 ? <LiveNumber value={amount} active={active} ready={ready} prefix="Rs " /> : tier.fee}</strong>;
 }
 
 function shuffled<T>(items: T[]) {
@@ -46,6 +47,8 @@ export default function MembershipSection() {
   const queue = useRef<DirectoryMember[]>([]);
   const [stats, setStats] = useState<MemberDirectorySummary | null>(null);
   const [visible, setVisible] = useState(false);
+  const [seen, setSeen] = useState(false);
+  const [feesReady, setFeesReady] = useState(false);
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [card, setCard] = useState<ShownCard | null>(null);
   const [playing, setPlaying] = useState(() => typeof window === "undefined" || !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -55,22 +58,32 @@ export default function MembershipSection() {
     if (!node) return;
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: "200px" });
     observer.observe(node);
-    return () => observer.disconnect();
+    // Numbers start rolling only once the section is really on screen.
+    const onScreen = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setSeen(true); onScreen.disconnect(); } }, { rootMargin: "0px 0px -25% 0px" });
+    onScreen.observe(node);
+    return () => { observer.disconnect(); onScreen.disconnect(); };
   }, []);
 
-  // Counts load with the page, then counts and fees refresh each minute while in view.
+  // Counts and fees load with the page, then refresh every 20 seconds while the section is
+  // in view, and at once when the visitor comes back to the tab. A failed request keeps the
+  // last known values and is tried again on the next round.
   useEffect(() => {
     let live = true;
-    const loadStats = () => fetchHomepageStatistics().then((next) => { if (live) setStats(next); }).catch(() => { /* keep the last known counts */ });
-    if (!stats) void loadStats();
+    let busy = false;
+    const refresh = async () => {
+      if (busy || document.hidden) return;
+      busy = true;
+      await Promise.all([
+        fetchHomepageStatistics().then((next) => { if (live && Number.isFinite(next?.approvedMembers)) setStats(next); }).catch(() => { /* keep the last known counts */ }),
+        fetchSiteSettings({ throwOnError: true }).then(() => { if (live) setFeesReady(true); }).catch(() => { /* keep the last known fees */ }),
+      ]);
+      busy = false;
+    };
+    void refresh();
     if (!visible) return () => { live = false; };
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      void loadStats();
-      void fetchSiteSettings();
-    }, REFRESH_MS);
-    return () => { live = false; window.clearInterval(timer); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const timer = window.setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
   }, [visible]);
 
   // The directory is requested only when a visitor reaches this section.
@@ -116,14 +129,14 @@ export default function MembershipSection() {
     </svg>
     <div className="home-shell">
       <div className="home-membership__counts">
-        {counts.map(([value, label, to]) => <Link to={to} key={label}><strong>{value === undefined ? "–" : value.toLocaleString("en-US")}</strong><span>{label}</span></Link>)}
+        {counts.map(([value, label, to]) => <Link to={to} key={label}><strong>{value === undefined ? "–" : <LiveNumber value={value} active={seen} />}</strong><span>{label}</span></Link>)}
       </div>
       <div className="home-membership__grid">
         <div>
           <h2 id="home-membership-title">Your place is waiting</h2>
           <div className="home-membership__fees">
-            {lifetime && <p className="home-membership__fee home-membership__fee--gold"><strong>{feeAmount(lifetime)}</strong>Lifetime member, paid once</p>}
-            {annual && <p className="home-membership__fee"><strong>{feeAmount(annual)}</strong>Annual member, each year</p>}
+            {lifetime && <p className="home-membership__fee home-membership__fee--gold"><Fee tier={lifetime} active={seen} ready={feesReady} />Lifetime member, paid once</p>}
+            {annual && <p className="home-membership__fee"><Fee tier={annual} active={seen} ready={feesReady} />Annual member, each year</p>}
           </div>
           <Link className="home-membership__button" to="/member/register">Become a member</Link>
         </div>
