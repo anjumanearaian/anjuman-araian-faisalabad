@@ -9,7 +9,6 @@ import {
 } from "../../lib/matrimonialStructuredOptions";
 
 const GREEN = "#1a4d2e";
-const GOLD = "#c8a04a";
 const BINDING_ATTR = "data-matrimonial-structured-binding";
 
 function clean(value: unknown) {
@@ -57,7 +56,7 @@ function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, styles?: Partial<
 function findLabelText(input: HTMLInputElement) {
   const parent = input.parentElement;
   const label = parent?.querySelector(":scope > label") || parent?.querySelector("label");
-  return clean(label?.textContent);
+  return clean(label?.textContent).split(" · ")[0].replace(/\s*\*$/, "");
 }
 
 function findPreferenceTitle(input: HTMLInputElement) {
@@ -84,7 +83,7 @@ function chip(text: string, remove: () => void) {
     border: "1px solid #d6e6dc",
     borderRadius: "999px",
     padding: "5px 8px",
-    fontSize: "10px",
+    fontSize: "16px",
     fontWeight: "700",
     lineHeight: "1",
   });
@@ -133,20 +132,20 @@ function enhanceMulti(input: HTMLInputElement, options: string[]) {
     current.forEach((value) => chips.appendChild(chip(value, () => commit(current.filter((item) => key(item) !== key(value))))));
     if (current.length) wrapper.appendChild(chips);
 
-    const row = makeEl("div", { display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "6px", alignItems: "center" });
+    const row = makeEl("div", { display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: "6px", alignItems: "center" });
     const select = makeEl("select", {
       width: "100%",
       boxSizing: "border-box",
-      border: "1px solid rgba(26,77,46,.2)",
+      border: "1px solid #8fa698",
       borderRadius: "8px",
-      padding: "9px 10px",
+      padding: "12px 12px",
       background: "white",
       color: "#26352d",
-      fontSize: "11px",
+      fontSize: "17px",
     });
     const first = document.createElement("option");
     first.value = "";
-    first.textContent = "Select from list · فہرست سے منتخب کریں";
+    first.textContent = current.length ? "Add another · مزید شامل کریں" : "Select · منتخب کریں";
     select.appendChild(first);
     known.filter((item) => !current.some((selected) => key(selected) === key(item))).forEach((value) => {
       const option = document.createElement("option");
@@ -156,30 +155,18 @@ function enhanceMulti(input: HTMLInputElement, options: string[]) {
     });
     const other = document.createElement("option");
     other.value = "__other__";
-    other.textContent = "Other / Add new · دیگر / نیا شامل کریں";
+    other.textContent = "Other · دیگر";
     select.appendChild(other);
 
-    const add = makeEl("button", {
-      border: `1px solid ${GOLD}`,
-      borderRadius: "8px",
-      background: "#fff9ef",
-      color: GREEN,
-      padding: "9px 10px",
-      fontSize: "10px",
-      fontWeight: "800",
-      cursor: "pointer",
-      whiteSpace: "nowrap",
-    });
-    add.type = "button";
-    add.textContent = "+ Add";
-    add.onclick = (event) => {
-      event.preventDefault();
+    // Choosing an item adds it at once; there is no second button to forget.
+    select.setAttribute("aria-label", findLabelText(input) || "Select an item");
+    select.onchange = () => {
       if (!select.value) return;
       if (select.value === "__other__") { showOther = true; render(); return; }
       showOther = false;
       commit([...current, select.value]);
     };
-    row.append(select, add);
+    row.append(select);
     wrapper.appendChild(row);
 
     if (showOther) {
@@ -187,10 +174,10 @@ function enhanceMulti(input: HTMLInputElement, options: string[]) {
       const custom = makeEl("input", {
         width: "100%",
         boxSizing: "border-box",
-        border: "1px solid rgba(26,77,46,.2)",
+        border: "1px solid #8fa698",
         borderRadius: "8px",
-        padding: "9px 10px",
-        fontSize: "11px",
+        padding: "12px 12px",
+        fontSize: "17px",
       }) as HTMLInputElement;
       custom.placeholder = "Type new option · نئی چیز لکھیں";
       const customAdd = makeEl("button", {
@@ -199,7 +186,7 @@ function enhanceMulti(input: HTMLInputElement, options: string[]) {
         background: GREEN,
         color: "white",
         padding: "9px 11px",
-        fontSize: "10px",
+        fontSize: "16px",
         fontWeight: "800",
         cursor: "pointer",
       });
@@ -218,11 +205,6 @@ function enhanceMulti(input: HTMLInputElement, options: string[]) {
       window.setTimeout(() => custom.focus(), 0);
     }
 
-    const hint = makeEl("small", { display: "block", color: "#758078", fontSize: "9px", lineHeight: "1.5", marginTop: "5px" });
-    hint.setAttribute("lang", "ur");
-    hint.setAttribute("dir", "rtl");
-    hint.textContent = "ایک سے زیادہ آپشن شامل کیے جا سکتے ہیں۔ پہلے فہرست سے منتخب کریں، ضرورت ہو تو Other سے نیا آپشن شامل کریں۔";
-    wrapper.appendChild(hint);
   };
 
   wrapper.addEventListener("structured-sync", render as EventListener);
@@ -253,16 +235,16 @@ function enhanceSingle(input: HTMLInputElement, options: string[]) {
     const current = clean(input.value);
     const isKnown = known.some((item) => key(item) === key(current));
     const customMode = showOther || Boolean(current && !isKnown);
-    const row = makeEl("div", { display: "grid", gridTemplateColumns: customMode ? "minmax(0,1fr) minmax(0,1fr)" : "1fr", gap: "6px" });
+    const row = makeEl("div", { display: "grid", gridTemplateColumns: customMode ? "repeat(auto-fit,minmax(150px,1fr))" : "minmax(0,1fr)", gap: "6px" });
     const select = makeEl("select", {
       width: "100%",
       boxSizing: "border-box",
-      border: "1px solid rgba(26,77,46,.2)",
+      border: "1px solid #8fa698",
       borderRadius: "8px",
-      padding: "9px 10px",
+      padding: "12px 12px",
       background: "white",
       color: "#26352d",
-      fontSize: "11px",
+      fontSize: "17px",
     });
     const blank = document.createElement("option"); blank.value = ""; blank.textContent = "Select · منتخب کریں"; select.appendChild(blank);
     known.forEach((value) => { const option = document.createElement("option"); option.value = value; option.textContent = value; select.appendChild(option); });
@@ -284,10 +266,10 @@ function enhanceSingle(input: HTMLInputElement, options: string[]) {
       const custom = makeEl("input", {
         width: "100%",
         boxSizing: "border-box",
-        border: "1px solid rgba(26,77,46,.2)",
+        border: "1px solid #8fa698",
         borderRadius: "8px",
-        padding: "9px 10px",
-        fontSize: "11px",
+        padding: "12px 12px",
+        fontSize: "17px",
       }) as HTMLInputElement;
       custom.placeholder = "Type custom value · نئی چیز لکھیں";
       custom.value = isKnown ? "" : current;

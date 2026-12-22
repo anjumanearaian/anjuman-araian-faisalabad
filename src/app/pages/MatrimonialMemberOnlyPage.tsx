@@ -43,7 +43,7 @@ export function MatrimonialMemberOnlyPage() {
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 74px" }}>
         <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 14, padding: 18, display: "flex", gap: 12, marginBottom: 22 }}>
           <ShieldCheck size={22} color={GREEN} style={{ flexShrink: 0 }}/>
-          <div><strong style={{ color: GREEN }}>Privacy by design</strong><p style={{ margin: "5px 0 0", color: "#56625a", fontSize: 13, lineHeight: 1.7 }}>No candidate name, photograph, phone number or private family detail is displayed publicly. Matching starts with anonymized profile codes and compatibility scores. Expanded details are released only through the consent workflow.</p></div>
+          <div><strong style={{ color: GREEN }}>Privacy by design</strong><p style={{ margin: "5px 0 0", color: "#56625a", fontSize: 15, lineHeight: 1.7 }}>No candidate name, photograph, phone number or private family detail is displayed publicly. Matching starts with anonymized profile codes and compatibility scores. Expanded details are released only through the consent workflow.</p></div>
         </div>
 
         <div className="mat-stats" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 12, marginBottom: 26 }}>
@@ -79,11 +79,11 @@ export function MatrimonialMemberOnlyPage() {
 
             <LegacyConsentAcknowledgement/>
             <ReportConcern/>
-            {loading ? <div style={{ padding: 36, textAlign: "center", color: "#777" }}>Loading candidate records...</div> : profiles.length ? (
+            {loading ? <div style={{ padding: 36, textAlign: "center", color: "#3d4c44" }}>Loading candidate records...</div> : profiles.length ? (
               <div style={{ display: "grid", gap: 14 }}>
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
-                    <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#777", fontSize: 12, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
+                    <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#3d4c44", fontSize: 15, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/><Badge text={`Finance: ${p.paymentStatus||"pending"}`}/></div>
                   </div>
                   <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
@@ -109,14 +109,14 @@ export function MatrimonialMemberOnlyPage() {
   );
 }
 
-function Stat({ icon, title, value }: { icon: React.ReactNode; title: string; value: number }) { return <div style={{ background: "white", border: "1px solid #ebe5dc", borderRadius: 12, padding: 15, boxShadow: "0 2px 10px rgba(0,0,0,.035)" }}><div style={{ color: GOLD }}>{icon}</div><div style={{ color: "#777", fontSize: 11, marginTop: 7 }}>{title}</div><strong style={{ display: "block", color: GREEN, fontSize: 26, marginTop: 2 }}>{value}</strong></div>; }
-function Step({ n, text }: { n: string; text: string }) { return <div style={{ display: "flex", gap: 9, alignItems: "center", color: "#4b5563", fontSize: 13 }}><span style={{ width: 23, height: 23, borderRadius: "50%", display: "grid", placeItems: "center", background: "#eef5f0", color: GREEN, fontWeight: 900, fontSize: 11 }}>{n}</span>{text}</div>; }
-function Badge({ text }: { text: string }) { return <span style={{ background: "#f4f5f4", color: "#4b5563", borderRadius: 20, padding: "5px 9px", fontSize: 10, fontWeight: 800, textTransform: "capitalize" }}>{text.replace(/_/g, " ")}</span>; }
+function Stat({ icon, title, value }: { icon: React.ReactNode; title: string; value: number }) { return <div style={{ background: "white", border: "1px solid #ebe5dc", borderRadius: 12, padding: 15, boxShadow: "0 2px 10px rgba(0,0,0,.035)" }}><div style={{ color: GOLD }}>{icon}</div><div style={{ color: "#3d4c44", fontSize: 15, marginTop: 7 }}>{title}</div><strong style={{ display: "block", color: GREEN, fontSize: 26, marginTop: 2 }}>{value}</strong></div>; }
+function Step({ n, text }: { n: string; text: string }) { return <div style={{ display: "flex", gap: 9, alignItems: "center", color: "#4b5563", fontSize: 15 }}><span style={{ width: 23, height: 23, borderRadius: "50%", display: "grid", placeItems: "center", background: "#eef5f0", color: GREEN, fontWeight: 900, fontSize: 15 }}>{n}</span>{text}</div>; }
+function Badge({ text }: { text: string }) { return <span style={{ background: "#f4f5f4", color: "#4b5563", borderRadius: 20, padding: "5px 9px", fontSize: 15, fontWeight: 800, textTransform: "capitalize" }}>{text.replace(/_/g, " ")}</span>; }
 const card: React.CSSProperties = { background: "white", border: "1px solid #ebe5dc", borderRadius: 15, padding: 28, boxShadow: "0 6px 25px rgba(0,0,0,.055)" };
 const heading: React.CSSProperties = { color: GREEN, fontFamily: "'Playfair Display', serif", margin: "12px 0 8px", fontSize: 22 };
-const body: React.CSSProperties = { color: "#666", fontSize: 13, lineHeight: 1.75 };
-const primaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", borderRadius: 8, padding: "10px 14px", textDecoration: "none", fontSize: 12, fontWeight: 800 };
-const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d4ded7", borderRadius: 8, padding: "9px 13px", textDecoration: "none", fontSize: 12, fontWeight: 800 };
+const body: React.CSSProperties = { color: "#3d4c44", fontSize: 15, lineHeight: 1.75 };
+const primaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", borderRadius: 8, padding: "10px 14px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
+const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d4ded7", borderRadius: 8, padding: "9px 13px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
 
 function ServiceBalance({id}:{id:string}){
   const [label,setLabel]=useState("Checking balance…");

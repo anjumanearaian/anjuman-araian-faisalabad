@@ -437,3 +437,73 @@ def test_new_message_is_saved_and_office_is_emailed(api):
 
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
+
+def candidate_session(api,email):
+    response_ok(request(api,"POST","/api/auth/email/request-otp",data={"email":email}))
+    otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
+    return response_ok(request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}))["token"]
+
+def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api):
+    """GOV-03/04/09: the whole form, on a phone, with PKR 0 paid today."""
+    token=candidate_session(api,"synthetic-candidate@example.invalid")
+    quote=response_ok(request(api,"GET","/api/matrimonial/service-quote",token))
+    assert quote["isMember"] is False and quote["fee"]==quote["schedule"]["nonMember"]==15000 and quote["schedule"]["member"]==5000
+    ctx,page=new_page(browser,390)
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(token)+")")
+    errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+    field=lambda k:page.locator(f"[data-field='{k}']")
+    step=lambda n:page.locator("nav[aria-label='Registration steps'] button").nth(n-1).click()
+    submit=page.get_by_role("button",name=re.compile("Submit form"))
+    try:
+        open_route(page,"/matrimonial/new")
+        expect(page.locator(".mat-registration-form")).to_be_visible(timeout=30000)
+        for n in range(1,7):
+            step(n)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),f"step {n} is wider than the phone"
+        submit.click()
+        expect(page.locator("#form-issues")).to_contain_text("Not submitted yet")
+        step(1)
+        field("name").locator("input").fill("Synthetic Candidate");field("age").locator("input").fill("28")
+        field("maritalStatus").locator("select").select_option("Never Married");field("contact").locator("input").fill("03000000011")
+        step(2)
+        city=field("city").get_by_role("combobox");city.click();city.fill("fai")
+        field("city").get_by_role("option",name="Faisalabad",exact=True).click();expect(city).to_have_value("Faisalabad")
+        field("education").locator("select").select_option("MBA");field("profession").locator("select").select_option("Poultry")
+        step(5)
+        for k in ("photoUrl","cnicFrontUrl","cnicBackUrl"):
+            with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
+                field(k).locator("input[type=file]").set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":PNG})
+            assert up.value.status in (200,201)
+        for i in range(2):
+            boxes=field("references").locator("fieldset").nth(i).locator("input")
+            for j,v in enumerate((f"Synthetic Ref {i}","Teacher",f"0300000002{i}","Lahore")):boxes.nth(j).fill(v)
+        page.get_by_role("button",name=re.compile("Ask for a lawyer")).click()
+        dialog=page.get_by_role("dialog")
+        dialog.locator("select").first.select_option("advice");dialog.locator("textarea").fill("Synthetic private note")
+        expect(dialog.get_by_role("button",name=re.compile("Add request"))).to_be_disabled()
+        dialog.locator("input[type=checkbox]").check();dialog.get_by_role("button",name=re.compile("Add request")).click()
+        step(6)
+        field("timing").locator("input").nth(1).check();field("candidateConsent").locator("input").check();field("obligation").locator("input").check()
+        step(3);step(6)
+        expect(field("obligation").locator("input")).to_be_checked()
+        submit.click()
+        page.get_by_role("dialog").locator("input[type=checkbox]").check()
+        page.get_by_role("dialog").get_by_role("button",name=re.compile("Sign affidavit")).click()
+        expect(page.get_by_role("dialog")).to_contain_text("May we share a short introduction?")
+        assert sql("SELECT count(*) FROM \"Matrimonial\" WHERE name='Synthetic Candidate'")=="0"
+        page.get_by_role("dialog").get_by_role("button",name=re.compile("Yes, share")).click()
+        expect(page.get_by_text("Candidate profile received")).to_be_visible(timeout=60000)
+        expect(page.get_by_text("Your references are saved.")).to_be_visible(timeout=60000)
+        assert not errors
+    finally:
+        ctx.close()
+    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal") FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
+    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False}
+    assert sql("SELECT count(*) FROM \"FormDraft\" WHERE \"formType\"='matrimonial:new' AND status='incomplete'")=="0"
+    log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
+    assert log.count("office@example.invalid|Lawyer request")==1 and "LEAK" not in log
+
+def test_family_member_still_cannot_submit_for_the_candidate(api):
+    token=candidate_session(api,"synthetic-relative@example.invalid")
+    body={"name":"Synthetic Relative Case","gender":"female","age":"25","city":"Lahore","education":"MBA","profession":"Teacher","contact":"03000000012","relationToCandidate":"Daughter","candidateConsent":True,"applicationSource":"guardian_service"}
+    assert request(api,"POST","/api/matrimonial/submit",token,body).status==409

@@ -102,7 +102,8 @@ export const pakistanCitiesByProvince: Record<string, string[]> = {
 
 export function citiesForProvince(province: string): string[] {
   const selected = pakistanCitiesByProvince[String(province || "").trim()];
-  return selected?.length ? selected : pakistanMajorCities;
+  // GOV-02/03: always A to Z, so a city can be found quickly.
+  return [...(selected?.length ? selected : pakistanMajorCities)].sort((a, b) => a.localeCompare(b));
 }
 
 export function suggestLocation(city: string): LocationSuggestion {

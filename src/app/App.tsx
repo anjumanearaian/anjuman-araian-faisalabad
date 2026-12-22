@@ -12,7 +12,6 @@ import { AdminMatrimonialUrduHints } from "./components/admin/AdminMatrimonialUr
 import { AdminMatrimonialIdentityReferences } from "./components/admin/AdminMatrimonialIdentityReferences";
 import { AdminMatrimonialSuccessCenter } from "./components/admin/AdminMatrimonialSuccessCenter";
 import { AdminSessionHandoff } from "./components/admin/AdminSessionHandoff";
-import { MatrimonialSelfReferences } from "./components/matrimonial/MatrimonialSelfReferences";
 import { MatrimonialStructuredInputEnhancer } from "./components/matrimonial/MatrimonialStructuredInputEnhancer";
 import { MatrimonialPrivateImageHydrator } from "./components/MatrimonialPrivateImageHydrator";
 
@@ -152,7 +151,6 @@ export default function App() {
       <AdminBusinessShortcut />
       <AdminMemberCenterShortcut />
       <MatrimonialMatchingShortcut />
-      <MatrimonialSelfReferences />
       <MatrimonialStructuredInputEnhancer />
       <MatrimonialPrivateImageHydrator />
       <MemberProvider><ExistingMemberRegistrationRedirect /><RouterProvider router={router} /></MemberProvider>

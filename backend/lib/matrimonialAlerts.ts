@@ -7,6 +7,7 @@
 //   candidate allowed group sharing (publicShareAllowed) — the same rule as the staff share panel.
 import prisma from "./prisma";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "./email";
+import { LEGAL_TOPIC_LABELS, type LegalTopic } from "./matrimonialLegalRequest";
 import { basicCard, profileCode, publicShareAllowed, PUBLIC_SITE } from "./matrimonialCard";
 
 export type AlertRecipient = { slot: number; name: string; email: string | null; phone: string | null };
@@ -82,6 +83,18 @@ export async function alertNewProfile(id: string) {
     <p style="color:#6b7280;font-size:13px">Name, phone, CNIC and photos are not included in this email. After the office approves the profile — and if the candidate allowed group sharing — you will receive the ready-made WhatsApp group message.</p>`);
   let sent = 0;
   for (const to of emails) { try { if ((await sendEmail(to, `New rishta profile · ${profileCode(id)}`, html))?.sent) sent++; } catch { /* next recipient */ } }
+  return { sent };
+}
+
+/** Candidate asked the office about a lawyer: tell Admin and the chosen recipients (e.g. General Secretary). No personal details. */
+export async function alertLegalRequest(id: string, topic?: LegalTopic) {
+  const { emails } = await recipients(), caseUrl = `${PUBLIC_SITE}/admin/matrimonial/edit/${encodeURIComponent(id)}`;
+  const html = emailFrame("Lawyer request · وکیل کی درخواست", `<p>A candidate has asked the office to contact them about a lawyer.</p>
+    <table style="border-collapse:collapse;font-size:15px">${row("File number", profileCode(id))}${row("Request", topic ? LEGAL_TOPIC_LABELS[topic] : "Not stated")}</table>
+    <p style="margin-top:14px">${button(caseUrl, "Open the case", "#174a35")}</p>
+    <p style="color:#374151;font-size:14px">The candidate's note and call time are in the case file. This is a request for contact only. It is not permission to give the file to a lawyer.</p>`);
+  let sent = 0;
+  for (const to of emails) { try { if ((await sendEmail(to, `Lawyer request · ${profileCode(id)}`, html))?.sent) sent++; } catch { /* next recipient */ } }
   return { sent };
 }
 

@@ -10,7 +10,8 @@ import {advanceFeeBlocksReview,mandatoryFeeOutstanding,MANDATORY_FEE_MESSAGE,fee
 import {AFFIDAVIT_VERSION,AFFIDAVIT_RELATIONS} from "../lib/matrimonialAffidavit";
 import {basicCard,publicCardUrl,publicShareAllowed} from "../lib/matrimonialCard";
 import {stampImage,stampKindFor} from "../lib/watermark";
-import {alertNewProfile,alertShareReady,readAlertRecipients,writeAlertRecipients,shareText,waTo} from "../lib/matrimonialAlerts";
+import {alertLegalRequest,alertNewProfile,alertShareReady,readAlertRecipients,writeAlertRecipients,shareText,waTo} from "../lib/matrimonialAlerts";
+import {LegalRequestSchema,type LegalTopic} from "../lib/matrimonialLegalRequest";
 import {VISIBILITY_ACTIONS,CONCERN_CATEGORIES,CONCERN_STATES,REFERENCE_OUTCOMES,concernTransitionAllowed} from "../lib/matrimonialSafeguards";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
@@ -619,8 +620,10 @@ router.get("/service-quote",requireMember,candidateAccount,async(req,res,next)=>
       return void res.json(await account(prisma,p));
     }
     const rates=await readMatrimonialRates(prisma);
-    const q=matrimonialQuote(rates,Boolean(await linkedMemberForUser(user)));
-    res.json({fee:q.fee,paid:0,due:q.fee,basis:q.basis,freeUntil:q.freeUntil});
+    const isMember=Boolean(await linkedMemberForUser(user)),q=matrimonialQuote(rates,isMember);
+    // GOV-03/04: the applicant sees both approved rates and which one applies before signing.
+    res.json({fee:q.fee,paid:0,due:q.fee,basis:q.basis,freeUntil:q.freeUntil,isMember,
+      schedule:{member:rates.member,nonMember:rates.nonMember,freeUntil:rates.freeNow?rates.freeUntil??null:null,freeScope:rates.freeScope??"all"}});
   }catch(e){next(e);}
 });
 router.patch("/:id/service-fee",requireMatrimonialAdmin,async(req,res,next)=>{
@@ -764,6 +767,15 @@ router.post("/:id/notices",requireMatrimonialAdmin,async(req,res,next)=>{
 router.post("/submit",requireMember,candidateAccount,validate(MatrimonialSchema),async(req,res,next)=>{try{const body=req.body,user=(req as any).user,member=await linkedMemberForUser(user),existing=body.profileId?await rawProfile(body.profileId):null;if(body.profileId&&(!existing||existing.authUserId!==user.id))return void res.status(404).json({error:"Candidate profile not found for this account."});if(body.relationToCandidate!=="Self"||body.applicationSource!=="self_service"||body.candidateConsent!==true||(existing&&!recordedAdultSelfConsent(existing)&&existing.relationToCandidate!=="Self"))return void res.status(409).json({error:"Family-managed submission requires separately verified candidate consent and delegation. Do not submit personal records on another person’s behalf."});if(existing&&existing.applicationSource!=="self_service")return void res.status(409).json({error:"Legacy case ownership must be reconciled separately; do not change its original registration source."});const photos=(body.additionalPhotos||[]).filter((s:string)=>s&&!s.startsWith("data:"));const feePolicy=existing?null:await readMatrimonialRates(prisma);const feeAmount=existing?.feeAmount??matrimonialQuote(feePolicy!,Boolean(member)).fee;const signed=declaration.safeParse(body.profileData?.declaration);
 const unspecified=unspecifiedOther(body);if(unspecified)return void res.status(400).json({error:"Specify the Other value for "+unspecified+"."});
 if(!signed.success||signed.data.fee!==feeAmount)return void res.status(409).json({error:"Review the current fee and complete the declaration."});
+// GOV-03/09: the optional lawyer request is checked here and kept private in the case file.
+const wantsLawyer=body.legalAssistanceRequested===true,askedBefore=jsonValue(existing?.profileData).legalAssistanceRequested===true;
+let legalTopic:LegalTopic|undefined;
+if(!wantsLawyer)delete body.profileData.legalRequest;
+else if(body.profileData.legalRequest!==undefined){
+  const legal=LegalRequestSchema.safeParse(body.profileData.legalRequest);
+  if(!legal.success)return void res.status(400).json({error:"Please open the lawyer request again, choose what you need and tick the agreement."});
+  body.profileData.legalRequest=legal.data;legalTopic=legal.data.topic;
+}
 body.profileData.declaration={...signed.data,version:"68.1",at:new Date().toISOString(),actor:user.id};
 const data:any={name:body.name,gender:body.gender,age:body.age,city:body.city,education:body.education,profession:body.profession,familyBackground:body.familyBackground||"",requirements:body.requirements||"",contact:body.contact,photoUrl:body.photoUrl||null,paymentProofUrl:body.paymentProofUrl||null,additionalPhotos:JSON.stringify(photos),authUserId:user.id,applicantType:member?"member":"non_member",feeAmount,relationToCandidate:body.relationToCandidate||"Self",status:"pending",paymentStatus:existing&&paymentCleared(existing.paymentStatus)?existing.paymentStatus:body.paymentProofUrl?"submitted":"pending",showOnPortal:false,isFeatured:false};const savedBase=await prisma.$transaction(async tx=>{
   if(existing){
@@ -775,9 +787,12 @@ const data:any={name:body.name,gender:body.gender,age:body.age,city:body.city,ed
   }
   const savedBase=existing?await tx.matrimonial.update({where:{id:existing.id},data}):await tx.matrimonial.create({data});await writeExtendedProfile(savedBase.id,body,req,false,tx);const draftType=`matrimonial:${savedBase.id}`;await tx.formDraft.upsert({where:{authUserId_formType:{authUserId:user.id,formType:draftType}},update:{data:{...body,profileId:savedBase.id},status:"submitted",completion:100,paymentStatus:data.paymentStatus,submittedAt:new Date()},create:{authUserId:user.id,formType:draftType,data:{...body,profileId:savedBase.id},completion:100,status:"submitted",paymentStatus:data.paymentStatus,submittedAt:new Date()}});await audit(req,existing?"profile_resubmitted":"profile_submitted",savedBase.id,null,{applicantType:data.applicantType,relationToCandidate:data.relationToCandidate,profileCompleteness:matrimonialProfileCompleteness(body),feeAmount,feePolicyVersion:feePolicy?.version||"existing_quote_preserved"},tx);
   await audit(req,"candidate_declaration",savedBase.id,null,body.profileData.declaration,tx);
+  // The finished "new" draft is closed (kept, not deleted) so the next new form does not reopen this candidate.
+  if(!existing)await tx.formDraft.updateMany({where:{authUserId:user.id,formType:"matrimonial:new",status:"incomplete"},data:{status:"submitted",submittedAt:new Date()}});
   return savedBase;
 });
 await submissionNotice(req,savedBase.id,signed.data.timing);
+if(wantsLawyer&&!askedBefore){try{const r=await alertLegalRequest(savedBase.id,legalTopic);await audit(req,"legal_request_alert",savedBase.id,null,{sent:r.sent,topic:legalTopic||null,disclosureAuthorized:false}).catch(()=>{});}catch{console.error("Legal request alert failed");}}
 res.status(existing?200:201).json(await rawProfile(savedBase.id));}catch(e){next(e);}});
 router.post("/admin",requireMatrimonialAdmin,validate(AdminCreateSchema),async(req,res,next)=>{try{const b=req.body;const unspecified=unspecifiedOther(b);if(unspecified)return void res.status(400).json({error:"Specify the Other value for "+unspecified+"."});
   if (b.paymentStatus==="partial"||paymentCleared(b.paymentStatus)) return void res.status(409).json({error:"Save a pending profile and submit its proof to Finance before approval."});

@@ -6,6 +6,7 @@ import { apiClient } from "../lib/apiClient";
 import { uploadFile } from "../lib/upload";
 import { MatrimonialProfile } from "../lib/matrimonialStore";
 import { EDUCATION_OPTIONS, PROFESSION_OPTIONS } from "../lib/matrimonialOptions";
+import { SearchPicker } from "../components/ui/SearchPicker";
 import { citiesForProvince, pakistanCitiesByProvince, suggestLocation } from "../lib/pakistanLocations";
 
 const GREEN = "#1a4d2e";
@@ -48,7 +49,7 @@ export function MatrimonialExistingProfilePage({ profile, onSaved }: Props) {
 
   const changeProvince = (province: string) => {
     const nextCities = citiesForProvince(province);
-    setForm((prev) => ({ ...prev, province, city: nextCities.includes(prev.city) ? prev.city : (nextCities[0] || "") }));
+    setForm((prev) => ({ ...prev, province, city: nextCities.includes(prev.city) ? prev.city : "" }));
   };
 
   const upload = (key: "photoUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -114,7 +115,7 @@ export function MatrimonialExistingProfilePage({ profile, onSaved }: Props) {
         <div style={{ display: "flex", justifyContent: "space-between", gap: 15, alignItems: "flex-start", flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
             <div style={{ width: 76, height: 76, borderRadius: "50%", overflow: "hidden", background: "#eef4ef", display: "grid", placeItems: "center" }}>{localProfile.photoUrl ? <img src={localProfile.photoUrl} alt="Candidate" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <ShieldCheck color={GREEN} />}</div>
-            <div><h2 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif" }}>{localProfile.name || "Candidate"}</h2><div style={{ color: "#777", fontSize: 12, marginTop: 5 }}>{localProfile.profileCode || "Matrimonial Profile"}</div></div>
+            <div><h2 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif" }}>{localProfile.name || "Candidate"}</h2><div style={{ color: "#3d4c44", fontSize: 15, marginTop: 5 }}>{localProfile.profileCode || "Matrimonial Profile"}</div></div>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Badge label={`Status: ${status}`} good={status === "approved"} />
@@ -123,7 +124,7 @@ export function MatrimonialExistingProfilePage({ profile, onSaved }: Props) {
           </div>
         </div>
 
-        <div style={{ marginTop: 18, background: "#eef6ff", color: "#315f7d", border: "1px solid #cfe4fb", borderRadius: 10, padding: 13, fontSize: 12, lineHeight: 1.7 }}><ShieldCheck size={15} style={{ verticalAlign: "middle", marginRight: 5 }} />This profile is never automatically public. Only approved members can access the directory, and this profile appears there only when the administrator has explicitly enabled <strong>Show</strong>.</div>
+        <div style={{ marginTop: 18, background: "#eef6ff", color: "#315f7d", border: "1px solid #cfe4fb", borderRadius: 10, padding: 13, fontSize: 15, lineHeight: 1.7 }}><ShieldCheck size={15} style={{ verticalAlign: "middle", marginRight: 5 }} />This profile is never automatically public. Only approved members can access the directory, and this profile appears there only when the administrator has explicitly enabled <strong>Show</strong>.</div>
 
         {!editing ? <>
           <div className="profile-detail-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 12, marginTop: 22 }}>
@@ -138,14 +139,14 @@ export function MatrimonialExistingProfilePage({ profile, onSaved }: Props) {
           {localProfile.requirements && <TextBlock title="Partner Requirements" text={localProfile.requirements} />}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 20 }}><button onClick={() => { setEditing(true); setError(""); setSuccess(""); }} style={primaryButton}><Edit2 size={14} /> Edit Profile</button><Link to="/matrimonial/requests" style={secondaryLink}>My Match Requests</Link><Link to="/member/portal" style={secondaryLink}>Member Portal</Link></div>
         </> : <>
-          <div style={{ marginTop: 20, background: "#fff8e7", color: "#755510", border: "1px solid #ecd89e", borderRadius: 9, padding: 12, fontSize: 12, lineHeight: 1.6 }}>Editing a submitted or approved profile sends it back for committee review and automatically hides it from the matrimonial directory until Admin approves it again.</div>
+          <div style={{ marginTop: 20, background: "#fff8e7", color: "#755510", border: "1px solid #ecd89e", borderRadius: 9, padding: 12, fontSize: 15, lineHeight: 1.6 }}>Editing a submitted or approved profile sends it back for committee review and automatically hides it from the matrimonial directory until Admin approves it again.</div>
           <div className="edit-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 14, marginTop: 18 }}>
             <Field label="Full Name"><input style={inputStyle} value={form.name} onChange={(e) => set("name", e.target.value)} /></Field>
             <Field label="Applying For"><select style={inputStyle} value={form.relationToCandidate} onChange={(e) => set("relationToCandidate", e.target.value)}><option>Self</option><option>Son</option><option>Daughter</option><option>Brother</option><option>Sister</option><option>Other family member</option></select></Field>
             <Field label="Age"><input type="number" min={18} max={80} style={inputStyle} value={form.age} onChange={(e) => set("age", e.target.value)} /></Field>
             <Field label="Gender"><select style={inputStyle} value={form.gender} onChange={(e) => set("gender", e.target.value)}><option value="male">Male</option><option value="female">Female</option></select></Field>
             <Field label="Province / Region"><select style={inputStyle} value={form.province} onChange={(e) => changeProvince(e.target.value)}>{PROVINCES.map((v) => <option key={v}>{v}</option>)}</select></Field>
-            <Field label="City"><select style={inputStyle} value={form.city} onChange={(e) => set("city", e.target.value)}>{cities.map((v) => <option key={v}>{v}</option>)}</select></Field>
+            <Field label="City"><SearchPicker label="City" value={form.city} options={cities} onChange={v=>set("city",v)}/></Field>
             <Field label="Education"><select style={inputStyle} value={form.education} onChange={(e) => set("education", e.target.value)}>{!EDUCATION_OPTIONS.includes(form.education) && form.education && <option>{form.education}</option>}{EDUCATION_OPTIONS.map((v) => <option key={v}>{v}</option>)}</select></Field>
             <Field label="Profession / Sector"><select style={inputStyle} value={form.profession} onChange={(e) => set("profession", e.target.value)}>{!PROFESSION_OPTIONS.includes(form.profession) && form.profession && <option>{form.profession}</option>}{PROFESSION_OPTIONS.map((v) => <option key={v}>{v}</option>)}</select></Field>
             <Field label="Contact / WhatsApp"><input style={inputStyle} value={form.contact} onChange={(e) => set("contact", e.target.value)} /></Field>
@@ -164,14 +165,14 @@ export function MatrimonialExistingProfilePage({ profile, onSaved }: Props) {
   </div>;
 }
 
-function Notice({ bg, color, children }: { bg: string; color: string; children: React.ReactNode }) { return <div style={{ background: bg, color, borderRadius: 9, padding: 12, marginBottom: 12, fontSize: 13 }}>{children}</div>; }
-function Badge({ label, good }: { label: string; good: boolean }) { return <span style={{ background: good ? "#dcfce7" : "#f3f4f6", color: good ? "#166534" : "#555", padding: "5px 9px", borderRadius: 20, fontSize: 10, fontWeight: 800, textTransform: "capitalize" }}>{label}</span>; }
-function Info({ label, value }: { label: string; value: string }) { return <div style={{ background: "#f8f5ef", borderRadius: 9, padding: 12 }}><div style={{ color: "#888", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>{label}</div><div style={{ color: "#34453a", marginTop: 5, fontSize: 13 }}>{value}</div></div>; }
-function TextBlock({ title, text }: { title: string; text: string }) { return <div style={{ marginTop: 14, borderTop: "1px solid #eee", paddingTop: 14 }}><b style={{ color: GREEN, fontSize: 12 }}>{title}</b><p style={{ color: "#666", fontSize: 12, lineHeight: 1.7, marginBottom: 0 }}>{text}</p></div>; }
-function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginTop: 12 }}><label style={{ display: "block", color: GREEN, fontWeight: 800, fontSize: 11, marginBottom: 5 }}>{label}</label>{children}</div>; }
-function FileEdit({ title, value, loading, accept, onChange }: { title: string; value: string; loading: boolean; accept: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) { return <div><label style={{ display: "block", color: GREEN, fontWeight: 800, fontSize: 11, marginBottom: 5 }}>{title}</label><label style={{ minHeight: 105, border: `2px dashed ${value ? GOLD : "#ccd8cf"}`, borderRadius: 9, display: "grid", placeItems: "center", padding: 10, cursor: "pointer", background: value ? "#fff9ef" : "#fafbf9" }}>{loading ? <Loader2 className="spin" /> : value ? <div style={{ textAlign: "center", color: GREEN }}><CheckCircle size={20} /><div style={{ fontSize: 11, marginTop: 5 }}>File uploaded · click to replace</div></div> : <div style={{ textAlign: "center", color: "#7b8780" }}><Upload size={20} /><div style={{ fontSize: 11, marginTop: 5 }}>Upload file</div></div>}<input type="file" accept={accept} onChange={onChange} style={{ display: "none" }} /></label></div>; }
+function Notice({ bg, color, children }: { bg: string; color: string; children: React.ReactNode }) { return <div style={{ background: bg, color, borderRadius: 9, padding: 12, marginBottom: 12, fontSize: 15 }}>{children}</div>; }
+function Badge({ label, good }: { label: string; good: boolean }) { return <span style={{ background: good ? "#dcfce7" : "#f3f4f6", color: good ? "#166534" : "#555", padding: "5px 9px", borderRadius: 20, fontSize: 15, fontWeight: 800, textTransform: "capitalize" }}>{label}</span>; }
+function Info({ label, value }: { label: string; value: string }) { return <div style={{ background: "#f8f5ef", borderRadius: 9, padding: 12 }}><div style={{ color: "#3d4c44", fontSize: 15, fontWeight: 800, textTransform: "uppercase" }}>{label}</div><div style={{ color: "#34453a", marginTop: 5, fontSize: 15 }}>{value}</div></div>; }
+function TextBlock({ title, text }: { title: string; text: string }) { return <div style={{ marginTop: 14, borderTop: "1px solid #eee", paddingTop: 14 }}><b style={{ color: GREEN, fontSize: 15 }}>{title}</b><p style={{ color: "#3d4c44", fontSize: 15, lineHeight: 1.7, marginBottom: 0 }}>{text}</p></div>; }
+function Field({ label, children }: { label: string; children: React.ReactNode }) { return <div style={{ marginTop: 12 }}><label style={{ display: "block", color: GREEN, fontWeight: 800, fontSize: 15, marginBottom: 5 }}>{label}</label>{children}</div>; }
+function FileEdit({ title, value, loading, accept, onChange }: { title: string; value: string; loading: boolean; accept: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void }) { return <div><label style={{ display: "block", color: GREEN, fontWeight: 800, fontSize: 15, marginBottom: 5 }}>{title}</label><label style={{ minHeight: 105, border: `2px dashed ${value ? GOLD : "#ccd8cf"}`, borderRadius: 9, display: "grid", placeItems: "center", padding: 10, cursor: "pointer", background: value ? "#fff9ef" : "#fafbf9" }}>{loading ? <Loader2 className="spin" /> : value ? <div style={{ textAlign: "center", color: GREEN }}><CheckCircle size={20} /><div style={{ fontSize: 15, marginTop: 5 }}>File uploaded · click to replace</div></div> : <div style={{ textAlign: "center", color: "#7b8780" }}><Upload size={20} /><div style={{ fontSize: 15, marginTop: 5 }}>Upload file</div></div>}<input type="file" accept={accept} onChange={onChange} style={{ display: "none" }} /></label></div>; }
 
-const inputStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", border: "1px solid rgba(26,77,46,.22)", borderRadius: 8, padding: "10px 11px", fontSize: 13, background: "white" };
-const primaryButton: React.CSSProperties = { border: 0, borderRadius: 8, background: GREEN, color: "white", padding: "10px 14px", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" };
-const cancelButton: React.CSSProperties = { border: "1px solid #ddd", borderRadius: 8, background: "white", color: "#555", padding: "10px 14px", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" };
-const secondaryLink: React.CSSProperties = { border: "1px solid rgba(26,77,46,.25)", borderRadius: 8, color: GREEN, background: "white", padding: "10px 14px", fontSize: 12, fontWeight: 800, textDecoration: "none", display: "inline-flex", alignItems: "center" };
+const inputStyle: React.CSSProperties = { width: "100%", boxSizing: "border-box", border: "1px solid rgba(26,77,46,.22)", borderRadius: 8, padding: "10px 11px", fontSize: 15, background: "white" };
+const primaryButton: React.CSSProperties = { border: 0, borderRadius: 8, background: GREEN, color: "white", padding: "10px 14px", fontSize: 15, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" };
+const cancelButton: React.CSSProperties = { border: "1px solid #ddd", borderRadius: 8, background: "white", color: "#555", padding: "10px 14px", fontSize: 15, fontWeight: 800, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" };
+const secondaryLink: React.CSSProperties = { border: "1px solid rgba(26,77,46,.25)", borderRadius: 8, color: GREEN, background: "white", padding: "10px 14px", fontSize: 15, fontWeight: 800, textDecoration: "none", display: "inline-flex", alignItems: "center" };
