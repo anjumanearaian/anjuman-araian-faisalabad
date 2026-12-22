@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync } from "node:zlib";
 import { ANJUMAN_LOGO_PNG_BASE64 } from "../assets/anjumanLogo";
+import { textWidth, wrapPdfText } from "./pdfText";
 
 export type MeetingDocumentType = "notice" | "agenda" | "attendance" | "minutes" | "decisions" | "package";
 
@@ -59,11 +60,16 @@ const DARK = "0.12 0.12 0.12";
 const GREY = "0.36 0.39 0.37";
 const LIGHT = "0.94 0.96 0.94";
 
-const esc = (value: unknown) => String(value ?? "")
+// Typographic characters pasted from chat/Word become their plain equivalents (no more "?").
+export const plainText = (value: unknown) => String(value ?? "")
+  .replace(/[\u2018\u2019\u201B\u2032]/g, "'").replace(/[\u201C\u201D\u2033]/g, '"')
+  .replace(/[\u2013\u2014\u2212]/g, "-").replace(/\u2026/g, "...").replace(/\u00A0/g, " ");
+const esc = (value: unknown) => plainText(value)
   .replace(/\\/g, "\\\\")
   .replace(/\(/g, "\\(")
   .replace(/\)/g, "\\)")
   .replace(/[\r\n]+/g, " ")
+  .replace(/\u2022/g, "\\225")
   .replace(/[^\x20-\x7E]/g, "?");
 
 function dateText(value: unknown) {
@@ -94,7 +100,22 @@ function titleFor(type: MeetingDocumentType) {
 }
 
 function clean(value: unknown) {
-  return String(value || "").replace(/\s+/g, " ").trim();
+  // Plain text for tables and labels: no markdown marks.
+  return plainText(value).replace(/\*\*|__/g, "").replace(/^#{1,6}\s+/, "").replace(/\s+/g, " ").trim();
+}
+
+type Run = { text: string; bold: boolean };
+/** **bold** / __bold__ inside a line → runs. Unpaired marks are dropped, never printed as stars. */
+export function inlineRuns(line: string, baseBold = false): Run[] {
+  const runs: Run[] = [];
+  const parts = plainText(line).split(/(\*\*|__)/);
+  let bold = baseBold;
+  const pairs = (parts.filter((x) => x === "**" || x === "__").length);
+  for (const part of parts) {
+    if (part === "**" || part === "__") { if (pairs > 1) bold = !bold; continue; }
+    if (part) runs.push({ text: part.replace(/(^|\s)\*(\S)/g, "$1$2").replace(/(\S)\*(\s|$)/g, "$1$2"), bold });
+  }
+  return runs.length ? runs : [{ text: "", bold: baseBold }];
 }
 
 function splitParagraphs(value: unknown) {
@@ -194,40 +215,106 @@ class Composer {
   ensure(height: number) { if (this.y - height < BOTTOM) this.newPage(); }
   heading(text: string, level = 1) {
     const size = level === 1 ? 17 : level === 2 ? 12.5 : 10.5;
-    this.ensure(size + 18);
+    if (level >= 2 && this.y < TOP - 30) this.y -= 8;
+    this.ensure(size + 30);
     this.cmds().push(textCmd("F2", size, LEFT, this.y, text, level === 1 ? DARK : GREEN));
     this.y -= level === 1 ? 25 : 19;
   }
   paragraph(text: string, opts?: { bold?: boolean; color?: string; indent?: number }) {
-    const lines = wrap(text, opts?.indent ? 82 : 90);
-    this.ensure(lines.length * 14 + 8);
-    for (const line of lines) {
-      this.cmds().push(textCmd(opts?.bold ? "F2" : "F1", 9.3, LEFT + (opts?.indent || 0), this.y, line, opts?.color || DARK));
-      this.y -= 14;
-    }
+    this.runs(inlineRuns(text, !!opts?.bold), { size: 9.3, lead: 14, indent: opts?.indent, color: opts?.color, boldColor: opts?.color });
     this.y -= 4;
   }
   kv(rows: Array<[string,string]>) {
-    const rowH = 25;
     for (const [label, value] of rows) {
-      this.ensure(rowH + 2);
-      this.cmds().push(`${LIGHT} rg ${LEFT} ${this.y-15} 132 22 re f`);
+      const lines = wrapPdfText(clean(value) || "-", 8.8, RIGHT - LEFT - 150, "regular", 6);
+      const boxH = 22 + (lines.length - 1) * 12;
+      this.ensure(boxH + 5);
+      this.cmds().push(`${LIGHT} rg ${LEFT} ${this.y-boxH+7} 132 ${boxH} re f`);
       this.cmds().push(textCmd("F2", 8.4, LEFT+7, this.y-1, label, GREEN));
-      this.cmds().push(textCmd("F1", 8.8, LEFT+142, this.y-1, value || "-", DARK));
-      this.cmds().push(`0.82 0.86 0.83 RG .45 w ${LEFT} ${this.y-16} m ${RIGHT} ${this.y-16} l S`);
-      this.y -= rowH;
+      lines.forEach((line, i) => this.cmds().push(textCmd("F1", 8.8, LEFT+142, this.y-1-(i*12), line, DARK)));
+      this.cmds().push(`0.82 0.86 0.83 RG .45 w ${LEFT} ${this.y-boxH+6} m ${RIGHT} ${this.y-boxH+6} l S`);
+      this.y -= boxH + 3;
     }
     this.y -= 6;
   }
-  bullet(text: string, no?: number) {
-    const prefix = no ? `${no}.` : "•";
-    const lines = wrap(text, 82);
-    this.ensure(lines.length * 14 + 4);
-    this.cmds().push(textCmd("F2", 9.3, LEFT, this.y, prefix, GREEN));
-    for (let i=0;i<lines.length;i++) {
-      this.cmds().push(textCmd("F1", 9.2, LEFT+20, this.y-(i*14), lines[i], DARK));
+  /** Writes runs (regular/bold) wrapped to the real text width; breaks pages between lines, so nothing is cut off. */
+  runs(runs: Run[], o: { size?: number; indent?: number; color?: string; boldColor?: string; lead?: number; firstPrefix?: { text: string; color?: string } } = {}) {
+    const size = o.size ?? 9.6, lead = o.lead ?? size * 1.5, x0 = LEFT + (o.indent || 0), maxW = RIGHT - x0;
+    type Tok = { text: string; bold: boolean };
+    const toks: Tok[] = [];
+    for (const r of runs) for (const w of r.text.split(/(\s+)/)) if (w) toks.push({ text: /^\s+$/.test(w) ? " " : w, bold: r.bold });
+    const width = (t: Tok) => textWidth(t.text, size, t.bold ? "bold" : "regular");
+    const lines: Tok[][] = [];
+    let line: Tok[] = [], w = 0;
+    for (const t of toks) {
+      if (t.text === " " && !line.length) continue;
+      const tw = width(t);
+      if (t.text !== " " && w + tw > maxW * 0.98 && line.length) {
+        while (line.length && line[line.length - 1].text === " ") line.pop();
+        lines.push(line); line = []; w = 0;
+      }
+      if (t.text === " " && !line.length) continue;
+      line.push(t); w += tw;
     }
-    this.y -= lines.length * 14 + 5;
+    if (line.length) lines.push(line);
+    if (!lines.length) lines.push([]);
+    lines.forEach((ln, i) => {
+      this.ensure(lead + 2);
+      if (i === 0 && o.firstPrefix) { const dot = o.firstPrefix.text === "\u2022"; this.cmds().push(textCmd("F2", dot ? size + 4 : size, x0 - (dot ? 15 : 18), dot ? this.y - 1 : this.y, o.firstPrefix.text, o.firstPrefix.color || GREEN)); }
+      let x = x0, seg = "", segBold = ln[0]?.bold ?? false;
+      const flush = () => { if (!seg) return; this.cmds().push(textCmd(segBold ? "F2" : "F1", size, x, this.y, seg, segBold ? (o.boldColor || o.color || DARK) : (o.color || DARK))); x += textWidth(seg, size, segBold ? "bold" : "regular"); seg = ""; };
+      for (const t of ln) { if (t.bold !== segBold) { flush(); segBold = t.bold; } seg += t.text; }
+      flush();
+      this.y -= lead;
+    });
+  }
+  rule() { this.ensure(14); this.cmds().push(`${GOLD} RG .8 w ${LEFT} ${this.y+4} m ${RIGHT} ${this.y+4} l S`); this.y -= 12; }
+  gap(h = 5) { this.y -= h; }
+  /**
+   * Formatted text as typed or pasted from chat: "# Heading", "**bold**", "- bullet", "1. item",
+   * indented lines under an item, "---" rules, and ALL-CAPS title lines. Marks are never printed.
+   */
+  rich(text: unknown) {
+    const lines = plainText(text).replace(/\r/g, "").replace(/\t/g, "   ").split("\n");
+    let lastWasItem = false, blank = false;
+    for (const raw of lines) {
+      const line = raw.replace(/\s+$/, "");
+      const t = line.trim();
+      if (!t) { if (!blank) this.gap(5); blank = true; continue; }
+      blank = false;
+      const indentSpaces = line.length - line.trimStart().length;
+      let m: RegExpMatchArray | null;
+      if ((m = t.match(/^(#{1,6})\s+(.*)$/))) {
+        const level = m[1].length; const title = clean(m[2]);
+        this.ensure(30); this.gap(level <= 1 ? 6 : 3);
+        this.runs([{ text: title, bold: true }], { size: level <= 1 ? 13 : level === 2 ? 11.5 : 10.5, color: level <= 1 ? DARK : GREEN, boldColor: level <= 1 ? DARK : GREEN, lead: level <= 1 ? 20 : 17 });
+        if (level <= 2) { this.cmds().push(`${GOLD} RG .6 w ${LEFT} ${this.y+11} m ${LEFT + Math.min(240, textWidth(title, 12, "bold") + 10)} ${this.y+11} l S`); this.gap(3); }
+        lastWasItem = false; continue;
+      }
+      if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { this.rule(); lastWasItem = false; continue; }
+      if ((m = t.match(/^(\d{1,3})[.)]\s+(.*)$/))) {
+        let body = m[2].trim(); const isTitle = /\s*:\s*$/.test(body) || /^\*\*.*\*\*\s*:?\s*$/.test(body);
+        body = body.replace(/\s*:\s*$/, "");
+        this.gap(2);
+        this.runs(inlineRuns(body, isTitle), { indent: 20, firstPrefix: { text: `${m[1]}.` }, boldColor: isTitle ? GREEN : DARK });
+        lastWasItem = true; continue;
+      }
+      if ((m = t.match(/^[-*\u2022]\s+(.*)$/))) {
+        const extra = Math.min(2, Math.floor(indentSpaces / 2)) * 14;
+        this.runs(inlineRuns(m[1]), { indent: 20 + extra, firstPrefix: { text: "\u2022", color: GOLD } });
+        lastWasItem = true; continue;
+      }
+      if (lastWasItem && indentSpaces >= 2) { this.runs(inlineRuns(t), { indent: 20, color: GREY, boldColor: DARK }); this.gap(2); continue; }
+      lastWasItem = false;
+      const letters = t.replace(/[^A-Za-z]/g, "");
+      if (letters.length >= 8 && letters === letters.toUpperCase() && !/[.?!,]$/.test(t)) { this.gap(3); this.runs([{ text: clean(t), bold: true }], { size: 11.5, color: GREEN, boldColor: GREEN, lead: 18 }); continue; }
+      this.runs(inlineRuns(t));
+      this.gap(2);
+    }
+  }
+  bullet(text: string, no?: number) {
+    this.runs(inlineRuns(text), { size: 9.3, lead: 14, indent: 20, firstPrefix: { text: no ? `${no}.` : "\u2022", color: no ? GREEN : GOLD } });
+    this.y -= 5;
   }
   table(headers: string[], rows: string[][], widths: number[]) {
     const x0 = LEFT;
@@ -240,7 +327,7 @@ class Composer {
     };
     drawHeader();
     for (const row of rows) {
-      const wrapped = row.map((cell,i)=>wrap(cell, Math.max(8, Math.floor(widths[i]/5.7))));
+      const wrapped = row.map((cell,i)=>wrapPdfText(clean(cell), 7.7, widths[i]-8, "regular", 30));
       const h = Math.max(...wrapped.map(x=>x.length))*11 + 10;
       if (this.y-h < BOTTOM) { this.newPage(); drawHeader(); }
       let x=x0;
@@ -255,7 +342,7 @@ class Composer {
   }
 }
 
-function meetingMeta(data: MeetingPdfData) {
+function meetingMeta(data: MeetingPdfData, type?: MeetingDocumentType) {
   const officialAttendance = (data.attendance || []).filter(a=>a.attendeeType === "member" || !a.attendeeType);
   const present = officialAttendance.filter(a=>["present","late","online"].includes(String(a.status))).length;
   const guests = (data.attendance || []).filter(a=>a.attendeeType && a.attendeeType !== "member" && ["present","late","online"].includes(String(a.status))).length;
@@ -267,7 +354,7 @@ function meetingMeta(data: MeetingPdfData) {
     ["Venue", data.venue || "-"],
     ["Attendance", `${present} member(s)${guests ? ` + ${guests} guest(s) / volunteer(s)` : ""}`],
     ["Presiding Officer", data.chairName ? `${data.chairName}${data.chairDesignation ? ` - ${data.chairDesignation}` : ""}` : "To be confirmed"],
-  ] as Array<[string,string]>;
+  ].filter(([label]) => !(type === "notice" || type === "agenda") || (label !== "Attendance" && label !== "Presiding Officer") || (label === "Presiding Officer" && !!data.chairName)) as Array<[string,string]>;
 }
 
 function addOpening(c: Composer, data: MeetingPdfData) {
@@ -279,6 +366,15 @@ function agendaLines(data: MeetingPdfData) {
   const items = data.agendaItems || [];
   if (items.length) return items.map((x,i)=>({ no:x.itemNo || i+1, text:x.title || "" }));
   return splitParagraphs(data.agenda).map((x,i)=>({ no:i+1, text:x.replace(/^\d+[.)]\s*/, "") }));
+}
+
+// Agenda as typed: numbered titles with their description lines underneath (not split into extra items).
+function agendaBlock(c: Composer, data: MeetingPdfData) {
+  const items = data.agendaItems || [];
+  if (items.length) { items.forEach((x,i)=>c.bullet(`**${clean(x.title)}**`, x.itemNo || i+1)); return; }
+  const text = String(data.agenda || "");
+  if (/^\s*\d{1,3}[.)]\s/m.test(text) || /^\s*[-*\u2022]\s/m.test(text) || /^#/m.test(text)) { c.rich(text); return; }
+  splitParagraphs(text).forEach((x,i)=>c.bullet(x, i+1));
 }
 
 function attendanceRows(data: MeetingPdfData) {
@@ -306,18 +402,18 @@ function decisionRows(data: MeetingPdfData) {
 
 function buildSection(c: Composer, data: MeetingPdfData, type: MeetingDocumentType) {
   c.heading(titleFor(type), 1);
-  c.kv(meetingMeta(data));
+  c.kv(meetingMeta(data, type));
 
   if (type === "notice") {
     c.heading("Meeting Notice",2);
-    splitParagraphs(data.notice).forEach(p=>c.paragraph(p));
+    c.rich(data.notice);
     c.heading("Agenda",2);
-    agendaLines(data).forEach(x=>c.bullet(x.text,x.no));
+    agendaBlock(c, data);
     return;
   }
   if (type === "agenda") {
     c.heading("Agenda",2);
-    agendaLines(data).forEach(x=>c.bullet(x.text,x.no));
+    agendaBlock(c, data);
     return;
   }
   if (type === "attendance") {
@@ -331,6 +427,18 @@ function buildSection(c: Composer, data: MeetingPdfData, type: MeetingDocumentTy
     return;
   }
 
+  const fullMinutes = !(data.agendaItems || []).length && /^\s*#{1,6}\s|^\s*\*\*[^*]+\*\*/m.test(String(data.minutes || "")) && clean(data.minutes).length > 400;
+  if (fullMinutes) {
+    c.rich(data.minutes);
+    c.heading("Approval",2);
+    c.kv([
+      ["Prepared By", data.preparedByName || "General Secretary / Authorized Officer"],
+      ["Presided / Approved By", data.approvedByName || data.chairName || "Pending approval"],
+      ["Approval Date", dateText(data.approvedAt || data.publishedAt || "")],
+      ["Document Status", data.minutesStatus === "finalized" ? "Finalized Official Internal Record" : "Draft / Internal"],
+    ]);
+    return;
+  }
   addOpening(c,data);
   c.heading("Agenda & Minutes",2);
   const items=data.agendaItems || [];
@@ -342,7 +450,7 @@ function buildSection(c: Composer, data: MeetingPdfData, type: MeetingDocumentTy
       if (x.responsibleName || x.deadline) c.paragraph(`Responsibility: ${x.responsibleName || "-"} | Deadline: ${x.deadline || "-"}`,{bold:true});
     });
   } else {
-    splitParagraphs(data.minutes).forEach(p=>c.paragraph(p));
+    c.rich(data.minutes);
   }
   c.heading("Attendance Summary",2);
   c.paragraph(meetingMeta(data).find(x=>x[0]==="Attendance")?.[1] || "-");
@@ -393,8 +501,8 @@ export function createMeetingDocumentPdf(data: MeetingPdfData, type: MeetingDocu
   objects[0]=Buffer.from("<< /Type /Catalog /Pages 2 0 R >>","latin1");
   objects[1]=Buffer.from(`<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${composer.pages.length} >>`,"latin1");
   objects[2]=Buffer.from(`<< /Title (${esc(titleFor(type))}) /Author (Anjuman-e-Araian Faisalabad) /Subject (${esc(data.title)}) >>`,"latin1");
-  objects[font1Index-1]=Buffer.from("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>","latin1");
-  objects[font2Index-1]=Buffer.from("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>","latin1");
+  objects[font1Index-1]=Buffer.from("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>","latin1");
+  objects[font2Index-1]=Buffer.from("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>","latin1");
   const imageBody=Buffer.concat([
     Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${logo.width} /Height ${logo.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length ${logo.compressed.length} >>\nstream\n`,"latin1"),
     logo.compressed,Buffer.from("\nendstream","latin1")
