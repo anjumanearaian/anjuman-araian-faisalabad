@@ -1,3 +1,4 @@
+import { MemberChangeReviewPanel } from "../components/admin/MemberChangeReviewPanel";
 import { apiClient } from "../lib/apiClient";
 import { MembershipNotificationStatus } from "../components/admin/MembershipNotificationStatus";
 import { memberCardReadiness } from "../lib/memberCardReadiness";
@@ -466,6 +467,7 @@ export function AdminMemberCenterPage() {
         </button>{isSuperAdmin && <button type="button" onClick={() => setView("historical-members")} style={tabButton(view === "historical-members")}><History size={15}/> Historical Members</button>}{isSuperAdmin && <button type="button" onClick={() => setView("historical")} style={tabButton(view === "historical")}><History size={15}/> Historical Payment Register</button>}{isSuperAdmin && <button type="button" onClick={() => setView("executive-dues")} style={tabButton(view === "executive-dues")}><Crown size={15}/> Executive Dues</button>}{isSuperAdmin && <button type="button" onClick={() => setView("data-health")} style={tabButton(view === "data-health")}><ShieldCheck size={15}/> Data Health</button>}
       </div>
       {message && <Notice success text={message} />}{error && <Notice text={error} />}
+      <MemberChangeReviewPanel onApplied={() => void loadMembers(true)} />
 
       {view === "historical" && isSuperAdmin && <HistoricalPaymentRegister onRecorded={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Refresh the registry and review archive status."); }} />}
       {view === "historical-members" && isSuperAdmin && <HistoricalMembersPanel onChanged={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Check the Archived Members tab."); }} />}

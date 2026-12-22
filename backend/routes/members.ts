@@ -9,6 +9,7 @@ import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { MEMBERSHIP_CODES, SELECTABLE_MEMBERSHIP_CODES, canonicalMembershipType, membershipCodeInput, isOverseasCategory } from "../lib/membershipCategory";
+import { DOCUMENT_FIELDS, keepsExistingDocuments, recordIsOpen } from "../lib/memberChangePolicy";
 
 import prisma from "../lib/prisma";
 import { hasCurrentRole, requireAdmin, requireWelfareAdmin, requireMember, requireSuperAdmin } from "../middleware/auth";
@@ -1071,6 +1072,13 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
     const identityFields = ["fullName", "fatherName", "cnic", "dob", "gender", "bloodGroup"];
     if (current.status === "pending") memberEditableFields.add("cnic");
     else for (const key of identityFields) memberEditableFields.delete(key);
+    // GOV-01/09: once the office has decided, documents change only through an approved change request
+    // and supporting documents can be added but not dropped or swapped.
+    if (!adminLike && !recordIsOpen(current.status)) {
+      if (DOCUMENT_FIELDS.some((key) => key in rawUpdates && String(rawUpdates[key] || "") !== String(current[key] || ""))) return void res.status(409).json({ error: "Your record is approved. Send a change request from Documents; the office will review it." });
+      for (const key of DOCUMENT_FIELDS) memberEditableFields.delete(key);
+      if ("additionalPhotos" in rawUpdates && !keepsExistingDocuments(parsePhotos(current.additionalPhotos), rawUpdates.additionalPhotos)) return void res.status(409).json({ error: "You can add documents, but the ones already on your record stay. Contact the office to remove one." });
+    }
     const adminEditableFields = new Set([...memberEditableFields, ...identityFields, "email", "adminNote", "membershipType", "memberCell", "memberNo",
       "formNo", "paymentStatus", "referrerMemberId", "referralStatus", "showOnWeb", "showOnPortal",
       "visibility", "isFeatured", "isFeaturedPortal"]);

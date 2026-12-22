@@ -20,6 +20,7 @@ import { MemberDirectory } from "../components/MemberDirectory";
 import { MatrimonialPortalDirectory } from "../components/MatrimonialPortalDirectory";
 import { BirthdayOptIn } from "../components/BirthdayOptIn";
 import { FamilyEditor } from "../components/member/FamilyEditor";
+import { ApprovedDocuments, DetailCorrection } from "../components/member/MemberChangeRequests";
 import { MemberServices } from "../components/member/MemberServices";
 
 const GREEN = "#1a4d2e";
@@ -386,6 +387,7 @@ export function MemberPortalPage() {
                 <button disabled={saving} onClick={saveEdit} style={{ backgroundColor: saving ? "#6b8f78" : GREEN, color: "white", border: "none", borderRadius: 8, padding: "11px 24px", fontWeight: 700, fontSize: 14, cursor: saving ? "wait" : "pointer" }}>{saving ? "Saving..." : "Save Changes"}</button>
                 <button disabled={saving} onClick={() => setTab("profile")} style={{ backgroundColor: "#f5f5f5", color: "#444", border: "none", borderRadius: 8, padding: "11px 20px", fontWeight: 700, fontSize: 14, cursor: saving ? "not-allowed" : "pointer" }}>Cancel</button>
               </div>
+              {!isPending && member.status !== "rejected" && <DetailCorrection member={member} />}
             </div>
           )}
 
@@ -403,6 +405,7 @@ export function MemberPortalPage() {
           {tab === "documents" && (
             <div>
               <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, marginBottom: 24, paddingBottom: 14, borderBottom: "2px solid #f5f5f5" }}>My Documents</h3>
+              {!isPending && member.status !== "rejected" ? <ApprovedDocuments member={member} onChanged={refresh} /> : (
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 20 }} className="doc-grid">
                 {[
                   { key: "photoUrl", label: "Passport Photo" },
@@ -422,6 +425,7 @@ export function MemberPortalPage() {
                   );
                 })}
               </div>
+              )}
               {isApproved && (
                 <div style={{ marginTop: 32, padding: "20px 24px", backgroundColor: "#f0f7f3", borderRadius: 12, border: "1px solid rgba(26,77,46,0.1)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}><CheckCircle size={18} color={GREEN} /><span style={{ color: GREEN, fontWeight: 700, fontSize: 15 }}>Member ID</span></div>

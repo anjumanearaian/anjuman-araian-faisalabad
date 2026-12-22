@@ -109,6 +109,7 @@ model Member {
   financeTransactions     FinanceTransaction[]
   historicalMembership    HistoricalMembership?
   serviceListings         ServiceListing[]
+  changeRequests          MemberChangeRequest[]
 
   @@index([status])
   @@index([membershipType])
@@ -166,6 +167,26 @@ model MemberChild {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@index([memberId])
+}
+
+// GOV-01/03/09/14: requested changes to a decided member record; applied only on office approval.
+// The database also allows only one pending request per member and field (partial unique index in the migration).
+model MemberChangeRequest {
+  id         String    @id @default(uuid())
+  memberId   String
+  member     Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  field      String
+  oldValue   String    @default("")
+  newValue   String
+  reason     String
+  status     String    @default("pending")
+  reviewNote String?
+  reviewedBy String?
+  reviewedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([status, createdAt])
   @@index([memberId])
 }
 
