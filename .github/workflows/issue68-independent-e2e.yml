@@ -1,0 +1,157 @@
+name: Issue 68 independent integration audit
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tests/independent-e2e/**'
+      - '.github/workflows/issue68-independent-e2e.yml'
+      - 'src/**'
+      - 'backend/**'
+      - 'api/**'
+      - 'vercel.json'
+      - 'package*.json'
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - id: install
+        run: npm ci --no-audit --no-fund
+      - name: Locked stability, auth, payment and build verification
+        if: steps.install.outcome == 'success'
+        run: npm run verify:locked
+      - name: Frontend and backend type checking
+        if: always() && steps.install.outcome == 'success'
+        run: npm run check
+      - name: Existing targeted Issue 68 regression commands
+        if: always() && steps.install.outcome == 'success'
+        run: |
+          rc=0
+          for test in tests/issue68-completion.cjs tests/professional-ui-source.cjs tests/member-legacy-payment.cjs tests/matrimonial-consent-gate.cjs tests/matrimonial-case-minutes.cjs tests/office-export-guard.cjs tests/office-packet.cjs tests/office-pdf-html.cjs tests/office-db-preflight.cjs tests/executive-member-card.mjs tests/member-card-readiness.mjs tests/registration-reminders.mjs tests/technical-seo-regression.mjs tests/updates-sitemap-routing.mjs tests/member-export-lazy.mjs tests/image-optimizer-regression.mjs; do
+            echo "::group::$test"
+            node "$test" || rc=1
+            echo "::endgroup::"
+          done
+          exit "$rc"
+  real-browser-api-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      AEA_INDEPENDENT_AUDIT: '1'
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:synthetic_only@127.0.0.1:5432/aea_independent_qa
+      TZ: UTC
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_only
+          POSTGRES_DB: aea_independent_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aea_independent_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install exact application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build actual application
+        run: npm run build
+      - name: Prepare disposable schema and actual DB guards (not a full migration-chain rehearsal)
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$AEA_INDEPENDENT_AUDIT" = 1
+          test "$DATABASE_URL" = "postgresql://postgres:synthetic_only@127.0.0.1:5432/aea_independent_qa"
+          for key in POSTGRES_URL POSTGRES_PRISMA_URL DIRECT_URL BLOB_READ_WRITE_TOKEN SMTP_HOST GMAIL_USER GMAIL_APP_PASSWORD; do test -z "$(printenv "$key" || true)"; done
+          test "$(psql "$DATABASE_URL" -XAt -c 'SELECT current_database()')" = aea_independent_qa
+          test "$(psql "$DATABASE_URL" -XAt -c "SELECT count(*) FROM pg_tables WHERE schemaname='public'")" = 0
+          npx --no-install prisma db push --schema=backend/prisma/schema.prisma --skip-generate
+          # Prisma's client-side UUID default is not the SQL default established
+          # by this migration. Recreate only the EMPTY disposable evidence table
+          # using the actual migration, so its SQL defaults/checks are exercised.
+          test "$(psql "$DATABASE_URL" -XAt -c 'SELECT count(*) FROM "HistoricalMembership"')" = 0
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE "HistoricalMembership"'
+          for migration in 20260913_member_finance_immutable_audit_guards 20260913_payment_verification_queue 20260913_payment_status_requires_finance_approval 20261221170000_historical_membership_basis; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "backend/prisma/migrations/$migration/migration.sql"
+          done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname'
+      - name: Install pinned Playwright browser test tooling
+        run: |
+          python -m pip install playwright==1.51.1 pytest==8.3.5
+          python -m playwright install --with-deps chromium
+      - name: Run independent Playwright regression and real HTTP/DB transitions
+        run: |
+          set -euo pipefail
+          mkdir -p audit-results
+          node --experimental-strip-types tests/independent-e2e/server.mjs > "$RUNNER_TEMP/aea-fixture-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          for n in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:43168/__audit/ready >/dev/null; then break; fi
+            if ! kill -0 "$server" 2>/dev/null; then cat "$RUNNER_TEMP/aea-fixture-server.log"; exit 1; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:43168/__audit/ready
+          python -m pytest -vv --tb=short tests/independent-e2e/test_integration.py --junitxml=audit-results/junit.xml
+      - name: Upload synthetic test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: issue68-independent-e2e-junit
+          path: audit-results/junit.xml
+          if-no-files-found: warn
+          retention-days: 7
+  legacy-sql-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://postgres:synthetic_only@127.0.0.1:5432/aea068_api_qa
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: synthetic_only
+          POSTGRES_DB: aea068_api_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d aea068_api_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx --no-install tsc -p backend/tsconfig.json
+      - name: Existing historical HTTP suite on independent empty PostgreSQL
+        run: node tests/aea068-historical-http-isolated.cjs
