@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
-import { fetchMemberDirectory, type DirectoryMember } from "../lib/memberDirectoryStore";
+import { apiClient } from "../lib/apiClient";
 import { UserRound } from "lucide-react";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
-type LeadershipMember = DirectoryMember & { leadershipRole: string; leadershipRank: number };
+type LeadershipPerson = { memberId: string; fullName: string; city: string | null; photoUrl: string | null; role: string; period: string | null; tier: string };
+type LeadershipData = { sections: Array<{ tier: string; title: string; people: LeadershipPerson[] }>; election: LeadershipPerson[] };
 
-function roleKey(value?: string | null) {
-  return String(value || "").toLowerCase().replace(/[._-]/g, " ").replace(/\s+/g, " ").trim();
-}
-
-function MemberCard({ member, featured = false }: { member: LeadershipMember; featured?: boolean }) {
+function MemberCard({ member, featured = false }: { member: LeadershipPerson; featured?: boolean }) {
   return (
     <article style={{
       textAlign: "center",
@@ -31,60 +28,44 @@ function MemberCard({ member, featured = false }: { member: LeadershipMember; fe
         {member.photoUrl ? <img src={member.photoUrl} alt={member.fullName} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <UserRound size={featured ? 34 : 28} />}
       </div>
       <h3 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: featured ? 18 : 15, lineHeight: 1.28 }}>{member.fullName}</h3>
-      <div style={{ color: GOLD, fontWeight: 900, fontSize: 11.5, marginTop: 6 }}>{member.leadershipRole}</div>
+      <div style={{ color: GOLD, fontWeight: 900, fontSize: 11.5, marginTop: 6 }}>{member.role}</div>
       <div style={{ color: "#89928c", fontSize: 11, marginTop: 4 }}>{member.city || "Faisalabad"}</div>
     </article>
   );
 }
 
-function Section({ title, members, columns = 3 }: { title: string; members: LeadershipMember[]; columns?: number }) {
+function Section({ title, members, columns = 3, note }: { title: string; members: LeadershipPerson[]; columns?: number; note?: string }) {
   if (!members.length) return null;
   return (
     <section style={{ marginTop: 30 }}>
-      <h2 style={{ textAlign: "center", color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, margin: "0 0 16px" }}>{title}</h2>
+      <h2 style={{ textAlign: "center", color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, margin: note ? "0 0 4px" : "0 0 16px" }}>{title}</h2>
+      {note && <p style={{ textAlign: "center", color: "#7b867f", fontSize: 13, margin: "0 0 16px" }}>{note}</p>}
       <div className="council-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(columns, Math.max(1, members.length))}, minmax(0, 1fr))`, gap: 16 }}>
-        {members.map((member) => <MemberCard key={`${member.id}-${member.leadershipRole}`} member={member} />)}
+        {members.map((member) => <MemberCard key={`${member.memberId}-${member.role}`} member={member} />)}
       </div>
     </section>
   );
 }
 
 export function CabinetPage() {
-  const [members, setMembers] = useState<LeadershipMember[]>([]);
+  const [data, setData] = useState<LeadershipData>({ sections: [], election: [] });
   const [loading, setLoading] = useState(true);
 
+  // GOV-01/05/14: same Roles list order as the admin Operations Center; no separate order is kept here.
   useEffect(() => {
-    fetchMemberDirectory(1, 500)
-      .then((res) => {
-        const rows = (res.members || [])
-          .filter((member): member is LeadershipMember =>
-            member.leadershipUnit === "Executive Council / Cabinet" &&
-            Boolean(member.leadershipRole) &&
-            typeof member.leadershipRank === "number"
-          )
-          .sort((a, b) => a.leadershipRank - b.leadershipRank || a.fullName.localeCompare(b.fullName));
-        setMembers(rows);
-      })
-      .catch(() => setMembers([]))
+    apiClient<LeadershipData>("/governance/public/leadership")
+      .then((d) => setData({ sections: d.sections || [], election: d.election || [] }))
+      .catch(() => setData({ sections: [], election: [] }))
       .finally(() => setLoading(false));
   }, []);
 
   const groups = useMemo(() => {
-    const president = members.filter((m) => {
-      const role = roleKey(m.leadershipRole);
-      return role === "president" || role === "chairman";
-    });
-    const vicePresidents = members.filter((m) => roleKey(m.leadershipRole).includes("vice president"));
-    const generalSecretary = members.filter((m) => roleKey(m.leadershipRole).includes("general secretary"));
-    const secretariat = members.filter((m) => {
-      const role = roleKey(m.leadershipRole);
-      return !president.includes(m) && !vicePresidents.includes(m) && !generalSecretary.includes(m) &&
-        (role.includes("secretary") || role.includes("treasurer") || role.includes("media coordinator") || role.includes("coordinator"));
-    });
-    const used = new Set([...president, ...vicePresidents, ...generalSecretary, ...secretariat].map((m) => m.id));
-    const executives = members.filter((m) => !used.has(m.id));
-    return { president, vicePresidents, generalSecretary, secretariat, executives };
-  }, [members]);
+    const of = (tier: string) => data.sections.find((s) => s.tier === tier)?.people || [];
+    const top = [...of("president"), ...of("general_secretary")];
+    const rest = data.sections.filter((s) => !["president", "general_secretary"].includes(s.tier));
+    return { top, rest };
+  }, [data]);
+  const members = data.sections.flatMap((s) => s.people);
 
   return (
     <div>
@@ -97,11 +78,9 @@ export function CabinetPage() {
         {loading && <div style={{ textAlign: "center", color: "#7b867f", padding: 36 }}>Loading current Executive Council...</div>}
         {!loading && members.length === 0 && <div style={{ textAlign: "center", color: "#7b867f", padding: 36, background: "#fafbf9", border: "1px dashed #d8dfda", borderRadius: 12 }}>No active Executive Council assignments are currently published.</div>}
 
-        {!loading && groups.president.length > 0 && <div style={{ maxWidth: 330, margin: "0 auto" }}>{groups.president.map((member) => <MemberCard key={member.id} member={member} featured />)}</div>}
-        <Section title="General Secretary" members={groups.generalSecretary} columns={2} />
-        <Section title="Senior & Vice Presidents" members={groups.vicePresidents} columns={3} />
-        <Section title="Secretariat & Office Bearers" members={groups.secretariat} columns={4} />
-        <Section title="Executive Members" members={groups.executives} columns={4} />
+        {!loading && groups.top.length > 0 && <div className="council-grid" style={{ display: "grid", gridTemplateColumns: `repeat(${groups.top.length}, minmax(0, 1fr))`, gap: 18, maxWidth: groups.top.length > 1 ? 700 : 340, margin: "0 auto" }}>{groups.top.map((member) => <MemberCard key={`${member.memberId}-${member.role}`} member={member} featured />)}</div>}
+        {groups.rest.map((section) => <Section key={section.tier} title={section.title} members={section.people} columns={section.tier === "executive" || section.tier === "office_bearer" ? 4 : 3} />)}
+        {!loading && data.election.length > 0 && <Section title="Election Commission" note="An independent body that conducts the Anjuman's elections." members={data.election} columns={3} />}
       </section>
       <style>{`
         @media(max-width:900px){.council-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
