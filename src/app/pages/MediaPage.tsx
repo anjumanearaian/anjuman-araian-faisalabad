@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router";
 import { PageHeader } from "../components/PageHeader";
 import { X, Play, ChevronLeft, ChevronRight, Images } from "lucide-react";
 import { fetchMediaAlbums, MediaAlbum } from "../lib/mediaStore";
+import { VideoEmbed } from "../components/VideoEmbed";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -153,19 +154,10 @@ export function MediaPage() {
             )}
 
             {selected.videos.map((video) => {
-              const embed = videoEmbedUrl(video.url);
               return (
                 <div key={video.id} style={{ padding: "0 28px 30px" }}>
                   <div style={{ color: GREEN, fontWeight: 800, fontSize: 14, display: "flex", alignItems: "center", gap: 7, marginBottom: 10 }}><Play size={16} fill={GOLD} color={GOLD}/> Event Video</div>
-                  {isDirectVideo(video.url) ? (
-                    <video src={video.url} controls preload="metadata" style={{ width: "100%", maxHeight: 560, borderRadius: 10, background: "#111" }} />
-                  ) : embed ? (
-                    <div style={{ position: "relative", paddingTop: "56.25%", borderRadius: 10, overflow: "hidden", background: "#111" }}>
-                      <iframe src={embed} title={selected.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }} />
-                    </div>
-                  ) : (
-                    <a href={video.url} target="_blank" rel="noreferrer" style={{ color: GREEN, fontWeight: 700 }}>Open event video</a>
-                  )}
+                  <VideoEmbed url={video.url} title={selected.title} />
                 </div>
               );
             })}

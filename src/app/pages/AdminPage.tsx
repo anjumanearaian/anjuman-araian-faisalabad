@@ -2502,9 +2502,7 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Homepage Hero Slider</h3>
-        <div style={{ marginBottom: 32 }}>
-          <MultiImageUpload label="Hero Images (will rotate on Homepage)" images={settings.heroSlides || []} onChange={(imgs) => setSettings({ ...settings, heroSlides: imgs })} />
-        </div>
+        <p style={{ background: "#f0f7f3", borderRadius: 10, padding: 14, fontSize: 14, color: "#333", marginBottom: 32 }}>The homepage slider is now managed with all photos and videos in <strong>Media Gallery → Homepage Slider</strong>.</p>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Constitution and PDF Documents</h3>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20, marginBottom: 32 }}>
@@ -2533,8 +2531,6 @@ function SettingsTab() {
           />
         </div>
 
-        <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Home Page Slider Images</h3>
-        <MultiImageUpload label="Upload Slider Images" images={settings.heroSlides || []} onChange={(imgs) => setSettings({ ...settings, heroSlides: imgs })} />
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
           <DollarSign size={18} /> Payment Methods
@@ -2826,6 +2822,25 @@ function OverseasTab() {
 }
 
 // ── Media Tab ────────────────────────────────────────────────────────────────
+// GOV-03/14: the homepage hero slider lives with the rest of the media. Saves only heroSlides.
+function HeroSliderPanel() {
+  const [slides, setSlides] = useState<string[] | null>(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { fetchSiteSettings().then((s) => setSlides(s.heroSlides || [])).catch(() => setSlides([])); }, []);
+  if (slides === null) return null;
+  return <section style={{ background: "white", border: "1px solid #eee", borderRadius: 14, padding: 18, marginBottom: 22 }} aria-label="Homepage slider">
+    <h3 style={{ color: GREEN, margin: "0 0 6px", fontSize: 18 }}>Homepage Slider</h3>
+    <p style={{ color: "#555", fontSize: 14, margin: "0 0 12px" }}>These photos rotate at the top of the homepage. Use 1920 × 1080 landscape images; keep people away from the edges.</p>
+    <MultiImageUpload label="Slider photos" images={slides} onChange={setSlides} />
+    <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>
+      <button type="button" disabled={busy} onClick={async () => { setBusy(true); setMsg(""); try { await updateSiteSettings({ heroSlides: slides }); setMsg("✓ Homepage slider saved."); } catch (e: any) { setMsg(e?.message || "Could not save the slider."); } finally { setBusy(false); } }}
+        style={{ background: GREEN, color: "white", border: "none", borderRadius: 8, padding: "10px 18px", fontWeight: 700, fontSize: 15, minHeight: 44, cursor: "pointer" }}>{busy ? "Saving…" : "Save slider"}</button>
+      {msg && <span role="status" style={{ fontSize: 14, color: msg.startsWith("✓") ? "#166534" : "#991b1b" }}>{msg}</span>}
+    </div>
+  </section>;
+}
+
 function MediaTab() {
   const [albums, setAlbums] = useState<MediaAlbum[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2983,6 +2998,7 @@ function MediaTab() {
 
   return (
     <div>
+      <HeroSliderPanel />
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <div>
           <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: 0 }}>
@@ -3066,8 +3082,8 @@ function MediaTab() {
           />
 
           <div>
-            <FormField label="Event Video URL (maximum 1)" type="url" value={form.videoUrl} onChange={(v) => setForm({ ...form, videoUrl: v })} placeholder="YouTube, Vimeo or direct MP4 link" />
-            <p style={{ color: "#888", fontSize: 11, lineHeight: 1.5, margin: "6px 0 0" }}>For long videos, use a YouTube/Vimeo link instead of storing a large video file on the website.</p>
+            <FormField label="Event Video — YouTube link (maximum 1 per album)" type="url" value={form.videoUrl} onChange={(v) => setForm({ ...form, videoUrl: v })} placeholder="https://www.youtube.com/watch?v=… (or Vimeo / MP4)" />
+            <p style={{ color: "#888", fontSize: 11, lineHeight: 1.5, margin: "6px 0 0" }}>Upload the video to the Anjuman YouTube channel and paste its link here. Visitors see a thumbnail and the video streams from YouTube only when they press Play, so the website stays fast. Albums with a YouTube link also appear in “Event Videos” on the homepage.</p>
           </div>
 
           <div style={{ background: "#f7faf8", border: "1px solid #dfe9e2", borderRadius: 8, padding: "11px 13px", color: "#5f6c64", fontSize: 11, lineHeight: 1.55 }}>
