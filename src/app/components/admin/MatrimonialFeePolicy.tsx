@@ -27,7 +27,7 @@ export function MatrimonialFeePolicy(){
  <label>Non-member rate (PKR, 0 = free)<input required type="number" min={0} max={1000000000} step={1} value={nonMember} onChange={e=>setNonMember(e.target.value)} style={input}/></label>
  <label>Free for all new applications until (optional) · مفت مدت کی آخری تاریخ<input type="date" min={today} value={freeUntil} onChange={e=>setFreeUntil(e.target.value)} style={input}/></label>
  {freeUntil&&<button type="button" onClick={()=>setFreeUntil("")} style={{...button,background:"#6b7280"}}>Remove free period</button>}
- <label><input type="checkbox" checked={mandatory} onChange={e=>setMandatory(e.target.checked)}/> Mandatory advance collection / لازمی پیشگی فیس</label>
+ <label style={{fontWeight:700}}><input type="checkbox" checked={mandatory} onChange={e=>setMandatory(e.target.checked)}/> Fee is compulsory · فیس لازمی ہے — when ON, a case with a fee above 0 cannot be approved or shown for matching until Finance verifies the payment.</label>
  <label>Applicable stage<select style={input} value={stage} onChange={e=>setStage(e.target.value as Stage)}><option value="office_processing">Before further office processing</option><option value="document_review">Before office document review</option></select></label>
  <p>Currently {state.active.mandatoryAdvance?"ON":"OFF"} · {state.active.advanceStage.replace(/_/g," ")}. The switch applies to current office review scheduling; existing quoted amounts and receipts remain unchanged.</p>
  <label>Official reason<textarea required minLength={5} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} style={input}/></label>
