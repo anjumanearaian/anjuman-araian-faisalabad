@@ -1,3 +1,4 @@
+import { wrapPdfText } from "./pdfText";
 type ReferenceRecord = {
   name?: string;
   profession?: string;
@@ -49,21 +50,15 @@ function prefText(value: any) {
   return `${parts.join(" | ")}${value.importance ? ` (${String(value.importance).replace(/_/g, " ")})` : ""}`;
 }
 
-function wrapText(text: string, width = 82) {
-  const value = ascii(text);
-  if (!value) return ["-"];
-  const words = value.split(/\s+/);
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    if ((current + " " + word).trim().length <= width) current = (current + " " + word).trim();
-    else {
-      if (current) lines.push(current);
-      current = word.length > width ? word.slice(0, width) : word;
-    }
-  }
-  if (current) lines.push(current);
-  return lines.length ? lines : ["-"];
+
+// GOV-03/14: width-measured wrapping shared with the other PDFs.
+function rowLines(value: unknown) { const v = String(value ?? "").trim(); return v ? wrapPdfText(v, 9.2, 553 - 180, "bold", 20) : ["-"]; }
+function noteLines(value: unknown) { const v = String(value ?? "").trim(); return v ? wrapPdfText(v, 8.5, 553 - 58, "regular", 30) : ["-"]; }
+// text() escapes each printed line; lines are wrapped from raw text so an escape is never split.
+function itemHeight(item: { kind?: string; value?: unknown }) {
+  if (item.kind === "section") return 27;
+  if (item.kind === "row") return Math.max(22, 12 + (rowLines(item.value).length - 1) * 11);
+  return 13 + noteLines(item.value).length * 11 + 7;
 }
 
 function text(font: "F1" | "F2", size: number, x: number, y: number, value: unknown, color = "0.16 0.16 0.16") {
@@ -174,15 +169,16 @@ function pageContent(profile: MatrimonialPdfProfile, pageRows: ReturnType<typeof
       continue;
     }
     if (item.kind === "row") {
-      const lines = wrapText(item.value || "", 58);
+      // GOV-03/14: every line of a long answer is printed (width-measured), never cut at 3 lines.
+      const lines = rowLines(item.value);
       commands.push(text("F1", 8.5, 48, y, item.label || "", "0.38 0.38 0.38"));
       commands.push(text("F2", 9.2, 180, y, lines[0] || "-", GREEN));
       let yy = y - 12;
-      for (const extra of lines.slice(1, 3)) { commands.push(text("F1", 8.7, 180, yy, extra)); yy -= 11; }
-      y -= Math.max(22, 12 + (Math.min(lines.length, 3) - 1) * 11);
+      for (const extra of lines.slice(1)) { commands.push(text("F1", 8.7, 180, yy, extra)); yy -= 11; }
+      y -= itemHeight(item);
       continue;
     }
-    const lines = wrapText(item.value || "", 78).slice(0, 5);
+    const lines = noteLines(item.value);
     commands.push(text("F2", 8.5, 48, y, item.label || "", GREEN));
     y -= 13;
     for (const line of lines) { commands.push(text("F1", 8.5, 58, y, line)); y -= 11; }
@@ -218,8 +214,9 @@ function renderRows(profile:MatrimonialPdfProfile,rows:ReturnType<typeof buildRo
   let current: typeof rows = [];
   let units = 0;
   for (const item of rows) {
-    const cost = item.kind === "section" ? 2 : item.kind === "note" ? 4 : 1;
-    if (current.length && units + cost > 24) { pages.push(current); current = []; units = 0; }
+    // Paginate by printed height so wrapped answers never overlap the confidentiality footer.
+    const cost = itemHeight(item);
+    if (current.length && units + cost > 600) { pages.push(current); current = []; units = 0; }
     current.push(item); units += cost;
   }
   if (current.length) pages.push(current);

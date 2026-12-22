@@ -1,3 +1,4 @@
+import { wrapPdfText } from "./pdfText";
 type PacketRow = [string, unknown];
 
 export type ApplicationPacketInput = {
@@ -18,36 +19,27 @@ function safe(value: unknown) {
     .trim();
 }
 
+// Plain text for display: wrap this, then escape each printed line with safe() (never escape before wrapping).
 function shown(value: unknown): string {
   if (value === null || value === undefined || value === "") return "-";
   if (value instanceof Date) return value.toLocaleString("en-GB");
   if (Array.isArray(value)) return value.map(shown).join(", ");
-  if (typeof value === "object") return safe(JSON.stringify(value));
-  return safe(value);
+  if (typeof value === "object") return plain(JSON.stringify(value));
+  return plain(value);
 }
+function plain(value: unknown) { return String(value ?? "").replace(/[^ -~]/g, "?").replace(/\s+/g, " ").trim(); }
 
-function wrap(text: string, max = 72) {
-  if (text.length <= max) return [text];
-  const words = text.split(" ");
-  const lines: string[] = [];
-  let current = "";
-  for (const word of words) {
-    const next = current ? current + " " + word : word;
-    if (next.length > max && current) {
-      lines.push(current);
-      current = word;
-    } else current = next;
-  }
-  if (current) lines.push(current);
-  return lines.slice(0, 4);
-}
+// GOV-03/14: width-based wrapping (value column x 190 to 553) — long answers continue on the next line.
+const VALUE_WIDTH = 553 - 190;
+function wrap(text: string) { return wrapPdfText(text, 8.5, VALUE_WIDTH, "regular", 14).map(safe); }
+function rowHeight(row: PacketRow) { return Math.max(19, wrap(shown(row[1])).length * 12 + 7); }
 
 function pageStream(input: ApplicationPacketInput, rows: PacketRow[], pageNo: number, totalPages: number) {
   const c: string[] = [];
   const generated = input.generatedAt ? new Date(input.generatedAt) : new Date();
   c.push("0.102 0.302 0.180 rg 0 755 595 87 re f");
   c.push("1 1 1 rg BT /F2 20 Tf 42 798 Td (ANJUMAN-E-ARAIAN FAISALABAD) Tj ET");
-  c.push("0.82 0.66 0.29 rg BT /F2 11 Tf 42 777 Td (" + safe(input.title).slice(0, 75) + ") Tj ET");
+  c.push("0.82 0.66 0.29 rg BT /F2 11 Tf 42 777 Td (" + safe(wrapPdfText(plain(input.title), 11, 553 - 42, "bold", 1)[0]) + ") Tj ET");
   c.push("0.12 0.12 0.12 rg");
   let y = 718;
   const meta = [
@@ -57,14 +49,14 @@ function pageStream(input: ApplicationPacketInput, rows: PacketRow[], pageNo: nu
   ] as PacketRow[];
   for (const [label, value] of meta) {
     c.push("BT /F2 9 Tf 42 " + y + " Td (" + safe(label) + ") Tj ET");
-    c.push("BT /F1 9 Tf 155 " + y + " Td (" + safe(shown(value)).slice(0, 78) + ") Tj ET");
+    c.push("BT /F1 9 Tf 155 " + y + " Td (" + safe(wrapPdfText(shown(value), 9, 553 - 155, "regular", 1)[0]) + ") Tj ET");
     y -= 20;
   }
   y -= 8;
   c.push("0.82 0.66 0.29 RG 1 w 42 " + (y + 8) + " m 553 " + (y + 8) + " l S");
   for (const [labelRaw, valueRaw] of rows) {
     const label = safe(labelRaw);
-    const valueLines = wrap(safe(shown(valueRaw)), 66);
+    const valueLines = wrap(shown(valueRaw));
     c.push("BT /F2 8.5 Tf 42 " + y + " Td (" + label.slice(0, 28) + ") Tj ET");
     valueLines.forEach((line, idx) => {
       c.push("BT /F1 8.5 Tf 190 " + (y - idx * 12) + " Td (" + line + ") Tj ET");
@@ -79,8 +71,15 @@ function pageStream(input: ApplicationPacketInput, rows: PacketRow[], pageNo: nu
 export function createApplicationPacketPdf(input: ApplicationPacketInput): Buffer {
   const cleanRows = input.rows.filter(([label]) => Boolean(String(label || "").trim()));
   const pages: PacketRow[][] = [];
-  const perPage = 22;
-  for (let i = 0; i < cleanRows.length; i += perPage) pages.push(cleanRows.slice(i, i + perPage));
+  // Paginate by actual row height so wrapped answers never run into the footer.
+  const AVAILABLE = 640 - 60;
+  let page: PacketRow[] = [], used = 0;
+  for (const row of cleanRows) {
+    const h = rowHeight(row);
+    if (page.length && used + h > AVAILABLE) { pages.push(page); page = []; used = 0; }
+    page.push(row); used += h;
+  }
+  if (page.length) pages.push(page);
   if (!pages.length) pages.push([]);
 
   const objects: string[] = [];
