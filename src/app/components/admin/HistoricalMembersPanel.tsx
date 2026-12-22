@@ -86,7 +86,8 @@ function BulkHistoricalSection({ onDone }: { onDone: (msg: string) => void }) {
   async function run() {
     const p = evidenceProblem(ev); if (p) { setError(p); return; }
     const ids = [...picked]; if (!ids.length) { setError("Select at least one member."); return; }
-    if (!window.confirm(`Approve ${ids.length} members as HISTORICAL members (joined before the online system)?\n\nEvidence: ${HISTORICAL_SOURCE_LABELS[ev.sourceType]} — ${ev.sourceReference}\n\nMember No, CNIC, category, documents and all finance records stay unchanged. No fee, receipt or finance entry is created. Each member is recorded individually in the audit log.`)) return;
+    const unlisted = eligible.filter(r => picked.has(r.id) && !r.imported).length;
+    if (!window.confirm(`Approve ${ids.length} members as HISTORICAL members (joined before the online system)?\n\n${unlisted ? `${unlisted} of them are NOT in the original imported list. Continue only if the old register proves their membership.\n\n` : ""}Evidence: ${HISTORICAL_SOURCE_LABELS[ev.sourceType]} — ${ev.sourceReference}\n\nMember No, CNIC, category, documents and all finance records stay unchanged. No fee, receipt or finance entry is created. Each member is recorded individually in the audit log.`)) return;
     setBusy(true); setError(""); setSkipped([]); let done = 0; const skip: Array<{ memberNo: string; reason: string }> = [];
     try {
       for (let i = 0; i < ids.length; i += 40) {
@@ -101,11 +102,10 @@ function BulkHistoricalSection({ onDone }: { onDone: (msg: string) => void }) {
   }
   return <section style={panel} aria-label="Bulk historical recognition">
     <h3 style={{ color: GREEN, marginTop: 0 }}>Bulk Historical Recognition — many members at once</h3>
-    <p style={{ fontSize: 13, color: "#555" }}>Use one office decision for a whole group, such as everyone from the original imported list. Members with an online Finance payment, suspended, expired, deceased, inactive or archived records are never included.</p>
+    <p style={{ fontSize: 13, color: "#555" }}>Use one office decision for a whole group, such as everyone from the original imported list. The choice rests on the original list and your evidence, never on a payment status. Members who joined online, suspended, expired, deceased, inactive or archived records are never included.</p>
     {!rows ? <button style={btn} onClick={() => void load()}>Load eligible members</button> : <>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "8px 0" }}>
         <button style={btn2} onClick={() => pick(r => r.imported)}>Select original imported list ({eligible.filter(r => r.imported).length})</button>
-        <button style={btn2} onClick={() => pick(r => r.paymentStatus === "recorded")}>Select old-payment Recorded ({eligible.filter(r => r.paymentStatus === "recorded").length})</button>
         <button style={btn2} onClick={() => pick(() => true)}>Select all eligible ({eligible.length})</button>
         <button style={btn2} onClick={() => setPicked(new Set())}>Clear</button>
       </div>
@@ -114,7 +114,7 @@ function BulkHistoricalSection({ onDone }: { onDone: (msg: string) => void }) {
           <td style={td}><input type="checkbox" aria-label={"Select " + r.memberNo} disabled={r.onlinePayment || busy} checked={picked.has(r.id)} onChange={e => setPicked(old => { const n = new Set(old); e.target.checked ? n.add(r.id) : n.delete(r.id); return n; })} /></td>
           <td style={td}><b>{r.memberNo}</b> · {r.fullName} <span style={{ color: "#777" }}>s/o {r.fatherName}</span></td>
           <td style={td}>{r.status}</td><td style={td}>{CATEGORY[r.membershipType] || r.membershipType}</td>
-          <td style={td}>{r.onlinePayment ? "Online Finance payment — review individually" : r.imported ? "Imported list" : ""}</td></tr>)}</tbody></table>
+          <td style={td}>{r.onlinePayment ? "Joined online — review individually" : r.imported ? "Imported list" : "Not in the imported list — check the register"}</td></tr>)}</tbody></table>
       </div>
       <EvidenceFields value={ev} onChange={setEv} />
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 12, flexWrap: "wrap" }}>

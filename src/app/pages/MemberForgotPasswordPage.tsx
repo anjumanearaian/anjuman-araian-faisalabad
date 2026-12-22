@@ -1,3 +1,4 @@
+import { OFFICE_WHATSAPP, whatsappLinkFor } from "../lib/whatsapp";
 import { useState } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
@@ -15,7 +16,6 @@ export function MemberForgotPasswordPage() {
   const [message, setMessage] = useState("I forgot my password for the Anjuman member portal. Please reset my password and send me a temporary password.");
   const [sent, setSent] = useState(false);
 
-  const adminWhatsApp = settings.whatsappNumber ? settings.whatsappNumber.replace(/\D/g, "") : "923000000000";
   const adminEmail = settings.contactEmail || "anjumanearaianfaisalabad@gmail.com";
 
   // Pre-formatted messages
@@ -55,8 +55,8 @@ export function MemberForgotPasswordPage() {
       alert("Please fill in your Name and Email first.");
       return;
     }
-    const text = encodeURIComponent(getMessageString());
-    window.open(`https://wa.me/${adminWhatsApp}?text=${text}`, "_blank");
+    const link = whatsappLinkFor(settings.whatsappNumber || OFFICE_WHATSAPP, getMessageString());
+    if (link) window.open(link, "_blank", "noopener");
   };
 
   const handleEmail = () => {

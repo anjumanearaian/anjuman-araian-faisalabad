@@ -4,6 +4,7 @@ import { PageHeader } from "../components/PageHeader";
 import { fetchAllBusinesses, businessCategories, sponsorshipPackages, Business } from "../lib/businessStore";
 import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
 import { smartSearchMatch } from "../lib/smartSearch";
+import { whatsappLinkFor } from "../lib/whatsapp";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -386,7 +387,7 @@ export function BusinessPage() {
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
                   <div><strong>Owner:</strong> {viewingBusiness.ownerName}</div>
                   <div><strong>Phone:</strong> <a href={`tel:${viewingBusiness.phone}`} style={{ color: GREEN, textDecoration: "none", fontWeight: 600 }}>{viewingBusiness.phone}</a></div>
-                  {viewingBusiness.whatsapp && <div><strong>WhatsApp:</strong> <a href={`https://wa.me/${viewingBusiness.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" style={{ color: GREEN, textDecoration: "none", fontWeight: 600 }}>{viewingBusiness.whatsapp}</a></div>}
+                  {whatsappLinkFor(viewingBusiness.whatsapp) && <div><strong>WhatsApp:</strong> <a href={whatsappLinkFor(viewingBusiness.whatsapp)!} target="_blank" rel="noreferrer" style={{ color: GREEN, textDecoration: "none", fontWeight: 600 }}>{viewingBusiness.whatsapp}</a></div>}
                   {viewingBusiness.email && <div><strong>Email:</strong> {viewingBusiness.email}</div>}
                   {viewingBusiness.website && <div style={{ gridColumn: "span 2" }}><strong>Website:</strong> <a href={`https://${viewingBusiness.website.replace(/^(https?:\/\/)?(www\.)?/, "")}`} target="_blank" rel="noreferrer" style={{ color: GREEN, textDecoration: "none" }}>{viewingBusiness.website}</a></div>}
                   {viewingBusiness.address && <div style={{ gridColumn: "span 2" }}><strong>Address:</strong> {viewingBusiness.address}</div>}

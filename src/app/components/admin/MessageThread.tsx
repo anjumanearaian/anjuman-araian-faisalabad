@@ -2,6 +2,8 @@
 // sender's answers (sent through the signed link in that email), plus earlier messages from the same email.
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../../lib/apiClient";
+import { readWhatsappUrl } from "../../lib/whatsapp";
+import { WhatsAppSendDialog } from "./WhatsAppSendDialog";
 
 const GREEN = "#1a4d2e";
 type Reply = { id: string; direction: "admin" | "sender"; body: string; authorName: string | null; channel?: "email" | "whatsapp" | "website"; emailSent: boolean; createdAt: string };
@@ -13,25 +15,23 @@ export function MessageThread({ messageId, senderName, senderPhone }: { messageI
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [wa, setWa] = useState<{ phone: string; text: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   const load = () => apiClient<Thread>(`/messages/${messageId}/thread`).then(setThread).catch((e) => setMsg(e?.message || "Could not load the conversation."));
   useEffect(() => { void load(); }, [messageId]);
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [thread?.replies.length]);
   const send = async (channel: "email" | "whatsapp") => {
     if (text.trim().length < 2 || busy) return;
-    // Open the WhatsApp tab now (inside the click) so the browser does not block it; it is pointed at
-    // WhatsApp once the reply is saved, or closed if saving fails.
-    const wa = channel === "whatsapp" ? window.open("about:blank", "_blank") : null;
     setBusy(true); setMsg("");
     try {
       const r = await apiClient<{ emailSent: boolean; whatsappUrl: string | null }>(`/messages/${messageId}/reply`, { method: "POST", body: JSON.stringify({ body: text.trim(), channel }) });
       setText("");
       if (channel === "whatsapp" && r.whatsappUrl) {
-        if (wa) { wa.opener = null; wa.location.href = r.whatsappUrl; } else window.location.assign(r.whatsappUrl);
-        setMsg("✓ Saved. WhatsApp has opened with the reply ready — press Send there.");
+        setWa(readWhatsappUrl(r.whatsappUrl));
+        setMsg("✓ Saved in this conversation. Now open WhatsApp and press Send there.");
       } else setMsg(r.emailSent ? "✓ Reply sent by email and saved in this conversation." : "Saved in the conversation, but the email could not be sent. Check the email settings and try again.");
       await load();
-    } catch (e: any) { wa?.close(); setMsg(e?.message || "Could not send the reply."); } finally { setBusy(false); }
+    } catch (e: any) { setMsg(e?.message || "Could not send the reply."); } finally { setBusy(false); }
   };
   const logTheirs = async () => {
     if (text.trim().length < 2 || busy) return;
@@ -43,6 +43,7 @@ export function MessageThread({ messageId, senderName, senderPhone }: { messageI
   };
   const via = (r: Reply) => r.channel === "whatsapp" ? " · WhatsApp" : r.channel === "website" ? " · via website" : r.direction === "admin" ? (r.emailSent ? " · emailed" : " · email not sent") : "";
   return <section aria-label="Conversation" style={{ marginTop: 22 }}>
+    {wa && <WhatsAppSendDialog name={senderName} phone={"+" + wa.phone} templates={[{ label: "Reply", text: wa.text }]} onClose={() => setWa(null)} />}
     <div style={{ fontSize: 11, color: "#888", textTransform: "uppercase", fontWeight: 700, marginBottom: 8 }}>Conversation</div>
     <div style={{ display: "grid", gap: 10, maxHeight: 320, overflowY: "auto", padding: "2px 2px 6px" }}>
       {thread?.replies.length === 0 && <p style={{ color: "#888", fontSize: 14, margin: 0 }}>No replies yet. Your reply will be emailed to {senderName} and saved here.</p>}
@@ -66,7 +67,7 @@ export function MessageThread({ messageId, senderName, senderPhone }: { messageI
       </div>
     </div>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", marginTop: 6, fontSize: 13, color: "#6b7280" }}>
-      <span>{hasPhone ? "WhatsApp opens on this computer (WhatsApp Business or Web) with the reply ready." : "No mobile number on this message, so WhatsApp is off."}</span>
+      <span>{hasPhone ? "WhatsApp saves the reply here, then you choose the WhatsApp app or WhatsApp Web." : "No mobile number on this message, so WhatsApp is off."}</span>
       <button type="button" onClick={() => void logTheirs()} disabled={busy || text.trim().length < 2} style={{ background: "none", border: "none", color: "#1a4d2e", fontWeight: 700, textDecoration: "underline", cursor: "pointer", padding: 0, minHeight: 32 }}>Save as {senderName}'s reply (got on WhatsApp)</button>
     </div>
     {!!thread?.otherMessages.length && <details style={{ marginTop: 16 }}>

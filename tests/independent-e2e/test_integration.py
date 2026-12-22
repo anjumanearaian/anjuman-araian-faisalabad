@@ -1,0 +1,402 @@
+"""Issue #68 independent browser + real API + disposable PostgreSQL QA.
+
+All requests target a loopback fixture. Only outbound email is mocked (provider boundary);
+no payment provider, production data or external browser request is used.
+"""
+import base64
+import json
+import os
+import re
+import subprocess
+import time
+import shutil
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+from playwright.sync_api import sync_playwright, expect
+
+BASE = "http://127.0.0.1:43168"
+DB = "postgresql://postgres:synthetic_only@127.0.0.1:5432/aea_independent_qa"
+assert os.environ.get("GITHUB_ACTIONS") == "true"
+assert os.environ.get("AEA_INDEPENDENT_AUDIT") == "1"
+assert os.environ.get("DATABASE_URL") == DB
+PASSWORD = "Synthetic-AEA-Only-2026!"
+_last_api = 0.0
+
+def pace():
+    # Respect the real API's 100 requests/minute loopback limiter; never spoof an IP.
+    global _last_api
+    time.sleep(max(0.0, 0.72 - (time.monotonic() - _last_api)))
+    _last_api = time.monotonic()
+
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jX1sAAAAASUVORK5CYII=")
+ROUTES = sorted({"/"} | {"/" + p for p in re.findall(r'\bpath:\s*"([^"]+)"', Path("src/app/routes.ts").read_text()) if p != "*" and ":" not in p})
+ROUTE_PATTERNS = [re.compile("^/" + re.sub(r"/?:\w+\?", r"(?:/[^/]+)?", re.sub(r":\w+(?![\w?])", "[^/]+", p)) + "/?$") for p in re.findall(r'\bpath:\s*"([^"]+)"', Path("src/app/routes.ts").read_text()) if p != "*"]
+
+def sql(query):
+    return subprocess.check_output(["psql", DB, "-XAt", "-v", "ON_ERROR_STOP=1", "-c", query], text=True).strip()
+
+def financial_snapshot():
+    return sql("""SELECT json_build_array(
+      (SELECT coalesce(jsonb_agg(to_jsonb(p) ORDER BY id),'[]') FROM "PaymentSubmission" p),
+      (SELECT coalesce(jsonb_agg(to_jsonb(f) ORDER BY id),'[]') FROM "FinanceTransaction" f))::text""")
+
+def response_ok(response, codes=(200, 201)):
+    assert response.status in codes, f"{response.request.method if hasattr(response, 'request') else 'HTTP'} {urlsplit(response.url).path}: {response.status}, expected {codes}"
+    return response.json()
+
+def headers(token):
+    return {"Authorization": "Bearer " + token}
+
+def request(api, method, path, token=None, data=None):
+    assert path.startswith("/api/"), "Only loopback API paths are permitted"
+    pace()
+    return api.fetch(BASE + path, method=method, headers=headers(token) if token else {}, data=data, max_redirects=0)
+
+@pytest.fixture(scope="session")
+def pw():
+    with sync_playwright() as p:
+        yield p
+
+@pytest.fixture(scope="session")
+def browser(pw):
+    executable = os.environ.get("BROWSER_PATH") or shutil.which("google-chrome") or shutil.which("chromium")
+    assert executable, "A supported local Chromium executable is required"
+    b = pw.chromium.launch(executable_path=executable)
+    yield b
+    b.close()
+
+@pytest.fixture(scope="session")
+def api(pw):
+    context = pw.request.new_context(base_url=BASE)
+    yield context
+    context.dispose()
+
+@pytest.fixture(scope="session")
+def tokens(api):
+    result = {}
+    for role in ("super_admin", "admin", "welfare_manager", "finance_secretary"):
+        body = response_ok(request(api, "POST", "/api/auth/admin/login", data={"username":role+"@example.invalid", "password":PASSWORD}))
+        assert body["user"]["role"] == role
+        result[role] = body["token"]
+    return result
+
+def new_page(browser, width, token=None, role=None):
+    context = browser.new_context(viewport={"width":width,"height":900}, service_workers="block", reduced_motion="reduce")
+    def local_only(route):
+        url=urlsplit(route.request.url)
+        if url.netloc != "127.0.0.1:43168":
+            return route.abort()
+        if url.path.startswith("/api/"):
+            pace()
+        return route.continue_()
+    context.route("**/*", local_only)
+    if token:
+        context.add_init_script("sessionStorage.setItem('araian_admin_token',"+json.dumps(token)+");sessionStorage.setItem('araian_admin_role',"+json.dumps(role)+");")
+    return context, context.new_page()
+
+def open_route(page, path):
+    assert path.startswith("/") and not path.startswith("//")
+    response = page.goto(BASE + path, wait_until="domcontentloaded")
+    assert response and response.status == 200, f"{path}: document response missing/failed"
+    expect(page.locator("#root > *").first).to_be_attached(timeout=15000)
+    expect(page.locator("body")).not_to_contain_text("Unexpected Application Error", timeout=5000)
+    expect(page.locator("body")).not_to_contain_text("Page Not Found", timeout=5000)
+
+@pytest.mark.parametrize("width",[390,1366])
+@pytest.mark.parametrize("path",ROUTES)
+def test_declared_routes_and_internal_links(browser,path,width):
+    context,page=new_page(browser,width)
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    try:
+        open_route(page,path)
+        assert not errors, f"{path}: browser exception: {errors}"
+        # Inventory every rendered same-origin navigation target (no destructive click).
+        links = page.locator("a[href]").evaluate_all("(els)=>els.map(a=>a.getAttribute('href'))")
+        for link in links:
+            u=urlsplit(link)
+            if u.scheme or u.netloc or not u.path.startswith("/") or u.path.startswith(("/api/","/uploads/","/images/","/members/verify/")) or Path(u.path).suffix:
+                continue
+            assert u.path == "/" or any(p.fullmatch(u.path) for p in ROUTE_PATTERNS), f"{path}: unregistered internal link {u.path}"
+        # Wide admin tables may scroll inside a container; the page itself should fit.
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 4"), f"{path}: viewport overflow ({width}px)"
+    finally:
+        context.close()
+
+@pytest.mark.parametrize("alias,fragment",[("/president-message","president"),("/secretary-message","secretary")])
+def test_leadership_aliases(browser,alias,fragment):
+    context,page=new_page(browser,390)
+    try:
+        open_route(page,alias)
+        expect(page.locator("#"+fragment)).to_be_visible(timeout=10000)
+        assert urlsplit(page.url).path=="/leadership-messages"
+        assert urlsplit(page.url).fragment==fragment
+    finally:
+        context.close()
+
+def test_unregistered_route(browser):
+    context,page=new_page(browser,390)
+    try:
+        page.goto(BASE+"/__synthetic_missing_route__")
+        expect(page.get_by_text("Page Not Found",exact=True)).to_be_visible()
+    finally:
+        context.close()
+
+def test_api_permissions(api,tokens):
+    for endpoint in ("/api/members/historical","/api/governance/summary","/api/finance/payment-submissions"):
+        assert request(api,"GET",endpoint).status==401
+    assert request(api,"GET","/api/members/historical",tokens["welfare_manager"]).status==403
+    assert request(api,"GET","/api/members/historical",tokens["finance_secretary"]).status==403
+    assert request(api,"GET","/api/governance/summary",tokens["finance_secretary"]).status==403
+    assert request(api,"GET","/api/finance/payment-submissions",tokens["welfare_manager"]).status==403
+    response_ok(request(api,"GET","/api/governance/public/leadership"))
+    assert request(api,"GET","/api/governance/public/meetings/not-real/document.pdf").status==404
+
+def upload(api,token,category):
+    pace()
+    response=api.post(BASE+"/api/upload",headers=headers(token),multipart={"category":category,"file":{"name":"synthetic.png","mimeType":"image/png","buffer":PNG}})
+    url=response_ok(response)["url"]
+    assert url.startswith("/api/files/"),"Fixture must use local database storage"
+    return url
+
+def historical_payload(code):
+    return {"fullName":"Synthetic Historical "+code,"fatherName":"Synthetic Father", "cnic":"00000-0000001-1",
+        "phone":"03000000001","email":"historical-"+code.lower()+"@example.invalid","address":"Synthetic fixture address",
+        "city":"Faisalabad","gender":"male","dob":"1970-01-01","membershipType":"patron","memberNo":code,
+        "sourceType":"original_register","sourceReference":"Synthetic original register 1", "reason":"Synthetic office decision only",
+        "originalAdmissionDate":"2000","approveNow":True}
+
+def test_historical_browser_add_edit_card(api,tokens,browser):
+    before=financial_snapshot()
+    ctx,page=new_page(browser,1366,tokens["super_admin"],"super_admin")
+    code="QA-HIST-UI-001"
+    try:
+        open_route(page,"/admin/members")
+        page.get_by_role("button",name="Historical Members",exact=True).click()
+        page.get_by_role("button",name="Add Historical Member",exact=True).click()
+        form=page.get_by_role("region",name="Add historical member")
+        payload=historical_payload(code)
+        for label,key in [("Full name *","fullName"),("Father name *","fatherName"),("Phone *","phone"),("CNIC (13 digits, optional)","cnic"),("Email (optional)","email"),("Address","address"),("Date of birth","dob"),("Original Member No (only if evidenced)","memberNo"),("Register / evidence reference *","sourceReference"),("Office decision note * (min 10 characters)","reason")]:
+            form.get_by_label(label,exact=True).fill(payload[key])
+        form.get_by_label("True original category *").select_option("patron")
+        with page.expect_response(lambda r:"members__historical" in r.url and r.request.method=="POST",timeout=20000) as event:
+            form.get_by_role("button",name="Save Historical Member").click()
+        data=response_ok(event.value)
+        assert data["status"]=="approved" and data["membershipBasis"]=="historical"
+        expect(page.get_by_text(code,exact=True)).to_be_visible()
+        member_id=data["id"]
+        # Approval is independent of finance and repeat addition cannot duplicate the record.
+        assert request(api,"POST","/api/members/historical",tokens["super_admin"],payload).status==409
+        assert request(api,"POST","/api/members/historical",tokens["admin"],payload).status==403
+        assert request(api,"POST","/api/members/historical",tokens["welfare_manager"],payload).status==403
+        row=page.get_by_role("row").filter(has_text=code)
+        row.get_by_role("button",name="Open / Edit Profile").click()
+        expect(page.get_by_role("heading",name="Edit Member Record")).to_be_visible()
+        expect(page.get_by_text("Membership basis · Historical (no finance fields)",exact=True)).to_be_visible()
+        page.get_by_label("Full Address",exact=True).fill("Updated synthetic address")
+        page.on("dialog",lambda d:d.accept())
+        with page.expect_response(lambda r:r.request.method=="PATCH" and ("members__"+member_id) in r.url,timeout=20000) as saved:
+            page.get_by_role("button",name="Save Profile Only").click()
+        assert saved.value.status==200
+        front=upload(api,tokens["super_admin"],"member-cnicFrontUrl")
+        back=upload(api,tokens["super_admin"],"member-cnicBackUrl")
+        assert api.get(BASE+front).status==401
+        assert api.get(BASE+front,headers=headers(tokens["finance_secretary"])).status==403
+        response_ok(request(api,"PATCH","/api/members/"+member_id,tokens["super_admin"],{"cnicFrontUrl":front,"cnicBackUrl":back,"showOnWeb":True,"visibility":"public","paymentStatus":"recorded"}))
+        state=sql("SELECT concat_ws('|',status,\"membershipBasis\",\"paymentStatus\",\"memberNo\",address) FROM \"Member\" WHERE \"memberNo\"='QA-HIST-UI-001'")
+        assert state=="approved|historical|pending|QA-HIST-UI-001|Updated synthetic address",state
+        assert financial_snapshot()==before,"Historical workflow changed financial history"
+        for width in (390,1366):
+            cardctx,card=new_page(browser,width)
+            try:
+                result=card.goto(BASE+"/members/verify/"+code)
+                assert result.status==200
+                expect(card.locator("#member-code")).to_have_text(code)
+                expect(card.locator("#verification-qr")).to_be_visible()
+                assert card.locator("#verification-qr").get_attribute("src").startswith("data:image/svg+xml;base64,")
+                assert "00000-0000001-1" not in card.content()
+                assert "Updated synthetic address" not in card.content()
+                assert "historical-qa-hist-ui-001@example.invalid" not in card.content()
+                expect(card.locator("#download-card")).to_be_visible()
+            finally:
+                cardctx.close()
+        # Canonical role assignment must feed the public governance and card projections.
+        unit=response_ok(request(api,"POST","/api/governance/units",tokens["admin"],{"name":"Synthetic QA Cabinet","type":"cabinet"}))
+        role=response_ok(request(api,"POST","/api/governance/roles",tokens["super_admin"],{"designation":"Synthetic QA Role","displayOrder":1}))
+        assignment=response_ok(request(api,"POST","/api/governance/assignments",tokens["admin"],{"memberId":member_id,"organizationId":unit["id"],"role":role["designation"]}))
+        assert assignment["memberId"]==member_id
+        leadership=response_ok(request(api,"GET","/api/governance/public/leadership"))
+        assert "Synthetic QA Role" in json.dumps(leadership)
+        assert "Synthetic QA Role" in api.get(BASE+"/members/verify/"+code).text()
+        open_route(page,"/admin/operations")
+        expect(page.get_by_text("Governance & Operations",exact=False).first).to_be_visible()
+        # Historical status authority should not fail an idempotent approval due to payment.
+        assert request(api,"PATCH","/api/members/"+member_id+"/status",tokens["super_admin"],{"status":"approved"}).status==200
+    finally:
+        ctx.close()
+
+def test_registration_upload_finance(api,tokens):
+    email="synthetic-registration@example.invalid"
+    response_ok(request(api,"POST","/api/auth/email/request-otp",data={"email":email}))
+    otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
+    assert otp["to"]==email
+    session=response_ok(request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}))
+    assert request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}).status==400
+    token=session["token"]
+    front=upload(api,token,"member-cnicFrontUrl")
+    back=upload(api,token,"member-cnicBackUrl")
+    proof=upload(api,token,"member-paymentProofUrl")
+    photo=upload(api,token,"member-photoUrl")
+    assert api.get(BASE+front,headers=headers(token)).status==200
+    assert api.get(BASE+front).status==401
+    body={"fullName":"Synthetic Registration","fatherName":"Synthetic Parent","cnic":"00000-0000002-1","dob":"1980-01-01",
+       "gender":"male","email":email,"phone":"03000000002","address":"Synthetic fixture address","city":"Faisalabad","district":"Faisalabad",
+       "province":"Punjab","occupation":"Engineer","education":"University","membershipType":"life","photoUrl":photo,"cnicFrontUrl":front,
+       "cnicBackUrl":back,"paymentProofUrl":proof,"paymentSenderName":"Synthetic Registration"}
+    member=response_ok(request(api,"POST","/api/members/register",token,body))
+    assert member["status"]=="pending" and member["paymentStatus"]=="submitted"
+    assert request(api,"POST","/api/members/register",token,body).status==409
+    assert request(api,"PATCH","/api/members/"+member["id"]+"/status",tokens["welfare_manager"],{"status":"approved"}).status in (400,409)
+    pending=response_ok(request(api,"GET","/api/finance/payment-submissions",tokens["finance_secretary"]))
+    rows=[r for r in pending if r.get("sourceRecordId")==member["id"]]
+    assert len(rows)==1,"Exactly one linked payment submission expected"
+    path="/api/finance/payment-submissions/"+rows[0]["id"]+"/review"
+    assert request(api,"PATCH",path,tokens["welfare_manager"],{"action":"approve"}).status==403
+    custodian=response_ok(request(api,"POST","/api/finance/custodians",tokens["finance_secretary"],{"name":"Synthetic QA Cash","kind":"cash"}))
+    response_ok(request(api,"PATCH",path,tokens["finance_secretary"],{"action":"approve","cashBookNo":"QA-CASH-1","reviewNote":"Synthetic proof verified","custodianId":custodian["id"]}))
+    assert request(api,"PATCH",path,tokens["finance_secretary"],{"action":"approve","custodianId":custodian["id"]}).status==409
+    response_ok(request(api,"PATCH","/api/members/"+member["id"]+"/status",tokens["admin"],{"status":"approved"}))
+    me=response_ok(request(api,"GET","/api/members/me",token))
+    assert me["id"]==member["id"] and me["status"]=="approved"
+
+
+@pytest.mark.parametrize("path",[r for r in ROUTES if r.startswith("/admin")])
+def test_authenticated_admin_route(browser,tokens,path):
+    context,page=new_page(browser,1366,tokens["super_admin"],"super_admin")
+    errors=[]
+    page.on("pageerror",lambda e:errors.append(str(e)))
+    try:
+        open_route(page,path)
+        expect(page.locator("body")).not_to_contain_text("Admin authorization required")
+        assert not errors, f"{path}: authenticated browser exception: {errors}"
+    finally:
+        context.close()
+
+def test_historical_api_no_finance_and_status_idempotency(api,tokens):
+    before=financial_snapshot()
+    code="QA-HIST-API-002"
+    p=historical_payload(code)
+    p.update(cnic="00000-0000003-1",phone="03000000003")
+    created=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    member_id=created["id"]
+    assert created["membershipBasis"]=="historical" and created["status"]=="approved"
+    assert request(api,"POST","/api/members/historical",tokens["super_admin"],p).status==409
+    reviewed=response_ok(request(api,"POST","/api/members/"+member_id+"/historical-review",tokens["super_admin"],{
+       "sourceType":"original_register","sourceReference":"Synthetic original register 2","reason":"Synthetic duplicate review only","decision":"approve"}))
+    assert reviewed["changed"] is False
+    assert financial_snapshot()==before
+    assert request(api,"PATCH","/api/members/"+member_id+"/status",tokens["super_admin"],{"status":"approved"}).status==200, "Idempotent historical approval must not require payment"
+    assert financial_snapshot()==before
+
+def test_missing_real_email_blocks_public_card(api,tokens):
+    p=historical_payload("QA-HIST-EMAIL-003")
+    p.update(email="",cnic="00000-0000004-1",phone="03000000004")
+    created=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    front=upload(api,tokens["super_admin"],"member-cnicFrontUrl")
+    back=upload(api,tokens["super_admin"],"member-cnicBackUrl")
+    response_ok(request(api,"PATCH","/api/members/"+created["id"],tokens["super_admin"],
+        {"cnicFrontUrl":front,"cnicBackUrl":back,"showOnWeb":True,"visibility":"public"}))
+    assert api.get(BASE+"/members/verify/QA-HIST-EMAIL-003").status==404, "Synthetic placeholder email must not satisfy real-email completeness"
+
+def test_approved_archived_member_not_assignable(api,tokens):
+    p=historical_payload("QA-HIST-ARCHIVE-004")
+    p.update(cnic="00000-0000005-1",phone="03000000005")
+    member=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    unit=response_ok(request(api,"POST","/api/governance/units",tokens["admin"],{"name":"Synthetic archive-test unit","type":"committee"}))
+    title="Synthetic archive-test role"
+    response_ok(request(api,"POST","/api/governance/roles",tokens["super_admin"],{"designation":title,"displayOrder":2}))
+    response_ok(request(api,"DELETE","/api/members/"+member["id"],tokens["super_admin"],{"reason":"Synthetic archive regression only"}))
+    result=request(api,"POST","/api/governance/assignments",tokens["admin"],{"memberId":member["id"],"organizationId":unit["id"],"role":title})
+    assert result.status in (400,409), "An archived member cannot receive an active role"
+
+# --- Added with the I68-01/03/04/05/06 and WhatsApp fixes. The audit's own assertions above are unchanged. ---
+
+def test_historical_restore_needs_super_admin_and_reason(api,tokens):
+    p=historical_payload("QA-HIST-RESTORE-005")
+    p.update(cnic="00000-0000006-1",phone="03000000006")
+    member_id=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))["id"]
+    path="/api/members/"+member_id+"/status"
+    before=financial_snapshot(); revenue=sql('SELECT count(*) FROM "RevenueRecord"')
+    approved_at=sql(f"SELECT \"approvedAt\" FROM \"Member\" WHERE id='{member_id}'")
+    response_ok(request(api,"PATCH",path,tokens["super_admin"],{"status":"suspended"}))
+    assert request(api,"PATCH",path,tokens["admin"],{"status":"approved","statusReason":"Synthetic restore reason"}).status==403
+    assert request(api,"PATCH",path,tokens["super_admin"],{"status":"approved"}).status==400
+    response_ok(request(api,"PATCH",path,tokens["super_admin"],{"status":"approved","statusReason":"Synthetic restore reason"}))
+    assert sql(f"SELECT status||'|'||\"membershipBasis\"||'|'||\"paymentStatus\" FROM \"Member\" WHERE id='{member_id}'")=="approved|historical|pending"
+    assert sql(f"SELECT \"approvedAt\" FROM \"Member\" WHERE id='{member_id}'")==approved_at
+    assert sql(f"SELECT reason FROM \"MemberAuditLog\" WHERE \"memberId\"='{member_id}' AND action='status_approved'")=="Synthetic restore reason"
+    assert financial_snapshot()==before and sql('SELECT count(*) FROM "RevenueRecord"')==revenue
+    # Expiry is a renewal, so the historical basis alone must not reopen it.
+    response_ok(request(api,"PATCH",path,tokens["super_admin"],{"status":"expired"}))
+    assert request(api,"PATCH",path,tokens["super_admin"],{"status":"approved","statusReason":"Synthetic restore reason"}).status==400
+
+def test_archived_member_post_cannot_be_edited_active_or_restored(api,tokens):
+    p=historical_payload("QA-HIST-POST-006")
+    p.update(cnic="00000-0000007-1",phone="03000000007")
+    member_id=response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))["id"]
+    unit=response_ok(request(api,"POST","/api/governance/units",tokens["admin"],{"name":"Synthetic restore-test unit","type":"committee"}))
+    title="Synthetic restore-test role"
+    response_ok(request(api,"POST","/api/governance/roles",tokens["super_admin"],{"designation":title,"displayOrder":3}))
+    body={"memberId":member_id,"organizationId":unit["id"],"role":title}
+    post=response_ok(request(api,"POST","/api/governance/assignments",tokens["admin"],body))
+    assert sql(f"SELECT count(*) FROM \"GovernanceAuditLog\" WHERE \"recordId\"='{post['id']}' AND action='assignment_created'")=="1"
+    path="/api/governance/assignments/"+post["id"]
+    response_ok(request(api,"DELETE",path,tokens["admin"],{}))
+    response_ok(request(api,"DELETE","/api/members/"+member_id,tokens["super_admin"],{"reason":"Synthetic archive regression only"}))
+    assert request(api,"POST",path+"/restore",tokens["admin"],{}).status==400
+    assert request(api,"PUT",path,tokens["admin"],{**body,"isActive":True}).status==400
+    assert sql(f"SELECT \"isActive\" FROM \"OrganizationAssignment\" WHERE id='{post['id']}'")=="f"
+
+def test_governance_change_is_not_saved_when_audit_fails(api,tokens):
+    unit=response_ok(request(api,"POST","/api/governance/units",tokens["admin"],{"name":"Synthetic audit-failure unit","type":"committee"}))
+    sql("""CREATE FUNCTION qa_refuse_audit() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''qa audit failure''; END';
+      CREATE TRIGGER qa_refuse_audit BEFORE INSERT ON "GovernanceAuditLog" FOR EACH ROW EXECUTE FUNCTION qa_refuse_audit()""")
+    try:
+        assert request(api,"DELETE","/api/governance/units/"+unit["id"],tokens["admin"],{}).status>=500
+        assert request(api,"POST","/api/governance/units",tokens["admin"],{"name":"Synthetic unsaved unit","type":"committee"}).status>=500
+        assert request(api,"POST","/api/governance/roles",tokens["super_admin"],{"designation":"Synthetic unsaved role","displayOrder":4}).status>=500
+    finally:
+        sql('DROP TRIGGER qa_refuse_audit ON "GovernanceAuditLog"; DROP FUNCTION qa_refuse_audit()')
+    assert sql(f"SELECT \"isActive\" FROM \"OrganizationUnit\" WHERE id='{unit['id']}'")=="t"
+    assert sql("SELECT count(*) FROM \"OrganizationUnit\" WHERE name='Synthetic unsaved unit'")=="0"
+    assert sql("SELECT count(*) FROM \"GovernanceRoleMaster\" WHERE designation='Synthetic unsaved role'")=="0"
+
+def test_public_leadership_reads_do_not_write(api):
+    count='SELECT (SELECT count(*) FROM "LeadershipProfile")||\'|\'||(SELECT count(*) FROM "LeadershipMessage")'
+    assert sql(count)=="0|0"
+    assert response_ok(request(api,"GET","/api/leadership/profiles"))==[]
+    assert response_ok(request(api,"GET","/api/leadership/messages"))==[]
+    assert sql(count)=="0|0"
+
+def test_member_whatsapp_opens_direct_chat(browser,api,tokens):
+    p=historical_payload("QA-HIST-WA-007")
+    p.update(cnic="00000-0000008-1",phone="0300-0000008")
+    response_ok(request(api,"POST","/api/members/historical",tokens["super_admin"],p))
+    ctx,page=new_page(browser,1366,tokens["super_admin"],"super_admin")
+    try:
+        open_route(page,"/admin/members")
+        row=page.get_by_role("row").filter(has_text="QA-HIST-WA-007")
+        row.get_by_role("button",name="WhatsApp",exact=True).click()
+        dialog=page.get_by_role("dialog")
+        expect(dialog.get_by_text("Will open +923000000008")).to_be_visible(timeout=15000)
+        app=dialog.get_by_role("link",name="Open WhatsApp app").get_attribute("href")
+        web=dialog.get_by_role("link",name="Open WhatsApp Web").get_attribute("href")
+        assert app.startswith("whatsapp://send?phone=923000000008&text=")
+        assert web.startswith("https://web.whatsapp.com/send?phone=923000000008&text=")
+        expect(dialog.get_by_role("button",name="Fee notice")).to_have_count(0)
+        dialog.get_by_label("WhatsApp number").fill("0300")
+        expect(dialog.get_by_role("link",name="Open WhatsApp app")).to_have_count(0)
+    finally:
+        ctx.close()

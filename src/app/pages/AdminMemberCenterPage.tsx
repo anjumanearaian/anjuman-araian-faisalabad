@@ -53,6 +53,8 @@ import logo from "../../imports/logo.png";
 import { Bell, Archive, ArrowLeft, CheckCircle, Crown, Heart, History, Lock, MessageCircle, Plus, Printer, RefreshCw, RotateCcw, Search, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 import { smartSearchMatch } from "../lib/smartSearch";
+import { WhatsAppSendDialog } from "../components/admin/WhatsAppSendDialog";
+import { feeIsDue, memberFeeMessage, memberStatusMessage } from "../lib/whatsapp";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -133,6 +135,7 @@ export function AdminMemberCenterPage() {
   const editBaseline = useRef<Record<string, any> | null>(null);
   const [saving, setSaving] = useState(false);
   const [historicalReview, setHistoricalReview] = useState<Member | null>(null);
+  const [whatsappFor, setWhatsappFor] = useState<Member | null>(null);
   const [matchRequests, setMatchRequests] = useState<any[]>([]);
   const [auditFor, setAuditFor] = useState<Member | null>(null);
   const [auditRows, setAuditRows] = useState<MemberAuditRow[]>([]);
@@ -317,7 +320,7 @@ export function AdminMemberCenterPage() {
         }
         savedId = selected.id;
         if (recordHistorical) { await recordHistoricalMembershipPayment(selected.id, historicalNote); correctionSaved = true; }
-        if (!profileOnly && form.status && form.status !== selected.status) { await updateMemberStatus(selected.id, form.status, undefined, form.adminNote); correctionSaved = true; }
+        if (!profileOnly && form.status && form.status !== selected.status) { await updateMemberStatus(selected.id, form.status, undefined, form.adminNote, form.status === "approved" && selected.membershipBasis === "historical" ? restoreReason() : undefined); correctionSaved = true; }
       } else {
         const created = await createAdminMember({ ...payload, status: form.status });
         savedId = created.id;
@@ -343,9 +346,19 @@ export function AdminMemberCenterPage() {
     } finally { setSaving(false); }
   };
 
+  // GOV-14: a historical membership is restored by a Super Admin with a written reason, not by a payment.
+  const restoreReason = () => {
+    if (!isSuperAdmin) { setError("Only a Super Admin can restore a historical membership."); return undefined; }
+    const reason = prompt("Reason for restoring this historical membership (at least 10 characters):")?.trim();
+    if (reason !== undefined && reason.length < 10) { setError("Write a reason of at least 10 characters."); return undefined; }
+    return reason;
+  };
+
   const approve = async (m: Member) => {
-    if (!confirm(`Approve ${m.fullName}? Payment must already be Received, Verified or Recorded.`)) return;
-    try { await updateMemberStatus(m.id, "approved", undefined, m.adminNote); setMessage(`${m.fullName} approved.`); await loadMembers(); }
+    const historical = m.membershipBasis === "historical" && m.status !== "expired";
+    if (!confirm(historical ? `Restore the approved historical membership of ${m.fullName}? No payment or finance record is changed.` : `Approve ${m.fullName}? Payment must already be Received, Verified or Recorded.`)) return;
+    const reason = historical ? restoreReason() : undefined; if (historical && !reason) return;
+    try { await updateMemberStatus(m.id, "approved", undefined, m.adminNote, reason); setMessage(`${m.fullName} approved.`); await loadMembers(); }
     catch (e: any) { setError(e?.message || "Approval failed."); }
   };
 
@@ -400,7 +413,9 @@ export function AdminMemberCenterPage() {
   const toggleSuspend = async (m: Member) => {
     const nextStatus: MemberStatus = m.status === "suspended" ? "approved" : "suspended";
     if (!confirm(`${nextStatus === "suspended" ? "Suspend" : "Reactivate"} ${m.fullName}?`)) return;
-    try { await updateMemberStatus(m.id, nextStatus, undefined, m.adminNote); setMessage(`${m.fullName} is now ${nextStatus}.`); await loadMembers(); }
+    const historical = nextStatus === "approved" && m.membershipBasis === "historical";
+    const reason = historical ? restoreReason() : undefined; if (historical && !reason) return;
+    try { await updateMemberStatus(m.id, nextStatus, undefined, m.adminNote, reason); setMessage(`${m.fullName} is now ${nextStatus}.`); await loadMembers(); }
     catch (e: any) { setError(e?.message || "Status update failed."); }
   };
 
@@ -473,6 +488,7 @@ export function AdminMemberCenterPage() {
 
       {view === "historical" && isSuperAdmin && <HistoricalPaymentRegister onRecorded={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Refresh the registry and review archive status."); }} />}
       {view === "historical-members" && isSuperAdmin && <HistoricalMembersPanel onChanged={() => { void loadMembers(true); }} onOpenProfile={async (id) => { const rows = await loadMembers(); const member = rows?.find(row => row.id === id); if (member) startEdit(member); else setError("Member could not be loaded. Check the Archived Members tab."); }} />}
+      {whatsappFor && <MemberWhatsAppDialog member={whatsappFor} onClose={() => setWhatsappFor(null)} />}
       {historicalReview && <HistoricalReviewDialog member={historicalReview} onClose={() => setHistoricalReview(null)} onDone={(msg) => { setHistoricalReview(null); setMessage(msg); void loadMembers(true); }} />}
       {view === "notifications" && <MembershipNotificationStatus />}
       {view === "members" && <>
@@ -490,7 +506,7 @@ export function AdminMemberCenterPage() {
             <td style={tdStyle}><strong style={{ color: GREEN, fontSize: 11 }}>{membershipTypeLabel(m.membershipType)}</strong>{annualExpiryDate(m) && <><br /><span style={{ fontSize: 10, color: annualExpiryState(m) === "expired" ? "#b91c1c" : annualExpiryState(m) === "expiring" ? "#9a6700" : "#777" }}>Expiry: {annualExpiryDate(m)!.toLocaleDateString("en-GB")} · {annualExpiryState(m) === "expired" ? "Renewal due" : annualExpiryState(m) === "expiring" ? "Expiring soon" : "Active"}</span></>}</td>
             <td style={tdStyle}><select disabled={role === "welfare_manager"} value={m.paymentStatus || "pending"} onChange={(e) => void quickUpdate(m, { paymentStatus: e.target.value })} style={{ ...miniSelect, minWidth: 100 }}>{["pending","submitted","received","verified","recorded","rejected"].map((x) => <option key={x} value={x}>{x}</option>)}</select></td>
             <td style={tdStyle}><label style={checkLabel}><input type="checkbox" checked={Boolean(m.showOnPortal)} onChange={(e) => void quickUpdate(m, { showOnPortal: e.target.checked })} /> Portal</label><label style={checkLabel}><input type="checkbox" checked={Boolean(m.showOnWeb)} onChange={(e) => void quickUpdate(m, { showOnWeb: e.target.checked })} /> Web</label></td>
-            <td style={tdStyle}><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><button onClick={() => startEdit(m)} style={tinyButton}>Edit / Documents</button>{isSuperAdmin && m.membershipBasis !== "historical" && !m.isArchived && !["suspended","expired","deceased","inactive"].includes(m.status) && <button type="button" disabled={saving} onClick={() => { setError(""); setMessage(""); setHistoricalReview(m); }} style={{ ...tinyButton, color: GREEN, borderColor: GOLD, fontWeight: 800 }} title="Pre-online member: approve on historical basis, no finance involvement"><History size={12}/> Review Historical Membership</button>}{m.membershipBasis === "historical" && <span style={{ ...tinyButton, cursor: "default", borderColor: GOLD, background: "#fbf6e9" }}>Historical member</span>}{isSuperAdmin && ["pending","rejected"].includes(m.status) && ["pending","submitted","rejected","received","verified"].includes(m.paymentStatus || "") && <button type="button" disabled={saving} onClick={()=>void resubmitExisting(m)} style={tinyButton}>Resubmit for Review</button>}{isSuperAdmin && ["pending","rejected","deceased"].includes(m.status) && ["pending","submitted"].includes(m.paymentStatus || "") && <button type="button" disabled={saving} onClick={() => void reactivateLegacy(m)} style={tinyButton}><RotateCcw size={12}/> Historical Reactivation</button>}{m.status !== "approved" && <button onClick={() => void approve(m)} style={{ ...tinyButton, color: "#166534", borderColor: "#86efac" }}>Approve</button>}{m.status !== "rejected" && <button onClick={() => void reject(m)} style={{ ...tinyButton, color: "#b91c1c", borderColor: "#fecaca" }}>Reject</button>}<button onClick={() => void toggleSuspend(m)} style={tinyButton}>{m.status === "suspended" ? "Reactivate" : "Suspend"}</button><button onClick={() => void printMemberFormV2(m)} style={tinyButton}><Printer size={12} /> A4 Form</button><button onClick={() => shareWhatsApp(m)} style={tinyButton}><MessageCircle size={12} /> WhatsApp</button>{isSuperAdmin&&<button onClick={() => void openAudit(m)} style={tinyButton}><History size={12}/> Audit</button>}{isSuperAdmin?<button onClick={() => void archiveMember(m)} style={{ ...tinyButton, color: "#9b2c2c", borderColor: "#e7b8b8" }}><Archive size={12} /> Archive</button>:<span style={{...tinyButton,cursor:"default",color:"#777",background:"#f6f6f6"}}><Lock size={11}/> Locked</span>}</div></td>
+            <td style={tdStyle}><div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}><button onClick={() => startEdit(m)} style={tinyButton}>Edit / Documents</button>{isSuperAdmin && m.membershipBasis !== "historical" && !m.isArchived && !["suspended","expired","deceased","inactive"].includes(m.status) && <button type="button" disabled={saving} onClick={() => { setError(""); setMessage(""); setHistoricalReview(m); }} style={{ ...tinyButton, color: GREEN, borderColor: GOLD, fontWeight: 800 }} title="Pre-online member: approve on historical basis, no finance involvement"><History size={12}/> Review Historical Membership</button>}{m.membershipBasis === "historical" && <span style={{ ...tinyButton, cursor: "default", borderColor: GOLD, background: "#fbf6e9" }}>Historical member</span>}{isSuperAdmin && ["pending","rejected"].includes(m.status) && ["pending","submitted","rejected","received","verified"].includes(m.paymentStatus || "") && <button type="button" disabled={saving} onClick={()=>void resubmitExisting(m)} style={tinyButton}>Resubmit for Review</button>}{isSuperAdmin && ["pending","rejected","deceased"].includes(m.status) && ["pending","submitted"].includes(m.paymentStatus || "") && <button type="button" disabled={saving} onClick={() => void reactivateLegacy(m)} style={tinyButton}><RotateCcw size={12}/> Historical Reactivation</button>}{m.status !== "approved" && <button onClick={() => void approve(m)} style={{ ...tinyButton, color: "#166534", borderColor: "#86efac" }}>Approve</button>}{m.status !== "rejected" && <button onClick={() => void reject(m)} style={{ ...tinyButton, color: "#b91c1c", borderColor: "#fecaca" }}>Reject</button>}<button onClick={() => void toggleSuspend(m)} style={tinyButton}>{m.status === "suspended" ? "Reactivate" : "Suspend"}</button><button onClick={() => void printMemberFormV2(m)} style={tinyButton}><Printer size={12} /> A4 Form</button><button onClick={() => setWhatsappFor(m)} style={tinyButton}><MessageCircle size={12} /> WhatsApp</button>{isSuperAdmin&&<button onClick={() => void openAudit(m)} style={tinyButton}><History size={12}/> Audit</button>}{isSuperAdmin?<button onClick={() => void archiveMember(m)} style={{ ...tinyButton, color: "#9b2c2c", borderColor: "#e7b8b8" }}><Archive size={12} /> Archive</button>:<span style={{...tinyButton,cursor:"default",color:"#777",background:"#f6f6f6"}}><Lock size={11}/> Locked</span>}</div></td>
           </tr>)}</tbody></table>{!loading && filtered.length === 0 && <div style={{ padding: 40, textAlign: "center", color: "#999" }}>No members match this search/filter.</div>}{loading && <div style={{ padding: 40, textAlign: "center", color: "#777" }}>Loading member registry...</div>}</div>
         </section>
         <section style={{ ...panelStyle, marginTop: 20 }}><div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}><Crown size={18} color={GOLD} /><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 19 }}>Governance & Role Assignments</h2></div><p style={{ color: "#777", fontSize: 12, margin: "0 0 14px", lineHeight: 1.65 }}>Cabinet, committee, zone and special-purpose assignments are managed in one Governance & Operations Center. Every role links to this same approved Member ID, so no duplicate person record is created.</p><Link to="/admin/operations" style={{ ...primaryButton, textDecoration: "none", width: "fit-content" }}><UserCog size={14} /> Open Governance & Operations</Link></section>
@@ -617,19 +633,17 @@ function MembershipTypeField({ value, onChange }: { value: string; onChange: (v:
   return <label style={labelWrap}>Membership Type<select value={value || "ordinary"} onChange={(e) => onChange(e.target.value)} style={fieldStyle}><option value="ordinary">Annual Membership</option><option value="life">Lifetime Membership</option><option value="overseas_life">Overseas Lifetime Membership</option><option value="overseas">Overseas Annual Membership</option></select></label>;
 }
 
-function normalizeWhatsAppNumber(value: string) {
-  let phone = String(value || "").replace(/\D/g, "");
-  if (phone.startsWith("0092")) phone = phone.slice(2);
-  if (phone.startsWith("0") && phone.length >= 10) phone = `92${phone.slice(1)}`;
-  if (!phone.startsWith("92") && phone.length === 10) phone = `92${phone}`;
-  return phone;
-}
-
-function shareWhatsApp(m: Member) {
-  const phone = normalizeWhatsAppNumber(String(m.whatsapp || m.phone || ""));
-  if (!phone) { alert("No WhatsApp/phone number is saved for this member."); return; }
-  const text = `Assalam-o-Alaikum ${m.fullName},\n\nYour Anjuman-e-Araian Faisalabad membership record has been processed.\nRegistration No: ${m.memberNo || "—"}\nMembership: ${membershipTypeLabel(m.membershipType)}\nStatus: ${m.status}\n\nThe office can attach your official membership PDF to this WhatsApp conversation.`;
-  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, "_blank");
+// GOV-03/09/14: message choices follow the member's real state; historical members never get a fee notice.
+function MemberWhatsAppDialog({ member, onClose }: { member: Member; onClose: () => void }) {
+  const [review, setReview] = useState<{ fee: number | null; matching?: { receiptNo?: string } | null } | null | undefined>(undefined);
+  useEffect(() => { let live = true; apiClient<any>("/members/" + encodeURIComponent(member.id) + "/fee-review", { cache: "no-store" }).then((r) => { if (live) setReview(r); }).catch(() => { if (live) setReview(null); }); return () => { live = false; }; }, [member.id]);
+  if (review === undefined) return null;
+  const input = { fullName: member.fullName, memberNo: member.memberNo, status: member.status, paymentStatus: member.paymentStatus, membershipBasis: member.membershipBasis, category: membershipTypeLabel(member.membershipType), feePkr: review?.fee, receiptNo: member.membershipBasis === "historical" ? null : review?.matching?.receiptNo };
+  const templates = [{ label: "Membership status", text: memberStatusMessage(input) }, ...(feeIsDue(input) ? [{ label: "Fee notice", text: memberFeeMessage(input) }] : [])];
+  return <WhatsAppSendDialog name={member.fullName} phone={member.whatsapp || member.phone} templates={templates} onClose={onClose}>
+    <ProtectedSummaryActions endpoint={"/members/" + encodeURIComponent(member.id) + "/share-summary"} />
+    <p style={{ fontSize: 13, color: "#4b5563", margin: 0, lineHeight: 1.6 }}>WhatsApp does not let a website attach a file. Download the PDF, then attach it in the chat.</p>
+  </WhatsAppSendDialog>;
 }
 
 function Stat({ label, value }: { label: string; value: number }) { return <div style={{ ...panelStyle, padding: 16 }}><div style={{ color: "#777", fontSize: 11, textTransform: "uppercase", fontWeight: 700 }}>{label}</div><div style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontWeight: 800, fontSize: 26, marginTop: 4 }}>{value}</div></div>; }

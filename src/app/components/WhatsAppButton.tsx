@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MessageCircle, X, Send } from "lucide-react";
 import { getSiteSettings } from "../lib/settingsStore";
+import { OFFICE_WHATSAPP, whatsappLinkFor } from "../lib/whatsapp";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -18,8 +19,8 @@ export function WhatsAppButton() {
   const [custom, setCustom] = useState("");
 
   const openChat = (msg: string) => {
-    const num = getSiteSettings().whatsappNumber || "923001234567";
-    window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`, "_blank");
+    const link = whatsappLinkFor(getSiteSettings().whatsappNumber || OFFICE_WHATSAPP, msg);
+    if (link) window.open(link, "_blank", "noopener");
     setOpen(false);
     setCustom("");
   };

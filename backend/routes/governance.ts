@@ -9,14 +9,20 @@ const router = Router();
 
 // GOV-05/09: every archive / restore / role change by an admin is written to GovernanceAuditLog
 // (who, when, before, after, reason), and the admin can read it in the Operations Center → History.
-async function govAudit(req: Request, module: string, recordId: string, action: string, beforeData: unknown, afterData: unknown, reason?: string | null) {
+// The entry is written in the caller's transaction: if it cannot be saved, the change is not saved either.
+async function govAudit(db: any, req: Request, module: string, recordId: string, action: string, beforeData: unknown, afterData: unknown, reason?: string | null) {
   const u: any = (req as any).user || {};
   const actorName = String(u.username || u.name || u.email || "Admin");
-  try {
-    await prisma.$executeRaw`INSERT INTO "GovernanceAuditLog" (module, "recordId", action, "actorAdminId", "actorName", "actorRole", "overrideReason", "beforeData", "afterData")
-      VALUES (${module}, ${recordId}, ${action}, ${u.id ? String(u.id) : null}, ${actorName}, ${u.role ? String(u.role) : null}, ${reason || null}, ${JSON.stringify(beforeData ?? null)}::jsonb, ${JSON.stringify(afterData ?? null)}::jsonb)`;
-  } catch (error) { console.error("governance audit", error); }
+  await db.$executeRaw`INSERT INTO "GovernanceAuditLog" (module, "recordId", action, "actorAdminId", "actorName", "actorRole", "overrideReason", "beforeData", "afterData")
+    VALUES (${module}, ${recordId}, ${action}, ${u.id ? String(u.id) : null}, ${actorName}, ${u.role ? String(u.role) : null}, ${reason || null}, ${JSON.stringify(beforeData ?? null)}::jsonb, ${JSON.stringify(afterData ?? null)}::jsonb)`;
 }
+// GOV-14: only an approved member who is not archived may hold an active post. The row is locked so that
+// an archive or status change at the same moment cannot slip in between the check and the save.
+async function assignableMember(db: any, memberId: string): Promise<boolean> {
+  const [m] = await db.$queryRaw`SELECT status, "isArchived" FROM "Member" WHERE id = ${memberId} FOR SHARE`;
+  return Boolean(m && m.status === "approved" && !m.isArchived);
+}
+const NOT_ASSIGNABLE = "Select an approved member. An archived member must be restored first.";
 const ReasonSchema = z.object({ reason: z.string().trim().max(500).optional() }).passthrough();
 
 const slugify = (value: string) => value
@@ -363,7 +369,7 @@ router.get("/summary", requireAdmin, async (_req, res, next) => {
   } catch (error) { next(error); }
 });
 
-router.post("/bootstrap-legacy", requireAdmin, async (_req, res, next) => {
+router.post("/bootstrap-legacy", requireAdmin, async (req, res, next) => {
   try {
     const legacy = await prisma.leadershipProfile.findMany({
       where: { memberId: { not: null }, category: { in: ["cabinet", "executive", "advisory"] } },
@@ -390,13 +396,19 @@ router.post("/bootstrap-legacy", requireAdmin, async (_req, res, next) => {
         select: { id: true },
       });
       if (existing) { skipped += 1; continue; }
-      await prisma.organizationAssignment.create({
-        data: {
-          memberId: profile.memberId, organizationId: unit.id, role: profile.role,
-          rank: profile.tier ?? 10, period: profile.period || null, notes: profile.description || "Imported from legacy leadership profile", isActive: true,
-        },
+      const memberId = profile.memberId;
+      const saved = await prisma.$transaction(async (tx: any) => {
+        if (!(await assignableMember(tx, memberId))) return false;
+        const row = await tx.organizationAssignment.create({
+          data: {
+            memberId, organizationId: unit.id, role: profile.role,
+            rank: profile.tier ?? 10, period: profile.period || null, notes: profile.description || "Imported from legacy leadership profile", isActive: true,
+          },
+        });
+        await govAudit(tx, req, "organization_assignment", row.id, "assignment_created", null, row, "Imported from legacy leadership profile");
+        return true;
       });
-      imported += 1;
+      if (saved) imported += 1; else skipped += 1;
     }
     res.json({ imported, skipped, message: "Legacy linked leadership profiles were imported without creating duplicate member records." });
   } catch (error) { next(error); }
@@ -422,8 +434,11 @@ router.post("/units", requireAdmin, async (req, res, next) => {
       const parent = await prisma.organizationUnit.findUnique({ where: { id: data.parentId }, select: { id: true } });
       if (!parent) return void res.status(400).json({ error: "Parent unit was not found." });
     }
-    const row = await prisma.organizationUnit.create({
-      data: { ...data, slug: await uniqueSlug(data.name) },
+    const slug = await uniqueSlug(data.name);
+    const row = await prisma.$transaction(async (tx: any) => {
+      const created = await tx.organizationUnit.create({ data: { ...data, slug } });
+      await govAudit(tx, req, "organization_unit", created.id, "unit_created", null, created);
+      return created;
     });
     res.status(201).json(row);
   } catch (error) { next(error); }
@@ -435,10 +450,15 @@ router.put("/units/:id", requireAdmin, async (req, res, next) => {
     const data = UnitSchema.parse(req.body);
     if (data.parentId === id) return void res.status(400).json({ error: "A unit cannot be its own parent." });
     if (await wouldCreateHierarchyCycle(id, data.parentId)) return void res.status(400).json({ error: "This parent selection would create a circular organization hierarchy." });
-    const row = await prisma.organizationUnit.update({
-      where: { id },
-      data: { ...data, slug: await uniqueSlug(data.name, id) },
+    const slug = await uniqueSlug(data.name, id);
+    const row = await prisma.$transaction(async (tx: any) => {
+      const before = await tx.organizationUnit.findUnique({ where: { id } });
+      if (!before) return null;
+      const updated = await tx.organizationUnit.update({ where: { id }, data: { ...data, slug } });
+      await govAudit(tx, req, "organization_unit", id, "unit_updated", before, updated);
+      return updated;
     });
+    if (!row) return void res.status(404).json({ error: "Unit not found." });
     res.json(row);
   } catch (error) { next(error); }
 });
@@ -449,8 +469,12 @@ router.delete("/units/:id", requireAdmin, async (req, res, next) => {
     const id = String(req.params.id);
     const before = await prisma.organizationUnit.findUnique({ where: { id }, select: { id: true, name: true, type: true, isActive: true } });
     if (!before) return void res.status(404).json({ error: "Unit not found." });
-    const row = await prisma.organizationUnit.update({ where: { id }, data: { isActive: false } });
-    await govAudit(req, "organization_unit", id, "unit_archived", before, { isActive: false }, ReasonSchema.parse(req.body || {}).reason);
+    const { reason } = ReasonSchema.parse(req.body || {});
+    const row = await prisma.$transaction(async (tx: any) => {
+      const updated = await tx.organizationUnit.update({ where: { id }, data: { isActive: false } });
+      await govAudit(tx, req, "organization_unit", id, "unit_archived", before, { isActive: false }, reason);
+      return updated;
+    });
     res.json({ ...row, archived: true, message: "Body archived. It can be restored from the archived list." });
   } catch (error) { next(error); }
 });
@@ -460,8 +484,12 @@ router.post("/units/:id/restore", requireAdmin, async (req, res, next) => {
     const id = String(req.params.id);
     const before = await prisma.organizationUnit.findUnique({ where: { id }, select: { id: true, name: true, type: true, isActive: true } });
     if (!before) return void res.status(404).json({ error: "Unit not found." });
-    const row = await prisma.organizationUnit.update({ where: { id }, data: { isActive: true } });
-    await govAudit(req, "organization_unit", id, "unit_restored", before, { isActive: true }, ReasonSchema.parse(req.body || {}).reason);
+    const { reason } = ReasonSchema.parse(req.body || {});
+    const row = await prisma.$transaction(async (tx: any) => {
+      const updated = await tx.organizationUnit.update({ where: { id }, data: { isActive: true } });
+      await govAudit(tx, req, "organization_unit", id, "unit_restored", before, { isActive: true }, reason);
+      return updated;
+    });
     res.json(row);
   } catch (error) { next(error); }
 });
@@ -499,8 +527,11 @@ router.post("/roles", requireSuperAdmin, async (req, res, next) => {
       return void res.status(409).json({ error: "This post is already in the Roles list. Edit it there (it may be retired)." });
     let code = roleCode(data.designation);
     if (await prisma.governanceRoleMaster.findUnique({ where: { code }, select: { id: true } })) code = (code + "_" + Date.now().toString(36)).slice(0, 64);
-    const row = await prisma.governanceRoleMaster.create({ data: { ...data, code, chairPriority: data.canChair ? (data.chairPriority ?? data.displayOrder) : null } });
-    await govAudit(req, "role_master", row.id, "role_created", null, { designation: row.designation, displayOrder: row.displayOrder });
+    const row = await prisma.$transaction(async (tx: any) => {
+      const created = await tx.governanceRoleMaster.create({ data: { ...data, code, chairPriority: data.canChair ? (data.chairPriority ?? data.displayOrder) : null } });
+      await govAudit(tx, req, "role_master", created.id, "role_created", null, { designation: created.designation, displayOrder: created.displayOrder });
+      return created;
+    });
     res.status(201).json(row);
   } catch (error) {
     if (error instanceof z.ZodError) return void res.status(400).json({ error: "Enter the post title and its order (0–999)." });
@@ -520,9 +551,11 @@ router.put("/roles/:id", requireSuperAdmin, async (req, res, next) => {
       const row = await tx.governanceRoleMaster.update({ where: { id }, data: { ...data, chairPriority: data.canChair ? (data.chairPriority ?? data.displayOrder) : null } });
       let renamed = 0;
       if (current.designation !== data.designation) renamed = (await tx.organizationAssignment.updateMany({ where: { role: current.designation }, data: { role: data.designation } })).count;
-      return { code: 200, body: { ...row, renamedAssignments: renamed }, before: current };
+      await govAudit(tx, req, "role_master", id, current.isActive && !row.isActive ? "role_retired" : !current.isActive && row.isActive ? "role_restored" : "role_updated",
+        { designation: current.designation, displayOrder: current.displayOrder, isActive: current.isActive },
+        { designation: row.designation, displayOrder: row.displayOrder, isActive: row.isActive, renamedAssignments: renamed });
+      return { code: 200, body: { ...row, renamedAssignments: renamed } };
     });
-    if (result.code === 200) { const b: any = (result as any).before; const r: any = result.body; await govAudit(req, "role_master", id, b?.isActive && !r.isActive ? "role_retired" : !b?.isActive && r.isActive ? "role_restored" : "role_updated", { designation: b?.designation, displayOrder: b?.displayOrder, isActive: b?.isActive }, { designation: r.designation, displayOrder: r.displayOrder, isActive: r.isActive, renamedAssignments: r.renamedAssignments }); }
     res.status(result.code).json(result.body);
   } catch (error) {
     if (error instanceof z.ZodError) return void res.status(400).json({ error: "Enter the post title and its order (0–999)." });
@@ -550,21 +583,24 @@ router.post("/assignments", requireAdmin, async (req, res, next) => {
       prisma.member.findUnique({ where: { id: data.memberId }, select: { id: true, status: true } }),
       prisma.organizationUnit.findUnique({ where: { id: data.organizationId }, select: { id: true, isActive: true } }),
     ]);
-    if (!member || member.status !== "approved") return void res.status(400).json({ error: "Select an approved member." });
+    if (!member || member.status !== "approved") return void res.status(400).json({ error: NOT_ASSIGNABLE });
     if (!unit || !unit.isActive) return void res.status(400).json({ error: "Select an active cabinet, committee or zone." });
     const title = await activeRoleTitle(data.role);
     if (!title) return void res.status(400).json({ error: "Choose a post from the Roles list. A Super Admin can add a missing post in the Roles tab." });
     const normalized = { ...data, role: title, period: data.period?.trim() || null, notes: data.notes?.trim() || null };
-    const existing = await prisma.organizationAssignment.findFirst({
-      where: { memberId: normalized.memberId, organizationId: normalized.organizationId, role: normalized.role, period: normalized.period },
-      select: { id: true },
+    const result = await prisma.$transaction(async (tx: any) => {
+      if (!(await assignableMember(tx, normalized.memberId))) return null;
+      const existing = await tx.organizationAssignment.findFirst({
+        where: { memberId: normalized.memberId, organizationId: normalized.organizationId, role: normalized.role, period: normalized.period },
+      });
+      const row = existing
+        ? await tx.organizationAssignment.update({ where: { id: existing.id }, data: { ...normalized, isActive: true } })
+        : await tx.organizationAssignment.create({ data: normalized });
+      await govAudit(tx, req, "organization_assignment", row.id, !existing ? "assignment_created" : existing.isActive ? "assignment_updated" : "assignment_restored", existing, row);
+      return { row, created: !existing };
     });
-    if (existing) {
-      const revived = await prisma.organizationAssignment.update({ where: { id: existing.id }, data: { ...normalized, isActive: true } });
-      return void res.json(revived);
-    }
-    const row = await prisma.organizationAssignment.create({ data: normalized });
-    res.status(201).json(row);
+    if (!result) return void res.status(400).json({ error: NOT_ASSIGNABLE });
+    res.status(result.created ? 201 : 200).json(result.row);
   } catch (error: any) {
     if (error?.code === "P2002") return void res.status(409).json({ error: "This member already has the same role for this unit and period." });
     next(error);
@@ -577,10 +613,15 @@ router.put("/assignments/:id", requireAdmin, async (req, res, next) => {
     const title = await activeRoleTitle(data.role);
     if (!title) return void res.status(400).json({ error: "Choose a post from the Roles list. A Super Admin can add a missing post in the Roles tab." });
     const id = String(req.params.id);
-    const before = await prisma.organizationAssignment.findUnique({ where: { id } });
-    const row = await prisma.organizationAssignment.update({ where: { id }, data: { ...data, role: title } });
-    await govAudit(req, "organization_assignment", id, "assignment_updated", before, row);
-    res.json(row);
+    const result = await prisma.$transaction(async (tx: any) => {
+      const before = await tx.organizationAssignment.findUnique({ where: { id } });
+      if (!before) return { code: 404, body: { error: "Post not found." } };
+      if (data.isActive && !(await assignableMember(tx, data.memberId))) return { code: 400, body: { error: NOT_ASSIGNABLE } };
+      const row = await tx.organizationAssignment.update({ where: { id }, data: { ...data, role: title } });
+      await govAudit(tx, req, "organization_assignment", id, "assignment_updated", before, row);
+      return { code: 200, body: row };
+    });
+    res.status(result.code).json(result.body);
   } catch (error) { next(error); }
 });
 
@@ -589,8 +630,12 @@ router.delete("/assignments/:id", requireAdmin, async (req, res, next) => {
     const id = String(req.params.id);
     const before = await prisma.organizationAssignment.findUnique({ where: { id }, select: { id: true, role: true, period: true, memberId: true, organizationId: true, isActive: true } });
     if (!before) return void res.status(404).json({ error: "Post not found." });
-    const row = await prisma.organizationAssignment.update({ where: { id }, data: { isActive: false } });
-    await govAudit(req, "organization_assignment", id, "assignment_archived", before, { isActive: false }, ReasonSchema.parse(req.body || {}).reason);
+    const { reason } = ReasonSchema.parse(req.body || {});
+    const row = await prisma.$transaction(async (tx: any) => {
+      const updated = await tx.organizationAssignment.update({ where: { id }, data: { isActive: false } });
+      await govAudit(tx, req, "organization_assignment", id, "assignment_archived", before, { isActive: false }, reason);
+      return updated;
+    });
     res.json({ ...row, message: "Assignment archived. The historical record is preserved." });
   } catch (error) { next(error); }
 });
@@ -603,8 +648,14 @@ router.post("/assignments/:id/restore", requireAdmin, async (req, res, next) => 
     if (!before.organization?.isActive) return void res.status(400).json({ error: `Restore the body “${before.organization?.name || ""}” first.` });
     const title = await activeRoleTitle(before.role);
     if (!title) return void res.status(400).json({ error: `“${before.role}” is not an active post in the Roles list. Restore or add it there first.` });
-    const row = await prisma.organizationAssignment.update({ where: { id }, data: { isActive: true, role: title } });
-    await govAudit(req, "organization_assignment", id, "assignment_restored", { isActive: false, role: before.role, period: before.period }, { isActive: true }, ReasonSchema.parse(req.body || {}).reason);
+    const { reason } = ReasonSchema.parse(req.body || {});
+    const row = await prisma.$transaction(async (tx: any) => {
+      if (!(await assignableMember(tx, before.memberId))) return null;
+      const updated = await tx.organizationAssignment.update({ where: { id }, data: { isActive: true, role: title } });
+      await govAudit(tx, req, "organization_assignment", id, "assignment_restored", { isActive: false, role: before.role, period: before.period }, { isActive: true }, reason);
+      return updated;
+    });
+    if (!row) return void res.status(400).json({ error: NOT_ASSIGNABLE });
     res.json(row);
   } catch (error) { next(error); }
 });

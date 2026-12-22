@@ -8,12 +8,17 @@ export type MembershipBasics = {
   paymentStatus?: unknown; membershipBasis?: unknown;
 };
 const text = (value: unknown) => typeof value === "string" ? value.trim() : "";
+// The office stores name@anjuman.local when a member has no email. It is a filler, not a contact.
+export function contactableEmail(value: unknown): boolean {
+  const email = text(value);
+  return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) && !/\.local$/i.test(email);
+}
 export function missingMembershipFields(member: MembershipBasics): string[] {
   const missing: string[] = [];
   if (text(member.fullName).length < 2) missing.push("Full name");
   if (text(member.address).length < 5) missing.push("Residential address");
   if (!/^\+?[0-9\s-]{10,20}$/.test(text(member.phone))) missing.push("Phone number");
-  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(text(member.email))) missing.push("Email address");
+  if (!contactableEmail(member.email)) missing.push("Email address");
   if (!/^\d{5}-?\d{7}-?\d$/.test(text(member.cnic))) missing.push("CNIC number");
   if (!text(member.cnicFrontUrl) || !text(member.cnicBackUrl)) missing.push("CNIC documents");
   const match = text(member.dob).match(/^(\d{4})-(\d{2})-(\d{2})(?:$|T)/);

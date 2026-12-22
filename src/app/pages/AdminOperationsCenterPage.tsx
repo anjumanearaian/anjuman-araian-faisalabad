@@ -636,6 +636,7 @@ export function AdminOperationsCenterPage() {
 }
 
 const ACTION_LABELS: Record<string, string> = {
+  assignment_created: "Post assigned", unit_created: "Body added", unit_updated: "Body edited",
   assignment_archived: "Post archived", assignment_archived_duplicate: "Duplicate post archived", assignment_restored: "Post restored", assignment_updated: "Post edited",
   unit_archived: "Body archived", unit_restored: "Body restored", role_created: "Post added to Roles list", role_updated: "Roles list post edited", role_retired: "Post retired", role_restored: "Post restored to Roles list",
 };
