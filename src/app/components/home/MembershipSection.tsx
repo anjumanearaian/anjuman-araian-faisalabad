@@ -88,13 +88,10 @@ export default function MembershipSection() {
     let live = true;
     let timer = 0;
     const showNext = async () => {
-      for (let tries = 0; live && tries < members.length; tries++) {
-        if (!queue.current.length) {
-          queue.current = shuffled(members);
-          // A new round must not open with the card already on screen.
-          if (members.length > 1 && queue.current[queue.current.length - 1].id === card?.member.id) queue.current.reverse();
-        }
+      for (let tries = 0; live && tries < members.length * 2; tries++) {
+        if (!queue.current.length) queue.current = shuffled(members);
         const member = queue.current.pop()!;
+        if (member.id === card?.member.id) continue; // never repeat the card on screen
         const photo = await loadPhoto(member.photoUrl!);
         if (photo) { if (live) setCard({ member, photo }); return; }
       }
