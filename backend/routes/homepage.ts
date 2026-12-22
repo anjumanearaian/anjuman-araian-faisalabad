@@ -3,6 +3,7 @@ import { Router, Request } from "express";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { cardAllowed } from "../serverless/memberCard";
+import { key as roleKeyOf } from "../lib/leadership";
 
 const router = Router();
 
@@ -141,7 +142,6 @@ router.get("/member-directory", async (req: Request, res, next) => {
           organizationAssignments: {
             where: { isActive: true, organization: { type: "cabinet", isActive: true } },
             orderBy: { rank: "asc" },
-            take: 1,
             select: {
               role: true,
               rank: true,
@@ -155,15 +155,18 @@ router.get("/member-directory", async (req: Request, res, next) => {
       activeMemberSummary(),
     ]);
 
+    const roleRows = await prisma.governanceRoleMaster.findMany({ where: { isActive: true }, select: { designation: true, displayOrder: true } });
+    const roleOrder = new Map<string, number>(roleRows.map((r: { designation: string; displayOrder: number }) => [roleKeyOf(r.designation), r.displayOrder]));
     const directoryMembers = members.map((member: any) => {
-      const cabinetAssignment = member.organizationAssignments?.[0] || null;
+      // GOV-01/14: the member's highest cabinet post by the Roles list order (same order as the admin and /cabinet).
+      const cabinetAssignment = [...(member.organizationAssignments || [])].sort((x: any, y: any) => (roleOrder.get(roleKeyOf(x.role)) ?? 900 + x.rank) - (roleOrder.get(roleKeyOf(y.role)) ?? 900 + y.rank))[0] || null;
       const { organizationAssignments, dob, showOnWeb, visibility, status, address, cnic, cnicFrontUrl, cnicBackUrl, paymentStatus, phone, email, ...safeMember } = member;
       return {
         ...safeMember,
         ...(canSeeContacts ? { phone, email } : {}),
         canShareProfile: cardAllowed(member),
         leadershipRole: cabinetAssignment?.role || null,
-        leadershipRank: cabinetAssignment?.rank ?? null,
+        leadershipRank: cabinetAssignment ? (roleOrder.get(roleKeyOf(cabinetAssignment.role)) ?? cabinetAssignment.rank) : null,
         leadershipTier: null,
         leadershipUnit: cabinetAssignment?.organization?.name || null,
       };
