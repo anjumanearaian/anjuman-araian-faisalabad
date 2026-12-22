@@ -80,7 +80,7 @@ export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, pay
   const mark = required ? " *" : "";
   type Card = { key: SingleKey; label: string; value?: string; accept: string; imageOnly?: boolean };
   const cards: Card[] = ([
-    { key: "photoUrl", label: `Passport / Profile Photo${mark}`, value: photoUrl, accept: "image/jpeg,image/png,image/webp", imageOnly: true },
+{ key: "photoUrl", label: `Profile Photograph${mark}`, value: photoUrl, accept: "image/jpeg,image/png,image/webp", imageOnly: true },
     { key: "cnicFrontUrl", label: `CNIC Front${mark}`, value: cnicFrontUrl, accept: "image/jpeg,image/png,image/webp,application/pdf" },
     { key: "cnicBackUrl", label: `CNIC Back${mark}`, value: cnicBackUrl, accept: "image/jpeg,image/png,image/webp,application/pdf" },
     { key: "paymentProofUrl", label: `Payment Proof / Slip${mark}`, value: paymentProofUrl, accept: "image/jpeg,image/png,image/webp,application/pdf" },
@@ -95,13 +95,48 @@ export function MemberDocumentsUpload({ photoUrl, cnicFrontUrl, cnicBackUrl, pay
     {error && <div style={{ background: "#fee2e2", color: "#b91c1c", borderRadius: 7, padding: "8px 10px", marginBottom: 10, fontSize: 11 }}>{error}</div>}
     <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 10 }} className="member-doc-grid">
       {cards.map((card) => <div key={card.key} style={{ border: "1px solid #e1e7e3", borderRadius: 10, padding: 11, background: "#fff" }}>
-        <div style={{ color: GREEN, fontWeight: 800, fontSize: 11, marginBottom: 8 }}>{card.label}</div>
-        <div style={{ minHeight: 104, border: `1.5px dashed ${card.value ? GOLD : "#cfd8d2"}`, borderRadius: 8, background: "#fafbf9", display: "grid", placeItems: "center", overflow: "hidden", position: "relative" }}>
+        
+<div style={{ color: GREEN, fontWeight: 800, fontSize: 11, marginBottom: 8 }}>
+  {card.label}
+</div>
+
+
+{card.key === "photoUrl" && (
+  <div style={{
+    fontSize: 11,
+    color: "#58655d",
+    lineHeight: 1.6,
+    marginBottom: 10
+  }}>
+    <div>
+      Upload a recent, clear front-facing photograph
+      of yourself for your membership profile and
+      digital membership card.
+    </div>
+
+    <div lang="ur" dir="rtl" style={{
+      textAlign: "right",
+      marginTop: 6,
+      fontSize: 12,
+      lineHeight: 1.8
+    }}>
+      اپنی حالیہ، واضح اور سامنے سے لی گئی تصویر
+      اپلوڈ کریں، جو آپ کے ممبرشپ پروفائل اور
+      ڈیجیٹل ممبرشپ کارڈ کے لیے استعمال ہوگی۔
+    </div>
+  </div>
+)}
+<div style={{ minHeight: 104, border: `1.5px dashed ${card.value ? GOLD : "#cfd8d2"}`, borderRadius: 8, background: "#fafbf9", display: "grid", placeItems: "center", overflow: "hidden", position: "relative" }}>
           {card.value ? looksLikeImage(card.value) ? <img src={card.value} alt={card.label} style={{ width: "100%", height: 104, objectFit: card.imageOnly ? "cover" : "contain" }} /> : <a onClick={e => { e.preventDefault(); void openDocument(card.value!); }} href="#" target="_blank" rel="noreferrer" style={{ color: GREEN, textDecoration: "none", textAlign: "center", padding: 12 }}><FileText size={28} /><div style={{ fontSize: 10, marginTop: 5 }}>Open saved document</div></a> : <div style={{ textAlign: "center", color: "#8a948e" }}>{card.imageOnly ? <ImageIcon size={27} /> : <FileText size={27} />}<div style={{ fontSize: 10, marginTop: 5 }}>No file uploaded</div></div>}
           {busy[card.key] && <div style={{ position: "absolute", inset: 0, background: "rgba(255,255,255,.85)", display: "grid", placeItems: "center", color: GREEN }}><Loader2 size={22} className="spin" /></div>}
         </div>
         <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
-          {card.key === "paymentProofUrl" && paymentProofReadOnly ? <span style={{fontSize: 11, color: "#58655d"}}>Historical evidence is protected. Use the authorized review workflow.</span> : <label style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "7px 9px", background: GREEN, color: "white", borderRadius: 6, fontSize: 10, fontWeight: 800, cursor: "pointer" }}><Upload size={12} /> {card.value ? "Replace" : "Upload"}<input type="file" accept={card.accept} style={{ display: "none" }} onChange={(e) => { void uploadOne(card.key, e.target.files?.[0]); e.target.value = ""; }} /></label>}
+          {card.key === "paymentProofUrl" && paymentProofReadOnly ? <span style={{fontSize: 11, color: "#58655d"}}>Historical evidence is protected. Use the authorized review workflow.</span> : <label style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "7px 9px", background: GREEN, color: "white", borderRadius: 6, fontSize: 10, fontWeight: 800, cursor: "pointer" }}><Upload size={12} /> {card.key === "photoUrl"
+  ? (card.value
+      ? "Replace Profile Photo"
+      : "Upload Your Photo")
+  : (card.value ? "Replace" : "Upload")}
+            <input type="file" accept={card.accept} style={{ display: "none" }} onChange={(e) => { void uploadOne(card.key, e.target.files?.[0]); e.target.value = ""; }} /></label>}
           {card.value && <><a onClick={e => { e.preventDefault(); void openDocument(card.value!); }} href="#" target="_blank" rel="noreferrer" style={{ display: "inline-flex", alignItems: "center", padding: "7px 9px", border: "1px solid #ced9d2", borderRadius: 6, color: GREEN, textDecoration: "none", fontSize: 10, fontWeight: 800 }}>View</a>{!(card.key === "paymentProofUrl" && paymentProofReadOnly) && <button type="button" onClick={() => onChange(card.key, "")} style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "7px 9px", border: "1px solid #efcaca", borderRadius: 6, color: "#a12a2a", background: "white", fontSize: 10, fontWeight: 800, cursor: "pointer" }}><X size={11} /> Remove</button>}</>}
         </div>
       </div>)}
