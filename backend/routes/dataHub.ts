@@ -110,6 +110,13 @@ router.get("/health", requireAdmin, async (_req: Request, res: Response, next: N
       fix: "Add the post in Governance → Roles, or reassign the member to an existing post.",
       items: unknownPosts.map(r => ({ memberNo: r.memberNo, fullName: r.fullName, detail: r.role })) });
 
+    const postAsUnit: Array<{ name: string; type: string; n: number }> = await prisma.$queryRaw`
+      SELECT u.name, u.type, (SELECT count(*)::int FROM "OrganizationAssignment" a WHERE a."organizationId" = u.id AND a."isActive") AS n
+      FROM "OrganizationUnit" u WHERE u."isActive" AND EXISTS (SELECT 1 FROM "GovernanceRoleMaster" r WHERE lower(r.designation) = lower(u.name))`;
+    checks.push({ key: "post_created_as_unit", title: "A post was created as a cabinet/committee", severity: "medium",
+      fix: "Move the members into the real cabinet or committee with this post (Members & Posts), then archive the wrongly created unit.",
+      items: postAsUnit.map(u => ({ memberNo: "—", fullName: u.name, detail: "Created as " + u.type + " · " + u.n + " active member(s) inside" })) });
+
     const paidNoReceipt: Array<{ memberNo: string; fullName: string; paymentStatus: string }> = await prisma.$queryRaw`
       SELECT m."memberNo", m."fullName", m."paymentStatus" FROM "Member" m
       WHERE NOT COALESCE(m."isArchived", false) AND m."paymentStatus" IN ('verified','received') AND COALESCE(m."membershipBasis",'standard') <> 'historical'

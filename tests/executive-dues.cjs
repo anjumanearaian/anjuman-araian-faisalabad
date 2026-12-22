@@ -59,6 +59,12 @@ assert.ok(csv.includes("\"'=HYPERLINK(\"\"x\"\")\""), "spreadsheet formulas are 
 const route = fs.readFileSync("backend/routes/dataHub.ts", "utf8");
 assert.ok(!/\.(create|update|upsert|delete)(Many)?\(|\$executeRaw|INSERT |UPDATE |DELETE /.test(route), "data hub routes never write");
 assert.ok(route.includes('router.get("/executive-dues", requireDuesAccess') && route.includes('router.get("/health", requireAdmin'), "both views require an admin role");
+assert.ok(route.includes("post_created_as_unit"), "flags posts created as units");
+const gov = fs.readFileSync("backend/routes/governance.ts", "utf8");
+assert.ok(gov.includes('router.post("/roles", requireSuperAdmin') && gov.includes('router.put("/roles/:id", requireSuperAdmin'), "only Super Admin changes the Roles list");
+assert.equal((gov.match(/Choose a post from the Roles list/g) || []).length, 2, "create and update assignments both require a listed post");
+assert.ok(gov.includes("updateMany({ where: { role: current.designation }, data: { role: data.designation } })"), "rename updates every holder in the same transaction");
+assert.ok(!/governanceRoleMaster\.delete/.test(gov), "posts are retired, never deleted");
 const index = fs.readFileSync("backend/index.ts", "utf8");
 assert.ok(index.includes('app.use("/api/data-hub", dataHubRouter);'));
 
