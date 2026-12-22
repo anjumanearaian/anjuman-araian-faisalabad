@@ -18,6 +18,7 @@ import { uploadFile } from "../lib/upload";
 import { Edit2, LogOut, Upload, CheckCircle, Clock, Shield, Users, MessageCircle, FileText } from "lucide-react";
 import { MemberDirectory } from "../components/MemberDirectory";
 import { MatrimonialPortalDirectory } from "../components/MatrimonialPortalDirectory";
+import { BirthdayOptIn } from "../components/BirthdayOptIn";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -307,6 +308,7 @@ export function MemberPortalPage() {
                 <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>My Profile</h3>
                 <button onClick={startEdit} style={{ display: "flex", alignItems: "center", gap: 6, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 13, cursor: "pointer" }}><Edit2 size={14} /> Edit</button>
               </div>
+              {member.status === "approved" && <BirthdayOptIn memberId={member.id} />}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }} className="info-grid">
                 {[
                   ["Form No.", member.formNo], ["Registration / Member No.", member.memberNo],

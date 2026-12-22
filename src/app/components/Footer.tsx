@@ -3,6 +3,7 @@ import { Facebook, Instagram, Linkedin, Mail, MapPin, Phone, Twitter } from "luc
 import { getSiteSettings } from "../lib/settingsStore";
 import { OFFICIAL_EMAIL } from "../lib/config";
 import logoImg from "../../imports/logo.png";
+import { DEVELOPER } from "../lib/developer";
 
 const GREEN = "#123f29";
 const GOLD = "#c8a04a";
@@ -95,7 +96,7 @@ export default function Footer() {
 
         <div className="site-footer__bottom" style={{ marginTop: 34, paddingTop: 18, borderTop: "1px solid rgba(255,255,255,.12)", display: "flex", justifyContent: "space-between", gap: 18, alignItems: "center", color: "rgba(255,255,255,.58)", fontSize: 12 }}>
           <span>© {year} Anjuman-e-Araian Faisalabad. All rights reserved.</span>
-          <span>Official Digital Community Platform</span>
+          <span>Official Digital Community Platform · Developed by <Link to={DEVELOPER.page} style={{ color: "rgba(255,255,255,.85)", textDecoration: "underline" }}>{DEVELOPER.name} · {DEVELOPER.company}</Link></span>
         </div>
       </div>
       <style>{`
