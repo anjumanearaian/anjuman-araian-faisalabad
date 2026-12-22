@@ -405,7 +405,7 @@ export function MemberPortalPage() {
               <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, marginBottom: 24, paddingBottom: 14, borderBottom: "2px solid #f5f5f5" }}>My Documents</h3>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 20 }} className="doc-grid">
                 {[
-                  { key: "photoUrl", label: "Passport Photo" },
+                { key: "photoUrl", label: "Profile Photograph" },
                   { key: "cnicFrontUrl", label: "CNIC Front" },
                   { key: "cnicBackUrl", label: "CNIC Back" },
                   { key: "paymentProofUrl", label: "Payment Receipt" },
@@ -417,7 +417,7 @@ export function MemberPortalPage() {
                       <div style={{ border: `2px dashed ${val ? GOLD : "#e5e7eb"}`, borderRadius: 10, overflow: "hidden", backgroundColor: "#fafaf8" }}>
                         {val && isStoredDocument(val) ? <button type="button" onClick={() => void openDocument(val)}>View {label}</button> : val ? <img src={val} alt={label} style={{ width: "100%", height: 120, objectFit: "cover", display: "block" }} /> : <div style={{ height: 120, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}><Upload size={22} color="#d1d5db" /><p style={{ color: "#d1d5db", fontSize: 12, marginTop: 8 }}>Not uploaded</p></div>}
                       </div>
-                      <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, cursor: "pointer", color: GREEN, fontSize: 12, fontWeight: 700 }}><Upload size={13} /> {val ? "Replace" : "Upload"}<input type="file" accept="image/*,application/pdf" style={{ display: "none" }} onChange={handleDocUpload(key)} /></label>
+                      <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, cursor: "pointer", color: GREEN, fontSize: 12, fontWeight: 700 }}><Upload size={13} /> {val ? "Replace" : "Upload"}<input type="file" accept={key === "photoUrl" ? "image/jpeg,image/png,image/webp" : "image/*,application/pdf"} style={{ display: "none" }} onChange={handleDocUpload(key)} /></label>
                     </div>
                   );
                 })}
