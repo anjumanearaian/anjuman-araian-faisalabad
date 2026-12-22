@@ -1,3 +1,4 @@
+import { CandidatePrivacyControls, ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
 import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import {apiClient} from "../lib/apiClient";
 import { useEffect, useState } from "react";
@@ -77,6 +78,7 @@ export function MatrimonialMemberOnlyPage() {
             </div>
 
             <LegacyConsentAcknowledgement/>
+            <ReportConcern/>
             {loading ? <div style={{ padding: 36, textAlign: "center", color: "#777" }}>Loading candidate records...</div> : profiles.length ? (
               <div style={{ display: "grid", gap: 14 }}>
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
@@ -88,6 +90,7 @@ export function MatrimonialMemberOnlyPage() {
                   <ServiceBalance id={p.id}/>
                   <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
+                  <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)}/>
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
                     {p.status === "approved" && p.showOnPortal ? <Link to={`/matrimonial/matches?profileId=${encodeURIComponent(p.id)}`} style={primaryLink}>View Matches <ArrowRight size={14}/></Link> : <span style={{ ...secondaryLink, opacity: .7, cursor: "default" }}>Matching opens after approval</span>}

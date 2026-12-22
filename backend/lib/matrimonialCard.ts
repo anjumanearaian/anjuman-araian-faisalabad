@@ -2,6 +2,7 @@
 // Shown publicly ONLY when the adult candidate is approved, verified, consented and has allowed
 // WhatsApp/group sharing. Never includes name, phone, address, CNIC, photo or exact family details.
 import { adultMatchReviewAllowed } from "./matrimonialConsentGate";
+import { scopedVerificationLabel } from "./matrimonialSafeguards";
 export const profileCode = (id: string) => `AAF-MAT-${String(id).replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 const cleanText = (v: unknown) => String(v ?? "").trim();
 const jsonValue = (value: any) => value && typeof value === "object" && !Array.isArray(value) ? value : {};
@@ -22,6 +23,7 @@ export function basicCard(p:any){
     heightCm:privacy.showHeight===false?undefined:(Number.isInteger(p.heightCm)?p.heightCm:undefined),
     familySetup:safeWord(profile.familySetup),
     verified:["identity_checked","committee_verified"].includes(p.verificationStatus),
+    verification:scopedVerificationLabel(p.verificationStatus),
     preferredAge:privacy.shareAgeRange===true&&Number.isInteger(age?.min)&&Number.isInteger(age?.max)&&age.min>=18&&age.min<=age.max&&age.max<=110?`${age.min}–${age.max}`:undefined,
     preferredEducation:privacy.sharePreferences===true?list(pref.education):undefined,
     preferredProfession:privacy.sharePreferences===true?list(pref.profession):undefined,

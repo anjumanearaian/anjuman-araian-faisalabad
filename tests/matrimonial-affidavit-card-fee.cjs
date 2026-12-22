@@ -35,6 +35,17 @@ const card=basicCard(base),json=JSON.stringify(card);
 for(const secret of ["Synthetic Name","+923001234567","x@example.com","private-file","Secret Father","private","u1",base.id])assert.ok(!json.includes(secret),"card leaks "+secret);
 assert.deepEqual([card.age,card.city,card.heightCm,card.preferredAge,card.preferredEducation,card.verified],["26","Faisalabad",160,"27–33","MS",true]);
 assert.equal(card.url,"https://anjumanearaian.org/rishta/AAF-MAT-1A2B3C4D");
+// Matrimonial 2.0 §4/§9: scoped verification wording, never a blanket "certified/verified by Anjuman".
+assert.equal(card.verification.scope,"identity_documents");
+assert.match(card.verification.en,/^Identity documents checked/);
+assert.ok(!/certified|guarantee/i.test(card.verification.en));
+assert.equal(basicCard({...base,verificationStatus:"committee_verified"}).verification.scope,"committee_review");
+assert.equal(basicCard({...base,verificationStatus:"pending"}).verification,null);
+const {concernTransitionAllowed,REFERENCE_OUTCOMES}=require("../backend/dist/lib/matrimonialSafeguards.js");
+assert.ok(concernTransitionAllowed("received","under_review"));
+assert.ok(!concernTransitionAllowed("resolved","under_review"),"closed concerns are not reopened silently");
+assert.ok(!concernTransitionAllowed("received","escalated_to_police"),"unknown states refused");
+assert.deepEqual([...REFERENCE_OUTCOMES],["verified","partially_verified","unable_to_verify","discrepancy_identified"]);
 const hidden=basicCard({...base,privacyData:{shareGroup:true,broadLocation:false,showHeight:false}});
 assert.deepEqual([hidden.city,hidden.heightCm,hidden.preferredAge,hidden.preferredEducation],[undefined,undefined,undefined,undefined],"privacy choices respected");
 for(const change of [{privacyData:{shareGroup:false}},{status:"pending"},{showOnPortal:false},{isActive:false},{verificationStatus:"unverified"},{candidateConsent:false},{age:"17"},{relationToCandidate:"Father"}])
@@ -43,4 +54,4 @@ for(const leak of ["MBA call 0300-1234567","MS (0300 1234567)","BS, +92 300 1234
   assert.equal(basicCard({...base,education:leak,profession:leak}).education,undefined,"contact details never reach the public card: "+leak);
 assert.equal(basicCard({...base,education:"MBA (Finance) 2019"}).education,"MBA (Finance) 2019","ordinary text with a year is kept");
 assert.equal(basicCard({...base,profession:"<script>alert(1)</script>"}).profession,undefined,"markup is dropped");
-console.log("PASS affidavit text, compulsory fee gate and basic card privacy (",29,"checks )");
+console.log("PASS affidavit text, compulsory fee gate, scoped verification wording, concern and reference rules, basic card privacy");

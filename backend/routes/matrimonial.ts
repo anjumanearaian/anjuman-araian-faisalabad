@@ -9,6 +9,7 @@ import {readMatrimonialRates} from "../lib/matrimonialFeePolicy";
 import {advanceFeeBlocksReview,mandatoryFeeOutstanding,MANDATORY_FEE_MESSAGE} from "../lib/advanceFeeControl";
 import {AFFIDAVIT_VERSION,AFFIDAVIT_RELATIONS} from "../lib/matrimonialAffidavit";
 import {basicCard,publicCardUrl,publicShareAllowed} from "../lib/matrimonialCard";
+import {VISIBILITY_ACTIONS,CONCERN_CATEGORIES,CONCERN_STATES,REFERENCE_OUTCOMES,concernTransitionAllowed} from "../lib/matrimonialSafeguards";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
 import {buildOfficePacketRows} from "../lib/officePacketRows";
@@ -884,6 +885,86 @@ router.get("/:id/office/:doc",requireMatrimonialAdmin,async(req,res,next)=>{
 // Shown publicly ONLY when the adult candidate is approved, verified, consented and has allowed
 // WhatsApp/group sharing. Never includes name, phone, address, CNIC, photo or exact family details.
 const SHAREABLE_SQL=`SELECT * FROM "Matrimonial" WHERE "isActive"=true AND "status"='approved' AND "showOnPortal"=true AND "candidateConsent"=true ORDER BY "updatedAt" DESC LIMIT 2000`;
+// AEA-MAT-04 / Matrimonial 2.0 §23. The candidate can pause or withdraw their own profile at any time.
+// Not conditional on payment. Hides it from matching and sharing at once and locks released photo/contact.
+router.post("/mine/:id/visibility",requireMember,candidateAccount,async(req,res,next)=>{
+  try{
+    const user=(req as any).user,id=String(req.params.id);
+    const input=z.object({action:z.enum(VISIBILITY_ACTIONS),reason:z.string().trim().max(300).optional()}).strict().safeParse(req.body);
+    if(!input.success)return void res.status(400).json({error:"Choose pause or withdraw."});
+    await prisma.$transaction(async (tx:Prisma.TransactionClient)=>{
+      const [p]=await tx.$queryRaw<any[]>`SELECT id,"authUserId","privacyData" FROM "Matrimonial" WHERE id=${id} FOR UPDATE`;
+      if(!p||p.authUserId!==user.id)throw Object.assign(new Error("Candidate profile not found for this account."),{status:404});
+      const privacy={...jsonValue(p.privacyData),...(input.data.action==="withdraw"?{shareGroup:false,shareInstitution:false,consentWithdrawnAt:new Date().toISOString()}:{pausedAt:new Date().toISOString()})};
+      await tx.$executeRaw`UPDATE "Matrimonial" SET "showOnPortal"=false,"privacyData"=${JSON.stringify(privacy)}::jsonb,"updatedAt"=now() WHERE id=${id}`;
+      if(input.data.action==="withdraw")await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "photoAccessStatus"='locked',"contactAccessStatus"='locked',"updatedAt"=now() WHERE ("requesterProfileId"=${id} OR "targetProfileId"=${id}) AND status<>'closed'`;
+      await audit(req,input.data.action==="withdraw"?"candidate_consent_withdrawn_v1":"candidate_profile_paused_v1",id,null,{reason:input.data.reason||null,paymentChecked:false},tx);
+    });
+    res.json({saved:true,showOnPortal:false,message:input.data.action==="withdraw"?"Consent withdrawn. Your profile is hidden and shared photo/contact access is locked. Contact the office to reactivate.":"Profile paused. It is hidden from matching and sharing. Contact the office to show it again."});
+  }catch(e:any){if(e?.status===404)return void res.status(404).json({error:e.message});next(e);}
+});
+// AEA-MAT-04 / Matrimonial 2.0 §5, §22. Report a concern (harassment, impersonation, fake profile, misuse...).
+// Stored in the append-only audit log; the office email contains no personal details (§19 no sensitive previews).
+router.post("/concerns",requireMember,candidateAccount,async(req,res,next)=>{
+  try{
+    const user=(req as any).user;
+    const input=z.object({category:z.enum(CONCERN_CATEGORIES),aboutProfileCode:z.string().trim().toUpperCase().regex(/^AAF-MAT-[0-9A-F]{8}$/).optional(),details:z.string().trim().min(20).max(2000)}).strict().safeParse(req.body);
+    if(!input.success)return void res.status(400).json({error:"Choose a category and describe the concern (at least 20 characters)."});
+    const ref="AAF-CON-"+randomUUID().replace(/-/g,"").slice(0,8).toUpperCase();
+    await audit(req,"safeguarding_concern_v1",null,null,{ref,state:"received",reporter:user.id,category:input.data.category,aboutProfileCode:input.data.aboutProfileCode||null,details:input.data.details});
+    if(MASTER_EMAIL)await sendEmail(MASTER_EMAIL,"New matrimonial concern "+ref,emailFrame("Matrimonial safeguarding","<p>A new concern was submitted. Sign in to the admin panel to review it.</p>")).catch(()=>null);
+    res.status(201).json({ref,message:"Your concern has been recorded confidentially. Reference "+ref+"."});
+  }catch(e){next(e);}
+});
+router.get("/concerns",requireMatrimonialAdmin,async(req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{
+    const rows=await prisma.$queryRaw<any[]>`SELECT id,action,details,"actorRole","createdAt" FROM "MatrimonialAuditLog" WHERE action IN ('safeguarding_concern_v1','safeguarding_concern_status_v1') ORDER BY "createdAt" ASC LIMIT 5000`;
+    const cases=new Map<string,any>();
+    for(const r of rows){const d=jsonValue(r.details);if(!d.ref)continue;
+      if(r.action==="safeguarding_concern_v1")cases.set(d.ref,{ref:d.ref,category:d.category,aboutProfileCode:d.aboutProfileCode,details:d.details,state:"received",createdAt:r.createdAt,history:[]});
+      else{const c=cases.get(d.ref);if(c){c.state=d.state;c.history.push({state:d.state,note:d.note,role:r.actorRole,at:r.createdAt});}}}
+    await audit(req,"safeguarding_concerns_viewed",null,null,{count:cases.size});
+    res.json({concerns:[...cases.values()].reverse()});
+  }catch(e){next(e);}
+});
+router.patch("/concerns/:ref",requireMatrimonialAdmin,async(req,res,next)=>{
+  try{
+    const ref=String(req.params.ref).toUpperCase();
+    const input=z.object({state:z.enum(CONCERN_STATES),note:z.string().trim().min(5).max(1000)}).strict().safeParse(req.body);
+    if(!/^AAF-CON-[0-9A-F]{8}$/.test(ref)||!input.success)return void res.status(400).json({error:"Choose a status and record a note."});
+    await prisma.$transaction(async (tx:Prisma.TransactionClient)=>{
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(7261,1405)`;
+      const rows=await tx.$queryRaw<any[]>`SELECT action,details FROM "MatrimonialAuditLog" WHERE action IN ('safeguarding_concern_v1','safeguarding_concern_status_v1') AND details->>'ref'=${ref} ORDER BY "createdAt" ASC`;
+      if(!rows.length)throw Object.assign(new Error("Concern not found."),{status:404});
+      const previous=jsonValue(rows.at(-1).details).state||"received";
+      if(!concernTransitionAllowed(previous,input.data.state))throw caseConflict("This status change is not allowed. A closed concern needs a new report or appeal.");
+      await audit(req,"safeguarding_concern_status_v1",null,null,{ref,state:input.data.state,note:input.data.note},tx);
+    });
+    res.json({saved:true});
+  }catch(e:any){if(e?.status===404)return void res.status(404).json({error:e.message});if(e?.status===409)return void res.status(409).json({error:e.message});next(e);}
+});
+// AEA-MAT-04 / Matrimonial 2.0 §11. Staff record an evidence-based outcome per reference, after confirming
+// the candidate's consent to contact references. History is kept; candidates cannot overwrite it.
+router.post("/:id/references/:index/check",requireMatrimonialAdmin,async(req,res,next)=>{
+  try{
+    const id=String(req.params.id),index=Number(req.params.index);
+    const input=z.object({outcome:z.enum(REFERENCE_OUTCOMES),note:z.string().trim().min(5).max(1000),consentConfirmed:z.literal(true),expectedUpdatedAt:z.string()}).strict().safeParse(req.body);
+    if(!Number.isInteger(index)||index<0||index>7||!input.success)return void res.status(400).json({error:"Choose an outcome, record a note and confirm the candidate consented to reference contact."});
+    const user=(req as any).user;
+    await prisma.$transaction(async (tx:Prisma.TransactionClient)=>{
+      const [p]=await tx.$queryRaw<any[]>`SELECT id,"profileData","updatedAt" FROM "Matrimonial" WHERE id=${id} FOR UPDATE`;
+      if(!p||!sameCandidateRevision(input.data.expectedUpdatedAt,p.updatedAt))throw caseConflict("Reload the current case before recording a reference check.");
+      const data=jsonValue(p.profileData),refs=Array.isArray(data.references)?[...data.references]:[];
+      if(!refs[index])throw caseConflict("Reference not found.");
+      const at=new Date().toISOString(),entry={outcome:input.data.outcome,note:input.data.note,by:user.id,role:user.role,at};
+      refs[index]={...refs[index],verificationStatus:input.data.outcome,verifiedAt:at,verifiedBy:user.id,verificationNote:input.data.note,verificationHistory:[...(Array.isArray(refs[index].verificationHistory)?refs[index].verificationHistory:[]),entry]};
+      await tx.$executeRaw`UPDATE "Matrimonial" SET "profileData"=${JSON.stringify({...data,references:refs})}::jsonb,"updatedAt"=now() WHERE id=${id}`;
+      await audit(req,"reference_check_recorded_v1",id,null,{index,outcome:input.data.outcome,consentConfirmed:true},tx);
+    });
+    res.json({saved:true});
+  }catch(e:any){if(e?.status===409)return void res.status(409).json({error:e.message});next(e);}
+});
 router.get("/card/:code",async(req,res,next)=>{
   res.set("Cache-Control","no-store");res.set("X-Robots-Tag","noindex");
   try{
