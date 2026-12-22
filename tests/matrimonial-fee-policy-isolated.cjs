@@ -16,7 +16,7 @@ const alternate={id:"fixture-alternate",name:"Synthetic alternate",role:"super_a
 async function run(){
  const [identity]=await db.$queryRaw`SELECT current_database() AS name`;
  assert.equal(identity.name,"matrimonial_fee_fixture");
- assert.deepEqual(await readMatrimonialRates(db),{version:"baseline-v1",member:5000,nonMember:15000,mandatoryAdvance:false,advanceStage:"office_processing",freeUntil:null,freeNow:false});
+ assert.deepEqual(await readMatrimonialRates(db),{version:"baseline-v1",member:5000,nonMember:15000,mandatoryAdvance:false,advanceStage:"office_processing",freeUntil:null,freeScope:"all",freeNow:false});
  assert.equal((await feePolicyState(db)).available,false);
  // Same relevant audit schema as the existing append-only migration; no real records.
  await db.$executeRaw`CREATE TABLE "MatrimonialAuditLog" (id text PRIMARY KEY DEFAULT gen_random_uuid()::text, action text NOT NULL, "actorId" text, "actorName" text, "actorRole" text, details jsonb, "createdAt" timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP)`;
