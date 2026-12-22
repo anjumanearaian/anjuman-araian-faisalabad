@@ -549,12 +549,22 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const id = String(req.params.id);
     if ((await archiveState(id))?.isArchived) return void res.status(409).json({ error: "Archived members are locked. Super Admin must restore the record before changing status." });
     const { status, adminNote, rejectionReason } = req.body;
+    const statusReason = String(req.body.statusReason || "").trim().slice(0, 500);
     const validStatuses = ["pending", "approved", "expired", "rejected", "inactive", "suspended", "deceased"];
     if (!validStatuses.includes(status)) return void res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
 
-    const current = await prisma.member.findUnique({ where: { id }, select: { id: true, memberNo: true, fullName: true, email: true, membershipType: true, paymentStatus: true, status: true, approvedAt: true } });
+    const current = await prisma.member.findUnique({ where: { id }, select: { id: true, memberNo: true, fullName: true, email: true, membershipType: true, paymentStatus: true, membershipBasis: true, status: true, approvedAt: true } });
     if (!current) return void res.status(404).json({ error: "Member not found" });
-    if (status === "approved" && !["received", "verified", "recorded"].includes(String(current.paymentStatus || ""))) return void res.status(400).json({ error: "Verify or record the membership fee before approving this member." });
+    // An already approved member needs no second decision, so no payment check and no new receipt or email.
+    if (status === "approved" && current.status === "approved") return void res.json(current);
+    // GOV-14/AEA-068: the reviewed historical basis is the membership authority, so restoring it is a Super Admin
+    // decision with a written reason and never a payment. An expired membership still needs its own renewal.
+    const historicalRestore = status === "approved" && current.membershipBasis === "historical" && current.status !== "expired";
+    if (historicalRestore) {
+      if ((req as any).user?.role !== "super_admin") return void res.status(403).json({ error: "Only a Super Admin can restore a historical membership.", code: "OUT_OF_SCOPE" });
+      if (statusReason.length < 10) return void res.status(400).json({ error: "Write a reason of at least 10 characters for restoring this historical membership.", code: "STATUS_REASON_REQUIRED" });
+    }
+    if (status === "approved" && !historicalRestore && !["received", "verified", "recorded"].includes(String(current.paymentStatus || ""))) return void res.status(400).json({ error: "Verify or record the membership fee before approving this member." });
 
     const settings = status === "approved" ? await prisma.siteSettings.findUnique({ where: { id: "settings" } }) : null;
     const tiers = ((settings?.membershipTiers as any[])?.length ? settings?.membershipTiers as any[] : defaultTiers);
@@ -563,8 +573,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const amount = parseAmount(tier?.fee || "0");
     const isRenewal = status === "approved" && current.status === "expired";
     const historicalPayment = current.paymentStatus === "recorded";
-    if(status==="approved"&&current.status==="approved")return void res.json(current);
-    if(status==="approved"&&!historicalPayment&&!isOverseasCategory(current.membershipType)){
+    if(status==="approved"&&!historicalPayment&&!historicalRestore&&!isOverseasCategory(current.membershipType)){
       const review=await membershipFeeReview(prisma,id,current.membershipType);
       if(!review.exactFull)return void res.status(409).json({error:"A matching posted receipt for this category's configured fee is required. Review Fee & category; installments require separate reconciliation."});
     }
@@ -576,7 +585,12 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     const who = await adminActor(req);
     const result = await prisma.$transaction(async (tx) => {
       let postedReceipt:any=null;
-      if(status==="approved"&&!historicalPayment&&!isOverseasCategory(current.membershipType)){
+      if(historicalRestore){
+        const [locked]=await tx.$queryRaw<Array<{status:string;membershipBasis:string;isArchived:boolean}>>`SELECT status,"membershipBasis","isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
+        if(!locked||locked.isArchived||locked.status!==current.status||locked.membershipBasis!=="historical")
+          throw Object.assign(new Error("Membership changed. Refresh before approval."),{status:409});
+      }
+      if(status==="approved"&&!historicalPayment&&!historicalRestore&&!isOverseasCategory(current.membershipType)){
         const [locked]=await tx.$queryRaw<Array<{status:string;paymentStatus:string;membershipType:string;isArchived:boolean}>>`SELECT status,"paymentStatus","membershipType","isArchived" FROM "Member" WHERE id=${id} FOR UPDATE`;
         if(!locked||locked.isArchived||locked.status!==current.status||locked.paymentStatus!==current.paymentStatus||locked.membershipType!==current.membershipType)
           throw Object.assign(new Error("Membership changed. Refresh before approval."),{status:409});
@@ -586,18 +600,18 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
         if(!postedReceipt||postedReceipt.status!=="posted"||postedReceipt.memberId!==id)throw Object.assign(new Error("Receipt changed. Refresh before approval."),{status:409});
       }
       const member = await tx.member.update({
-        where: { id }, data: { status, adminNote, rejectionReason, approvedAt: status === "approved" ? new Date() : null },
+        where: { id }, data: { status, adminNote, rejectionReason, approvedAt: current.membershipBasis === "historical" && !isRenewal ? (current.approvedAt || (status === "approved" ? new Date() : null)) : status === "approved" ? new Date() : null },
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, membershipType: true, paymentStatus: true, createdAt: true, approvedAt: true }
       });
       let receipt: any = null;
-      if (status === "approved" && !historicalPayment && !postedReceipt) {
+      if (status === "approved" && !historicalRestore && !historicalPayment && !postedReceipt) {
         receipt = await tx.revenueRecord.upsert({
           where: { reference },
           update: { customerName: current.fullName, itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), receiptNo },
           create: { customerName: current.fullName, itemType: "membership", itemName: tier?.name || "Membership", amount, paymentFrequency: frequency(tier?.fee || ""), reference, receiptNo },
         });
       }
-      await appendMemberAudit(id, "status_" + status, who, status === "approved" && historicalPayment ? "Existing member approved on recorded historical membership payment; no new revenue or receipt." : undefined, tx);
+      await appendMemberAudit(id, "status_" + status, who, historicalRestore ? statusReason : status === "approved" && historicalPayment ? "Existing member approved on recorded historical membership payment; no new revenue or receipt." : undefined, tx);
       return { member, receipt, postedReceipt };
     },{isolationLevel:"Serializable"});
 
@@ -642,7 +656,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           result.member.email,
           status === "approved" ? (isRenewal ? "Your membership has been renewed" : "Your membership is approved") : "Membership application update",
           emailFrame(status === "approved" ? (isRenewal ? "Membership renewed" : "Membership approved") : "Application update", status === "approved"
-            ? historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${result.postedReceipt?.receiptNo||receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>${approvalAttachments.length ? "Your approved membership form and official receipt are attached to this email." : "Request the current official membership form and receipt from the administration."}</p>`
+            ? historicalRestore ? `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership is active again.</p><p>Member No: <strong>${result.member.memberNo}</strong></p>` : historicalPayment ? `<p>Your membership is approved. Historical payment recorded; no new payment or receipt was issued.</p>` : `<p>Dear ${result.member.fullName},</p><p>Your Anjuman-e-Araian Faisalabad membership has been ${isRenewal ? "renewed and reactivated" : "approved"}.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Receipt No: <strong>${result.postedReceipt?.receiptNo||receiptNo}</strong><br>Recorded Fee: <strong>${tier?.fee || amount}</strong>${["ordinary","annual","overseas"].includes(String(result.member.membershipType || "").toLowerCase()) && result.member.approvedAt ? `<br>Annual membership valid until: <strong>${new Date(new Date(result.member.approvedAt).setFullYear(new Date(result.member.approvedAt).getFullYear() + 1)).toLocaleDateString("en-GB")}</strong>` : ""}</p><p>${approvalAttachments.length ? "Your approved membership form and official receipt are attached to this email." : "Request the current official membership form and receipt from the administration."}</p>`
             : `<p>Dear ${result.member.fullName},</p><p>Your membership/application status is now <strong>${status}</strong>. ${rejectionReason || "Please contact the office for details."}</p>`),
           approvalAttachments,
         );
@@ -650,7 +664,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           await sendEmail(
             MASTER_EMAIL,
             `Membership approved · ${result.member.memberNo} · ${result.member.fullName}`,
-            emailFrame("Membership approval recorded", `<p><strong>${result.member.fullName}</strong> has been approved.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Payment status: <strong>${result.member.paymentStatus}</strong><br>Approval date: <strong>${new Date(result.member.approvedAt || new Date()).toLocaleString("en-GB")}</strong></p><p>${historicalPayment ? "The approved form is attached. No new payment receipt was issued." : "The approved form and receipt are attached for the official record."}</p>`),
+            emailFrame("Membership approval recorded", `<p><strong>${result.member.fullName}</strong> has been approved.</p><p>Member No: <strong>${result.member.memberNo}</strong><br>Payment status: <strong>${result.member.paymentStatus}</strong><br>Approval date: <strong>${new Date(result.member.approvedAt || new Date()).toLocaleString("en-GB")}</strong></p><p>${historicalPayment || historicalRestore ? "The approved form is attached. No new payment receipt was issued." : "The approved form and receipt are attached for the official record."}</p>`),
             approvalAttachments,
           );
         }
@@ -1289,7 +1303,7 @@ router.get("/historical/candidates", requireSuperAdmin, async (_req, res) => {
   res.set("Cache-Control", "private, no-store");
   try {
     if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
-    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`SELECT m.id, m."memberNo", m."fullName", m."fatherName", m.status, m."paymentStatus", m."membershipType",
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`SELECT m.id, m."memberNo", m."fullName", m."fatherName", m.status, m."membershipType",
         (m."memberNo" ~ '^(AAF|ARA-IMP-)') AS imported,
         EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=m.id AND (p.status IN ('pending','approved') OR p."financeTransactionId" IS NOT NULL)) AS "onlinePayment"
       FROM "Member" m

@@ -25,6 +25,7 @@ import { apiClient } from "../lib/apiClient";
 import { canonicalMembershipType } from "../lib/membershipCategory";
 import { excerptFromHtml } from "../lib/contentSeo";
 import { MessageThread } from "../components/admin/MessageThread";
+import { whatsappLinkFor } from "../lib/whatsapp";
 import { ExecutiveFeeSetting } from "../components/admin/ExecutiveFeeSetting";
 
 const GREEN = "#1a4d2e";
@@ -1578,10 +1579,10 @@ return (
               ]} />
 
               {/* WhatsApp quick-action */}
-              {(viewingMember.whatsapp || viewingMember.phone) && (
+              {whatsappLinkFor(viewingMember.whatsapp || viewingMember.phone) && (
                 <div style={{ marginBottom: 24 }}>
                   <a
-                    href={`https://wa.me/${(viewingMember.whatsapp || viewingMember.phone).replace(/\D/g, "")}`}
+                    href={whatsappLinkFor(viewingMember.whatsapp || viewingMember.phone)!}
                     target="_blank" rel="noreferrer"
                     style={{ display: "inline-flex", alignItems: "center", gap: 8, backgroundColor: "#25D366", color: "white", padding: "9px 18px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none" }}
                   >
@@ -1890,10 +1891,10 @@ return (
               ]} />
 
               {/* WhatsApp direct-action */}
-              {viewingMatrimonial.contact && (
+              {whatsappLinkFor(viewingMatrimonial.contact) && (
                 <div style={{ marginBottom: 24 }}>
                   <a
-                    href={`https://wa.me/${viewingMatrimonial.contact.replace(/\D/g, "")}`}
+                    href={whatsappLinkFor(viewingMatrimonial.contact)!}
                     target="_blank" rel="noreferrer"
                     style={{ display: "inline-flex", alignItems: "center", gap: 8, backgroundColor: "#25D366", color: "white", padding: "9px 18px", borderRadius: 8, fontSize: 13, fontWeight: 700, textDecoration: "none" }}
                   >

@@ -117,9 +117,9 @@ export async function createAdminMember(data: Partial<Member> & Record<string, u
   return normalizeMemberDisplay(member);
 }
 
-export async function updateMemberStatus(id: string, status: MemberStatus, rejectionReason?: string, adminNote?: string) {
+export async function updateMemberStatus(id: string, status: MemberStatus, rejectionReason?: string, adminNote?: string, statusReason?: string) {
   try {
-    const member = await apiClient<any>(`/members/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, rejectionReason, adminNote }) });
+    const member = await apiClient<any>(`/members/${id}/status`, { method: "PATCH", body: JSON.stringify({ status, rejectionReason, adminNote, statusReason }) });
     return member && typeof member === "object" ? normalizeMemberDisplay(member) : member;
   } catch (error: any) {
     showActionError(error, status === "approved" ? "Member approval failed." : "Member status update failed.");
@@ -241,7 +241,7 @@ export async function reviewHistoricalMembership(id: string, decision: "approve"
   return apiClient<{ reviewState: string; status: string; membershipBasis: string; changed?: boolean }>(`/members/${id}/historical-review`, { method: "POST", body: JSON.stringify(clean) });
 }
 
-export interface HistoricalCandidate { id: string; memberNo: string; fullName: string; fatherName: string; status: string; paymentStatus: string; membershipType: string; imported: boolean; onlinePayment: boolean; }
+export interface HistoricalCandidate { id: string; memberNo: string; fullName: string; fatherName: string; status: string; membershipType: string; imported: boolean; onlinePayment: boolean; }
 export async function fetchHistoricalCandidates() {
   return apiClient<{ rows: HistoricalCandidate[] }>("/members/historical/candidates", { cache: "no-store" });
 }

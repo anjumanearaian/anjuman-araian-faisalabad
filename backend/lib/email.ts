@@ -46,6 +46,8 @@ export async function sendEmail(
   attachments: EmailAttachment[] = [],
   text?: string,
 ) {
+  // GOV-09: name@anjuman.local is an office filler for "no email"; never hand it to the mail server.
+  if (/\.local$/i.test(to.trim())) return { sent: false, reason: "No real email address is saved for this recipient" };
   const mailer = transporter();
 
   if (!mailer) {

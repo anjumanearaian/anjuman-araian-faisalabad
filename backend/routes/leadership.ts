@@ -39,7 +39,8 @@ async function normalizeLinkedProfile(data: any) {
     error.statusCode = 404;
     throw error;
   }
-  if (member.status !== "approved") {
+  const [archive] = await prisma.$queryRaw<Array<{ isArchived: boolean }>>`SELECT "isArchived" FROM "Member" WHERE id = ${member.id}`;
+  if (member.status !== "approved" || archive?.isArchived) {
     const error: any = new Error("Only approved members can be assigned to the Executive Committee or other leadership roles");
     error.statusCode = 409;
     throw error;
@@ -60,14 +61,9 @@ function publicProfile(item: any) {
   return { ...profile, name: linked.fullName || profile.name, city: linked.city || profile.city, image: linked.photoUrl || profile.image };
 }
 
+// GOV-01/05: public reads never write. An empty table returns an empty list; the office adds content in Admin.
 router.get("/profiles", async (_req, res, next) => {
   try {
-    if (await prisma.leadershipProfile.count() === 0) {
-      await prisma.leadershipProfile.createMany({ data: [
-        { name: "Dr Ahsan-ul-Haq", role: "President", city: "Faisalabad", tier: 0, category: "cabinet", image: "/images/president.jpg" },
-        { name: "Dr Mian Saqib Rahman", role: "General Secretary", city: "Faisalabad", tier: 1, category: "cabinet" },
-      ] });
-    }
     const rows = await prisma.leadershipProfile.findMany({ include: { member: { select: { id: true, fullName: true, city: true, photoUrl: true, status: true } } }, orderBy: [{ category: "asc" }, { tier: "asc" }, { name: "asc" }] });
     res.json(rows.map(publicProfile));
   } catch (error) { next(error); }
@@ -116,10 +112,6 @@ router.delete("/profiles/:id", requireAdmin, async (req: Request, res: Response,
 
 router.get("/messages", async (_req, res, next) => {
   try {
-    await Promise.all([
-      prisma.leadershipMessage.upsert({ where: { type: "president" }, update: {}, create: { type: "president", name: "Dr Ahsan-ul-Haq", body: "It is a privilege to serve the Araian community of Faisalabad. Our priorities are unity, welfare, education and transparent community service.", photo: "/images/president.jpg", attributes: "[]" } }),
-      prisma.leadershipMessage.upsert({ where: { type: "secretary" }, update: {}, create: { type: "secretary", name: "Dr Mian Saqib Rahman", body: "We welcome members to participate in the Anjuman's welfare, educational and community programmes.", attributes: "[]" } }),
-    ]);
     res.json((await prisma.leadershipMessage.findMany({ orderBy: { type: "asc" } })).map(parseMessage));
   } catch (error) { next(error); }
 });
