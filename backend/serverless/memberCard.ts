@@ -43,7 +43,7 @@ export async function findPublicCard(code:string){
   if(!m||!cardAllowed(m))return null;
   // GOV-03/14: posts come only from the member's active assignments, ordered by the Role Master
   // (lowest displayOrder first), then by assignment rank. Duplicate titles are shown once.
-  const assignments:Array<{role:string;rank:number}>=m.organizationAssignments as any;
+  const assignments:Array<{role:string;rank:number}>=((m as any).organizationAssignments||[]);
   const roleNames=[...new Set(assignments.map(a=>a.role))];
   const master=roleNames.length?await prisma.governanceRoleMaster.findMany({where:{designation:{in:roleNames},isActive:true},select:{designation:true,displayOrder:true}}):[];
   const order=new Map<string,number>((master as Array<{designation:string;displayOrder:number}>).map(r=>[r.designation,r.displayOrder]));

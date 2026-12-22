@@ -68,7 +68,8 @@ function membershipTypeLabel(value?: string | null) {
   // GOV-03/14: one label source; legacy spellings ("Ordinary Member", "Patron") are normalised.
   if (!value) return "Not specified";
   const code = canonicalMembershipType(value);
-  return code ? membershipLabel(code) : (MEMBERSHIP_LABELS[String(value).trim().toLowerCase()] || String(value));
+  // Official form wording ("Lifetime Membership" / "Annual Membership") is kept; only the lookup is normalised.
+  return code ? (MEMBERSHIP_LABELS[code] || membershipLabel(code)) : (MEMBERSHIP_LABELS[String(value).trim().toLowerCase()] || String(value));
 }
 
 function annualExpiryDate(member: Member) {
