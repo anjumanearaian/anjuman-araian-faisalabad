@@ -1,0 +1,28 @@
+/* Homepage membership invitation. Every rule is scoped to .home-join so no other section changes. */
+.home-join{background:#123d27;color:#fff;font-family:"Alegreya Sans","Lato",sans-serif;font-size:18px;line-height:1.5;overflow:hidden}
+.home-join__curve{display:block;width:100%;height:74px;margin-bottom:-2px;background:linear-gradient(#fff 70%,#123d27 70%)}
+.home-join__grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:center;padding:40px 0 84px}
+.home-join h2,.home-join__fee strong,.home-join__card-top span,.home-join__card-body strong{font-family:"Alegreya","Playfair Display",Georgia,serif;font-weight:800}
+.home-join h2{margin:0;color:#fff;font-size:52px;line-height:1.05;text-wrap:balance}
+.home-join__fees{display:flex;flex-wrap:wrap;gap:14px;margin-top:28px}
+.home-join__fee{flex:1 1 200px;box-sizing:border-box;margin:0;padding:18px 22px;border:2px solid #55806a;border-radius:16px;line-height:1.25}
+.home-join__fee--gold{border-color:#d6ae57}
+.home-join__fee strong{display:block;font-size:38px;line-height:1.25}
+.home-join__fee--gold strong{color:#f0d391}
+.home-join__button{display:inline-block;margin-top:26px;padding:15px 32px;border-radius:999px;background:#d6ae57;color:#17261c;font-size:20px;font-weight:800;text-decoration:none}
+.home-join__button:hover{background:#e4c57e}
+.home-join__button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.home-join__card{width:100%;max-width:470px;margin:0 auto;overflow:hidden;border-radius:20px;background:#fff;color:#17261c;transform:rotate(-3deg)}
+.home-join__card-top{display:flex;align-items:center;gap:12px;padding:14px 22px;background:#e9c46f}
+.home-join__card-top img{width:56px;height:56px;flex:0 0 56px}
+.home-join__card-top span{font-size:23px;line-height:1.1}
+.home-join__card-body{display:flex;align-items:center;gap:20px;padding:26px 22px}
+.home-join__card-body p{margin:0;line-height:1.35}
+.home-join__card-body strong{display:block;font-size:29px}
+.home-join__card-body small{display:block;font-size:inherit;color:#4c5f52}
+.home-join__photo{display:grid;place-items:center;flex:0 0 104px;height:124px;border-radius:10px;background:#dfeae2;color:#1a4d2e;font-size:16px}
+@media(max-width:820px){
+  .home-join__grid{grid-template-columns:minmax(0,1fr);gap:40px;padding:32px 0 64px}
+  .home-join h2{font-size:36px}
+  .home-join__card{max-width:min(470px,96%)}
+}
