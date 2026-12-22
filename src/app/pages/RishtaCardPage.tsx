@@ -13,7 +13,8 @@ export function RishtaCardPage() {
   const [lang, setLang] = useState<"ur" | "en">("ur");
   useEffect(() => {
     let live = true;
-    fetch("/api/matrimonial/card/" + encodeURIComponent(code), { cache: "no-store", credentials: "omit" })
+    // Nested API paths are served through the site's /api/__proxy__ convention on Vercel.
+    fetch("/api/__proxy__matrimonial__card__" + encodeURIComponent(code), { cache: "no-store", credentials: "omit" })
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(j => { if (live) { setCard(j.card); setState("ok"); } })
       .catch(() => live && setState("missing"));
