@@ -133,6 +133,10 @@ export async function updateOrganizationAssignment(id: string, data: Partial<Org
 }
 
 export const archiveOrganizationAssignment = (id: string) => apiClient(`/governance/assignments/${id}`, { method: "DELETE" });
+export const restoreOrganizationAssignment = (id: string) => apiClient(`/governance/assignments/${id}/restore`, { method: "POST", body: "{}" });
+export const restoreOrganizationUnit = (id: string) => apiClient(`/governance/units/${id}/restore`, { method: "POST", body: "{}" });
+export interface GovernanceAuditEntry { id: string; module: string; recordId: string | null; action: string; actorName: string | null; actorRole: string | null; overrideReason: string | null; beforeData: any; afterData: any; createdAt: string }
+export const fetchGovernanceAudit = (limit = 300) => apiClient<GovernanceAuditEntry[]>(`/governance/audit?limit=${limit}`);
 
 export const fetchGovernanceMeetings = () => apiClient<GovernanceMeeting[]>("/governance/meetings");
 export const createGovernanceMeeting = (data: Partial<GovernanceMeeting>) => apiClient<GovernanceMeeting>("/governance/meetings", { method: "POST", body: JSON.stringify(data) });
