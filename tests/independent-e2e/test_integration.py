@@ -438,6 +438,12 @@ def test_new_message_is_saved_and_office_is_emailed(api):
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
 
+def picture():
+    # A real 40x40 PNG: the browser decodes and resizes photos before upload, so a stub is not enough.
+    import struct,zlib
+    chunk=lambda t,d:struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d))
+    return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",40,40,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+b"\xb4"*120)*40))+chunk(b"IEND",b"")
+
 def candidate_session(api,email):
     response_ok(request(api,"POST","/api/auth/email/request-otp",data={"email":email}))
     otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
@@ -472,7 +478,7 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api):
         step(5)
         for k in ("photoUrl","cnicFrontUrl","cnicBackUrl"):
             with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
-                field(k).locator("input[type=file]").set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":PNG})
+                field(k).locator("input[type=file]").set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":picture()})
             assert up.value.status in (200,201)
         for i in range(2):
             boxes=field("references").locator("fieldset").nth(i).locator("input")
