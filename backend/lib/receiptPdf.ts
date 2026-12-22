@@ -1,3 +1,4 @@
+import { wrapPdfText } from "./pdfText";
 type ReceiptData = {
   receiptNo: string;
   date: Date | string;
@@ -44,12 +45,18 @@ export function createReceiptPdf(data: ReceiptData): Buffer {
   commands.push(`BT /F2 18 Tf 52 720 Td (Payment Receipt) Tj ET`);
   commands.push("0.82 0.66 0.29 RG 1.5 w 52 706 m 543 706 l S");
 
+  // GOV-03/14: long values wrap inside the value column (x 205 to 532) instead of running off the page.
+  const LINE = 14;
+  const wrapped = lines.map(([label, value]) => ({ label, parts: wrapPdfText(value, 11, 532 - 205, "bold", 5) }));
+  const extra = wrapped.reduce((n, r) => n + r.parts.length - 1, 0);
+  const gap = Math.max(28, Math.min(45, Math.floor((665 - 262 - extra * LINE) / Math.max(1, lines.length - 1))));
   let y = 665;
-  for (const [label, value] of lines) {
+  for (const { label, parts } of wrapped) {
     commands.push(`0.35 0.35 0.35 rg BT /F1 10 Tf 62 ${y} Td (${esc(label)}) Tj ET`);
-    commands.push(`0.08 0.20 0.12 rg BT /F2 11 Tf 205 ${y} Td (${esc(value)}) Tj ET`);
-    commands.push(`0.90 0.91 0.90 RG 0.6 w 62 ${y - 11} m 532 ${y - 11} l S`);
-    y -= 45;
+    parts.forEach((part, i) => commands.push(`0.08 0.20 0.12 rg BT /F2 11 Tf 205 ${y - i * LINE} Td (${esc(part)}) Tj ET`));
+    const bottom = y - (parts.length - 1) * LINE;
+    commands.push(`0.90 0.91 0.90 RG 0.6 w 62 ${bottom - 11} m 532 ${bottom - 11} l S`);
+    y = bottom - gap;
   }
 
   commands.push("0.95 0.97 0.95 rg 52 165 491 74 re f");

@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync } from "node:zlib";
 import { ANJUMAN_LOGO_PNG_BASE64 } from "../assets/anjumanLogo";
+import { wrapPdfText } from "./pdfText";
 
 type FinancePdfRow = {
   serialNo: number;
@@ -151,12 +152,20 @@ export function createFinanceDocumentPdf(row: FinancePdfRow): Buffer {
     ["Recorded By", `${row.issuedByName || "Administrator"}${row.issuedByRole ? ` (${row.issuedByRole.replace(/_/g, " ")})` : ""}`],
   ];
 
+  // GOV-03/14: long values (remarks, names, references) wrap onto extra lines inside the
+  // value column (x 190 to 542) instead of being cut. Row height grows with the line count;
+  // spacing tightens only when the page would otherwise overflow.
+  const VALUE_SIZE = 10.5, LINE = 13, VALUE_WIDTH = 542 - 190;
+  const wrappedRows = rows.map(([label, value]) => ({ label, lines: wrapPdfText(value, VALUE_SIZE, VALUE_WIDTH, "bold", 8) }));
+  const extraLines = wrappedRows.reduce((n, r) => n + r.lines.length - 1, 0);
+  const rowGap = Math.max(24, Math.min(34, Math.floor((660 - 170 - extraLines * LINE) / rows.length)));
   let y = 660;
-  for (const [label, value] of rows) {
+  for (const { label, lines } of wrappedRows) {
     commands.push(textCmd("F1", 9, 53, y, label, "0.38 0.38 0.38"));
-    commands.push(textCmd("F2", 10.5, 190, y, String(value).slice(0, 78), "0.055 0.263 0.157"));
-    commands.push(`0.90 0.90 0.88 RG .55 w 53 ${y - 10} m 542 ${y - 10} l S`);
-    y -= 34;
+    lines.forEach((line, i) => commands.push(textCmd("F2", VALUE_SIZE, 190, y - i * LINE, line, "0.055 0.263 0.157")));
+    const bottom = y - (lines.length - 1) * LINE;
+    commands.push(`0.90 0.90 0.88 RG .55 w 53 ${bottom - 10} m 542 ${bottom - 10} l S`);
+    y = bottom - rowGap;
   }
 
   const boxY = Math.max(98, y - 10);
