@@ -449,12 +449,13 @@ def candidate_session(api,email):
     otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
     return response_ok(request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}))["token"]
 
-def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api):
+def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
     """GOV-03/04/09: the whole form, on a phone, with PKR 0 paid today."""
     token=candidate_session(api,"synthetic-candidate@example.invalid")
     quote=response_ok(request(api,"GET","/api/matrimonial/service-quote",token))
     assert quote["isMember"] is False and quote["fee"]==quote["schedule"]["nonMember"]==15000 and quote["schedule"]["member"]==5000
-    ctx,page=new_page(browser,390)
+    # An admin session is open in the same tab, as when an officer tests the form.
+    ctx,page=new_page(browser,390,tokens["super_admin"],"super_admin")
     ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(token)+")")
     errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
     field=lambda k:page.locator(f"[data-field='{k}']")
