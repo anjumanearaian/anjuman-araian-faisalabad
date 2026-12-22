@@ -9,6 +9,16 @@ import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings, type Members
 
 const REFRESH_MS = 20_000;
 const CARD_MS = 5_000;
+const REQUEST_MS = 10_000;
+
+/** A request that never answers is cancelled, so it cannot stop later refreshes. */
+function withTimeout<T>(start: (signal: AbortSignal) => Promise<T>) {
+  return new Promise<T>((resolve, reject) => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => { controller.abort(); reject(new Error("Request timed out")); }, REQUEST_MS);
+    start(controller.signal).then(resolve, reject).finally(() => window.clearTimeout(timer));
+  });
+}
 
 /** Settings hold fees as text such as "Rs. 3,000 once"; the amount is shown as a live number. */
 function Fee({ tier, active, ready }: { tier: MembershipTier; active: boolean; ready: boolean }) {
@@ -74,8 +84,8 @@ export default function MembershipSection() {
       if (busy || document.hidden) return;
       busy = true;
       await Promise.all([
-        fetchHomepageStatistics().then((next) => { if (live && Number.isFinite(next?.approvedMembers)) setStats(next); }).catch(() => { /* keep the last known counts */ }),
-        fetchSiteSettings({ throwOnError: true }).then(() => { if (live) setFeesReady(true); }).catch(() => { /* keep the last known fees */ }),
+        withTimeout((signal) => fetchHomepageStatistics({ cache: "no-store", signal })).then((next) => { if (live && Number.isFinite(next?.approvedMembers)) setStats(next); }).catch(() => { /* keep the last known counts */ }),
+        withTimeout(() => fetchSiteSettings({ throwOnError: true })).then(() => { if (live) setFeesReady(true); }).catch(() => { /* keep the last known fees */ }),
       ]);
       busy = false;
     };
