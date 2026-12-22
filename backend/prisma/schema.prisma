@@ -25,10 +25,26 @@ model Message {
   status    String   @default("unread")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  replies   MessageReply[]
 
   @@index([type])
   @@index([status])
   @@index([createdAt])
+}
+
+// GOV-03/09/14: contact message conversation thread (admin replies + sender answers).
+model MessageReply {
+  id            String   @id @default(uuid())
+  messageId     String
+  message       Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  direction     String
+  body          String
+  authorAdminId String?
+  authorName    String?
+  emailSent     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([messageId, createdAt])
 }
 
 model Member {

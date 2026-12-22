@@ -24,6 +24,7 @@ import { getRevenueRecords, getProfitSharing, saveProfitSharing, RevenueRecord, 
 import { apiClient } from "../lib/apiClient";
 import { canonicalMembershipType } from "../lib/membershipCategory";
 import { excerptFromHtml } from "../lib/contentSeo";
+import { MessageThread } from "../components/admin/MessageThread";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -2213,7 +2214,7 @@ return (
 
           {viewingMessage && (
             <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.5)", zIndex: 1000, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
-              <div style={{ backgroundColor: "white", borderRadius: 12, padding: 32, width: "100%", maxWidth: 600, maxHeight: "90vh", overflowY: "auto", position: "relative", boxShadow: "0 10px 40px rgba(0,0,0,0.2)" }}>
+              <div style={{ backgroundColor: "white", borderRadius: 12, padding: 32, width: "100%", maxWidth: 720, maxHeight: "92vh", overflowY: "auto", position: "relative", boxShadow: "0 10px 40px rgba(0,0,0,0.2)" }}>
                 <button onClick={() => setViewingMessage(null)} style={{ position: "absolute", top: 24, right: 24, background: "transparent", border: "none", cursor: "pointer", color: "#666" }}><X size={20}/></button>
                 <h3 style={{ margin: "0 0 16px 0", color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22 }}>Message Details</h3>
                 
@@ -2241,7 +2242,9 @@ return (
                   {viewingMessage.message}
                 </div>
 
-                <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 32 }}>
+                <MessageThread key={viewingMessage.id} messageId={viewingMessage.id} senderName={viewingMessage.name} />
+
+                <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", marginTop: 24, flexWrap: "wrap" }}>
                   <button onClick={() => { handleDeleteMessage(viewingMessage.id); setViewingMessage(null); }} style={{ padding: "10px 20px", borderRadius: 8, border: "none", background: "#ef4444", color: "white", cursor: "pointer", fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>
                     <Trash2 size={16}/> Delete
                   </button>

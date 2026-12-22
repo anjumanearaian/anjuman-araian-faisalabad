@@ -1,6 +1,9 @@
 import express, { Request, Response } from "express";
 import prisma from "../lib/prisma";
 import { requireAdmin } from "../middleware/auth";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { sendEmail, emailFrame, MASTER_EMAIL } from "../lib/email";
 
 const router = express.Router();
 
@@ -197,6 +200,103 @@ router.post("/", async (req: Request, res: Response)=>{
 
 
 
+
+
+// ─── GOV-03/09/14: conversation thread ────────────────────────────────────────
+// The admin replies here; the reply is emailed to the sender with a signed link. Through that link the
+// sender reads the conversation and answers; the answer joins the same thread and the admin is notified.
+// The link reveals only this one conversation and never any admin email or other member data.
+const SITE = (process.env.PUBLIC_SITE_URL || "https://anjumanearaian.org").replace(/\/$/, "");
+function threadToken(id: string, email: string) {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw Object.assign(new Error("Replies are not configured."), { status: 503 });
+  return createHmac("sha256", secret).update("message-thread:" + id + ":" + email.trim().toLowerCase()).digest("base64url").slice(0, 32);
+}
+function tokenOk(id: string, email: string, token: unknown) {
+  const expected = Buffer.from(threadToken(id, email)), given = Buffer.from(String(token || ""));
+  return given.length === expected.length && timingSafeEqual(given, expected);
+}
+const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+const paragraphs = (t: string) => esc(t).split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
+type Reply = { id: string; direction: string; body: string; authorName: string | null; emailSent: boolean; createdAt: Date };
+async function repliesFor(id: string): Promise<Reply[]> {
+  return prisma.$queryRaw<Reply[]>`SELECT id, direction, body, "authorName", "emailSent", "createdAt" FROM "MessageReply" WHERE "messageId" = ${id} ORDER BY "createdAt", id`;
+}
+
+router.get("/:id/thread", requireAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const id = String(req.params.id);
+    const message = await prisma.message.findUnique({ where: { id } });
+    if (!message) return void res.sendStatus(404);
+    const [replies, earlier] = await Promise.all([
+      repliesFor(id),
+      prisma.message.findMany({ where: { email: { equals: message.email, mode: "insensitive" }, id: { not: id } }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, message: true, status: true, createdAt: true } }),
+    ]);
+    if (message.status === "unread") await prisma.message.update({ where: { id }, data: { status: "read" } }).catch(() => {});
+    res.json({ message, replies, otherMessages: earlier });
+  } catch (error) { console.error("thread", error); res.status(500).json({ error: "Could not load the conversation." }); }
+});
+
+router.post("/:id/reply", requireAdmin, async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const id = String(req.params.id);
+    const { body } = z.object({ body: z.string().trim().min(2).max(5000) }).strict().parse(req.body);
+    const message = await prisma.message.findUnique({ where: { id } });
+    if (!message) return void res.sendStatus(404);
+    const user = (req as any).user || {};
+    const admin = user.id ? await prisma.admin.findUnique({ where: { id: user.id }, select: { username: true } }).catch(() => null) : null;
+    const authorName = "Anjuman-e-Araian Faisalabad";
+    const link = SITE + "/messages/conversation/" + encodeURIComponent(id) + "?t=" + threadToken(id, message.email);
+    let sent = false;
+    try {
+      sent = Boolean((await sendEmail(message.email, "Reply from Anjuman-e-Araian Faisalabad",
+        emailFrame("Reply to your message", `<p>Dear ${esc(message.name)},</p>${paragraphs(body)}<p style="margin-top:18px"><a href="${esc(link)}" style="background:#1a4d2e;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:bold">View the conversation and reply</a></p><p style="color:#6b7280;font-size:13px">Please reply using the button above so your answer is kept with this conversation.</p><hr style="border:none;border-top:1px solid #e5e7eb"><p style="color:#6b7280;font-size:13px"><strong>Your message:</strong><br>${esc(message.message).replace(/\n/g, "<br>")}</p>`)))?.sent);
+    } catch { sent = false; }
+    const [row] = await prisma.$queryRaw<Reply[]>`INSERT INTO "MessageReply" ("messageId", direction, body, "authorAdminId", "authorName", "emailSent") VALUES (${id}, 'admin', ${body}, ${user.id || null}, ${admin?.username || authorName}, ${sent}) RETURNING id, direction, body, "authorName", "emailSent", "createdAt"`;
+    if (message.status === "unread") await prisma.message.update({ where: { id }, data: { status: "read" } });
+    res.status(201).json({ reply: row, emailSent: sent });
+  } catch (error) {
+    if (error instanceof z.ZodError) return void res.status(400).json({ error: "Write a reply (2–5000 characters)." });
+    console.error("reply", error); res.status(500).json({ error: "Could not save the reply." });
+  }
+});
+
+// Public — sender's side, through the signed link only.
+router.get("/public/conversation/:id", async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("X-Robots-Tag", "noindex, nofollow");
+  try {
+    const id = String(req.params.id);
+    const message = await prisma.message.findUnique({ where: { id }, select: { id: true, name: true, email: true, message: true, createdAt: true } });
+    if (!message || !tokenOk(id, message.email, req.query.t)) return void res.status(404).json({ error: "This conversation link is not valid." });
+    const replies = await repliesFor(id);
+    res.json({ name: message.name, message: message.message, createdAt: message.createdAt,
+      replies: replies.map((r) => ({ id: r.id, from: r.direction === "admin" ? "Anjuman-e-Araian Faisalabad" : message.name, mine: r.direction === "sender", body: r.body, createdAt: r.createdAt })) });
+  } catch (error: any) { res.status(error?.status || 500).json({ error: "Could not load the conversation." }); }
+});
+
+router.post("/public/conversation/:id", async (req: Request, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const id = String(req.params.id);
+    const { body } = z.object({ body: z.string().trim().min(2).max(3000) }).strict().parse(req.body);
+    const message = await prisma.message.findUnique({ where: { id }, select: { id: true, name: true, email: true } });
+    if (!message || !tokenOk(id, message.email, req.query.t)) return void res.status(404).json({ error: "This conversation link is not valid." });
+    // Simple flood guard: at most 10 sender answers per conversation per day.
+    const [recent] = await prisma.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "MessageReply" WHERE "messageId" = ${id} AND direction = 'sender' AND "createdAt" > now() - interval '1 day'`;
+    if ((recent?.n || 0) >= 10) return void res.status(429).json({ error: "Too many replies today. Please try again tomorrow." });
+    await prisma.$executeRaw`INSERT INTO "MessageReply" ("messageId", direction, body, "authorName") VALUES (${id}, 'sender', ${body}, ${message.name})`;
+    await prisma.message.update({ where: { id }, data: { status: "unread" } });
+    sendEmail(MASTER_EMAIL, "New reply in a message conversation · " + message.name,
+      emailFrame("New reply from " + esc(message.name), paragraphs(body) + "<p>Open Admin → Messages to continue the conversation.</p>")).catch(() => {});
+    res.status(201).json({ saved: true });
+  } catch (error) {
+    if (error instanceof z.ZodError) return void res.status(400).json({ error: "Write your reply (2–3000 characters)." });
+    res.status(500).json({ error: "Could not send your reply." });
+  }
+});
 
 // PATCH /api/messages/:id/status
 
