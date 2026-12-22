@@ -300,7 +300,7 @@ router.get("/referral-search", requireMember, async (req: Request, res: Response
     if (q.length < 2) return void res.json({ members: [] });
     const excluded = await archivedIds();
     const members = await prisma.member.findMany({
-      where: { status: "approved", ...(excluded.length ? { id: { notIn: excluded } } : {}), OR: [{ fullName: { contains: q, mode: "insensitive" } }, { memberNo: { contains: q, mode: "insensitive" } }] },
+      where: { status: "approved", ...(excluded.length ? { id: { notIn: excluded } } : {}), AND: q.split(/\s+/).filter(Boolean).slice(0, 6).map((word) => ({ OR: [{ fullName: { contains: word, mode: "insensitive" as const } }, { memberNo: { contains: word, mode: "insensitive" as const } }, { city: { contains: word, mode: "insensitive" as const } }] })) },
       take: 12, orderBy: { fullName: "asc" }, select: { id: true, memberNo: true, fullName: true, city: true },
     });
     res.json({ members });

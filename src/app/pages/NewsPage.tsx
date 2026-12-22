@@ -7,6 +7,7 @@ import { fetchAllContent, createContent, updateContent, deleteContent, NewsItem,
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { LightboxGallery } from "../components/ui/LightboxGallery";
 import { RichTextEditor } from "../components/ui/RichTextEditor";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const stripHtml = (html: string) => String(html || "")
   .replace(/<[^>]*>/g, " ")
@@ -123,7 +124,7 @@ export function NewsPage() {
     return news
       .filter((n) => filter === "All" || n.category === filter)
       .filter((n) => isAdmin ? (statusFilter === "all" || n.status === statusFilter) : n.status === "published")
-      .filter((n) => !q || `${n.title} ${stripHtml(n.body)} ${n.category}`.toLowerCase().includes(q))
+      .filter((n) => !q || smartSearchMatch([n.title, n.category, stripHtml(n.body)], q))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   }, [news, filter, statusFilter, isAdmin, searchQuery]);
 

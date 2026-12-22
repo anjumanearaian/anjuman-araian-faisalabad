@@ -15,6 +15,7 @@ import {
   MatrimonialStatus,
   updateMatrimonial,
 } from "../lib/matrimonialStore";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN="#1a4d2e", GOLD="#c8a04a";
 
@@ -39,7 +40,7 @@ export function AdminMatrimonialPage(){
 
   const load=async()=>{setLoading(true);setError("");setRequestsError("");try{const [p,r,m]=await Promise.allSettled([fetchAllMatrimonials(1,100),fetchAdminMatchRequests(),fetchMatrimonialManager()]);if(p.status==="fulfilled")setProfiles(p.value.data);else setError("Candidate registry could not be refreshed. Please retry.");if(r.status==="fulfilled")setRequests(r.value);else setRequestsError("Interest queue could not be refreshed. Use Refresh to retry; registry review is independent.");if(m.status==="fulfilled")setManager(m.value);else setManager(null);}finally{setLoading(false);}};
   useEffect(()=>{if(isAdmin&&allowed)void load();},[isAdmin,allowed]);
-  const filtered=useMemo(()=>{const q=search.trim().toLowerCase();return profiles.filter(p=>(status==="all"||p.status===status)&&(!q||`${p.profileCode||""} ${p.name||""} ${p.city} ${p.country||""} ${p.education} ${p.profession} ${p.contact||""}`.toLowerCase().includes(q)));},[profiles,search,status]);
+  const filtered=useMemo(()=>{const q=search.trim().toLowerCase();return profiles.filter(p=>(status==="all"||p.status===status)&&(!q||smartSearchMatch([p.profileCode,p.name,p.city,p.country,p.education,p.profession,p.contact],q)));},[profiles,search,status]);
   if(!isAdmin)return <Navigate to="/admin" replace/>;
   if(!allowed)return <Navigate to="/admin" replace/>;
 

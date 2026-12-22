@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from "react";
 import { Link } from "react-router";
 import { Search, Heart, MapPin, BookOpen, Briefcase, Star, ShieldCheck, ChevronLeft, ChevronRight, Send, Inbox, LockKeyhole } from "lucide-react";
 import { fetchMemberDirectoryProfiles, MatrimonialProfile, requestMatrimonialMatch } from "../lib/matrimonialStore";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -51,7 +52,7 @@ export function MatrimonialPortalDirectory({ currentMember }: MatrimonialPortalD
       const matchesGender = genderFilter === "all" || p.gender.toLowerCase() === genderFilter;
       const matchesCity = !cityFilter || p.city.toLowerCase().includes(cityFilter.toLowerCase());
       const q = searchQuery.trim().toLowerCase();
-      const matchesSearch = !q || p.profession.toLowerCase().includes(q) || p.education.toLowerCase().includes(q) || (p.profileCode || "").toLowerCase().includes(q);
+      const matchesSearch = !q || smartSearchMatch([p.profession, p.education, p.profileCode, p.city], q);
       return matchesGender && matchesCity && matchesSearch;
     });
     return [...result].sort((a, b) => sortMode === "best"

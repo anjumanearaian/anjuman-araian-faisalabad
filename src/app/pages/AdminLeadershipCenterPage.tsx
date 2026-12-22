@@ -10,6 +10,7 @@ import {
   LeadershipMemberOption,
   LeadershipProfile,
 } from "../lib/legacy/leadershipStore";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -107,8 +108,7 @@ export function AdminLeadershipCenterPage() {
   const filteredAssignments = useMemo(() => {
     const q = assignmentSearch.trim().toLowerCase();
     if (!q) return profiles;
-    return profiles.filter((p) => [p.name, p.role, p.category, p.city, p.period, p.memberId]
-      .some((value) => String(value || "").toLowerCase().includes(q)));
+    return profiles.filter((p) => smartSearchMatch([p.name, p.role, p.category, p.city, p.period, p.memberId], q));
   }, [profiles, assignmentSearch]);
 
   const resetForm = () => {

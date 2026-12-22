@@ -21,6 +21,7 @@ import {
 } from "../lib/businessStore";
 import { uploadFile } from "../lib/upload";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -117,7 +118,7 @@ export function AdminBusinessCenterPage() {
     return businesses.filter((b) => {
       if (statusFilter !== "all" && b.status !== statusFilter) return false;
       if (!q) return true;
-      return [b.businessName, b.ownerName, b.category, b.city, b.phone, b.email, b.website].some((v) => String(v || "").toLowerCase().includes(q));
+      return smartSearchMatch([b.businessName, b.ownerName, b.category, b.city, b.phone, b.email, b.website], q);
     });
   }, [businesses, query, statusFilter]);
 

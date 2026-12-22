@@ -5,6 +5,7 @@ import { EventItem, NewsItem, fetchPublishedContentHub, paginateData } from "../
 import { contentDetailPath, excerptFromHtml } from "../lib/contentSeo";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
 import { PageHeader } from "../components/PageHeader";
+import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -84,7 +85,7 @@ export function UpdatesPage() {
     const q = query.trim().toLowerCase();
     return items
       .filter((item) => section === "all" || sectionFor(item) === section)
-      .filter((item) => !q || `${item.title} ${item.category} ${excerptFromHtml(itemBody(item), 1000)}`.toLowerCase().includes(q))
+      .filter((item) => !q || smartSearchMatch([item.title, item.category, excerptFromHtml(itemBody(item), 1000)], q))
       .sort((a, b) => {
         const aTime = new Date(`${a.date}T00:00:00`).getTime();
         const bTime = new Date(`${b.date}T00:00:00`).getTime();
