@@ -585,7 +585,7 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     assert request(api,"POST",f"/api/matrimonial/{pid}/reviews",tokens["super_admin"],{**close,"debtOverride":True,"overrideReason":"Synthetic reason"}).status in (200,201)
     assert sql(f"SELECT \"isActive\"||'|'||(\"profileData\"#>>'{{closure,source}}')||'|'||(\"profileData\"#>>'{{outcomeReport,rating}}') FROM \"Matrimonial\" WHERE id='{pid}'")=="false|anjuman|5"
     summary=response_ok(request(api,"GET","/api/matrimonial/outcomes-summary",office))
-    assert summary["throughAnjuman"]==1 and summary["average"]==5 and summary["ratings"]==1
+    assert summary["throughAnjuman"]==1 and summary["marriages"]==1 and summary["average"]==5 and summary["ratings"]==1
     mine=response_ok(request(api,"GET","/api/matrimonial/mine",token));assert not mine["profiles"] and mine["closed"][0]["id"]==pid
 
 def test_photos_open_only_as_each_family_allows(browser,api,tokens):

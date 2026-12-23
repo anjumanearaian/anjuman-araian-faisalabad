@@ -62,6 +62,14 @@ assert.ok(!Gal.GallerySchema.safeParse([1, 2, 3, 4, 5].map(n => ({ url: fileUrl(
 assert.deepEqual(Gal.mergeGallery([{ url: fileUrl(1), show: "hold" }, { url: fileUrl(2), show: "both" }], [{ url: fileUrl(1), show: "both", checked: true }]).map(x => x.checked), [true, false]);
 assert.deepEqual(Gal.releasablePhotos({ photoUrl: fileUrl(9), profileData: { gallery: [{ url: fileUrl(1), show: "both", checked: true }, { url: fileUrl(2), show: "hold", checked: true }, { url: fileUrl(3), show: "both" }] } }), [fileUrl(9), fileUrl(1)]);
 
+// One marriage counts once, also when both families had a file.
+const { countMarriages } = load("backend/lib/matrimonialMarriages.ts");
+assert.equal(countMarriages(["a", "b"], [{ a: "a", b: "b" }]), 1);
+assert.equal(countMarriages(["a", "b"], []), 2);
+assert.equal(countMarriages(["a", "b", "c"], [{ a: "a", b: "b" }, { a: "b", b: "c" }]), 2);
+assert.equal(countMarriages(["a"], [{ a: "a", b: "z" }]), 1);
+assert.equal(countMarriages([], [{ a: "a", b: "b" }]), 0);
+
 // Few emails: one per family in 24 hours, with a count, and a ceiling for one run.
 const { planMatchMail } = load("backend/lib/matrimonialMatchPlan.ts");
 const person = (id, last) => ({ id, profileCode: id, accountEmail: id + "@example.invalid", lastMatchNotificationAt: last });
