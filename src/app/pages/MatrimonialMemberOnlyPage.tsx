@@ -1,3 +1,4 @@
+import { ProfileQr } from "../components/matrimonial/ProfileQr";
 import { PhotoControls } from "../components/matrimonial/CandidatePhotos";
 import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { OutcomeForm, Stars } from "../components/matrimonial/OutcomeForm";
@@ -95,6 +96,7 @@ export function MatrimonialMemberOnlyPage() {
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
                   {p.profileData?.outcomeReport?<p role="status" style={{...body,background:"#fff8e6",padding:12,borderRadius:8}}>You told us: <strong>{REPORTS[p.profileData.outcomeReport.result]}</strong>. The office will confirm and close this file.</p>:<OutcomeForm id={p.id} onSaved={()=>window.location.reload()}/>}
                   <PhotoControls profile={p}/>
+                  {p.profileCode&&<div style={{display:"flex",gap:14,alignItems:"center",flexWrap:"wrap",marginTop:12,border:"1px solid #c9d8ce",borderRadius:10,padding:12}}><ProfileQr url={"https://anjumanearaian.org/rishta/"+p.profileCode} code={p.profileCode} size={110}/><div style={{flex:"1 1 180px"}}><strong style={{color:GREEN,fontSize:17}}>Your QR code · آپ کا کیو آر کوڈ</strong>{p.status==="approved"&&p.showOnPortal&&p.privacyData?.shareGroup===true?<><p style={{...body,margin:"4px 0 8px"}}>Scanning it opens your card. · اسکین کرنے پر آپ کا کارڈ کھلتا ہے۔</p><Link to={"/rishta/"+p.profileCode} style={secondaryLink}>Open my card · میرا کارڈ</Link></>:<p style={{...body,margin:"4px 0 0"}}>It works after the office approves the file and you allow sharing. · دفتر کی منظوری اور آپ کی اجازت کے بعد کام کرے گا۔</p>}</div></div>}
                   <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)}/>
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>

@@ -1,7 +1,7 @@
 // ISO QR Model 2, version 5-L, byte mode, mask 0. One 108-byte data block, 26 ECC bytes.
 // Fixed version and mask keep this implementation small; the regression fixture uses an independent encoder.
 export function qrMatrix(value: string): boolean[][] {
-  const bytes=Buffer.from(value,"utf8");
+  const bytes=new TextEncoder().encode(value);
   if(bytes.length>106)throw new Error("Verification URL is too long");
   const bits:number[]=[];
   const push=(v:number,n:number)=>{for(let i=n-1;i>=0;i--)bits.push((v>>>i)&1);};

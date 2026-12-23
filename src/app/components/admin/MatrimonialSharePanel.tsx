@@ -1,3 +1,4 @@
+import { SaveCardButton } from "../matrimonial/ProfileQr";
 import { useEffect, useState } from "react";
 import { apiClient } from "../../lib/apiClient";
 import { BasicCard, cardText, whatsappLink, facebookLink } from "../../lib/rishtaShare";
@@ -34,6 +35,7 @@ export function MatrimonialSharePanel() {
           <a href={facebookLink(c.url)} target="_blank" rel="noopener noreferrer" style={{ ...action, background: "#1d4ed8" }}>Facebook</a>
           <button type="button" onClick={() => copy(c.id, text)} style={{ ...action, background: "#374151" }}>{copied === c.id ? "Copied ✓" : "Copy text"}</button>
           <button type="button" onClick={() => share(c, text)} style={{ ...action, background: GREEN }}>Share…</button>
+          <SaveCardButton card={c} style={{ ...action, background: "#7a5a16" }}/>
           <a href={c.url} target="_blank" rel="noopener noreferrer" style={{ ...action, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}>Open card</a>
         </div>
         <TeamButtons id={c.id} />

@@ -62,6 +62,15 @@ assert.ok(!Gal.GallerySchema.safeParse([1, 2, 3, 4, 5].map(n => ({ url: fileUrl(
 assert.deepEqual(Gal.mergeGallery([{ url: fileUrl(1), show: "hold" }, { url: fileUrl(2), show: "both" }], [{ url: fileUrl(1), show: "both", checked: true }]).map(x => x.checked), [true, false]);
 assert.deepEqual(Gal.releasablePhotos({ photoUrl: fileUrl(9), profileData: { gallery: [{ url: fileUrl(1), show: "both", checked: true }, { url: fileUrl(2), show: "hold", checked: true }, { url: fileUrl(3), show: "both" }] } }), [fileUrl(9), fileUrl(1)]);
 
+// Few emails: one per family in 24 hours, with a count, and a ceiling for one run.
+const { planMatchMail } = load("backend/lib/matrimonialMatchPlan.ts");
+const person = (id, last) => ({ id, profileCode: id, accountEmail: id + "@example.invalid", lastMatchNotificationAt: last });
+const now = Date.parse("2026-12-23T12:00:00Z"), hoursAgo = h => new Date(now - h * 3600000);
+const plan = planMatchMail(person("me"), [{ target: person("a"), score: 60 }, { target: person("b", hoursAgo(3)), score: 90 }, { target: person("c", hoursAgo(30)), score: 70 }], now);
+assert.deepEqual(plan.map(x => [x.person.id, x.count, x.best]), [["me", 3, 90], ["c", 1, 70], ["a", 1, 60]]);
+assert.equal(planMatchMail(person("me", hoursAgo(1)), Array.from({ length: 200 }, (_, i) => ({ target: person("t" + i), score: 60 })), now).length, 20);
+assert.deepEqual(planMatchMail(person("me"), [], now), []);
+
 // Sharing is a question the candidate answers: nothing is on before the answer.
 const page = fs.readFileSync(path.join(root, "src/app/pages/MatrimonialPage.tsx"), "utf8");
 assert.ok(!/shareGroup:\s*true/.test(page) && !/shareChoice:\s*"yes"\s*,\s*references/.test(page));
