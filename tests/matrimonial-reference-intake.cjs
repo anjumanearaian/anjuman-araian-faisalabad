@@ -17,4 +17,6 @@ const stored=[{...refs[0],verificationStatus:"verified",verifiedAt:"2026-01-01",
 assert.equal(referenceIntakeUpdate([first,second],stored),stored);
 assert.throws(()=>referenceIntakeUpdate([{...first,name:"Changed"},second],stored),e=>e.status===409);
 assert.equal(referenceIntakeUpdate([first,second],[])[0].verificationStatus,"unverified");
-console.log("Reference intake: 12 assertions passed");
+assert.equal(normalizeReferenceIntake([first,{name:"Synthetic B",phone:"03111234567"}])[1].profession,"");
+assert.throws(()=>normalizeReferenceIntake([first,{phone:"03111234567"}]));
+console.log("Reference intake: 14 assertions passed");

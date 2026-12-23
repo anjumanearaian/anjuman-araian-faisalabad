@@ -491,15 +491,17 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         field("photoUrl").locator("input[type=file]").first.set_input_files([{"name":f"p{i}.png","mimeType":"image/png","buffer":picture()} for i in range(3)])
         expect(field("photoUrl").locator("img")).to_have_count(3,timeout=60000)
         field("photoUrl").get_by_role("radio",name=re.compile("^Not agree")).check()
-        for i in range(2):
-            boxes=field("references").locator("fieldset").nth(i).locator("input")
-            for j,v in enumerate((f"Synthetic Ref {i}","Teacher",f"0300000002{i}","Lahore")):boxes.nth(j).fill(v)
         page.get_by_role("button",name=re.compile("Ask for a lawyer")).click()
         dialog=page.get_by_role("dialog")
         dialog.locator("select").first.select_option("advice");dialog.locator("textarea").fill("Synthetic private note")
         expect(dialog.get_by_role("button",name=re.compile("Add request"))).to_be_disabled()
         dialog.locator("input[type=checkbox]").check();dialog.get_by_role("button",name=re.compile("Add request")).click()
         step(6)
+        # References sit on the last page, before the declaration. Name and mobile number are enough.
+        for i in range(2):
+            boxes=field("references").locator("fieldset").nth(i).locator("input")
+            for j,v in enumerate((f"Synthetic Ref {i}",f"0300000002{i}")):boxes.nth(j).fill(v)
+        assert page.evaluate("document.querySelector(\"[data-field='references']\").compareDocumentPosition(document.querySelector(\"[data-field='candidateConsent']\"))&4")
         field("timing").locator("input").nth(1).check();field("candidateConsent").locator("input").check();field("obligation").locator("input").check()
         step(3);step(6)
         expect(field("obligation").locator("input")).to_be_checked()

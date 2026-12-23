@@ -51,8 +51,8 @@ export function LegalHelpRequest({ requested, value, onChange }: { requested: bo
   const topic = LEGAL_TOPICS.find(t => t.value === value?.topic);
   return <section style={{ ...panelBox, background: "#fbfdfb", marginTop: 16 }}>
     <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Do you need a lawyer? (optional)</h3>
-    <p style={text}>The Anjuman does not investigate families. If you want more checks, a lawyer can do them. The lawyer's fee and work are between you and the lawyer.</p>
-    <p lang="ur" dir="rtl" style={urdu}>انجمن خاندانوں کی چھان بین نہیں کرتی۔ مزید تصدیق چاہیے تو وکیل سے کروائی جا سکتی ہے۔ وکیل کی فیس اور کام آپ کے اور وکیل کے درمیان ہوگا۔</p>
+    <p style={text}>The Anjuman does not investigate families. If you want more checks, a lawyer can do them. The office only gives you a lawyer's contact. After that, the fee, forms and checks are between you and the lawyer, and the Anjuman has no part in them.</p>
+    <p lang="ur" dir="rtl" style={urdu}>انجمن خاندانوں کی چھان بین نہیں کرتی۔ مزید تصدیق چاہیے تو وکیل سے کروائی جا سکتی ہے۔ دفتر صرف وکیل کا رابطہ دے گا۔ اس کے بعد فیس، فارم اور جانچ آپ کے اور وکیل کے درمیان ہوگی، انجمن اس میں شامل نہیں ہوگی۔</p>
     {requested && <p role="status" style={{ ...text, background: "#eef7f1", padding: 12, borderRadius: 8 }}><strong>Request added{topic ? `: ${topic.label}` : ""}.</strong> It goes to the office when you submit the form.</p>}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
       <button type="button" style={{ ...small, background: GREEN, color: "white" }} onClick={() => setOpen(true)}>{requested ? "Change my request" : "Ask for a lawyer · درخواست کریں"}</button>
