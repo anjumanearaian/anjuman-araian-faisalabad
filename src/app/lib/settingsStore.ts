@@ -1,3 +1,6 @@
+import { applicantFees, readMembershipFees, type MembershipFee } from "../../../backend/lib/membershipFees";
+import { registerMembershipLabels } from "./membershipCategory";
+
 export interface PaymentMethod {
   id: string;
   bankName: string;
@@ -5,13 +8,7 @@ export interface PaymentMethod {
   accountNo: string;
 }
 
-export interface MembershipTier {
-  id: string;
-  type: string;
-  name: string;
-  fee: string;
-  description: string;
-}
+export type MembershipTier = MembershipFee;
 
 export interface MatrimonialPackage {
   id: string;
@@ -54,12 +51,7 @@ const defaultSettings: SiteSettings = {
   // Never fall back to demo bank/wallet details. If official payment details are
   // not configured, the public forms ask the applicant to contact the office.
   paymentMethods: [],
-  membershipTiers: [
-    { id: "t1", type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year", description: "Voting rights, welfare access and member directory" },
-    { id: "t2", type: "life", name: "Life Member", fee: "Rs. 3,000 once", description: "Permanent membership with all regular-member benefits" },
-    { id: "t5", type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price", description: "Permanent membership for Anjuman members living abroad" },
-    { id: "t4", type: "overseas", name: "Overseas Annual Member", fee: "$100 / year", description: "International networking, overseas chapter access, newsletter" }
-  ],
+  membershipTiers: readMembershipFees(null),
   matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: "Rs. 5,000 once", description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
     { id: "mp2", name: "Non-Member Matrimonial Application", fee: "Rs. 15,000 once", description: "For a new applicant, including verification and office processing.", isFeatured: false }
@@ -77,16 +69,14 @@ function publishSettings(settings: SiteSettings) {
   return cachedSettings;
 }
 
-// GOV-03/14: tier "type" is always a canonical code; Patron is no longer offered; an Overseas Lifetime
-// tier is added (price to be set by the admin) when the saved list does not have one yet.
-function normaliseTiers(list: MembershipTier[] | undefined): MembershipTier[] {
-  const tiers = (list || []).map((t) => ({ ...t, type: canonicalMembershipType(t.type) || t.type, name: /^(regular \/ )?annual member$|^ordinary member$/i.test(String(t.name || "")) ? "Annual Member" : t.name }))
-    .filter((t) => t.type !== "patron");
-  if (!tiers.some((t) => t.type === "overseas_life")) tiers.push({ id: "t5", type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price", description: "Permanent membership for Anjuman members living abroad" } as MembershipTier);
+// GOV-02/03/14: the server sends the approved fee list; the same reader is used here, so older cached answers also work.
+function normaliseTiers(list: unknown): MembershipTier[] {
+  const tiers = readMembershipFees(list);
+  registerMembershipLabels(tiers);
   return tiers;
 }
-/** Tiers shown to applicants: only those with a price set. */
-export const publicTiers = (list: MembershipTier[] | undefined) => (list || []).filter((t) => !/set price/i.test(String(t.fee || "")));
+/** Categories shown to applicants: active, open for applications and with a fee set. */
+export const publicTiers = (list: MembershipTier[] | undefined) => applicantFees(list || []);
 
 export function subscribeSiteSettings(listener: () => void) {
   settingsListeners.add(listener);
@@ -94,7 +84,6 @@ export function subscribeSiteSettings(listener: () => void) {
 }
 
 import { apiClient } from "./apiClient";
-import { canonicalMembershipType } from "./membershipCategory";
 
 const DEMO_PAYMENT_NUMBERS = new Set([
   "0123456789",
@@ -126,7 +115,6 @@ export async function fetchSiteSettings(options: { throwOnError?: boolean } = {}
         return publishSettings({
           ...defaultSettings, ...data,
           paymentMethods: publicSafePaymentMethods(data.paymentMethods),
-          // GOV-03/14: tier "type" is always a canonical category code (legacy saved values: "Annual Member", "Patron").
           membershipTiers: normaliseTiers(data.membershipTiers ?? defaultSettings.membershipTiers),
           matrimonialPackages: data.matrimonialPackages ?? defaultSettings.matrimonialPackages,
         });
@@ -143,10 +131,11 @@ export async function fetchSiteSettings(options: { throwOnError?: boolean } = {}
 export async function updateSiteSettings(settings: Partial<SiteSettings>): Promise<SiteSettings> {
   const data = await apiClient("/settings", {
     method: "PUT",
-    body: JSON.stringify(settings),
+    // Fees are left out: they change only through an approved proposal.
+    body: JSON.stringify({ ...settings, membershipTiers: undefined, matrimonialPackages: undefined }),
   }) as SiteSettings;
   settingsRevision++;
-  return publishSettings({ ...cachedSettings, ...data, paymentMethods: publicSafePaymentMethods(data.paymentMethods ?? settings.paymentMethods ?? cachedSettings.paymentMethods) });
+  return publishSettings({ ...cachedSettings, ...data, membershipTiers: data.membershipTiers ? normaliseTiers(data.membershipTiers) : cachedSettings.membershipTiers, paymentMethods: publicSafePaymentMethods(data.paymentMethods ?? settings.paymentMethods ?? cachedSettings.paymentMethods) });
 }
 
 export function getSiteSettings(): SiteSettings {

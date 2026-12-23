@@ -10,6 +10,8 @@
 | Print a receipt, see proof or history | General ledger | Open the three-dot menu on the row |
 | Correct or archive an entry | General ledger | Super Admin only. A reason is required and stays in the history |
 | Move money between own accounts | Accounts & transfers | Record the transfer. Finance confirms it. Total funds do not change |
+| Change a fee or add a membership category | Site Settings, Fees | Edit, choose who should approve, write the reason, **Submit for approval** |
+| Approve or return a fee change | Fees & approvals | Check Now and After approval, then **Approve** or **Return for correction**. You cannot approve your own |
 | Get a monthly or yearly report | Financial reports | Choose the report and month or year, then **Show report**, Excel or PDF |
 | Check bank and cash | Reconciliation | Type the bank balance or cash count. Download the report to keep it |
 | See who changed what | Audit trail | Choose dates if needed |

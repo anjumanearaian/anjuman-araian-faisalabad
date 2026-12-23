@@ -29,6 +29,22 @@ Credit (+) is money received and Debit (-) is money paid. This is the office cas
 
 The preview and all files are drawn from one report object (`backend/lib/financeReports.ts`). Every download gets a report number and one `report_exported` line in `FinanceAuditLog`; if that line cannot be saved, no file is given. Text that a spreadsheet could run as a formula is made plain text.
 
+## Fees and approval (AEA-68, GOV-02/03/04/05/09/11/14)
+| Fee | The one current record | Written by |
+| --- | --- | --- |
+| Membership categories | `SiteSettings.membershipTiers` | `backend/lib/membershipFeeSchedule.ts`, on approval only |
+| Executive Member contribution | `FinanceHead` "Executive Committee Annual Contribution" | the same approval |
+| Matrimonial | newest `fee_policy_approved_v1` in `MatrimonialAuditLog` | `backend/lib/matrimonialFeePolicy.ts`, on approval only |
+
+- `GET/POST /api/fees` shows, proposes, approves, returns and withdraws. Settings and Finance use the same route and the same screen parts. `PUT /api/settings` ignores fees. A fee-linked finance head cannot be edited in Finance.
+- A proposal needs a different Finance Secretary or Super Admin. The existing `AEA_FINANCE_SINGLE_SUPER_ADMIN` exception is unchanged and off unless configured.
+- Proposals, decisions and earlier fees stay in the append-only audit tables. No table, column or migration is added.
+- A free matrimonial period is kept beside the normal fee, never over it, so the normal fee returns by itself (Asia/Karachi dates). Existing case fees do not change.
+- A member who paid the fee in force after applying is still fully paid when the fee later changes.
+- Added categories have a permanent code (`c_...`, or `overseas_c_...` for US dollars) and their own income head. They are archived, never deleted.
+- Saved lists from before this change keep Annual Rs 1,000 and Lifetime Rs 3,000, which the site already forced. The matrimonial proposal that was waiting stays waiting.
+- Limit: a membership category with no fee is not supported, because approval, card and receipt rules need a verified payment.
+
 ## Known limits
 - `amount` is stored as a floating-point column. Totals are exact to the paisa, but changing the column to a decimal type needs its own approved migration.
 - A posted entry is still corrected in place by a Super Admin with a reason and a full before/after audit record. A separate reversal entry linked to the original needs a new column and approval step.

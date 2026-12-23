@@ -1,5 +1,6 @@
 // AEA-068 Historical Members (Master Policy PR #117). Super Admin workspace.
 // Deliberately contains NO payment, fee, receipt or finance field (HM-02).
+import { AddedCategoryOptions } from "../AddedCategoryOptions";
 import { useEffect, useState } from "react";
 import { History, Plus, RefreshCw, CheckCircle, RotateCcw, X } from "lucide-react";
 import {
@@ -179,7 +180,7 @@ export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged
         <label style={label}>Gender<select style={field} value={form.gender} onChange={e => set("gender", e.target.value as AddForm["gender"])}><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></label>
         <label style={label}>Date of birth<input type="date" style={field} value={form.dob} onChange={e => set("dob", e.target.value)} /></label>
         <label style={{ ...label, gridColumn: "1/-1" }}>Address<input style={field} value={form.address} onChange={e => set("address", e.target.value)} /></label>
-        <label style={label}>True original category *<select style={field} value={form.membershipType} onChange={e => set("membershipType", e.target.value as MembershipType)}><option value="ordinary">Annual</option><option value="life">Lifetime</option><option value="patron">Patron</option><option value="overseas_life">Overseas Lifetime</option><option value="overseas">Overseas Annual</option></select></label>
+        <label style={label}>True original category *<select style={field} value={form.membershipType} onChange={e => set("membershipType", e.target.value as MembershipType)}><option value="ordinary">Annual</option><option value="life">Lifetime</option><option value="patron">Patron</option><option value="overseas_life">Overseas Lifetime</option><option value="overseas">Overseas Annual</option><AddedCategoryOptions /></select></label>
         <label style={label}>Original Member No (only if evidenced)<input style={field} value={form.memberNo} onChange={e => set("memberNo", e.target.value)} placeholder="Leave blank to auto-number" /></label>
       </div>
       <h4 style={{ color: GREEN }}>Historical membership evidence</h4>

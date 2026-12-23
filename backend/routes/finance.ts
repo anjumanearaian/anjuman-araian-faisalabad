@@ -13,7 +13,9 @@ import {canSingleOfficerReview,singleSuperAdminMode} from "../lib/matrimonialBas
 import {financeReviewRecipient} from "../lib/financeReviewRecipient";
 import { accountTotals, buildStatement, fromPaisa, toPaisa } from "../lib/financeCalc";
 import { registerFinanceReportRoutes } from "./financeReports";
-import { membershipCategoryByReceipt, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
+import { receiptCategories, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
+import { currentMembershipFees, isFeeHead } from "../lib/membershipFeeSchedule";
+const FEE_HEAD_LOCKED = "This amount follows the approved fee. Change it in Site Settings, Fees, and it updates here after approval.";
 
 const router = Router();
 
@@ -556,6 +558,7 @@ router.get("/heads", requireFinanceAdmin, async (req, res, next) => {
 router.post("/heads", requireFinanceAdmin, async (req, res, next) => {
   try {
     const data = HeadSchema.parse(req.body);
+    if (data.kind === "revenue" && await isFeeHead(prisma, data.name)) return void res.status(409).json({ error: FEE_HEAD_LOCKED });
     const head = await prisma.financeHead.upsert({
       where: { name_kind: { name: data.name, kind: data.kind } },
       update: { defaultAmount: data.defaultAmount ?? null, notes: data.notes || null, displayOrder: data.displayOrder ?? 500, isActive: true },
@@ -571,6 +574,7 @@ router.patch("/heads/:id", requireFinanceAdmin, async (req, res, next) => {
     const id = String(req.params.id), who = await actor(req);
     const head = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const before = await tx.financeHead.findUnique({ where: { id } });
+      if (before?.kind === "revenue" && ["defaultAmount", "name", "kind", "isActive"].some((k) => k in data) && await isFeeHead(tx, before.name)) throw Object.assign(new Error(FEE_HEAD_LOCKED), { status: 409 });
       const updated = await tx.financeHead.update({ where: { id }, data });
       // GOV-09: a change to a fee head (e.g. the Executive Committee contribution) is recorded with who and when.
       await tx.financeAuditLog.create({ data: { action: "fee_head_updated", actorAdminId: who.id, actorName: who.name, beforeData: before as any, afterData: updated as any } });
@@ -868,7 +872,7 @@ router.post("/payment-submissions", requireFinanceAdmin, async (req: Request, re
   try {
     if(["matrimonial_fee_propose","matrimonial_fee_approve"].includes(req.body?.action)){
       const schema=z.discriminatedUnion("action",[
-        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().nonnegative().max(1000000000),nonMember:z.number().int().nonnegative().max(1000000000),freeUntil:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),freeScope:z.enum(["members","all"]).optional(),mandatoryAdvance:z.boolean().optional(),advanceStage:z.enum(["document_review","office_processing","contact_closure"]).optional(),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
+        z.object({action:z.literal("matrimonial_fee_propose"),member:z.number().int().nonnegative().max(1000000000),nonMember:z.number().int().nonnegative().max(1000000000),freeUntil:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),freeScope:z.enum(["members","non_members","all"]).optional(),mandatoryAdvance:z.boolean().optional(),advanceStage:z.enum(["document_review","office_processing","contact_closure"]).optional(),reason:z.string().trim().min(5).max(500),baseVersion:z.string().max(100)}).strict(),
         z.object({action:z.literal("matrimonial_fee_approve"),proposalId:z.string().uuid(),baseVersion:z.string().max(100),singleOfficerReason:z.string().trim().min(10).max(500).optional()}).strict()
       ]);
       const parsed=schema.safeParse(req.body);
@@ -1188,7 +1192,8 @@ router.patch("/transactions/:id", requireSuperAdmin, async (req: Request, res: R
     try { handler = await resolveFinanceHandler(data.handledByAssignmentId); }
     catch (error: any) { return void res.status(400).json({ error: error.message }); }
     const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const memberType=Object.prototype.hasOwnProperty.call(membershipCategoryByReceipt,data.category)?membershipCategoryByReceipt[data.category]:null;
+      const feeHeads=receiptCategories(await currentMembershipFees(tx));
+      const memberType=Object.prototype.hasOwnProperty.call(feeHeads,data.category)?feeHeads[data.category]:null;
       let member=null;
       if(reconcileMembership){
         if(!who.id||who.role!=="super_admin"||!memberType||!data.memberId||data.memberId!==existing.memberId||data.type!=="revenue"||nextDirection!=="credit")

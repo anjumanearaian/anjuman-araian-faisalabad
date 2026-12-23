@@ -1,57 +1,64 @@
-import {useState,useEffect} from "react";
-import {apiClient} from "../../lib/apiClient";
-type Stage="document_review"|"office_processing"|"contact_closure";
-type Rates={version:string;member:number;nonMember:number;mandatoryAdvance:boolean;advanceStage:Stage;freeUntil?:string|null;freeScope?:"members"|"all";freeNow?:boolean};
-type State={available:boolean;active:Rates;pending:null|{id:string;member:number;nonMember:number;freeUntil?:string|null;freeScope?:"members"|"all";mandatoryAdvance:boolean;advanceStage:Stage;reason:string;baseVersion:string;canApprove?:boolean;approvalBlocker?:string|null;requiresSingleOfficerReason?:boolean};singleSuperAdminMode?:boolean};
-const endpoint="/finance/payment-submissions";
-export function MatrimonialFeePolicy(){
- const [state,setState]=useState<State|null>(null),[member,setMember]=useState(""),[nonMember,setNonMember]=useState(""),[reason,setReason]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[formMsg,setFormMsg]=useState("");
- const [mandatory,setMandatory]=useState(false),[stage,setStage]=useState<Stage>("office_processing"),[freeUntil,setFreeUntil]=useState(""),[freeScope,setFreeScope]=useState<"members"|"all">("members");
- const today=new Date(Date.now()+18000000).toISOString().slice(0,10);
- const fmt=(d?:string|null)=>d?new Date(d+"T00:00:00Z").toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric",timeZone:"UTC"}):"";
- const money=(n:number)=>n===0?"FREE":"PKR "+n.toLocaleString("en-PK");
- function accept(s:State){setMandatory(s.active.mandatoryAdvance);setStage(s.active.advanceStage);setState(s);setMember(String(s.active.member));setNonMember(String(s.active.nonMember));setFreeUntil(s.active.freeNow&&s.active.freeUntil?s.active.freeUntil:"");setFreeScope(s.active.freeNow&&s.active.freeScope==="all"?"all":"members");setReason("");}
- async function read(){setBusy(true);setError("");try{accept(await apiClient<State>(endpoint+"?view=matrimonial_fee_policy",{cache:"no-store"}));}catch(e:any){setError(e?.message||"Fee policy unavailable.");}finally{setBusy(false);}}
- useEffect(()=>{void read()},[]);
- async function send(payload:Record<string,unknown>){setBusy(true);setError("");setFormMsg("");try{accept(await apiClient<State>(endpoint,{method:"POST",body:JSON.stringify(payload)}));setFormMsg(payload.action==="matrimonial_fee_propose"?"✓ Proposal saved. It now waits for approval by a different officer (Finance Secretary) — see “Pending approval” below.":"✓ Approved. The new rates are active for new cases.");}catch(e:any){const m=e?.message||"Policy request failed. Reload.";setError(m);setFormMsg("✗ Not saved: "+m);}finally{setBusy(false);}}
- return <section style={{border:"1px solid #d8e5dc",padding:14,borderRadius:9,marginBottom:14}}>
- <h3 style={{color:"#174a35",marginTop:0}}>New case fee schedule / نئی فیس کی منظوری</h3>
- <p>Changes apply to future quotes only, never existing cases or receipts. Set any whole-rupee rate; <b>0 makes the service free</b>. An optional <b>free period</b> makes new applications free until the chosen date (Pakistan time) — for <b>Anjuman members only</b> or for everyone, as you choose; after it, the member and non-member rates below apply automatically. Rates can be raised or lowered later by a new approved proposal. Case-specific revisions are made on each case and can never go below money already received. The advance switch controls office review scheduling only.</p>
- {state?.active.freeNow&&<p role="status" style={{background:"#ecf8ef",padding:10,borderRadius:6,color:"#174a35",fontWeight:700}}>Free period active until {fmt(state.active.freeUntil)} for {state.active.freeScope==="members"?"Anjuman members only (non-members pay their rate)":"all new applications"} · مفت مدت جاری ہے</p>}
- <button type="button" disabled={busy} onClick={()=>void read()} style={button}>{state?"Refresh approved rates":"Load approved rates"}</button>
- {error&&<p role="alert" style={{color:"#b91c1c"}}>{error}</p>}
- {state&&<><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(155px,1fr))",gap:10,margin:"12px 0"}}>{[["Current member rate",state.active.member],["Current non-member rate",state.active.nonMember]].map(([label,value])=><div key={label} style={{background:"#f3f7f4",padding:12,borderRadius:8}}><small>{label}</small><div style={{fontSize:21,fontWeight:800,color:"#174a35"}}>{money(Number(value))}</div></div>)}</div>{state.singleSuperAdminMode&&<p>Central Super Admin mode: you may review your own proposal with an explicit recorded reason. Existing quotes and receipts remain unchanged.</p>}
- {!state.available?<p role="alert">Fee policy store unavailable. Baseline rates remain active; configuration is disabled.</p>:<>
- <form noValidate onSubmit={e=>{e.preventDefault();const problem=member===""||nonMember===""?"Enter both rates (0 = free).":reason.trim().length<5?"Write the official reason (at least 5 characters) — it is kept in the audit record.":freeUntil&&freeUntil<today?"The free period end date cannot be in the past.":"";if(problem){setFormMsg("✗ "+problem);return;}void send({action:"matrimonial_fee_propose",member:Number(member),nonMember:Number(nonMember),freeUntil:freeUntil||null,freeScope,mandatoryAdvance:mandatory,advanceStage:stage,reason,baseVersion:state.active.version})}} style={{display:"grid",gap:10,maxWidth:600}}>
- <label>Member rate (PKR, 0 = free)<input required type="number" min={0} max={1000000000} step={1} value={member} onChange={e=>setMember(e.target.value)} style={input}/></label>
- <label>Non-member rate (PKR, 0 = free)<input required type="number" min={0} max={1000000000} step={1} value={nonMember} onChange={e=>setNonMember(e.target.value)} style={input}/></label>
- <label>Free period ends on (optional) · مفت مدت کی آخری تاریخ<input type="date" min={today} value={freeUntil} onChange={e=>setFreeUntil(e.target.value)} style={input}/></label>
- {freeUntil&&<fieldset style={{border:"1px solid #d6e6dc",borderRadius:10,padding:"10px 14px"}}><legend style={{fontWeight:700,color:"#174a35"}}>Who is free during this period? · یہ رعایت کس کے لیے ہے؟</legend>
-  <label style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}><input type="radio" name="freeScope" checked={freeScope==="members"} onChange={()=>setFreeScope("members")} style={{marginTop:5}}/><span><b>Anjuman members only (recommended)</b> — approved members apply free from their member portal. Non-members still register and complete everything; they pay {money(Number(nonMember)||0)} before contacts are shared and the file is closed.</span></label>
-  <label style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}><input type="radio" name="freeScope" checked={freeScope==="all"} onChange={()=>setFreeScope("all")} style={{marginTop:5}}/><span><b>Everyone</b> — members and non-members are both free until this date.</span></label>
- </fieldset>}
- {freeUntil&&<button type="button" onClick={()=>setFreeUntil("")} style={{...button,background:"#6b7280"}}>Remove free period</button>}
- <div style={{background:"#f0f7f3",border:"1px solid #d6e6dc",borderRadius:10,padding:14,fontSize:15,lineHeight:1.6}}>
-  <strong>How the fee works</strong>
-  <ol style={{margin:"6px 0 0",paddingLeft:20}}>
-   <li><strong>Rates:</strong> the member and non-member rates below are the fee quoted to each new case (0 = free).</li>
-   <li><strong>Free period:</strong> optional — until that date new applications are quoted 0, either for <b>Anjuman members only</b> (non-members still pay) or for everyone; after it, the rates apply automatically.</li>
-   <li><strong>Compulsory switch:</strong> when ON, payment must be verified by Finance at the stage you choose. When OFF, the fee is still quoted and recorded but nothing waits for it.</li>
-   <li><strong>Recommended stage — “Before contacts are shared and the file is closed”:</strong> registration, documents, review and matching all continue free; contact details are released and the file is closed only after Finance verifies the payment.</li>
-   <li><strong>Waiver:</strong> a single case can be made free only with the two-person waiver on that case (Super Admin + Finance).</li>
-   <li>Every change here is a proposal that a <em>different</em> authorised officer must approve.</li>
-  </ol>
- </div>
- <label style={{fontWeight:700}}><input type="checkbox" checked={mandatory} onChange={e=>setMandatory(e.target.checked)}/> Fee is compulsory · فیس لازمی ہے — Finance must verify payment at the stage selected below.</label>
- <label>Applicable stage<select style={input} value={stage} onChange={e=>setStage(e.target.value as Stage)}><option value="contact_closure">Before contacts are shared and the file is closed (recommended)</option><option value="office_processing">Before further office processing (blocks approval)</option><option value="document_review">Before office document review (blocks approval)</option></select></label>
- <p>Currently {state.active.mandatoryAdvance?"ON":"OFF"} · {state.active.advanceStage.replace(/_/g," ")}. The switch applies to current office review scheduling; existing quoted amounts and receipts remain unchanged.</p>
- <label>Official reason<textarea required minLength={5} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)} style={input}/></label>
- {formMsg&&<p role="status" style={{margin:0,padding:"10px 12px",borderRadius:8,fontWeight:700,background:formMsg.startsWith("✓")?"#ecf8ef":"#fef2f2",color:formMsg.startsWith("✓")?"#166534":"#991b1b"}}>{formMsg}</p>}
- <button disabled={busy} type="submit" style={button}>{busy?"Saving…":"Submit rate proposal"}</button>
- <p style={{margin:0,fontSize:13,color:"#666"}}>This section saves with its own button. The “Save Changes” button at the top of Settings does not change fees.</p></form>
- {state.pending&&<div style={{background:"#fff9e8",padding:12,marginTop:12}}><strong>Pending approval</strong><p>Member {money(state.pending.member)} · Non-member {money(state.pending.nonMember)}{state.pending.freeUntil?` · Free until ${fmt(state.pending.freeUntil)} for ${state.pending.freeScope==="members"?"members only":"everyone"}`:""}</p><p>Advance collection: {state.pending.mandatoryAdvance?"ON":"OFF"} · {state.pending.advanceStage.replace(/_/g," ")}</p><p>{state.pending.reason}</p><p role="status">{state.pending.canApprove?"You are authorized to approve this proposal.":state.pending.approvalBlocker||"Approval requires a different authorized Finance Secretary or Super Admin."}</p>{state.pending.canApprove&&<button type="button" disabled={busy} style={button} onClick={()=>{const pending=state.pending!;let singleOfficerReason:string|undefined;if(pending.requiresSingleOfficerReason){const reason=window.prompt("Official reason for single-officer rate approval (at least 10 characters):");if(!reason||reason.trim().length<10)return;singleOfficerReason=reason.trim();}if(window.confirm("Approve these prospective rates? Existing fees and receipts remain unchanged."))void send({action:"matrimonial_fee_approve",proposalId:pending.id,baseVersion:state.active.version,singleOfficerReason})}}>Approve prospective rates</button>}</div>}
- </>}</>}
- </section>
+// GOV-03/04/09: matrimonial fee. Normal fees are never overwritten by a free period, so they return by themselves when it ends.
+import { useEffect, useState } from "react";
+import { matrimonialQuote, freeScheduled } from "../../../../backend/lib/matrimonialBaselinePolicy";
+import { Notice } from "./finance/shared";
+import { dateText, freeText, matrimonialRows, ProposalCard, rs, STAGES, SubmitBox, today, type Act, type FeesView, type FreeScope, type MatrimonialTerms, type Stage } from "./fees/shared";
+
+type Mode = "normal" | "dates" | "open";
+export function MatrimonialFeePolicy({ view, busy, act, canEdit }: { view: FeesView; busy: boolean; act: Act; canEdit: boolean }) {
+  const { active, pending, available } = view.matrimonial;
+  const [mode, setMode] = useState<Mode>("normal"), [member, setMember] = useState(""), [nonMember, setNonMember] = useState(""), [from, setFrom] = useState(""), [to, setTo] = useState("");
+  const [freeScope, setFreeScope] = useState<FreeScope>("members"), [mandatoryAdvance, setMandatory] = useState(false), [advanceStage, setStage] = useState<Stage>("contact_closure"), [problem, setProblem] = useState("");
+  function fill(t: MatrimonialTerms) {
+    const live = t.freeOpen || Boolean(t.freeUntil && t.freeUntil >= today());
+    setMode(!live ? "normal" : t.freeOpen ? "open" : "dates"); setMember(String(t.member)); setNonMember(String(t.nonMember));
+    setFrom(live ? t.freeFrom || "" : ""); setTo(live ? t.freeUntil || "" : ""); setFreeScope(live ? t.freeScope : "members"); setMandatory(t.mandatoryAdvance);
+    // The stage matters only when payment is compulsory; the owner's rule (free until contacts are shared) is offered first.
+    setStage(t.mandatoryAdvance ? t.advanceStage : "contact_closure"); setProblem("");
+  }
+  useEffect(() => { fill(active); }, [active.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  const next: MatrimonialTerms = { member: Number(member), nonMember: Number(nonMember), freeFrom: mode === "normal" ? null : from || null, freeUntil: mode === "dates" ? to || null : null, freeOpen: mode === "open", freeScope: mode === "normal" ? active.freeScope : freeScope, mandatoryAdvance, advanceStage: mandatoryAdvance ? advanceStage : active.advanceStage };
+  const changes = matrimonialRows(active, next), whole = (v: string) => /^\d+$/.test(v), ready = whole(member) && whole(nonMember) && (mode !== "dates" || Boolean(to));
+  const running = active.freeNow, scheduled = freeScheduled(active);
+  const quote = (t: MatrimonialTerms, isMember: boolean, day = today()) => rs(matrimonialQuote(t, isMember, day).fee);
+  async function submit(reason: string, assignedTo: string | null) {
+    if (!whole(member) || !whole(nonMember)) return setProblem("Write both fees as whole rupees. Use 0 for free.");
+    if (mode === "dates" && (!to || to < today())) return setProblem("Choose the last free day, today or later.");
+    if (mode === "dates" && from && from > to) return setProblem("The last free day must be on or after the first day.");
+    if (from && from < today() && from !== active.freeFrom && mode !== "normal") return setProblem("The first free day cannot be in the past.");
+    setProblem("");
+    await act({ action: "matrimonial_fee_propose", ...next, reason, baseVersion: active.version, assignedTo }, "Sent for approval.");
+  }
+  const choice = (value: Mode, title: string, text: string) => <label className="fin-row" style={{ flexWrap: "nowrap", alignItems: "flex-start", border: `1px solid ${mode === value ? "#103E30" : "#D9DFD9"}`, background: mode === value ? "#EAF1EC" : "#fff", borderRadius: 10, padding: 12, cursor: "pointer" }}><input type="radio" name="matrimonial-mode" checked={mode === value} onChange={() => setMode(value)} style={{ width: 20, minHeight: 20, marginTop: 2, flex: "none" }} /><span><strong>{title}</strong><span className="fin-muted" style={{ display: "block" }}>{text}</span></span></label>;
+  if (!available) return <Notice kind="error">The matrimonial fee record is not available. The normal fees stay in force.</Notice>;
+  return <div className="fin-stack">
+    {pending && <ProposalCard title="Matrimonial fee proposal" view={view} proposal={pending} prefix="matrimonial_fee" busy={busy} act={act} rows={matrimonialRows(active, pending)} onEdit={canEdit ? () => { fill(pending); document.getElementById("matrimonial-fee-form")?.scrollIntoView({ behavior: "smooth", block: "start" }); } : undefined} />}
+    <section className="fin-card fin-stack" id="matrimonial-fee-form" style={{ scrollMarginTop: 90 }}>
+      <h3>Matrimonial fee</h3>
+      <dl className="fin-stats" style={{ margin: 0 }}><div><dt>Member pays today</dt><dd>{quote(active, true)}</dd></div><div><dt>Non-member pays today</dt><dd>{quote(active, false)}</dd></div><div><dt>Normal fee</dt><dd style={{ fontSize: 16 }}>{rs(active.member)} / {rs(active.nonMember)}</dd></div></dl>
+      {(running || scheduled) && <Notice kind="info">{scheduled ? "Approved, starts later: " : ""}{freeText(active)}. {active.freeOpen ? "" : "The normal fee returns by itself after that."}</Notice>}
+      {canEdit && <>
+        <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }} role="radiogroup" aria-label="Fee type">
+          {choice("normal", "Normal fee", running || scheduled ? "Ends the free period." : "Everyone pays the fee below.")}
+          {choice("dates", "Free for some time", "Choose the dates. The normal fee returns by itself.")}
+          {choice("open", "Free until further orders", "Stays free until you change it.")}
+        </div>
+        <div className="fin-filters">
+          <label className="fin-field">Member fee (Rs.)<input type="number" min={0} step={1} value={member} onChange={(e) => setMember(e.target.value)} /></label>
+          <label className="fin-field">Non-member fee (Rs.)<input type="number" min={0} step={1} value={nonMember} onChange={(e) => setNonMember(e.target.value)} /></label>
+          {mode !== "normal" && <><label className="fin-field">Free for<select value={freeScope} onChange={(e) => setFreeScope(e.target.value as FreeScope)}><option value="members">Members only (recommended)</option><option value="non_members">Non-members only</option><option value="all">Everyone</option></select></label>
+            <label className="fin-field">First free day<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label></>}
+          {mode === "dates" && <label className="fin-field">Last free day<input type="date" min={today()} value={to} onChange={(e) => setTo(e.target.value)} /></label>}
+        </div>
+        {mode !== "normal" && !from && <p className="fin-muted">If the first day is empty, the free period starts on approval.</p>}
+        <label className="fin-row" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}><input type="checkbox" checked={mandatoryAdvance} onChange={(e) => setMandatory(e.target.checked)} style={{ flex: "none" }} /><span><strong>Payment is compulsory</strong><span className="fin-muted" style={{ display: "block" }}>The case waits until Finance has verified the payment.</span></span></label>
+        {mandatoryAdvance && <label className="fin-field">When must it be paid?<select value={advanceStage} onChange={(e) => setStage(e.target.value as Stage)}>{(Object.keys(STAGES) as Stage[]).map((s) => <option key={s} value={s}>{STAGES[s]}</option>)}</select></label>}
+        {ready && changes.length > 0 && <SubmitBox view={view} busy={busy} onSubmit={(r, a) => void submit(r, a)} note={pending ? "This replaces the proposal that is waiting now. Fees already given to a case do not change." : "Fees already given to a case do not change."}>
+          <div><strong>After approval</strong><p>{mode === "normal" ? "" : `${from && from > today() ? `From ${dateText(from)}` : "During the free period"}: `}member <strong>{quote(next, true, from > today() ? from : today())}</strong>, non-member <strong>{quote(next, false, from > today() ? from : today())}</strong>.{mode === "dates" && to ? ` From the day after ${dateText(to)}: member ${rs(next.member)}, non-member ${rs(next.nonMember)}.` : ""}</p></div>
+          <div><button type="button" className="fin-btn" onClick={() => fill(active)}>Undo changes</button></div>
+        </SubmitBox>}
+        {problem && <Notice kind="error">{problem}</Notice>}
+      </>}
+    </section>
+  </div>;
 }
-const input={display:"block",width:"100%",boxSizing:"border-box" as const,padding:9,minHeight:44,border:"1px solid #ccd8cf",borderRadius:6,fontSize:16};
-const button={background:"#174a35",color:"white",border:0,borderRadius:6,padding:"10px 14px",minHeight:44};

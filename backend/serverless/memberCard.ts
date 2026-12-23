@@ -1,4 +1,5 @@
-import { membershipLabel } from "../lib/membershipCategory";
+import { isAddedCategory, membershipLabel } from "../lib/membershipCategory";
+import { currentMembershipFees } from "../lib/membershipFeeSchedule";
 import { missingMembershipFields, type MembershipBasics } from "../lib/membershipCompleteness";
 import prisma from "../lib/prisma";
 import { ANJUMAN_LOGO_PNG_BASE64 } from "../assets/anjumanLogo";
@@ -41,6 +42,8 @@ export async function findPublicCard(code:string){
     organizationAssignments:{where:{isActive:true,organization:{isActive:true}},orderBy:{rank:"asc"},select:{role:true,rank:true}}
   }});
   if(!m||!cardAllowed(m))return null;
+  // GOV-03/14: an added category is printed with its approved name.
+  if(isAddedCategory(m.membershipType))await currentMembershipFees(prisma);
   // GOV-03/14: posts come only from the member's active assignments, ordered by the Role Master
   // (lowest displayOrder first), then by assignment rank. Duplicate titles are shown once.
   const assignments:Array<{role:string;rank:number}>=((m as any).organizationAssignments||[]);

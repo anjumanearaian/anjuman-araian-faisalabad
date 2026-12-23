@@ -32,7 +32,8 @@ const { cardAllowed, findPublicCard } = load("backend/serverless/memberCard.ts",
   "../lib/membershipCompleteness": { missingMembershipFields: missing },
   "../lib/prisma": fakeCardDb, "../assets/anjumanLogo": {ANJUMAN_LOGO_PNG_BASE64:""},
   "./memberCardQr": {verificationQrSvg:()=>""},
-  "../lib/membershipCategory": load("backend/lib/membershipCategory.ts", ["membershipLabel","canonicalMembershipType","membershipCodeInput","MEMBERSHIP_CODES"])
+  "../lib/membershipFeeSchedule": { currentMembershipFees: async () => [] },
+  "../lib/membershipCategory": load("backend/lib/membershipCategory.ts", ["isAddedCategory","membershipLabel","canonicalMembershipType","membershipCodeInput","MEMBERSHIP_CODES"])
 });
 assert.equal(cardAllowed(complete),true);
 for(const change of [{status:"pending"},{status:"expired"},{showOnWeb:false,visibility:"private"},{isArchived:true},{dob:"2015-01-01"},{address:""},{paymentStatus:"pending"}])

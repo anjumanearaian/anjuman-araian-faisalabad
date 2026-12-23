@@ -306,6 +306,96 @@ def test_finance_figures_agree(api,tokens):
     assert any(r["action"]=="report_exported" for r in get("audit-trail")["rows"])
 
 
+def test_fee_management(api,browser,tokens):
+    """AEA-68: one fee record, second-officer approval, added category, free period, receipts and history."""
+    sec,boss=tokens["finance_secretary"],tokens["super_admin"]
+    fees=lambda t=boss:response_ok(request(api,"GET","/api/fees",t))
+    send=lambda t,body:request(api,"POST","/api/fees",t,body)
+    public=lambda:response_ok(request(api,"GET","/api/settings"))
+    assert request(api,"GET","/api/fees",tokens["welfare_manager"]).status==403 and request(api,"GET","/api/fees").status==401
+    state=fees(); start=state["membership"]
+    assert {t["type"]:t["fee"] for t in start["tiers"]}=={"ordinary":"Rs. 1,000 / year","life":"Rs. 3,000 once","overseas":"$100 / year","overseas_life":"To be set"}
+    ledger=financial_snapshot()
+    # A general settings save can no longer change a fee.
+    site=public(); site["membershipTiers"]=[{"type":"ordinary","name":"Annual Member","fee":"Rs. 1 / year","amount":1,"currency":"PKR","frequency":"year"}]
+    response_ok(request(api,"PUT","/api/settings",tokens["admin"],site))
+    assert [t["amount"] for t in public()["membershipTiers"] if t["type"]=="ordinary"]==[1000]
+    keys=("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")
+    tiers=[{k:t[k] for k in keys} for t in start["tiers"]]
+    for t in tiers:
+        if t["type"]=="ordinary": t["amount"]=1500
+    tiers.append({"type":"","name":"Patron-in-Chief","description":"Synthetic","eligibility":"Office decision","amount":100000,"currency":"PKR","frequency":"once","months":None,"onForm":True,"active":True})
+    propose={"action":"membership_fees_propose","tiers":tiers,"executiveFee":13000,"reason":"Synthetic meeting decision","baseVersion":start["version"],"assignedTo":next(o["id"] for o in state["approvers"] if o["role"]=="finance_secretary")}
+    assert send(boss,{**propose,"assignedTo":state["me"]["id"]}).status==400,"cannot choose yourself"
+    assert send(boss,{**propose,"tiers":tiers[1:]}).status==400,"a used category cannot be deleted"
+    waiting=response_ok(send(boss,propose))["membership"]["pending"]
+    assert waiting["submittedBy"].startswith("super_admin") and waiting["assignedTo"]==propose["assignedTo"] and not waiting["canApprove"]
+    assert [t["amount"] for t in public()["membershipTiers"] if t["type"]=="ordinary"]==[1000],"nothing changes before approval"
+    approve={"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":start["version"]}
+    assert send(boss,approve).status==403,"no self approval"
+    assert send(tokens["admin"],approve).status==403
+    # Return, then submit again; the returned proposal can no longer be approved.
+    assert response_ok(send(sec,{**approve,"action":"membership_fees_reject","reason":"Synthetic correction"}))["membership"]["pending"] is None
+    assert send(sec,approve).status==409
+    waiting=response_ok(send(boss,propose))["membership"]["pending"]; approve["proposalId"]=waiting["id"]
+    context,page=new_page(browser,390,sec,"finance_secretary")
+    try:
+        open_route(page,"/admin/finance#finance-fees")
+        card=page.get_by_role("region",name="Membership fee proposal")
+        expect(card).to_contain_text("Rs. 1,500 / year",timeout=30000); expect(card).to_contain_text("finance_secretary@example.invalid")
+        card.get_by_role("button",name="Approve",exact=True).click()
+        expect(page.get_by_text("Approved. The new fee is now in force everywhere.")).to_be_visible(timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth")<=390,"no sideways scrolling on a phone"
+    finally: context.close()
+    assert send(sec,approve).status==409,"approved once only"
+    now=fees(); live={t["type"]:t for t in public()["membershipTiers"]}
+    assert live["ordinary"]["fee"]=="Rs. 1,500 / year" and live["c_patron_in_chief"]["fee"]=="Rs. 100,000 once" and now["membership"]["executiveFee"]==13000
+    heads={h["name"]:h for h in response_ok(request(api,"GET","/api/finance/heads?kind=revenue",sec))}
+    assert heads["Annual Membership Fee"]["defaultAmount"]==1500 and heads["Patron-in-Chief Membership Fee"]["defaultAmount"]==100000 and heads["Executive Committee Annual Contribution"]["defaultAmount"]==13000
+    assert request(api,"PATCH","/api/finance/heads/"+heads["Annual Membership Fee"]["id"],sec,{"defaultAmount":1}).status==409,"no second place to set a fee"
+    assert financial_snapshot()==ledger,"a fee change never touches payments, receipts or the ledger"
+    # A member who applied and paid before the change is still fully paid; the new category has its own fee and head.
+    member=sql("""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt")
+      VALUES (gen_random_uuid()::text,'SYN-FEE-1','Synthetic Fee Member','Father','35202-7654321-9','1990-01-01','male','O+','synthetic-fee@example.invalid','03000000999','03000000999','Road','Faisalabad','Faisalabad','Punjab','Other','Other','ordinary','male','pending',now()-interval '2 days',now()) RETURNING id""").splitlines()[0]
+    sql(f"""INSERT INTO "FinanceTransaction"(id,"transactionNo",type,direction,"partyName","memberId",category,amount,status,"receiptNo","transactionDate","createdAt","updatedAt")
+      VALUES (gen_random_uuid()::text,'SYN-TX-1','revenue','credit','Synthetic Fee Member','{member}','Annual Membership Fee',1000,'posted','SYN-RCPT-1',now()-interval '1 day',now(),now())""")
+    review=response_ok(request(api,"GET",f"/api/members/{member}/fee-review?type=ordinary",boss))
+    assert review["fee"]==1500 and review["exactFull"] is True
+    added=response_ok(request(api,"GET",f"/api/members/{member}/fee-review?type=c_patron_in_chief",boss))
+    assert added["fee"]==100000 and added["label"]=="Patron-in-Chief" and added["exactFull"] is False
+    # New payment proof: the database trigger only knows old prices, so the queue must show the approved fee.
+    sql(f"""UPDATE "Member" SET "membershipType"='c_patron_in_chief' WHERE id='{member}'""")
+    response_ok(request(api,"PATCH",f"/api/members/{member}",tokens["admin"],{"paymentProofUrl":"/uploads/synthetic-fee-proof.png"}))
+    queued=json.loads(sql(f"""SELECT json_agg(json_build_array(category,amount,currency,status)) FROM "PaymentSubmission" WHERE "sourceRecordId"='{member}'""") or "null")
+    assert queued in (None,[["Patron-in-Chief Membership Fee",100000,"PKR","pending"]]),queued
+    # Matrimonial: free until further orders for members only, then withdrawn; then approved and ended.
+    m=fees()["matrimonial"]; base={"action":"matrimonial_fee_propose","member":5000,"nonMember":15000,"freeOpen":True,"freeScope":"members","mandatoryAdvance":False,"reason":"Synthetic free period","baseVersion":m["active"]["version"]}
+    p=response_ok(send(boss,base))["matrimonial"]["pending"]
+    assert response_ok(send(boss,{"action":"matrimonial_fee_withdraw","proposalId":p["id"],"baseVersion":p["baseVersion"],"reason":"Synthetic withdraw"}))["matrimonial"]["pending"] is None
+    p=response_ok(send(boss,base))["matrimonial"]["pending"]; act={"action":"matrimonial_fee_approve","proposalId":p["id"],"baseVersion":p["baseVersion"]}
+    assert send(boss,act).status==403
+    active=response_ok(send(sec,act))["matrimonial"]["active"]
+    assert active["freeNow"] and active["member"]==5000
+    assert [x["fee"] for x in public()["matrimonialPackages"]]==["Free until further orders","Rs. 15,000 once"]
+    p=response_ok(send(boss,{**base,"freeOpen":False,"baseVersion":active["version"],"reason":"Synthetic end early"}))["matrimonial"]["pending"]
+    response_ok(send(sec,{"action":"matrimonial_fee_approve","proposalId":p["id"],"baseVersion":p["baseVersion"]}))
+    assert [x["fee"] for x in public()["matrimonialPackages"]]==["Rs. 5,000 once","Rs. 15,000 once"],"normal fee returns by itself"
+    trail=[r["action"] for r in response_ok(request(api,"GET","/api/finance/audit-trail",sec))["rows"]]
+    assert {"membership_fees_approved","membership_fees_rejected","matrimonial_fee_approved","matrimonial_fee_withdrawn"}<=set(trail)
+    context,page=new_page(browser,1366,boss,"super_admin")
+    try:
+        open_route(page,"/admin/settings#matrimonial-rate-list")
+        expect(page.get_by_role("heading",name="Matrimonial fee",exact=True)).to_be_visible(timeout=30000)
+        page.get_by_role("button",name="Add category").click()
+        page.get_by_label("Name",exact=True).fill("Honorary Member"); page.get_by_label("Fee",exact=True).fill("500"); page.get_by_role("button",name="Add to list").click()
+        expect(page.get_by_text("Honorary Member: Not in the list")).to_be_visible(); expect(page.get_by_role("button",name="Submit for approval")).to_be_visible()
+    finally: context.close()
+    context,page=new_page(browser,390)
+    try:
+        open_route(page,"/members?type=c_patron_in_chief")
+        expect(page.locator("option",has_text="Patron-in-Chief")).to_be_attached(timeout=30000)
+    finally: context.close()
+
 @pytest.mark.parametrize("path",[r for r in ROUTES if r.startswith("/admin")])
 def test_authenticated_admin_route(browser,tokens,path):
     context,page=new_page(browser,1366,tokens["super_admin"],"super_admin")

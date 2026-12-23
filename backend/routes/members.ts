@@ -2,13 +2,17 @@ import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { HISTORICAL_SOURCE_TYPES, historicalApprovalAllowed, normalizedCnic, formatCnic, validAdmissionDate } from "../lib/historicalMembershipPolicy";
 import { planMembershipCategoryCorrection } from "../lib/membershipCategoryPolicy";
-import { membershipPayment, parseAmount, defaultTiers, membershipFeeReview, postedReceiptDecision, applyPostedReceiptCorrection, syncMembershipCategoryRecords } from "../lib/membershipReceiptReconciliation";
+import { membershipPayment, membershipFeeReview, setPendingMembershipFee, receiptCategories, postedReceiptDecision, applyPostedReceiptCorrection, syncMembershipCategoryRecords } from "../lib/membershipReceiptReconciliation";
 import { Router, Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { MEMBERSHIP_CODES, SELECTABLE_MEMBERSHIP_CODES, canonicalMembershipType, membershipCodeInput, isOverseasCategory } from "../lib/membershipCategory";
+import { MEMBERSHIP_CODES, canonicalMembershipType, membershipCodeInput, membershipLabel, isAddedCategory, isOverseasCategory } from "../lib/membershipCategory";
+import { applicantFees, findFee } from "../lib/membershipFees";
+import { currentMembershipFees } from "../lib/membershipFeeSchedule";
+// GOV-03/14: a category is one of the fixed codes or one the office added and Finance approved.
+const CategoryCode = z.preprocess(membershipCodeInput, z.string().refine((v) => (MEMBERSHIP_CODES as readonly string[]).includes(v) || isAddedCategory(v), "Unknown membership category"));
 import { DOCUMENT_FIELDS, keepsExistingDocuments, recordIsOpen } from "../lib/memberChangePolicy";
 
 import prisma from "../lib/prisma";
@@ -81,8 +85,8 @@ router.get("/:id/fee-review",requireWelfareAdmin,async(req,res,next)=>{
  const id=z.string().uuid().parse(req.params.id);
  const member=await prisma.member.findUnique({where:{id},select:{id:true,membershipType:true,status:true,paymentStatus:true,membershipBasis:true,updatedAt:true}});
  if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
- const type=z.preprocess(membershipCodeInput,z.enum(MEMBERSHIP_CODES)).parse(req.query.type||member.membershipType);
- const {rows,...review}=await membershipFeeReview(prisma,id,type);
+ const type=CategoryCode.parse(req.query.type||member.membershipType);
+ const {rows,acceptedFee:_accepted,receiptHeads:_heads,...review}=await membershipFeeReview(prisma,id,type);
  const candidate=review.matching;
  const correction=candidate?await postedReceiptDecision(prisma,member,type,candidate.id):null;
  res.json({...review,member,postedCorrection:correction?.ok?{receiptId:candidate.id,receiptNo:candidate.receiptNo,updatedAt:candidate.updatedAt}:null,postedCorrectionError:correction&&!correction.ok?correction.error:null});
@@ -94,7 +98,7 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
  res.set("Cache-Control","private, no-store");
  try{
  const id=z.string().uuid().parse(req.params.id);
- const input=z.object({type:z.preprocess(membershipCodeInput,z.enum(SELECTABLE_MEMBERSHIP_CODES)),reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction","posted_receipt_correction"]).optional(),receiptId:z.string().uuid().optional(),expectedReceiptUpdatedAt:z.string().datetime().optional(),confirmedPostedReceipt:z.literal(true).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
+ const input=z.object({type:CategoryCode,reason:z.string().trim().min(5).max(500),expectedUpdatedAt:z.string().datetime(),mode:z.enum(["new_review","historical_correction","posted_receipt_correction"]).optional(),receiptId:z.string().uuid().optional(),expectedReceiptUpdatedAt:z.string().datetime().optional(),confirmedPostedReceipt:z.literal(true).optional(),confirmedHistoricalCategory:z.literal(true).optional(),historicalReference:z.string().trim().min(5).max(250).optional()}).strict().parse(req.body);
  const who=await adminActor(req);
  if(!who.id||who.role!=="super_admin")return void res.status(403).json({error:"Super Admin access required."});
  const saved=await prisma.$transaction(async tx=>{
@@ -108,11 +112,15 @@ router.patch("/:id/membership-category",requireSuperAdmin,async(req,res,next)=>{
    const changed=await applyPostedReceiptCorrection(tx,current,input.type,input.receiptId,who,input.reason,input.expectedReceiptUpdatedAt);
    return {code:200,preservedHistorical:false,postedReceiptCorrected:changed};
  }
+ const tiers=await currentMembershipFees(tx);
+ const chosen=findFee(tiers,input.type);
+ // An archived category takes no new members, but its existing payments and records can still be corrected.
+ if(!chosen||(!chosen.active&&!["historical_correction","posted_receipt_correction"].includes(input.mode||"")))return {code:409,error:"This category is not open. Choose an active membership category."};
  let conflict=false;
  if(input.mode==="historical_correction"){
    const [check]=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT
      EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=${id} AND (p.status IS DISTINCT FROM 'rejected' OR p."financeTransactionId" IS NOT NULL))
-     OR EXISTS(SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId"=${id} AND f.category IN ('Annual Membership Fee','Life Membership Fee','Patron Membership Fee','Overseas Membership Fee')) AS blocked`;
+     OR EXISTS(SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId"=${id} AND f.category=ANY(${Object.keys(receiptCategories(tiers))}::text[])) AS blocked`;
    conflict=check?.blocked!==false;
  }
  const plan=planMembershipCategoryCorrection(current,input,conflict);
@@ -318,7 +326,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     memberData.district = canonicalLocation(memberData.district);
     memberData.designation = canonicalDesignation(memberData.designation);
     // GOV-03/14: store only canonical category codes, whatever spelling the saved tier list carries.
-    { const code = canonicalMembershipType(memberData.membershipType); if (!code || code === "patron") return void res.status(400).json({ error: "Choose Lifetime or Annual membership." }); memberData.membershipType = code; }
+    { const open = applicantFees(await currentMembershipFees(prisma)), tier = findFee(open, memberData.membershipType); if (!tier) return void res.status(400).json({ error: "This membership category is not open for applications. Choose one of: " + open.map((t) => t.name).join(", ") + "." }); memberData.membershipType = tier.type; }
 
     const existing = await prisma.member.findFirst({ where: { OR: [{ email: memberData.email }, { cnic: memberData.cnic }] }, select: { email: true, cnic: true } });
     if (existing) return void res.status(409).json({ error: "An existing membership uses this identity or email. Sign in to the original verified account and use Resubmit for Review if the application was rejected. Contact the office if you cannot access that account." });
@@ -364,10 +372,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
         SELECT to_regclass('"PaymentSubmission"') IS NOT NULL AS available
       `;
       if (queue.available && created.paymentProofUrl) {
-        const tierRow = await tx.siteSettings.findUnique({ where: { id: "settings" }, select: { membershipTiers: true } });
-        const tierList = Array.isArray(tierRow?.membershipTiers) ? (tierRow!.membershipTiers as any[]) : defaultTiers;
-        const tier = tierList.find((t: any) => canonicalMembershipType(t?.type) === created.membershipType);
-        const payment = membershipPayment(created.membershipType, tier ? parseAmount(String(tier.fee || "")) : null);
+        const payment = membershipPayment(created.membershipType, await currentMembershipFees(tx));
         const senderName = paymentSenderName || created.fullName;
         const documents = created.additionalPhotos || "[]";
         const sourceKey = `membership-registration:${created.id}`;
@@ -380,6 +385,9 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
               ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, 'Submitted with membership registration; finance verification required before ledger posting.', 'pending'
             )
             ON CONFLICT ("sourceKey") DO UPDATE SET
+              "category" = EXCLUDED."category",
+              "amount" = EXCLUDED."amount",
+              "currency" = EXCLUDED."currency",
               "senderName" = EXCLUDED."senderName",
               "paymentMethod" = EXCLUDED."paymentMethod",
               "transactionReference" = EXCLUDED."transactionReference",
@@ -406,7 +414,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     const membershipSubmissionAttachment = [{ filename: `Membership-${newMember.memberNo}.pdf`, content: membershipSubmissionPdf, contentType: "application/pdf" }];
 
     const notificationJobs = [
-      sendEmail(MASTER_EMAIL, `ACTION REQUIRED · New membership + payment: ${memberData.fullName}`, emailFrame("New membership & payment submission", `<p><strong>${memberData.fullName}</strong> has submitted a ${memberData.membershipType} membership form and payment proof for review.</p><p>Email: ${memberData.email}<br>Phone: ${memberData.phone}<br>Member No: <strong>${newMember.memberNo}</strong><br>Payment proof: <strong>${memberData.paymentProofUrl ? "Submitted" : "Not submitted"}</strong>${referrer ? `<br>Referrer: ${referrer.fullName} (${referrer.memberNo})` : ""}</p><p>The complete application packet is attached for the official record. Please review the member application and Finance Verification queue.</p>`), membershipSubmissionAttachment),
+      sendEmail(MASTER_EMAIL, `ACTION REQUIRED · New membership + payment: ${memberData.fullName}`, emailFrame("New membership & payment submission", `<p><strong>${memberData.fullName}</strong> has submitted a ${membershipLabel(memberData.membershipType)} form and payment proof for review.</p><p>Email: ${memberData.email}<br>Phone: ${memberData.phone}<br>Member No: <strong>${newMember.memberNo}</strong><br>Payment proof: <strong>${memberData.paymentProofUrl ? "Submitted" : "Not submitted"}</strong>${referrer ? `<br>Referrer: ${referrer.fullName} (${referrer.memberNo})` : ""}</p><p>The complete application packet is attached for the official record. Please review the member application and Finance Verification queue.</p>`), membershipSubmissionAttachment),
       sendEmail(memberData.email, "Membership application received", emailFrame("Application received", `<p>Dear ${memberData.fullName},</p><p>Your application is complete and has been sent to the administration. Your verified session can restore the saved form on this or another device.</p><p>Reference: <strong>${newMember.memberNo}</strong></p><p>A copy of your submitted application is attached.</p>`), membershipSubmissionAttachment),
       ...(referrer?.email ? [sendEmail(referrer.email, "You were named as a membership referrer", emailFrame("Membership referral notification", `<p>Dear ${referrer.fullName},</p><p><strong>${memberData.fullName}</strong> has named you as an optional referrer in an Anjuman-e-Araian Faisalabad membership application.</p><p>This does not automatically approve or reject the application. The administration may contact you if verification is required.</p>`))] : []),
     ];
@@ -458,7 +466,8 @@ router.post("/import", requireAdmin, async (req: Request, res: Response, next: N
     const stamp = Date.now().toString().slice(-8);
     // GOV-03/14: a CSV row never becomes "Annual" by default. Unknown or missing categories stop the import.
     const badCategories: number[] = [];
-    const importedCategory = (raw: string, index: number) => { const code = canonicalMembershipType(raw) ?? (raw.includes("life") ? "life" : null); if (!code) badCategories.push(index + 2); return code ?? "life"; };
+    const importTiers = await currentMembershipFees(prisma);
+    const importedCategory = (raw: string, index: number) => { const typed = canonicalMembershipType(raw); const code = (typed && isAddedCategory(typed) && !findFee(importTiers, typed) ? null : typed) ?? importTiers.find((t) => t.name.toLowerCase() === raw)?.type ?? (raw.includes("life") ? "life" : null); if (!code) badCategories.push(index + 2); return code ?? "life"; };
     const data = rows.map((row: any, index: number) => {
       const genderRaw = value(row, "gender", "sex").toLowerCase();
       const membershipRaw = value(row, "membershipType", "membership", "memberType", "category").toLowerCase();
@@ -566,11 +575,8 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     }
     if (status === "approved" && !historicalRestore && !["received", "verified", "recorded"].includes(String(current.paymentStatus || ""))) return void res.status(400).json({ error: "Verify or record the membership fee before approving this member." });
 
-    const settings = status === "approved" ? await prisma.siteSettings.findUnique({ where: { id: "settings" } }) : null;
-    const tiers = ((settings?.membershipTiers as any[])?.length ? settings?.membershipTiers as any[] : defaultTiers);
-    const currentCode = canonicalMembershipType(current.membershipType);
-    const tier = tiers.find((t: any) => canonicalMembershipType(t.type) === currentCode) || defaultTiers.find((t) => t.type === currentCode) || defaultTiers[0];
-    const amount = parseAmount(tier?.fee || "0");
+    const tier = findFee(await currentMembershipFees(prisma), current.membershipType);
+    const amount = tier?.amount || 0;
     const isRenewal = status === "approved" && current.status === "expired";
     const historicalPayment = current.paymentStatus === "recorded";
     if(status==="approved"&&!historicalPayment&&!historicalRestore&&!isOverseasCategory(current.membershipType)){
@@ -1168,6 +1174,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
         where: { id }, data: updates,
         select: { id: true, memberNo: true, fullName: true, email: true, phone: true, status: true, photoUrl: true, cnicFrontUrl: true, cnicBackUrl: true, paymentProofUrl: true, additionalPhotos: true, createdAt: true }
       });
+      if (Object.prototype.hasOwnProperty.call(updates, "paymentProofUrl")) await setPendingMembershipFee(tx, id, current.membershipType);
       if (family.data) {
         const details = { ...family.data, ...(children.data ? { childrenCount: String(children.data.length) } : {}) };
         await tx.familyInfo.upsert({ where: { memberId: id }, update: details, create: { memberId: id, ...details } });
@@ -1367,7 +1374,7 @@ router.post("/historical", requireSuperAdmin, async (req: Request, res: Response
     city: z.string().trim().max(80).optional().default("Faisalabad"),
     gender: z.enum(["male", "female", "other"]).default("male"),
     dob: z.string().trim().max(10).optional().default(""),
-    membershipType: z.preprocess(membershipCodeInput, z.enum(MEMBERSHIP_CODES)),
+    membershipType: CategoryCode,
     memberNo: z.string().trim().max(56).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]*$/).optional().or(z.literal("")),
   }).strict().safeParse(req.body);
   if (!parsed.success) return void res.status(400).json({ error: "Check the required fields: name, father name, phone, true original category, evidence source and reference, and a decision note of at least 10 characters.", code: "HISTORICAL_EVIDENCE_REQUIRED", fields: parsed.error.issues.map(i => i.path.join(".")) });
@@ -1378,6 +1385,7 @@ router.post("/historical", requireSuperAdmin, async (req: Request, res: Response
     const who = await adminActor(req);
     if (!who.id || who.role !== "super_admin") return void res.status(403).json({ error: "Super Admin access required.", code: "OUT_OF_SCOPE" });
     if (!(await historicalSchemaReady())) return void res.status(503).json({ error: HISTORICAL_NOT_READY });
+    if (isAddedCategory(input.membershipType) && !findFee(await currentMembershipFees(prisma), input.membershipType)) return void res.status(400).json({ error: "Choose a membership category from the list.", code: "HISTORICAL_EVIDENCE_REQUIRED", fields: ["membershipType"] });
     const result = await prisma.$transaction(async (tx: any) => {
       const memberNo = (input.memberNo || "").trim();
       const [dup] = await tx.$queryRaw<Array<{ id: string; memberNo: string; isArchived: boolean }>>`SELECT id,"memberNo","isArchived" FROM "Member"
@@ -1486,7 +1494,7 @@ router.post("/:id/historical-reactivation", requireSuperAdmin, async (req: Reque
         ORDER BY (a."beforeData"->>'cnic'=m.cnic) DESC NULLS LAST,a."createdAt" DESC,a.id DESC LIMIT 1`;
       if (!history) return {code:409,error:"No matching prior Approved/Recorded identity. If the original CNIC was incomplete, verify both saved identity documents and the same original membership/register, then confirm legacy identity correction. A different valid CNIC cannot be overridden."};
       if (history.legacyIdentity) {
-        const [finance] = await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId"=${id} AND f.category IN ('Annual Membership Fee','Life Membership Fee','Patron Membership Fee','Overseas Membership Fee')) AS "exists"`;
+        const [finance] = await tx.$queryRaw<Array<{exists:boolean}>>`SELECT EXISTS(SELECT 1 FROM "FinanceTransaction" f WHERE f."memberId"=${id} AND f.category=ANY(${Object.keys(receiptCategories(await currentMembershipFees(tx)))}::text[])) AS "exists"`;
         if (finance?.exists!==false) return {code:409,error:"Linked membership finance evidence requires Finance reconciliation before correcting a legacy identity; no changes saved."};
       }
       const [conflict] = await tx.$queryRaw<Array<{payment:boolean;duplicate:boolean}>>`SELECT EXISTS(SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType"='membership' AND p."sourceRecordId"=m.id AND (p.status IS DISTINCT FROM 'rejected' OR p."financeTransactionId" IS NOT NULL)) AS payment, EXISTS(SELECT 1 FROM "Member" d WHERE d.id<>m.id AND NOT d."isArchived" AND (rtrim(trim(d."memberNo"), '.')=rtrim(trim(m."memberNo"), '.') OR (length(trim(m.cnic))>0 AND d.cnic=m.cnic) OR (length(trim(m.phone))>0 AND d.phone=m.phone AND lower(trim(d."fullName"))=lower(trim(m."fullName"))))) AS duplicate FROM "Member" m WHERE m.id=${id}`;

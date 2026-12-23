@@ -1,7 +1,7 @@
 import express from "express";
 import prisma from "../lib/prisma";
 import { requireAdmin } from "../middleware/auth";
-import { canonicalMembershipType } from "../lib/membershipCategory";
+import { findFee, readMembershipFees } from "../lib/membershipFees";
 
 const router = express.Router();
 
@@ -16,16 +16,6 @@ router.get("/", requireAdmin, async (_req, res) => {
       prisma.siteSettings.findUnique({ where: { id: "settings" } }),
     ]);
 
-    const defaultMembershipTiers = [
-      { type: "ordinary", name: "Annual Member", fee: "Rs. 1,000 / year" },
-      { type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
-      { type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price" },
-      { type: "overseas", name: "Overseas Annual Member", fee: "$100 / year" }
-    ];
-    const defaultMatrimonialPackages = [
-      { name: "Member Matrimonial Application", fee: "Rs. 3,000 once", isFeatured: false },
-      { name: "Non-Member Matrimonial Application", fee: "Rs. 5,000 once", isFeatured: false }
-    ];
     const defaultSponsorshipPackages: Record<string, { name: string; price: string }> = {
       basic: { name: "Basic Listing", price: "Rs. 1,000 / year" },
       premium: { name: "Premium Listing", price: "Rs. 5,000 / year" },
@@ -47,11 +37,11 @@ router.get("/", requireAdmin, async (_req, res) => {
     const existingBusinesses = new Set(dbRecords.filter(r => r.itemType === "business_sponsorship").map(r => r.customerName.toLowerCase().trim()));
     const existingMatrimonials = new Set(dbRecords.filter(r => r.itemType === "matrimonial_featured").map(r => r.customerName.toLowerCase().trim()));
 
-    const parsedTiers = (settings?.membershipTiers as any[]) || defaultMembershipTiers;
+    const parsedTiers = readMembershipFees(settings?.membershipTiers);
     for (const m of approvedMembers) {
       const nameKey = m.fullName.toLowerCase().trim();
       if (!existingMembers.has(nameKey)) {
-        const tier = parsedTiers.find((t: any) => canonicalMembershipType(t.type) === canonicalMembershipType(m.membershipType));
+        const tier = findFee(parsedTiers, m.membershipType);
         const itemName = tier?.name || `${m.membershipType.charAt(0).toUpperCase() + m.membershipType.slice(1)} Member`;
         const feeString = tier?.fee || "Rs. 0";
         records.push({ id: `synthetic-member-${m.id}`, customerName: m.fullName, itemType: "membership", itemName, amount: parseFeeAmount(feeString), paymentFrequency: determineFrequency(feeString), reference: `membership:${m.id}`, date: m.approvedAt || m.createdAt || new Date() });
@@ -67,8 +57,6 @@ router.get("/", requireAdmin, async (_req, res) => {
       }
     }
 
-    const parsedMatPackages = (settings?.matrimonialPackages as any[]) || defaultMatrimonialPackages;
-    void parsedMatPackages;
     for (const mat of approvedMatrimonials) {
       const nameKey = mat.name.toLowerCase().trim();
       if (!existingMatrimonials.has(nameKey)) {

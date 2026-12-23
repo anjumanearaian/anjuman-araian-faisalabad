@@ -1,0 +1,39 @@
+// AEA-68 / GOV-02/03/04/11: fee rules without a database. The approval flow itself runs in tests/independent-e2e.
+const assert = require("node:assert/strict"), fs = require("node:fs"), esbuild = require("esbuild");
+const load = (f) => { const m = { exports: {} }; new Function("module", "exports", "require", esbuild.buildSync({ entryPoints: [f], bundle: true, write: false, format: "cjs", platform: "node" }).outputFiles[0].text)(m, m.exports, require); return m.exports; };
+const F = load("backend/lib/membershipFees.ts"), M = load("backend/lib/matrimonialBaselinePolicy.ts"), C = load("backend/lib/membershipCategory.ts");
+const by = (list, type) => list.find((t) => t.type === type);
+// The list saved on the live site today keeps exactly the fees people pay today.
+const live = F.readMembershipFees([
+  { id: "t1", type: "ordinary", name: "Annual Member", fee: "Rs. 9,999 / year" }, { id: "t2", type: "life", name: "Life Member", fee: "Rs. 3,000 once" },
+  { id: "t3", type: "patron", name: "Patron", fee: "Rs. 25,000 once" }, { id: "t4", type: "overseas", name: "Overseas Member", fee: "$100 / year" }, { id: "t5", type: "overseas_life", name: "Overseas Lifetime Member", fee: "USD — set price" }]);
+assert.deepEqual(live.map((t) => [t.type, t.amount, t.currency, t.fee]), [["ordinary", 1000, "PKR", "Rs. 1,000 / year"], ["life", 3000, "PKR", "Rs. 3,000 once"], ["overseas", 100, "USD", "$100 / year"], ["overseas_life", null, "USD", "To be set"]]);
+assert.deepEqual(F.applicantFees(live).map((t) => t.type), ["ordinary", "life", "overseas"], "a category without a fee is not offered");
+assert.deepEqual(F.readMembershipFees(live), live, "reading a saved list again changes nothing");
+const input = (list) => list.map(({ id, fee, incomeHead, ...t }) => t);
+const plan = (change) => F.planMembershipFees(live, change(input(live)));
+const extra = { type: "", name: "Patron-in-Chief", description: "", eligibility: "", amount: 100000, currency: "PKR", frequency: "once", months: null, onForm: false, active: true };
+const added = plan((l) => [...l, extra]); assert.ok(added.ok);
+const patron = by(added.tiers, "c_patron_in_chief");
+assert.deepEqual([patron.incomeHead, patron.fee, F.termMonths(patron)], ["Patron-in-Chief Membership Fee", "Rs. 100,000 once", null]);
+assert.equal(by(plan((l) => [...l, { ...extra, name: "Student Member", frequency: "months", months: 6 }]).tiers, "c_student").fee, "Rs. 100,000 / 6 months");
+assert.equal(plan((l) => [...l, { ...extra, name: "Gulf Member", currency: "USD", amount: 50 }]).tiers.at(-1).type, "overseas_c_gulf");
+assert.ok(C.isOverseasCategory("overseas_c_gulf") && !C.isOverseasCategory("c_student"));
+for (const [bad, why] of [[(l) => l.slice(1), "delete"], [(l) => [...l, { ...extra, name: "annual member" }], "same name"], [(l) => [...l, { ...extra, amount: 0 }], "zero"], [(l) => [...l, { ...extra, amount: 10.5 }], "part rupee"], [(l) => [...l, { ...extra, amount: null }], "no fee"], [(l) => [...l, { ...extra, frequency: "months", months: null }], "no months"],
+  [(l) => l.map((t) => ({ ...t, currency: "USD" })), "currency"], [(l) => l.map((t) => ({ ...t, active: false })), "all closed"], [(l) => [...l, { ...extra, type: "c_unknown" }], "unknown"]]) assert.equal(plan(bad).ok, false, why);
+assert.equal(F.planMembershipFees(added.tiers, input(added.tiers).map((t) => (t.type === "c_patron_in_chief" ? { ...t, name: "Chief" } : t))).ok, false, "a printed receipt name stays");
+assert.equal(C.canonicalMembershipType("c_patron_in_chief"), "c_patron_in_chief"); assert.equal(C.canonicalMembershipType("corporate"), null);
+assert.equal(C.membershipLabel("c_patron_in_chief"), "Patron In Chief Member");
+// Matrimonial free service, Pakistan dates.
+const r = { member: 5000, nonMember: 15000 }, fee = (x, member, day) => M.matrimonialQuote({ ...r, ...x }, member, day).fee;
+const dated = { freeFrom: "2027-01-01", freeUntil: "2027-01-31", freeScope: "all" };
+assert.deepEqual(["2026-12-31", "2027-01-01", "2027-01-31", "2027-02-01"].map((d) => fee(dated, false, d)), [15000, 0, 0, 15000], "starts and ends by itself");
+assert.ok(M.freeScheduled(dated, "2026-12-31") && !M.freeScheduled(dated, "2027-01-01"));
+assert.deepEqual([fee({ freeOpen: true, freeScope: "members" }, true, "2035-01-01"), fee({ freeOpen: true, freeScope: "members" }, false, "2035-01-01")], [0, 15000]);
+assert.deepEqual([fee({ freeOpen: true, freeScope: "non_members" }, true, "2027-01-01"), fee({ freeOpen: true, freeScope: "non_members" }, false, "2027-01-01")], [5000, 0]);
+// One writer only.
+const read = (f) => fs.readFileSync(f, "utf8"), put = read("backend/index.ts").split('app.put("/api/settings"')[1].split("const createData")[0];
+assert.ok(!/membershipTiers:|matrimonialPackages:/.test(put), "a general settings save cannot change fees");
+assert.ok(!/siteSettings\.(update|upsert)/.test(read("backend/routes/fees.ts") + read("backend/routes/finance.ts")));
+assert.equal((read("backend/routes/fees.ts").match(/router\.(get|post)\("\/", requireFinanceAdmin/g) || []).length, 2);
+console.log("PASS: fee categories, fee history rules, free periods and single-writer checks.");

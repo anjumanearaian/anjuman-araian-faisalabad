@@ -3,7 +3,7 @@ import { formatPersonName, formatPlaceName, formatProfessionalLabel, normalizeMe
 
 export type MemberStatus = "pending" | "approved" | "expired" | "rejected" | "inactive" | "suspended" | "deceased";
 export type MemberVisibility = "public" | "private";
-export type MembershipType = "ordinary" | "life" | "patron" | "overseas" | "overseas_life";
+export type MembershipType = "ordinary" | "life" | "patron" | "overseas" | "overseas_life" | (string & {});
 
 export interface MemberChild { id?: string; fullName: string; dob: string; education: string; }
 export interface FamilyInfo {

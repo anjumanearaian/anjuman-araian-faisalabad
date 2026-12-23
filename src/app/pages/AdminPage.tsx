@@ -3,7 +3,7 @@ import { OnlineBackupPanel } from "../components/admin/OnlineBackupPanel";
 import { DirectBackupPanel } from "../components/admin/DirectBackupPanel";
 import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
 import { AdminAuthorityOverview } from "../components/admin/AdminAuthorityOverview";
-import { MatrimonialFeePolicy } from "../components/admin/MatrimonialFeePolicy";
+import { FeesPanel } from "../components/admin/fees/FeesPanel";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useAdmin } from "../context/AdminContext";
@@ -18,7 +18,7 @@ import { ImageModal } from "../components/ui/ImageModal";
 import { getLeadershipProfiles, saveLeadershipProfiles, fetchLeadershipProfiles, fetchLeadershipMessages, createLeadershipProfile, updateLeadershipProfile, deleteLeadershipProfile, updateLeadershipMessage, LeadershipProfile } from "../lib/leadershipStore";
 import { fetchMediaAlbums, createMedia, updateMedia, deleteMedia, MediaAlbum } from "../lib/mediaStore";
 import { fetchOverseasChapters, createOverseasChapter, updateOverseasChapter, deleteOverseasChapter, OverseasChapter } from "../lib/overseasStore";
-import { getSiteSettings, saveSiteSettings, fetchSiteSettings, updateSiteSettings, SiteSettings, PaymentMethod, MembershipTier } from "../lib/settingsStore";
+import { getSiteSettings, saveSiteSettings, fetchSiteSettings, updateSiteSettings, SiteSettings, PaymentMethod } from "../lib/settingsStore";
 import { fetchAllMessages, updateMessageStatus, deleteMessage, MessageRequest, MessageStatus } from "../lib/messageStore";
 import { getRevenueRecords, getProfitSharing, saveProfitSharing, RevenueRecord, ProfitSharingConfig, logRevenueRecord } from "../lib/revenueStore";
 import { apiClient } from "../lib/apiClient";
@@ -26,7 +26,6 @@ import { canonicalMembershipType } from "../lib/membershipCategory";
 import { excerptFromHtml } from "../lib/contentSeo";
 import { MessageThread } from "../components/admin/MessageThread";
 import { whatsappLinkFor } from "../lib/whatsapp";
-import { ExecutiveFeeSetting } from "../components/admin/ExecutiveFeeSetting";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -2466,7 +2465,6 @@ function SettingsTab() {
   useEffect(() => {
     fetchSiteSettings().then(setSettings).catch(console.error);
   }, []);
-  useEffect(()=>{if(settings&&window.location.hash==="#matrimonial-rate-list")document.getElementById("matrimonial-rate-list")?.scrollIntoView({block:"start"})},[settings]);
 
   const handleSave = async () => {
     if (!settings || saving) return;
@@ -2591,124 +2589,9 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <Crown size={18} /> Membership Pricing and Tiers
+          <Crown size={18} /> Fees: Membership and Matrimonial
         </h3>
-        <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Configure the pricing and benefits for each membership tier. Do not change the "Internal ID" unless necessary.</p>
-        <ExecutiveFeeSetting />
-
-        <div style={{ display: "grid", gap: 16 }}>
-          {(settings.membershipTiers || []).map((tier, idx) => (
-            <div key={tier.id} style={{ border: "1px solid #eee", borderRadius: 8, padding: 16, position: "relative", backgroundColor: "#fcfcfc" }}>
-              <button
-                onClick={() => setSettings({ ...settings, membershipTiers: settings.membershipTiers!.filter((_, i) => i !== idx) })}
-                style={{ position: "absolute", top: 12, right: 12, background: "none", border: "none", cursor: "pointer", color: "#ef4444" }}
-                title="Remove Tier"
-              >
-                <Trash2 size={16} />
-              </button>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 8 }}>
-                <label style={{ display: "grid", gap: 6, fontSize: 12, fontWeight: 700, color: "#194b35" }}>Category (fixed list)
-                  <select value={tier.type} onChange={(e) => {
-                    const newTiers = [...(settings.membershipTiers || [])];
-                    newTiers[idx].type = e.target.value;
-                    setSettings({ ...settings, membershipTiers: newTiers });
-                  }} style={{ padding: "10px 12px", borderRadius: 8, border: "1px solid #d1d5db" }}>
-                    <option value="ordinary">Annual Member</option><option value="life">Lifetime Member</option><option value="overseas_life">Overseas Lifetime Member</option><option value="overseas">Overseas Annual Member</option>
-                  </select></label>
-                <FormField label="Display Name" type="text" value={tier.name} onChange={(v) => {
-                  const newTiers = [...(settings.membershipTiers || [])];
-                  newTiers[idx].name = v;
-                  setSettings({ ...settings, membershipTiers: newTiers });
-                }} />
-                <FormField label="Pricing (e.g. Rs. 500 / year)" type="text" value={tier.fee} onChange={(v) => {
-                  const newTiers = [...(settings.membershipTiers || [])];
-                  newTiers[idx].fee = v;
-                  setSettings({ ...settings, membershipTiers: newTiers });
-                }} />
-              </div>
-              <div style={{ marginTop: 12 }}>
-                <FormField label="Benefits Description" type="text" value={tier.description} onChange={(v) => {
-                  const newTiers = [...(settings.membershipTiers || [])];
-                  newTiers[idx].description = v;
-                  setSettings({ ...settings, membershipTiers: newTiers });
-                }} />
-              </div>
-            </div>
-          ))}
-          <button
-            onClick={() => setSettings({
-              ...settings,
-              membershipTiers: [...(settings.membershipTiers || []), { id: `t_${Date.now()}`, type: "life", name: "New Tier", fee: "Free", description: "" }]
-            })}
-            style={{ ...actionBtn(GREEN, true), width: "fit-content", padding: "8px 16px", marginTop: 8 }}
-          >
-            <Plus size={14} /> Add Membership Tier
-          </button>
-        </div>
-
-        <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <Star size={18} /> Matrimonial Rate List
-        </h3>
-        <div id="matrimonial-rate-list" style={{scrollMarginTop:90}}>{role==="super_admin"?<MatrimonialFeePolicy/>:<p>Service rates are managed by Super Admin.</p>}</div>
-        <details style={{border:"1px solid #eee",padding:12,borderRadius:8}}><summary style={{fontWeight:700,color:GREEN}}>Legacy package settings (separate from current case fees)</summary>
-        <p style={{ color: "#666", fontSize: 13, marginBottom: 16 }}>Historical package configuration is retained for compatibility. The approved rate schedule above, not this legacy package list, controls new case fees.</p>
-
-        <div style={{ display: "grid", gap: 16 }}>
-          {(settings.matrimonialPackages || []).map((pkg, idx) => (
-            <div key={pkg.id} style={{ border: "1px solid #eee", borderRadius: 8, padding: 16, position: "relative", backgroundColor: "#fcfcfc" }}>
-              <button
-                onClick={() => setSettings({ ...settings, matrimonialPackages: settings.matrimonialPackages!.filter((_, i) => i !== idx) })}
-                style={{ position: "absolute", top: 12, right: 12, background: "none", border: "none", cursor: "pointer", color: "#ef4444" }}
-                title="Remove Package"
-              >
-                <Trash2 size={16} />
-              </button>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 8 }}>
-                <FormField label="Display Name (e.g. Featured Listing)" type="text" value={pkg.name} onChange={(v) => {
-                  const newPkgs = [...(settings.matrimonialPackages || [])];
-                  newPkgs[idx].name = v;
-                  setSettings({ ...settings, matrimonialPackages: newPkgs });
-                }} />
-                <FormField label="Pricing (e.g. Rs. 2,000 once)" type="text" value={pkg.fee} onChange={(v) => {
-                  const newPkgs = [...(settings.matrimonialPackages || [])];
-                  newPkgs[idx].fee = v;
-                  setSettings({ ...settings, matrimonialPackages: newPkgs });
-                }} />
-                <div style={{ display: "flex", alignItems: "flex-end" }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 14, color: "#333", fontWeight: 600, paddingBottom: 8 }}>
-                    <input
-                      type="checkbox"
-                      checked={pkg.isFeatured}
-                      onChange={(e) => {
-                        const newPkgs = [...(settings.matrimonialPackages || [])];
-                        newPkgs[idx].isFeatured = e.target.checked;
-                        setSettings({ ...settings, matrimonialPackages: newPkgs });
-                      }}
-                      style={{ width: 16, height: 16, accentColor: GOLD }}
-                    />
-                    Is Featured (VIP Badge)?
-                  </label>
-                </div>
-              </div>
-              <div style={{ marginTop: 12 }}>
-                <FormField label="Package Description" type="text" value={pkg.description} onChange={(v) => {
-                  const newPkgs = [...(settings.matrimonialPackages || [])];
-                  newPkgs[idx].description = v;
-                  setSettings({ ...settings, matrimonialPackages: newPkgs });
-                }} />
-              </div>
-            </div>
-          ))}
-          <button
-            onClick={() => setSettings({
-              ...settings,
-              matrimonialPackages: [...(settings.matrimonialPackages || []), { id: `mp_${Date.now()}`, name: "New Package", fee: "Rs. 0 once", description: "", isFeatured: false }]
-            })}
-            style={{ ...actionBtn(GREEN, true), width: "fit-content", padding: "8px 16px", marginTop: 8 }}
-          >
-            <Plus size={14} /> Add Matrimonial Package
-          </button>
-        </div></details>
+        {["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit={role === "super_admin"} /> : <p>Fees are managed by the Super Admin and Finance.</p>}
       </div>
     </div>
   );
