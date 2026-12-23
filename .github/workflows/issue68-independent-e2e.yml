@@ -1,5 +1,6 @@
 name: Issue 68 independent integration audit
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
