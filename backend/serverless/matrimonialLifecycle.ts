@@ -207,10 +207,10 @@ export async function matrimonialLifecycle(req: any, res: any) {
     const action = clean(body.action || rawUrl.searchParams.get("action"));
     if (action === "claim_profile") return claimProfiles(req, res, user);
     const admin = await requireAdmin(req);
-    if (action === "sync_profile") return syncProfile(req, res, admin);
-    if (action === "list_connections") return listConnections(res);
-    if (action === "complete_connection") return completeConnection(req, res, admin);
-    if (action === "email_profile") return emailProfile(req, res, admin);
+    if (action === "sync_profile") return await syncProfile(req, res, admin);
+    if (action === "list_connections") return await listConnections(res);
+    if (action === "complete_connection") return await completeConnection(req, res, admin);
+    if (action === "email_profile") return await emailProfile(req, res, admin);
     return res.status(400).json({ error: "Unsupported matrimonial lifecycle action" });
   } catch (error: any) {
     const status = Number(error?.status || 500);
