@@ -13,7 +13,7 @@ const people=["a","b"].map((x,i)=>({
 }));
 const calls=[],events=[];let row;
 const db={authUser:{findUnique:async({where})=>people.find(p=>p.authUserId===where.id)},
- matrimonialMatchRequest:{findFirst:async()=>null,create:async({data})=>row={...data,id:"pair",privateIntro:true},
+ matrimonialMatchRequest:{findFirst:async()=>null,count:async()=>0,create:async({data})=>row={...data,id:"pair",privateIntro:true},
  findUnique:async()=>row,updateMany:async({data})=>{Object.assign(row,data);return {count:1}},update:async({data})=>Object.assign(row,data)},
  storedFile:{findUnique:async()=>({category:"matrimonial-photo",mimeType:"image/png",size:4,data:Buffer.from("DEMO")})},
  $transaction:fn=>fn(db),$queryRaw:async(parts,...v)=>{

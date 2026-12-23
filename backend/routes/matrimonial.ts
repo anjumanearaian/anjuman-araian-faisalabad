@@ -12,6 +12,7 @@ import {CLOSING_NOTICE_VERSION,CandidateConsentSchema,GuardianSchema,OutcomeRepo
 import {LISTING_NOTICE_VERSIONS,basicCard,publicCardUrl,publicListAllowed,publicShareAllowed} from "../lib/matrimonialCard";
 import {stampImage,stampKindFor} from "../lib/watermark";
 import {alertLegalRequest,alertNewProfile,alertShareReady,readAlertRecipients,writeAlertRecipients,shareText,waTo} from "../lib/matrimonialAlerts";
+import {countMarriages} from "../lib/matrimonialMarriages";
 import {whatIsCommon,requirementsMet} from "../lib/matrimonialCommon";
 import {GallerySchema,mergeGallery,readGallery,releasableGallery,releasablePhotos} from "../lib/matrimonialGallery";
 import {LegalRequestSchema,type LegalTopic} from "../lib/matrimonialLegalRequest";
@@ -1149,7 +1150,9 @@ router.get("/outcomes-summary",requireMatrimonialAdmin,async(_req,res,next)=>{
       count(*) FILTER (WHERE "isActive" AND status='pending')::int AS "waitingForCheck",
       count("profileData"#>>'{outcomeReport,rating}')::int AS ratings,
       round(avg(("profileData"#>>'{outcomeReport,rating}')::numeric),1)::float8 AS average FROM "Matrimonial"`;
-    res.json(row);
+    const files=await prisma.$queryRaw<{id:string}[]>`SELECT id FROM "Matrimonial" WHERE "profileData"#>>'{closure,outcome}'='married_reported' AND "profileData"#>>'{closure,source}'='anjuman'`;
+    const accepted=files.length>1?await prisma.$queryRaw<{a:string;b:string}[]>`SELECT "requesterProfileId" a,"targetProfileId" b FROM "MatrimonialMatchRequest" WHERE "fullProfileReleasedAt" IS NOT NULL ORDER BY "fullProfileReleasedAt" DESC`:[];
+    res.json({...row,marriages:countMarriages(files.map(f=>f.id),accepted)});
   }catch(e){next(e);}
 });
 // AEA-MAT-04 / Matrimonial 2.0 §23. The candidate can pause or withdraw their own profile at any time.
