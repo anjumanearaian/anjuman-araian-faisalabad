@@ -411,7 +411,7 @@ def test_added_category_reaches_every_module(api,browser,tokens):
     otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
     token=response_ok(request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}))["token"]
     files={k:upload(api,token,"member-"+k) for k in ("cnicFrontUrl","cnicBackUrl","paymentProofUrl","photoUrl")}
-    body={"fullName":"Synthetic Chain","fatherName":"Synthetic Parent","cnic":"00000-0000007-1","dob":"1980-01-01","gender":"male","email":email,"phone":"03000000007","address":"Synthetic fixture address",
+    body={"fullName":"Synthetic Chain","fatherName":"Synthetic Parent","cnic":"35202-9900007-1","dob":"1980-01-01","gender":"male","email":email,"phone":"03009900007","address":"Synthetic fixture address",
         "city":"Faisalabad","district":"Faisalabad","province":"Punjab","occupation":"Engineer","education":"University","paymentSenderName":"Synthetic Chain",**files}
     assert request(api,"POST","/api/members/register",token,{**body,"membershipType":"c_not_approved"}).status==400
     member=response_ok(request(api,"POST","/api/members/register",token,{**body,"membershipType":code}))
@@ -430,7 +430,7 @@ def test_added_category_reaches_every_module(api,browser,tokens):
     exported=request(api,"GET","/api/data-hub/complete-file.csv",boss).body().decode("utf-8-sig")
     line=next(r for r in csv.DictReader(io.StringIO(exported)) if "Synthetic Chain" in r.values()); assert line["Membership Category"]==name
     # A member the office adds: only an approved category, and the proof waits in Finance by itself.
-    office={"fullName":"Synthetic Office Entry","fatherName":"Synthetic Parent","cnic":"00000-0000008-1","phone":"03000000008","paymentStatus":"pending","paymentProofUrl":files["paymentProofUrl"]+"?office"}
+    office={"fullName":"Synthetic Office Entry","fatherName":"Synthetic Parent","cnic":"35202-9900008-1","phone":"03009900008","paymentStatus":"pending","paymentProofUrl":files["paymentProofUrl"]+"?office"}
     assert request(api,"POST","/api/members/admin-create",adm,{**office,"membershipType":"anything"}).status==400
     added=response_ok(request(api,"POST","/api/members/admin-create",adm,{**office,"membershipType":code}))
     assert [(r["category"],r["amount"]) for r in response_ok(request(api,"GET","/api/finance/payment-submissions",sec)) if r.get("sourceRecordId")==added["id"]]==[(head,100000)]
