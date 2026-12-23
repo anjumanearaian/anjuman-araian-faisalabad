@@ -62,7 +62,7 @@ async function verifiedMetadataRegression(){
   if(sql.includes('FROM "Matrimonial"'))return [{id,authUserId:id==="owned"?"candidate":"other",profileData:{references:[{name:"Synthetic reference"}]}}];
   throw Error("Unexpected metadata query");
  },$executeRaw:async()=>{throw Error("Read-only metadata test attempted a write")}};
- const built=await esbuild.build({entryPoints:["backend/serverless/matrimonialSelfSync.ts"],bundle:true,write:false,platform:"node",format:"cjs",packages:"external",plugins:[{name:"verified-metadata-isolation",setup(build){build.onResolve({filter:/^\.\.\/lib\/(prisma|email)$/},args=>({path:args.path,namespace:"fake-meta"}));build.onLoad({filter:/.*/,namespace:"fake-meta"},args=>({contents:args.path.endsWith("prisma")?"export default globalThis.__verifiedMetaDb;":"export const emailFrame=()=>{throw Error('Mail forbidden')};export const sendEmail=emailFrame;"}))}}]});
+ const built=await esbuild.build({entryPoints:["backend/serverless/matrimonialSelfSync.ts"],bundle:true,write:false,platform:"node",format:"cjs",packages:"external",plugins:[{name:"verified-metadata-isolation",setup(build){build.onResolve({filter:/^(\.\.\/lib|\.)\/(prisma|email)$/},args=>({path:args.path,namespace:"fake-meta"}));build.onLoad({filter:/.*/,namespace:"fake-meta"},args=>({contents:args.path.endsWith("prisma")?"export default globalThis.__verifiedMetaDb;":"export const emailFrame=()=>{throw Error('Mail forbidden')};export const sendEmail=emailFrame;"}))}}]});
  const mod={exports:{}};new Function("require","module","exports",built.outputFiles[0].text)(require,mod,mod.exports);
  async function meta(role,id,profileId=""){
   let status=200,data;const res={status:n=>{status=n;return res},json:x=>{data=x;return res}};
@@ -84,7 +84,7 @@ async function verifiedMetadataRegression(){
   await verifiedMetadataRegression();
   await esbuild.build({entryPoints:['backend/routes/auth.ts'], outfile:'tests/auth-test-bundle.cjs', bundle:true, platform:'node', packages:'external', plugins:[{
     name:'isolated-services', setup(build) {
-      build.onResolve({filter:/^\.\.\/lib\/(prisma|email)$/}, args => ({path:args.path, namespace:'double'}));
+      build.onResolve({filter:/^(\.\.\/lib|\.)\/(prisma|email)$/}, args => ({path:args.path, namespace:'double'}));
       build.onLoad({filter:/.*/, namespace:'double'}, args => ({contents: args.path.endsWith('prisma') ? 'export default globalThis.__authDb;' : 'export const {emailConfigured, emailFrame, sendEmail} = globalThis.__authMail;'}));
     }
   }]});

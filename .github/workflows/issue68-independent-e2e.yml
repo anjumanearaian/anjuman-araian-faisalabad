@@ -95,7 +95,7 @@ jobs:
           # using the actual migration, so its SQL defaults/checks are exercised.
           test "$(psql "$DATABASE_URL" -XAt -c 'SELECT count(*) FROM "HistoricalMembership"')" = 0
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'DROP TABLE "HistoricalMembership"'
-          for migration in 20260913_member_finance_immutable_audit_guards 20260913_payment_verification_queue 20260913_payment_status_requires_finance_approval 20261221170000_historical_membership_basis 20261222200000_governance_audit_log 20260914_matrimonial_matching_privacy_v2 20260914_matrimonial_manual_interest_support 20261223000000_matrimonial_profile_email_columns 20261214001000_case_review; do
+          for migration in 20260913_member_finance_immutable_audit_guards 20260913_payment_verification_queue 20260913_payment_status_requires_finance_approval 20261221170000_historical_membership_basis 20261222200000_governance_audit_log 20260914_matrimonial_matching_privacy_v2 20260914_matrimonial_manual_interest_support 20261223000000_matrimonial_profile_email_columns 20261223040000_matrimonial_lookup_indexes 20261214001000_case_review; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "backend/prisma/migrations/$migration/migration.sql"
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT tgname FROM pg_trigger WHERE NOT tgisinternal ORDER BY tgname'

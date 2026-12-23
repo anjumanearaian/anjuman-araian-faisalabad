@@ -1,4 +1,4 @@
-import { ExtraPhotos, galleryOf, type Photo } from "../components/matrimonial/CandidatePhotos";
+import { PhotoSet, galleryOf } from "../components/matrimonial/CandidatePhotos";
 import { SecureMatrimonialImage } from "../components/SecureMatrimonialImage";
 import {unresolvedOther} from "../components/ui/OtherChoice";
 import {OtherChoice, HeightFeetInches} from "../components/ui/OtherChoice";
@@ -27,7 +27,7 @@ import { MATRIMONIAL_ALL_PAKISTAN_CITIES } from "../lib/matrimonialStructuredOpt
 import { citiesForProvince, pakistanCitiesByProvince } from "../lib/pakistanLocations";
 import {
   CONTACT_PRIVACY_OPTIONS, EDUCATION_OPTIONS, EMPLOYMENT_TYPE_OPTIONS, FAMILY_SETUP_OPTIONS, IMPORTANCE_OPTIONS, INCOME_BANDS,
-  MARITAL_STATUS_OPTIONS, PHOTO_PRIVACY_OPTIONS, PROFESSION_OPTIONS, RESIDENCE_STATUS_OPTIONS, SECT_OPTIONS,
+  MARITAL_STATUS_OPTIONS, PROFESSION_OPTIONS, RESIDENCE_STATUS_OPTIONS, SECT_OPTIONS,
 } from "../lib/matrimonialOptions";
 import {
   BehaviorAnswers, BehaviorKey, TimelineFlexibility, TimelineUnit, blankBehaviorAnswers, calculateMatrimonialReadiness,
@@ -61,7 +61,7 @@ type FormState = {
   family: FamilyDetails; cnicFrontUrl: string; cnicBackUrl: string;
   values: ValueAnswers; emotional: ScaleAnswers; personalityItems: ScaleAnswers;
   legalAssistanceExisting?: boolean;
-  name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string; weightKg: string; gallery: Photo[];
+  name: string; relationToCandidate: string; candidateConsent: boolean; gender: "male" | "female"; age: string; dateOfBirth: string; heightCm: string; weightKg: string; gallery: { url: string; show: "both" | "hold" }[];
   maritalStatus: string; country: string; province: string; city: string; nationality: string; residenceStatus: string;
   education: string; profession: string; employmentType: string; employerType: string; incomeBand: string; currency: string;
   contact: string; familySetup: string; sect: string; languages: string; hobbies: string; familyNotes: string; relocation: string;
@@ -84,7 +84,7 @@ const blank = (): FormState => ({
   ageMin: "", ageMax: "", ageImportance: "must", heightMin: "", heightMax: "", heightImportance: "nice to have",
   educationPref: blankLayer(), professionPref: blankLayer(), countryPref: blankLayer(), cityPref: blankLayer(), maritalPref: blankLayer(), residencePref: blankLayer(), familyPref: blankLayer(), sectPref: blankLayer(), relocationPref: blankLayer(),
   incomeMinimum: "", incomeImportance: "preferred", partnerNotes: "",
-  photoVisibility: "admin_only", contactVisibility: "admin_only", broadLocation: false, showHeight: false,
+  photoVisibility: "", contactVisibility: "admin_only", broadLocation: false, showHeight: false,
   family: blankFamily(), cnicFrontUrl: "", cnicBackUrl: "",
   values: {}, emotional: {}, personalityItems: {},
   references: [blankReference(), blankReference()],
@@ -263,6 +263,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     add(form.ageMin&&form.ageMax&&Number(form.ageMin)>Number(form.ageMax),"ageMax",4,"Preferred age: the second number must be bigger.","پسندیدہ عمر: دوسرا نمبر بڑا ہونا چاہیے۔");
     add(form.heightMin&&form.heightMax&&Number(form.heightMin)>Number(form.heightMax),"heightMax",4,"Preferred height: the second number must be bigger.","پسندیدہ قد: دوسرا نمبر بڑا ہونا چاہیے۔");
     add(!form.photoUrl,"photoUrl",5,"Add the candidate's photo.","امیدوار کی تصویر لگائیں۔");
+    add(form.photoUrl&&!form.photoVisibility,"photoUrl",5,"Choose Agree or Not agree for the photos.","تصویروں کے لیے راضی ہوں یا راضی نہیں منتخب کریں۔");
     add(!form.cnicFrontUrl,"cnicFrontUrl",5,"Add the front of the CNIC.","شناختی کارڈ کا سامنے والا حصہ لگائیں۔");
     add(!form.cnicBackUrl,"cnicBackUrl",5,"Add the back of the CNIC.","شناختی کارڈ کا پچھلا حصہ لگائیں۔");
     const ref=referenceProblem(form.references);add(ref,"references",5,ref,"دو حوالہ جات مکمل کریں: نام، پیشہ، موبائل نمبر اور شہر۔");
@@ -347,9 +348,9 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         incomeBand: form.incomeBand, currency: form.currency, contact: form.contact.trim(), relationToCandidate: form.relationToCandidate,
         familyBackground, requirements, profileData, preferenceData,
         legalAssistanceRequested: form.legalAssistanceRequested,
-        privacyData: { sharingAnswer:{answer:form.shareChoice,noticeVersion:SHARING_NOTICE_VERSION,at:new Date().toISOString()},shareGroup:!!form.shareGroup,shareInstitution:!!form.shareInstitution,sharePreferences:!!form.sharePreferences,shareAgeRange:!!form.shareAgeRange,profileVisibility: "matches_only", photoVisibility: form.photoVisibility, contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
+        privacyData: { sharingAnswer:{answer:form.shareChoice,noticeVersion:SHARING_NOTICE_VERSION,at:new Date().toISOString()},shareGroup:!!form.shareGroup,shareInstitution:!!form.shareInstitution,sharePreferences:!!form.sharePreferences,shareAgeRange:!!form.shareAgeRange,profileVisibility: "matches_only", photoVisibility: form.photoVisibility||"admin_only", contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
         candidateConsent: form.relationToCandidate === "Self" && form.candidateConsent, applicationSource: form.relationToCandidate === "Self" ? "self_service" : "guardian_service",
-        photoUrl: form.photoUrl, gallery: (form.gallery||[]).map(({url,show})=>({url,show})), additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
+        photoUrl: form.photoUrl, gallery: (form.gallery||[]).map(({url})=>({url,show:form.photoVisibility==="mutual_interest"?"both":"hold"})), additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
       });
       setSubmitted(saved);
       void saveReferences(saved.id,form.references);
@@ -466,18 +467,20 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
 
         </div><div hidden={page!==5}>
         <Section n="5" title="Photo, CNIC and references · تصویر اور کاغذات" subtitle="Papers are for the office only. Photos are never public."/>
+        <div data-field="photoUrl" data-error={err("photoUrl")?"true":undefined} style={{marginBottom:18}}><strong style={{color:GREEN,fontSize:18}}>Candidate photos * · تصویریں</strong><p lang="ur" dir="rtl" style={{fontSize:18,lineHeight:1.9,color:"#2f3d35",margin:"4px 0 10px"}}>ایک ہی بار میں پانچ تک تصویریں چن سکتے ہیں۔ پہلی تصویر چہرے کی صاف تصویر ہو۔</p>
+          <PhotoSet name="photo-agree" photos={[...(form.photoUrl?[form.photoUrl]:[]),...(form.gallery||[]).map(g=>g.url)]} agree={form.photoVisibility===""?null:form.photoVisibility==="mutual_interest"}
+            onPhotos={change=>setForm(old=>{const next=change([...(old.photoUrl?[old.photoUrl]:[]),...(old.gallery||[]).map(g=>g.url)]);return {...old,photoUrl:next[0]||"",gallery:next.slice(1).map(url=>({url,show:"both" as const}))};})}
+            onAgree={yes=>set("photoVisibility",yes?"mutual_interest":"admin_only")}/>
+          {err("photoUrl")&&<div style={{color:"#b91c1c",fontSize:16,marginTop:6}}>{err("photoUrl")}</div>}</div>
         <div className="grid2" style={grid2}>
-          <Field label="Who can see the photo?" why="تصویر صرف دفتر دیکھے، یا دونوں خاندان راضی ہوں تو دوسری فیملی بھی دیکھ سکے؟"><select style={input} value={form.photoVisibility} onChange={(e) => set("photoVisibility", e.target.value)}>{PHOTO_PRIVACY_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
           <Field label="Who can get the phone number?" why="نمبر صرف دفتر کے پاس رہے، یا دونوں خاندان راضی ہوں تو دوسری فیملی کو بھی ملے؟"><select style={input} value={form.contactVisibility} onChange={(e) => set("contactVisibility", e.target.value)}>{CONTACT_PRIVACY_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
           <Toggle label="Show my city to possible matches · شہر دکھائیں" checked={form.broadLocation} onChange={(v) => set("broadLocation", v)}/>
           <Toggle label="Show my height and weight to possible matches · قد اور وزن دکھائیں" checked={form.showHeight} onChange={(v) => set("showHeight", v)}/>
-          <UploadBox title="Candidate Photo *" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} k="photoUrl" error={err("photoUrl")} camera="user" image/>
           <UploadBox title="CNIC / B-Form — front * · شناختی کارڈ (سامنے)" value={form.cnicFrontUrl} loading={Boolean(uploading.cnicFrontUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicFrontUrl")} k="cnicFrontUrl" camera="environment" error={err("cnicFrontUrl")}/>
           <UploadBox title="CNIC / B-Form — back * · شناختی کارڈ (پیچھے)" value={form.cnicBackUrl} loading={Boolean(uploading.cnicBackUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicBackUrl")} k="cnicBackUrl" camera="environment" error={err("cnicBackUrl")}/>
 
 
         </div>
-        <div style={{marginTop:16}}><strong style={{color:GREEN,fontSize:17}}>More photos (optional, up to 4) · مزید تصویریں</strong><p lang="ur" dir="rtl" style={{fontSize:18,lineHeight:1.9,color:"#2f3d35",margin:"4px 0 10px"}}>ہر تصویر کے ساتھ بتائیں کہ دوسری فیملی اسے کب دیکھ سکے۔ یہ بعد میں بھی بدلا جا سکتا ہے۔ تب تک صرف خاکہ نظر آتا ہے۔</p><ExtraPhotos photos={form.gallery||[]} onChange={gallery=>setForm(old=>({...old,gallery:gallery.map(({url,show})=>({url,show}))}))}/></div>
         <p style={{...muted,marginTop:14}}>The office uses the CNIC only to check identity. It is never shown to anyone else.</p>
         <div style={{ marginTop: 12 }}><MultiImageUpload label="Other documents — education certificates, etc. (private) · دیگر دستاویزات / تعلیمی اسناد" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
 

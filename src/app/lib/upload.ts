@@ -1,10 +1,12 @@
 import { apiClient } from "./apiClient";
 import { optimizeImageFile } from "./imageOptimization";
 
-async function prepareUpload(file: File) {
+async function prepareUpload(file: File, category: string) {
+  // Candidate photos are kept small: clear on a phone, light on the database.
+  const small = category === "matrimonial-photo", side = small ? 1280 : 1920;
   if (file.size > 12 * 1024 * 1024) throw new Error("File must be 12 MB or smaller.");
   const isImage = ["image/jpeg", "image/png", "image/webp"].includes(file.type);
-  const prepared = isImage ? await optimizeImageFile(file, { maxWidth: 1920, maxHeight: 1920, quality: 0.86 }) : file;
+  const prepared = isImage ? await optimizeImageFile(file, { maxWidth: side, maxHeight: side, quality: small ? 0.8 : 0.86 }) : file;
   if (prepared.size > 4 * 1024 * 1024) {
     throw new Error(isImage ? "Image is still larger than 4 MB after optimization. Please use a smaller source image." : "File must be 4 MB or smaller.");
   }
@@ -12,7 +14,7 @@ async function prepareUpload(file: File) {
 }
 
 export async function uploadFile(file: File, category = "document"): Promise<string> {
-  const prepared = await prepareUpload(file);
+  const prepared = await prepareUpload(file, category);
   const formData = new FormData();
   formData.append("file", prepared);
   formData.append("category", category);

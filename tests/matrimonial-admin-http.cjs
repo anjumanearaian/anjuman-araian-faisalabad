@@ -156,8 +156,8 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     const saved=await request("PUT","/"+id,{adminNote:"Changed internal note",expectedUpdatedAt:record.updatedAt.toISOString()});
     eq(saved.status,200);eq(record.status,"pending");eq(record.paymentStatus,"verified");eq(record.candidateConsent,true);eq(record.applicationSource,"self_service");
     reset({showOnPortal:true});failAudit=true;eq((await decide()).status,500);eq(record.status,"pending");eq(sent.length,0);eq(audits.length,0);
-    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,false);eq(audits.length,2);eq(sent.length,2);
-    const replay=await decide();eq(replay.status,200);eq(audits.length,2);eq(sent.length,2);
+    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,false);eq(audits.length,2);eq(sent.length,1);
+    const replay=await decide();eq(replay.status,200);eq(audits.length,2);eq(sent.length,1);
     eq((await request("GET","?id="+id)).data.profiles[0].status,"approved");
     console.log("PASS: "+passed+" matrimonial administrative HTTP assertions (real router/JWT; mock DB/SMTP; not production acceptance).");
   }finally{

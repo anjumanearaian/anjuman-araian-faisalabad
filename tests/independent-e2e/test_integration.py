@@ -483,14 +483,14 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         choose("city","fai","Faisalabad")
         choose("education","mba","MBA");choose("profession","poul","Poultry")
         step(5)
-        for k in ("photoUrl","cnicFrontUrl","cnicBackUrl"):
+        for k in ("cnicFrontUrl","cnicBackUrl"):
             with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
                 field(k).locator("input[type=file]").first.set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":picture()})
             assert up.value.status in (200,201)
-        # A second photo that the other family may not see yet; the uploader sees it before sending the form.
-        field("gallery").locator("input[type=file]").first.set_input_files({"name":"second.png","mimeType":"image/png","buffer":picture()})
-        field("gallery").get_by_role("radio",name=re.compile("Not now")).check(timeout=30000)
-        expect(field("gallery").locator("img")).to_be_visible(timeout=30000)
+        # Three photos in one go, then one answer for all of them.
+        field("photoUrl").locator("input[type=file]").first.set_input_files([{"name":f"p{i}.png","mimeType":"image/png","buffer":picture()} for i in range(3)])
+        expect(field("photoUrl").locator("img")).to_have_count(3,timeout=60000)
+        field("photoUrl").get_by_role("radio",name=re.compile("^Not agree")).check()
         for i in range(2):
             boxes=field("references").locator("fieldset").nth(i).locator("input")
             for j,v in enumerate((f"Synthetic Ref {i}","Teacher",f"0300000002{i}","Lahore")):boxes.nth(j).fill(v)
@@ -515,8 +515,8 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         assert not errors
     finally:
         ctx.close()
-    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}') FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
-    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"kg":68,"show":"hold","checked":False}
+    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}','extra',jsonb_array_length("profileData"->'gallery'),'main',"privacyData"->>'photoVisibility') FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
+    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only"}
     assert sql("SELECT count(*) FROM \"FormDraft\" WHERE \"formType\"='matrimonial:new' AND status='incomplete'")=="0"
     log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
     assert log.count("office@example.invalid|Lawyer request")==1 and "LEAK" not in log
@@ -588,7 +588,7 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     assert summary["throughAnjuman"]==1 and summary["average"]==5 and summary["ratings"]==1
     mine=response_ok(request(api,"GET","/api/matrimonial/mine",token));assert not mine["profiles"] and mine["closed"][0]["id"]==pid
 
-def test_photos_open_only_as_each_family_allows(api,tokens):
+def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     """GOV-03/06/09: several photos, each with its own timing; saved profiles stay in the account."""
     office=tokens["super_admin"];sister=candidate_session(api,"synthetic-photo-brother@example.invalid");groom=candidate_session(api,"synthetic-photo-groom@example.invalid")
     def photo(token):
@@ -609,7 +609,24 @@ def test_photos_open_only_as_each_family_allows(api,tokens):
     assert sees(a1)==sees(a2)==403 and sees(a2,sister)==200
     found=[m for m in response_ok(request(api,"GET","/api/matrimonial/matches?profileId="+him["id"],groom))["matches"] if m["id"]==her["id"]][0]
     assert found["yourRequirements"]["matched"]==["City"] and found["yourRequirements"]["missed"]==["Education"] and "private-file" not in json.dumps(found) and "Synthetic" not in json.dumps(found)
-    ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",groom,{"requesterProfileId":him["id"],"targetProfileId":her["id"]}))
+    # The QR code on a card carries the profile's own number. It works only while the card is public.
+    scan=lambda code:request(api,"POST","/api/matrimonial/match-requests",groom,{"requesterProfileId":him["id"],"targetProfileCode":code})
+    assert scan(her["profileCode"]).status==403 and scan("AAF-MAT-00000000").status==403 and scan("x").status==400
+    sql(f"UPDATE \"Matrimonial\" SET \"privacyData\"=\"privacyData\"||'{{\"shareGroup\":true}}'::jsonb WHERE id='{her['id']}'")
+    ctx,page=new_page(browser,390)
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(groom)+")")
+    try:
+        open_route(page,"/rishta/"+her["profileCode"])
+        expect(page.get_by_role("img",name="QR code for "+her["profileCode"])).to_be_visible(timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        with page.expect_download(timeout=30000) as card:page.get_by_role("button",name=re.compile("Card with QR")).click()
+        assert card.value.suggested_filename==her["profileCode"]+".jpg"
+        page.get_by_role("button",name="مجھے اس رشتے میں دلچسپی ہے").click();page.get_by_role("button",name="دلچسپی بھیجیں").click()
+        expect(page.get_by_text("آپ کی دلچسپی بھیج دی گئی۔")).to_be_visible(timeout=30000)
+    finally:
+        ctx.close()
+    ask={"id":sql(f"SELECT id FROM \"MatrimonialMatchRequest\" WHERE \"requesterProfileId\"='{him['id']}' AND \"targetProfileId\"='{her['id']}'")}
+    assert ask["id"] and scan(her["profileCode"]).status==409
     response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/admin",office,{"action":"forward"}));assert sees(a1)==403
     response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",sister,{"decision":"accept"}))
     assert (sees(a1),sees(a2),sees(a3),sees(b1,sister))==(200,403,403,200)

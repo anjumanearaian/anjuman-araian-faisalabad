@@ -33,6 +33,7 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
   };
   // Verification blockers disappear with the CNIC check itself, so they are not listed as problems here.
   const blockers = (profile.approvalBlockers || []).filter(b => identity || !b.startsWith("Complete official identity"));
+  const newPhotos = galleryOf(data).filter(g => !g.checked), checkAll = async () => { for (const g of newPhotos) await checkPhoto(profile.id, g.url, true); };
   const approve = async (extra: string, show: boolean) => {
     const day = new Date().toISOString().slice(0, 16).replace("T", " "), more = extra ? " " + extra : "";
     let current = profile, done = false;
@@ -40,6 +41,7 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
       if (!identity) { current = await updateMatrimonialStatus(current.id, current.status || "pending", undefined, `CNIC name, photo and age match the form. ${day}.${more}`, "identity_checked", current.updatedAt); done = true; }
       if (current.status !== "approved") { current = await updateMatrimonialStatus(current.id, "approved", undefined, `Approved after CNIC match. ${day}.${more}`, undefined, current.updatedAt); done = true; }
       if (show && !current.showOnPortal) await updateMatrimonial(current.id, { showOnPortal: true, expectedUpdatedAt: current.updatedAt });
+      await checkAll();
     } catch (e: any) { if (!done) throw e; window.alert("Saved in part. " + (e?.message || "Please check the file and try again.")); }
   };
   return <section aria-label="Office steps" style={{ background: "white", border: "1px solid #c9d8ce", borderRadius: 12, padding: 18, marginBottom: 14 }}>
@@ -48,10 +50,10 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
     {error && <p role="alert" style={{ ...text, background: "#fee2e2", color: "#8f1d12", padding: 12, borderRadius: 8 }}>{error}</p>}
     {data.outcomeReport && profile.isActive !== false && <div role="status" style={{ ...text, background: "#fff8e6", border: "1px solid #e0c476", padding: 12, borderRadius: 8 }}><strong>The family sent an update:</strong> {REPORTS[data.outcomeReport.result]}{data.outcomeReport.rating ? <> <Stars value={data.outcomeReport.rating}/></> : null}{data.outcomeReport.comment ? <><br/>“{String(data.outcomeReport.comment)}”</> : null}<br/>Please check it and close the file in step 4.</div>}
 
-    {galleryOf(data).length > 0 && <div style={{ borderTop: "1px solid #dfe8e2", padding: "10px 0" }}><strong style={{ fontSize: 18, color: GREEN }}>Extra photos · مزید تصویریں</strong><p style={text}>Look at each new photo. Only checked photos can open for a family that both sides accepted.</p>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>{galleryOf(data).map((g, i) => <div key={g.url} style={{ width: 170, border: "1px solid #c9d8ce", borderRadius: 10, padding: 10 }}><SecureMatrimonialImage src={g.url} alt={`Extra photo ${i + 1}`} style={{ width: 150, height: 170, objectFit: "cover", borderRadius: 8 }}/><div style={{ fontSize: 15, marginTop: 6 }}>{g.show === "both" ? "Family allows it after both agree" : "Family says: not now"}</div>
-        {g.checked ? <div style={{ fontSize: 16, fontWeight: 700, color: GREEN }}>✓ Checked</div> : <button type="button" disabled={busy} style={main} onClick={() => run(() => checkPhoto(profile.id, g.url, true))}>Photo is fine · ٹھیک ہے</button>}
-        <button type="button" disabled={busy} style={{ ...plain, color: "#8f1d12", borderColor: "#8f1d12" }} onClick={() => { if (window.confirm("Remove this photo from the file?")) void run(() => checkPhoto(profile.id, g.url, false)); }}>Remove · ہٹائیں</button></div>)}</div></div>}
+    {galleryOf(data).length > 0 && <div style={{ borderTop: "1px solid #dfe8e2", padding: "10px 0" }}><strong style={{ fontSize: 18, color: GREEN }}>Extra photos · مزید تصویریں</strong><p style={text}>Look at the photos once. Approving the file also marks them as checked.</p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>{galleryOf(data).map((g, i) => <div key={g.url} style={{ width: 170, border: "1px solid #c9d8ce", borderRadius: 10, padding: 10 }}><SecureMatrimonialImage src={g.url} alt={`Extra photo ${i + 1}`} style={{ width: 150, height: 170, objectFit: "cover", borderRadius: 8 }}/><div style={{ fontSize: 15, marginTop: 6 }}>{g.show === "both" ? "Family agrees to show it" : "Family does not agree"}</div>
+        {g.checked && <div style={{ fontSize: 16, fontWeight: 700, color: GREEN }}>✓ Checked</div>}
+        <button type="button" disabled={busy} style={{ ...plain, color: "#8f1d12", borderColor: "#8f1d12" }} onClick={() => { if (window.confirm("Remove this photo from the file?")) void run(() => checkPhoto(profile.id, g.url, false)); }}>Remove · ہٹائیں</button></div>)}</div>{newPhotos.length > 0 && <button type="button" disabled={busy} style={main} onClick={() => run(checkAll)}>All photos are fine · سب تصویریں ٹھیک ہیں</button>}</div>}
 
     <Step n={1} done={identity && approved} title="Match CNIC and approve · شناختی کارڈ ملائیں اور منظور کریں">
       {approved && identity ? <p style={text}>CNIC matched and the file is approved.</p> : <>
@@ -124,7 +126,7 @@ function CloseFile({ profile, role, busy, onRun }: { profile: MatrimonialProfile
 function CheckApprove({ disabled, onRun }: { disabled: boolean; onRun: (note: string, show: boolean) => void }) {
   const [match, setMatch] = useState(false), [show, setShow] = useState(true), [note, setNote] = useState(""), off = disabled || !match;
   return <div>
-    <label style={tick}><input type="checkbox" style={box} checked={match} onChange={e => setMatch(e.target.checked)}/><span>The CNIC matches the name, photo and age. The candidate is 18 or older. · شناختی کارڈ نام، تصویر اور عمر سے ملتا ہے۔ امیدوار ۱۸ سال یا زیادہ کا ہے۔</span></label>
+    <label style={tick}><input type="checkbox" style={box} checked={match} onChange={e => setMatch(e.target.checked)}/><span>The CNIC matches the name, photo and age. The candidate is 18 or older. All photos are fine. · شناختی کارڈ نام، تصویر اور عمر سے ملتا ہے۔ امیدوار ۱۸ سال یا زیادہ کا ہے۔</span></label>
     <label style={tick}><input type="checkbox" style={box} checked={show} onChange={e => setShow(e.target.checked)}/><span>Also show this file for matching now. · ابھی رشتوں میں بھی شامل کریں۔</span></label>
     <label style={lab}>Note (optional) · نوٹ<input style={field} maxLength={400} value={note} onChange={e => setNote(e.target.value)}/></label>
     <button type="button" disabled={off} style={{ ...main, opacity: off ? .5 : 1 }} onClick={() => onRun(note.trim(), show)}>Approve · منظور کریں</button>

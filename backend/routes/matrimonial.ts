@@ -89,7 +89,8 @@ const AdminCreateSchema = MatrimonialSchema.omit({ profileId: true }).extend({
   approvedMemberNo: z.string().trim().max(100).optional(),
   status: z.enum(["pending", "approved", "rejected"]).optional().default("pending"), paymentStatus: z.enum(["pending", "submitted", "received", "verified", "rejected", "partial"]).optional().default("pending"), showOnPortal: z.boolean().optional().default(false), isFeatured: z.boolean().optional().default(false), adminNote: z.string().max(1500).optional(), verificationStatus: z.string().max(80).optional(),
 });
-const MatchRequestSchema = z.object({ requesterProfileId: z.string().uuid(), targetProfileId: z.string().uuid(), requesterMessage: z.string().max(1000).optional() });
+const MatchRequestSchema = z.object({ requesterProfileId: z.string().uuid(), targetProfileId: z.string().uuid().optional(), targetProfileCode: z.string().regex(/^AAF-MAT-[0-9A-F]{8}$/).optional(), requesterMessage: z.string().max(1000).optional() }).refine(v => Boolean(v.targetProfileId) !== Boolean(v.targetProfileCode), { message: "Choose one profile." });
+const INTEREST_LIMIT_PER_DAY = 10;
 
 const profileCode = (id: string) => `AAF-MAT-${String(id).replace(/-/g, "").slice(0, 8).toUpperCase()}`;
 const paymentCleared = (status?: string | null) => ["received", "verified"].includes(String(status || "").toLowerCase());
@@ -724,17 +725,17 @@ router.post("/:id/fee-waiver/decision",requireFinanceAdmin,async(req,res,next)=>
 const affidavit=z.object({version:z.literal(AFFIDAVIT_VERSION),signerName:z.string().trim().min(3).max(120),relation:z.enum(AFFIDAVIT_RELATIONS),accepted:z.literal(true)}).strict();
 const declaration=z.object({timing:z.enum(["now","later"]),fee:z.number().int().nonnegative(),truth:z.literal(true),obligation:z.literal(true),affidavit}).strict();
 async function submissionNotice(req:Request,id:string,timing:string){
+  // One email to the office for a new file. Finance gets its own only when the family pays now.
   const finance=timing==="now";
-  let address=finance?await financeReviewRecipient(prisma):MASTER_EMAIL;
-  if(!z.string().email().safeParse(address).success)address=undefined;
-  let sent=false;
-  try{
-    if(address)sent=(await sendEmail(address,"Matrimonial review · "+profileCode(id),emailFrame("Matrimonial Help Desk",
-      "<p>Reference "+profileCode(id)+" requires "+(finance?"finance review":"administrative review")+". Sign in to the authorized dashboard.</p>"))).sent;
-  }catch{sent=false;}
-  await audit(req,"application_notification",id,null,{recipient:finance?"finance":"admin",sent,configured:Boolean(address)}).catch(()=>console.error("Notification audit failed"));
-  // Office team alert (privacy-safe summary + case link) to the chosen recipients.
-  try{const r=await alertNewProfile(id);await audit(req,"team_alert_new_profile",id,null,{sent:r.sent}).catch(()=>{});}catch{console.error("Team alert failed");}
+  let sent=false,configured=true,team=0;
+  try{team=(await alertNewProfile(id)).sent;}catch{console.error("Team alert failed");}
+  if(finance){
+    const address=await financeReviewRecipient(prisma).catch(()=>undefined);
+    configured=z.string().email().safeParse(address).success;
+    try{if(configured)sent=(await sendEmail(address!,"Matrimonial review · "+profileCode(id),emailFrame("Matrimonial Help Desk","<p>Reference "+profileCode(id)+" requires finance review. Sign in to the authorized dashboard.</p>"))).sent;}catch{sent=false;}
+  }else sent=team>0;
+  await audit(req,"application_notification",id,null,{recipient:finance?"finance":"admin",sent,configured}).catch(()=>console.error("Notification audit failed"));
+  await audit(req,"team_alert_new_profile",id,null,{sent:team}).catch(()=>{});
 }
 async function decisionNotice(req:Request,id:string,status:string,owner:string,balance:{fee:number;paid:number;due:number}|null|undefined){
       const recipient=await authEmail(owner);
@@ -910,8 +911,13 @@ router.post("/admin",requireMatrimonialAdmin,validate(AdminCreateSchema),async(r
   if(b.status==="approved"&&!b.candidateConsent)return void res.status(409).json({error:"Record candidate/guardian consent before approval."});if(b.showOnPortal&&b.status!=="approved")return void res.status(409).json({error:"Approve the profile before enabling matching."});if((b.status==="approved"||b.showOnPortal)&&!paymentCleared(b.paymentStatus))return void res.status(409).json({error:"Payment must be received/verified before approval or matching visibility."});const base=await prisma.matrimonial.create({data:{name:b.name,gender:b.gender,age:b.age,city:b.city,education:b.education,profession:b.profession,familyBackground:b.familyBackground||"",requirements:b.requirements||"",contact:b.contact,photoUrl:b.photoUrl||null,paymentProofUrl:b.paymentProofUrl||null,additionalPhotos:JSON.stringify((b.additionalPhotos||[]).filter(Boolean)),applicantType:"admin_client",feeAmount:quotedFee,relationToCandidate:b.relationToCandidate||"Self",status:b.status,paymentStatus:b.paymentStatus,showOnPortal:b.showOnPortal,isFeatured:b.isFeatured,adminNote:b.adminNote||"Entered by matrimonial manager/admin."}});await writeExtendedProfile(base.id,{...b,applicationSource:"admin_manual"},req,true);if(b.verificationStatus)await prisma.$executeRaw`UPDATE "Matrimonial" SET "verificationStatus"=${b.verificationStatus} WHERE "id"=${base.id}`;await audit(req,"admin_profile_created",base.id,null,{relationToCandidate:b.relationToCandidate||"Self",profileCompleteness:matrimonialProfileCompleteness(b),feeAmount:quotedFee,feePolicyVersion:feePolicy.version,approvedMemberId:approvedMember?.id||null});await submissionNotice(req,base.id,"office");res.status(201).json(await rawProfile(base.id));}catch(e){next(e);}});
 router.put("/mine/:id",requireMember,candidateAccount,validate(MatrimonialSchema.partial()),async(req,res,next)=>{try{const user=(req as any).user,id=String(req.params.id),current=await rawProfile(id);if(!current||current.authUserId!==user.id)return void res.status(404).json({error:"Candidate profile not found for this account."});if(current.relationToCandidate!=="Self"||current.applicationSource!=="self_service"||(req.body.relationToCandidate!==undefined&&req.body.relationToCandidate!=="Self")||(req.body.applicationSource!==undefined&&req.body.applicationSource!=="self_service"))return void res.status(409).json({error:"Representative edits require separately verified delegation."});const body={...current,...req.body,profileId:id},data:any={status:"pending",showOnPortal:false,isFeatured:false};for(const k of ["name","gender","age","city","education","profession","familyBackground","requirements","contact","photoUrl","paymentProofUrl","relationToCandidate"] as const)if(req.body[k]!==undefined)data[k]=req.body[k];if(req.body.additionalPhotos!==undefined)data.additionalPhotos=JSON.stringify((req.body.additionalPhotos||[]).filter(Boolean));const paymentProofChanged=Boolean(req.body.paymentProofUrl)&&req.body.paymentProofUrl!==current.paymentProofUrl;if(!paymentCleared(current.paymentStatus)&&req.body.paymentProofUrl)data.paymentStatus="submitted";await prisma.matrimonial.update({where:{id},data});await writeExtendedProfile(id,body,req,false);await audit(req,"owner_profile_updated",id,null,{returnedToReview:true,profileCompleteness:matrimonialProfileCompleteness(body),paymentProofChanged});await sendEmail(MASTER_EMAIL,`ACTION REQUIRED · Matrimonial profile resubmitted: ${profileCode(id)}`,emailFrame("Matrimonial profile resubmitted",`<p>A matrimonial profile has been resubmitted for review.</p><p>Reference: <strong>${profileCode(id)}</strong></p><p>Sign in to the authorized Matrimonial Help Desk dashboard to review the update.</p>`)).catch(()=>console.error("Matrimonial resubmission notification failed"));res.json(await rawProfile(id));}catch(e:any){if(e.code==="P2025")return void res.status(404).json({error:"Candidate profile not found"});next(e);}});
 
+// The number on a card or in its QR code. Only a card that is public right now can be reached this way.
+async function publicProfileByCode(code:string){
+  const rows=await prisma.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE upper(substring(replace("id",'-','') from 1 for 8))=${code.slice(8)} AND "isActive"=true AND "status"='approved' AND "showOnPortal"=true LIMIT 2`;
+  const p=rows.length===1?fullProfile(rows[0]):null;return p&&publicShareAllowed(p)?p:null;
+}
 router.post("/match-requests",requireMember,candidateAccount,validate(MatchRequestSchema),async(req,res,next)=>{try{
-  const user=(req as any).user,own=await rawProfile(req.body.requesterProfileId),target=await rawProfile(req.body.targetProfileId);
+  const user=(req as any).user,own=await rawProfile(req.body.requesterProfileId),target=req.body.targetProfileCode?await publicProfileByCode(req.body.targetProfileCode):await rawProfile(req.body.targetProfileId);
   const accountId = user.id;
   if (!accountId || !own || own.authUserId !== accountId) return void res.status(403).json({ error: "The requester profile does not belong to your account." });
   if (!adultPairReviewAllowed(own,target)) {
@@ -920,6 +926,7 @@ router.post("/match-requests",requireMember,candidateAccount,validate(MatchReque
   if(own.status!=="approved"||!own.showOnPortal||!own.isActive)return void res.status(403).json({error:"Your candidate profile must be approved and enabled for matching first."});
   if(!target||target.status!=="approved"||!target.showOnPortal||!target.isActive)return void res.status(404).json({error:"The selected profile is not currently available."});
   if(target.id===own.id||target.gender===own.gender)return void res.status(400).json({error:"This profile cannot be requested as a match."});
+  if(await prisma.matrimonialMatchRequest.count({where:{requesterAuthUserId:user.id,createdAt:{gt:new Date(Date.now()-86400000)}}})>=INTEREST_LIMIT_PER_DAY)return void res.status(429).json({error:"You can send 10 interests in one day. Please try again tomorrow. · ایک دن میں ۱۰ درخواستیں بھیجی جا سکتی ہیں۔"});
   const active=await prisma.matrimonialMatchRequest.findFirst({where:{OR:[{requesterProfileId:own.id,targetProfileId:target.id},{requesterProfileId:target.id,targetProfileId:own.id}],status:{in:["pending_admin","awaiting_target","accepted"]}}});
   if(active)return void res.status(409).json({error:"A match request between these profiles is already active."});
   const c=matrimonialCompatibility(own,target);
@@ -1048,7 +1055,7 @@ router.patch("/match-requests/:id/respond",requireMember,candidateAccount,async(
   await audit(req,accepted?"interest_accepted":"interest_declined",target.id,row.id,{requesterProfileId:requester.id,photoReleased:photoRelease,contactReleased:contactRelease});
   const origin=appOrigin(req),interestsUrl=origin?`${origin}/matrimonial/requests`:"",requesterEmail=await authEmail(requester.authUserId);
   if(requesterEmail)await sendEmail(requesterEmail,accepted?"Your matrimonial interest was accepted":"Update on your matrimonial interest",emailFrame(accepted?"Introduction accepted":"Interest declined",accepted?`<p><strong>${profileCode(target.id)}</strong> accepted the private introduction.</p><p>Return to Matrimonial Interests to view any details released under both profiles' privacy settings.</p>${interestsUrl?`<p><a href="${interestsUrl}">Open Matrimonial Interests</a></p>`:""}`:`<p><strong>${profileCode(target.id)}</strong> declined the private introduction. No private details were released.</p>`)).catch(console.error);
-  await sendEmail(MASTER_EMAIL,`Matrimonial consent FYI: ${profileCode(requester.id)} → ${profileCode(target.id)}`,emailFrame("Matrimonial consent update",`<p>The target side <strong>${accepted?"accepted":"declined"}</strong> the private introduction.</p><p>${profileCode(requester.id)} → ${profileCode(target.id)}</p><p>Contact released: ${contactRelease?"yes":"no"} · Photo released: ${photoRelease?"yes":"no"}</p>`)).catch(console.error);
+  // No copy to the office mailbox: the answer is in the admin list and the audit log.
   const feeHoldNow=accepted&&contactHeldForFee(await readMatrimonialRates(prisma),requester,target);
   res.json({id:updated.id,status:updated.status,counterpart:accepted?expandedProfile(requester,{photo:photoRelease,contact:contactRelease&&!feeHoldNow}):anonymizedProfile(requester),contactHeldForFee:feeHoldNow?CONTACT_FEE_MESSAGE:undefined});
 }catch(e){next(e);}});
@@ -1230,9 +1237,8 @@ router.get("/card/:code",async(req,res,next)=>{
   try{
     const m=/^AAF-MAT-([0-9A-F]{8})$/.exec(String(req.params.code||"").toUpperCase());
     if(!m)return void res.status(404).json({error:"Profile not available."});
-    const rows=await prisma.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE upper(substring(replace("id",'-','') from 1 for 8))=${m[1]} AND "isActive"=true AND "status"='approved' AND "showOnPortal"=true LIMIT 2`;
-    const p=rows.length===1?fullProfile(rows[0]):null;
-    if(!p||!publicShareAllowed(p))return void res.status(404).json({error:"Profile not available."});
+    const p=await publicProfileByCode(m[0]);
+    if(!p)return void res.status(404).json({error:"Profile not available."});
     res.json({card:basicCard(p)});
   }catch(e){next(e);}
 });
@@ -1341,7 +1347,6 @@ router.patch("/:id/status",requireMatrimonialAdmin,validate(AdminStatusSchema),a
     // External effects only after commit, and only for actual transitions.
     if(outcome.transitioned&&["approved","rejected"].includes(status)){
       await decisionNotice(req,id,status,outcome.profile?.authUserId,outcome.balance);
-      if(status==="approved")await sendEmail(MASTER_EMAIL,`Matrimonial profile approved · ${profileCode(id)}`,emailFrame("Matrimonial approval recorded",`<p>Profile <strong>${profileCode(id)}</strong> has a recorded administrative approval. Sign in for the official record.</p>`)).catch(()=>console.error("Matrimonial approval notification failed"));
     }
     res.json(outcome.profile);
   }catch(e:any){if(e.code==="P2025")return void res.status(404).json({error:"Matrimonial profile not found"});if(e.status===409||e.status===404)return void res.status(e.status).json({error:e.message});next(e);}

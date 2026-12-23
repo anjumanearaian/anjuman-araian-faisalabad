@@ -1,3 +1,4 @@
+import { sendMatchMail } from "../lib/matrimonialMatchMail";
 import jwt from "jsonwebtoken";
 import prisma from "../lib/prisma";
 import { emailFrame, sendEmail } from "../lib/email";
@@ -68,15 +69,6 @@ async function sendProfilePacket(profile: any) {
   return sendEmail(recipient,"Matrimonial Help Desk profile update",emailFrame("Profile updated","<p>Your private profile has been updated. Sign in to your verified account to view the record. No private document is attached.</p>"));
 }
 
-async function sendMatchEmail(profile: any, score: number, direction: "available" | "updated") {
-  const recipient = clean(profile.accountEmail);
-  if (!recipient) return { sent: false, reason: "verified_account_email_missing" };
-  const title = direction === "available" ? "A private compatibility match is available" : "Your compatibility match status was updated";
-  const body = direction === "available"
-    ? `<p>A private compatibility result of <strong>${score}%</strong> is available for profile <strong>${profile.profileCode}</strong>.</p><p>This is an automated compatibility indicator, not a guarantee of suitability. The other candidate's name, photo and contact remain protected. Sign in to your matrimonial account to review the anonymized match and show interest if appropriate.</p>`
-    : `<p>A previously notified compatibility result for profile <strong>${profile.profileCode}</strong> has changed after profile/preferences were updated and is now below the 50% notification threshold.</p><p>No private information has been released. The matching engine will automatically notify you again if a relevant compatibility result becomes available.</p>`;
-  return sendEmail(recipient, title, emailFrame(title, body));
-}
 
 async function recalculateAlerts(profileId: string, user: any) {
   const current = await rawProfile(profileId);
@@ -89,7 +81,7 @@ async function recalculateAlerts(profileId: string, user: any) {
     LEFT JOIN "AuthUser" a ON a."id"=m."authUserId"
     WHERE m."id"<>${profileId} AND m."isActive"=true AND m."status"='approved' AND m."showOnPortal"=true AND m."gender"<>${current.gender}
     ORDER BY m."updatedAt" DESC LIMIT 2000`;
-  let notifications = 0;
+  const found: { target: any; score: number }[] = [];
   for (const raw of targets) {
     const target = { ...raw, profileData: jsonObject(raw.profileData), preferenceData: jsonObject(raw.preferenceData), privacyData: jsonObject(raw.privacyData), profileCode: code(raw.id), email: clean(raw.email) || clean(raw.accountEmail) };
     if (current.authUserId && target.authUserId === current.authUserId) continue;
@@ -109,17 +101,13 @@ async function recalculateAlerts(profileId: string, user: any) {
       await prisma.$executeRaw`UPDATE "MatrimonialMatchAlert" SET "lastScore"=${score},"lastBand"=${band},"lastNotifiedAt"=CASE WHEN ${crossedUp || crossedDown} THEN CURRENT_TIMESTAMP ELSE "lastNotifiedAt" END,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${prior[0].id}`;
     }
 
-    if (crossedUp && adultPairReviewAllowed(current,target)) {
-      const [one, two] = await Promise.all([sendMatchEmail(current, score, "available"), sendMatchEmail(target, score, "available")]);
-      notifications += Number(Boolean(one.sent)) + Number(Boolean(two.sent));
-      await audit(user, "compatibility_threshold_notification", current.id, null, { counterpartProfileId: target.id, score, band, candidateEmailSent: Boolean(one.sent), counterpartEmailSent: Boolean(two.sent) });
-    } else if (crossedDown && adultPairReviewAllowed(current,target)) {
-      const [one, two] = await Promise.all([sendMatchEmail(current, score, "updated"), sendMatchEmail(target, score, "updated")]);
-      notifications += Number(Boolean(one.sent)) + Number(Boolean(two.sent));
-      await audit(user, "compatibility_threshold_withdrawn", current.id, null, { counterpartProfileId: target.id, score, oldBand, candidateEmailSent: Boolean(one.sent), counterpartEmailSent: Boolean(two.sent) });
+    if ((crossedUp || crossedDown) && adultPairReviewAllowed(current,target)) {
+      if (crossedUp) found.push({ target, score });
+      await audit(user, crossedUp ? "compatibility_threshold_notification" : "compatibility_threshold_withdrawn", current.id, null, { counterpartProfileId: target.id, score, band });
     }
   }
-  await prisma.$executeRaw`UPDATE "Matrimonial" SET "lastMatchedAt"=CURRENT_TIMESTAMP,"lastMatchNotificationAt"=CASE WHEN ${notifications > 0} THEN CURRENT_TIMESTAMP ELSE "lastMatchNotificationAt" END WHERE "id"=${profileId}`;
+  const notifications = await sendMatchMail(current as any, found);
+  await prisma.$executeRaw`UPDATE "Matrimonial" SET "lastMatchedAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId}`;
   return { checked: targets.length, notifications };
 }
 
