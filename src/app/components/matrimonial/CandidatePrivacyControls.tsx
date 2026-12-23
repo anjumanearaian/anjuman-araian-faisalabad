@@ -27,17 +27,17 @@ export function CandidatePrivacyControls({ id, visible, onChanged }: { id: strin
   </details>;
 }
 
-const CATEGORIES: [string, string][] = [["harassment", "Harassment or pressure · ہراسانی"], ["impersonation", "Someone is pretending to be another person · جعلی شناخت"], ["fake_profile", "Fake or misleading profile · جعلی پروفائل"], ["misuse_of_information", "My information was misused or shared · معلومات کا غلط استعمال"], ["coercion", "Forced or unwilling marriage concern · زبردستی"], ["payment", "Payment or fee problem · فیس کا مسئلہ"], ["other", "Other · دیگر"]];
-export function ReportConcern() {
-  const [open, setOpen] = useState(false), [category, setCategory] = useState("harassment"), [code, setCode] = useState(""), [details, setDetails] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
+const CATEGORIES: [string, string][] = [["harassment", "Harassment or pressure · ہراسانی"], ["impersonation", "Someone is pretending to be another person · جعلی شناخت"], ["fake_profile", "Fake or misleading profile · جعلی پروفائل"], ["misuse_of_information", "My information was misused or shared · معلومات کا غلط استعمال"], ["coercion", "Forced or unwilling marriage concern · زبردستی"], ["asking_money", "Someone asked me for money · کسی نے پیسے مانگے"], ["payment", "Payment or fee problem · فیس کا مسئلہ"], ["other", "Other · دیگر"]];
+export function ReportConcern({ about = "" }: { about?: string }) {
+  const [open, setOpen] = useState(false), [category, setCategory] = useState("harassment"), [code, setCode] = useState(about), [details, setDetails] = useState(""), [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setMsg("");
-    try { const r = await apiClient<{ message: string }>("/matrimonial/concerns", { method: "POST", body: JSON.stringify({ category, details, ...(code.trim() ? { aboutProfileCode: code.trim() } : {}) }) }); setMsg(r.message); setDetails(""); setCode(""); setOpen(false); }
+    try { const r = await apiClient<{ message: string }>("/matrimonial/concerns", { method: "POST", body: JSON.stringify({ category, details, ...(code.trim() ? { aboutProfileCode: code.trim() } : {}) }) }); setMsg(r.message); setDetails(""); setCode(about); setOpen(false); }
     catch (err: any) { setMsg(err?.message || "Could not submit. Please contact the office directly."); }
     finally { setBusy(false); }
   }
   return <details style={{ background: "white", border: "1px solid #cfdcd3", borderRadius: 12, padding: "6px 16px", marginTop: 18 }}>
-    <summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 16, minHeight: 44, display: "flex", alignItems: "center" }}>Need help or want to complain about someone? · کسی کی شکایت کرنی ہے؟</summary>
+    <summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 16, minHeight: 44, display: "flex", alignItems: "center" }}>{about ? "Report this profile · اس پروفائل کی شکایت" : "Need help or want to complain about someone? · کسی کی شکایت کرنی ہے؟"}</summary>
     <p style={{ fontSize: 16, lineHeight: 1.7, color: "#2f3d35", margin: "6px 0 10px" }}>Tell the office if someone troubles you, sends wrong messages, or uses a fake profile. Only the office reads it. In an emergency, call 15.</p>
     {!open ? <button type="button" onClick={() => setOpen(true)} style={btn("#991b1b")}>Report a concern</button> :
       <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>

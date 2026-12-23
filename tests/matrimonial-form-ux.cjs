@@ -44,6 +44,15 @@ assert.equal(publicListAllowed(listed), true);
 for (const privacyData of [{ shareGroup: true }, { ...listed.privacyData, shareGroup: false }, { shareGroup: true, sharingAnswer: { answer: "yes", noticeVersion: "2026-12-23-v1" } }]) assert.equal(publicListAllowed({ ...listed, privacyData }), false);
 assert.ok(fs.readFileSync(path.join(root, "src/app/components/matrimonial/MatrimonialFormDialogs.tsx"), "utf8").includes(`SHARING_NOTICE_VERSION = "${LISTING_NOTICE_VERSIONS[0]}"`));
 
+// Shared points on a match: equal values only, the city only with permission, never sect or income.
+const { whatIsCommon } = load("backend/lib/matrimonialCommon.ts");
+const m1 = { city: "Lahore", education: "MBA", profession: "Teacher", maritalStatus: "Never Married", profileData: { sect: "Sunni", incomeBand: "x", languages: ["Urdu", "Punjabi"], hobbies: "Reading, Travel", familySetup: "Joint Family" } };
+const m2 = { ...m1, education: "BBA", profileData: { ...m1.profileData, languages: ["Punjabi"], hobbies: "travel, Cricket", familySetup: "Flexible / No Preference" } };
+assert.deepEqual(whatIsCommon(m1, m2), [{ label: "City", value: "Lahore" }, { label: "Profession", value: "Teacher" }, { label: "Marital status", value: "Never Married" }, { label: "Languages", value: "Punjabi" }, { label: "Interests", value: "travel" }]);
+assert.ok(!whatIsCommon(m1, { ...m2, privacyData: { broadLocation: false } }).some(x => x.label === "City"));
+assert.deepEqual(whatIsCommon({}, {}), []);
+assert.deepEqual(rankOptions(["PhD", "BBA", "MBA"], "", true), ["PhD", "BBA", "MBA"], "education keeps its natural order");
+
 // Sharing is a question the candidate answers: nothing is on before the answer.
 const page = fs.readFileSync(path.join(root, "src/app/pages/MatrimonialPage.tsx"), "utf8");
 assert.ok(!/shareGroup:\s*true/.test(page) && !/shareChoice:\s*"yes"\s*,\s*references/.test(page));

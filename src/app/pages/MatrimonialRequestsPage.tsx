@@ -1,3 +1,5 @@
+import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
+import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
 import { ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
 import {FamilyContact} from "./FamilyContact";
 import { useEffect, useState } from "react";
@@ -41,7 +43,7 @@ export function MatrimonialRequestsPage() {
     finally { setBusyId(null); }
   };
 
-  if (!authenticated) return <div><PageHeader title="Matrimonial Interests" subtitle="Private, consent-based introductions" breadcrumb={["Home", "Matrimonial", "Interests"]}/><section style={{ maxWidth: 520, margin: "48px auto", padding: "0 24px" }}><div style={card}><ShieldCheck size={32} color={GREEN}/><h2 style={heading}>Verify your account</h2><p style={muted}>Use the same verified email used for your candidate profile. Requests and released details are visible only to the relevant account and authorized matrimonial managers.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
+  if (!authenticated) return <div><PageHeader title="Matrimonial Interests" subtitle="Private, consent-based introductions" breadcrumb={["Home", "Matrimonial", "Interests"]}/><MatrimonialTabs/><section style={{ maxWidth: 520, margin: "48px auto", padding: "0 24px" }}><div style={card}><ShieldCheck size={32} color={GREEN}/><h2 style={heading}>Verify your account</h2><p style={muted}>Use the same verified email used for your candidate profile. Requests and released details are visible only to the relevant account and authorized matrimonial managers.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
 
   const incoming = requests.filter((r) => r.direction === "incoming");
   const outgoing = requests.filter((r) => r.direction === "outgoing");
@@ -54,6 +56,7 @@ export function MatrimonialRequestsPage() {
 
   return <div>
     <PageHeader title="Matrimonial Interests" subtitle="Review requests, give consent and connect only when both sides agree" breadcrumb={["Home", "Matrimonial", "Interests"]}/>
+    <MatrimonialTabs/>
     <section style={{ maxWidth: 1100, margin: "0 auto", padding: "34px 20px 64px" }}>
       <Link to="/matrimonial" style={backLink}><ArrowLeft size={14}/> Matrimonial Dashboard</Link>
 
@@ -64,12 +67,12 @@ export function MatrimonialRequestsPage() {
       {loading ? <div style={{ padding: 35, color: "#3d4c44", textAlign:"center" }}>Loading private requests...</div> : <div className="request-cols" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}><RequestColumn title={`Incoming (${incoming.length})`} requests={incoming} busyId={busyId} onRespond={respond}/><RequestColumn title={`Outgoing (${outgoing.length})`} requests={outgoing} busyId={busyId} onRespond={respond}/></div>}
       <ReportConcern/>
     </section>
-    <style>{`@media(max-width:850px){.request-cols{grid-template-columns:1fr!important}.interest-flow{grid-template-columns:1fr 1fr!important}}@media(max-width:480px){.interest-flow{grid-template-columns:1fr!important}}`}</style>
+    <style>{`@media(max-width:850px){.request-cols{grid-template-columns:1fr!important}.interest-flow{grid-template-columns:1fr 1fr!important}}@media(max-width:480px){.interest-flow{display:none!important}.request-head{grid-template-columns:72px 1fr!important}.request-head>div{grid-column:1/-1}}`}</style>
   </div>;
 }
 
 function RequestColumn({ title, requests, busyId, onRespond }: { title:string; requests:MatchRequestView[]; busyId:string|null; onRespond:(id:string, decision:"accept"|"decline")=>void }) {
-  return <div><h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, margin: "0 0 12px" }}>{title}</h3><div style={{ display: "grid", gap: 12 }}>{requests.map((r) => <RequestCard key={r.id} r={r} busy={busyId === r.id} onRespond={onRespond}/>)}{!requests.length && <div style={{ ...card, textAlign: "center", color: "#3d4c44", padding: 30 }}><Heart size={28} color={GOLD}/><p style={{ marginBottom: 0, fontSize: 15 }}>No requests here yet.</p></div>}</div></div>;
+  return <div><h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, margin: "0 0 12px" }}>{title}</h3><div style={{ display: "grid", gap: 12 }}>{requests.map((r) => <RequestCard key={r.id} r={r} busy={busyId === r.id} onRespond={onRespond}/>)}{!requests.length && <div style={{ ...card, textAlign: "center", color: "#3d4c44", padding: 30 }}><Heart size={28} color={GOLD}/><p style={{ fontSize: 16 }}>No requests here yet.<br/>ابھی کوئی درخواست نہیں۔</p><Link to="/matrimonial/matches" style={{...backLink,marginBottom:0,minHeight:44}}>See matches · میچ دیکھیں</Link></div>}</div></div>;
 }
 
 function RequestCard({ r, busy, onRespond }: { r:MatchRequestView; busy:boolean; onRespond:(id:string, decision:"accept"|"decline")=>void }) {
@@ -77,7 +80,7 @@ function RequestCard({ r, busy, onRespond }: { r:MatchRequestView; busy:boolean;
   const status = statusMeta(r.status);
   const accepted = r.status === "accepted";
   return <article style={{ ...card, padding: 17, background:"linear-gradient(145deg,#fff,#fbfcfb)" }}>
-    <div style={{display:"grid",gridTemplateColumns:"78px 1fr",gap:12,alignItems:"center"}}><ScoreRing value={Number(r.mutualScore||0)} size={74}/><div><div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start", flexWrap:"wrap" }}><div><strong style={{ color: GREEN, fontSize: 14 }}>{p.profileCode}</strong><div style={{ color: "#6f7b73", fontSize: 15, marginTop: 3, textTransform: "capitalize" }}>{p.gender} · {p.age} years · {p.city || p.province || p.country}</div></div><span style={{ background: status.bg, color: status.color, borderRadius: 18, padding: "5px 8px", fontSize: 15, fontWeight: 800 }}>{status.label}</span></div><div style={{color:"#748078",fontSize: 15,marginTop:7}}>Data confidence <b>{r.scoreConfidence || 0}%</b></div></div></div>
+    <div style={{display:"grid",gridTemplateColumns:"72px 72px minmax(0,1fr)",gap:12,alignItems:"center"}} className="request-head"><CandidateAvatar gender={p.gender} size={68} locked={!accepted}/><ScoreRing value={Number(r.mutualScore||0)} size={68}/><div><div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start", flexWrap:"wrap" }}><div><strong style={{ color: GREEN, fontSize: 14 }}>{p.profileCode}</strong><div style={{ color: "#6f7b73", fontSize: 15, marginTop: 3, textTransform: "capitalize" }}>{p.gender} · {p.age} years · {p.city || p.province || p.country}</div></div><span style={{ background: status.bg, color: status.color, borderRadius: 18, padding: "5px 8px", fontSize: 15, fontWeight: 800 }}>{status.label}</span></div><div style={{color:"#748078",fontSize: 15,marginTop:7}}>Data confidence <b>{r.scoreConfidence || 0}%</b></div></div></div>
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7, marginTop: 12 }}><Fact label="Education" value={p.education}/><Fact label="Profession" value={p.profession}/></div>
     {r.requesterMessage && <div style={{ marginTop: 9, background: "#f8fafc", borderRadius: 7, padding: 9, color: "#555", fontSize: 15 }}><strong>Interest note:</strong> {r.requesterMessage}</div>}
 

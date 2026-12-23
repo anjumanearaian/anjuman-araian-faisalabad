@@ -3,8 +3,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { normalizeSearchText } from "../../lib/smartSearch";
 
-export function rankOptions(options: readonly string[], query: string): string[] {
-  const list = [...new Set(options.map(o => o.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+export function rankOptions(options: readonly string[], query: string, keepOrder = false): string[] {
+  const list = [...new Set(options.map(o => o.trim()).filter(Boolean))];
+  if (!keepOrder) list.sort((a, b) => a.localeCompare(b));
   const q = normalizeSearchText(query);
   if (!q) return list;
   const starts: string[] = [], words: string[] = [], inside: string[] = [];
@@ -17,14 +18,16 @@ export function rankOptions(options: readonly string[], query: string): string[]
   return [...starts, ...words, ...inside];
 }
 
-type Props = { label: string; value: string; options: readonly string[]; onChange: (v: string) => void; multi?: boolean; fixed?: boolean; invalid?: boolean; placeholder?: string };
+type Props = { label: string; value: string; options: readonly string[]; onChange: (v: string) => void; multi?: boolean; fixed?: boolean; keepOrder?: boolean; title?: string; invalid?: boolean; placeholder?: string };
 const split = (v: string) => v.split(",").map(x => x.trim()).filter(Boolean);
 
-export function SearchPicker({ label, value, options, onChange, multi = false, fixed = false, invalid = false, placeholder = "Type to search · نام لکھیں" }: Props) {
+export function SearchPicker({ label, value, options, onChange, multi = false, fixed = false, keepOrder = false, title, invalid = false, placeholder = "Type to search · نام لکھیں" }: Props) {
   const id = useId(), box = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [active, setActive] = useState(0);
+  const [open, setOpen] = useState(false), [query, setQuery] = useState(""), [active, setActive] = useState(0), [sheet, setSheet] = useState(false);
+  const show = () => { setSheet(window.matchMedia("(max-width:760px)").matches); setOpen(true); setQuery(""); setActive(0); };
+  const hide = () => { setOpen(false); setQuery(""); };
   const chosen = multi ? split(value) : [];
-  const shown = useMemo(() => rankOptions(options, query).filter(o => !chosen.includes(o)), [options, query, value]);
+  const shown = useMemo(() => rankOptions(options, query, keepOrder).filter(o => !chosen.includes(o)), [options, query, value]);
   const typed = query.trim().replace(/,/g, " ");
   const isNew = !fixed && typed.length >= 2 && !options.some(o => o.toLowerCase() === typed.toLowerCase()) && !chosen.includes(typed);
   const rows = isNew ? [...shown, typed] : shown;
@@ -33,8 +36,10 @@ export function SearchPicker({ label, value, options, onChange, multi = false, f
     if (!open) return;
     const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) { setOpen(false); setQuery(""); } };
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
+    const scroll = document.body.style.overflow;
+    if (sheet) document.body.style.overflow = "hidden";
+    return () => { document.removeEventListener("pointerdown", away); document.body.style.overflow = scroll; };
+  }, [open, sheet]);
 
   const pick = (v: string) => { onChange(multi ? [...chosen, v].join(", ") : v); setQuery(""); setActive(0); setOpen(false); };
   const key = (e: React.KeyboardEvent) => {
@@ -44,19 +49,28 @@ export function SearchPicker({ label, value, options, onChange, multi = false, f
     else if (e.key === "Escape" || e.key === "Tab") { setOpen(false); setQuery(""); }
   };
 
+  const list = <>
+    {rows.length === 0 && <li style={{ ...item, cursor: "default" }}>Nothing found · کچھ نہیں ملا</li>}
+    {rows.map((o, i) => { const on = !multi && o === value; return <li key={o} role="option" aria-selected={on} style={{ ...item, ...(sheet ? { border: `1px solid ${on ? "#1a4d2e" : "#dfe8e2"}`, marginBottom: 8, borderRadius: 10, display: "flex", gap: 12, alignItems: "center", minHeight: 52 } : {}), background: on || (i === active && !sheet) ? "#e6f1ea" : "white", fontWeight: on ? 700 : 500 }}
+      onPointerEnter={() => setActive(i)} onClick={() => pick(o)}>{sheet && <span aria-hidden="true" style={{ width: 22, height: 22, borderRadius: "50%", border: "2px solid #1a4d2e", flexShrink: 0, boxSizing: "border-box", background: on ? "#1a4d2e" : "white", boxShadow: on ? "inset 0 0 0 3px white" : "none" }}/>}<span>{isNew && i === rows.length - 1 ? `Use “${o}” · یہی نام لکھیں` : o}</span></li>; })}
+  </>;
   return <div ref={box} style={{ position: "relative" }}>
     {chosen.length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 7 }}>{chosen.map(c =>
       <span key={c} style={chip}>{c}<button type="button" aria-label={`Remove ${c}`} style={chipX} onClick={() => onChange(chosen.filter(x => x !== c).join(", "))}>×</button></span>)}</div>}
-    <input role="combobox" aria-label={label} aria-expanded={open} aria-controls={id} aria-autocomplete="list" autoComplete="off" data-matrimonial-structured-skip="true"
+    <input role="combobox" aria-label={label} aria-expanded={open} aria-controls={id} aria-autocomplete="list" aria-haspopup={sheet ? "dialog" : "listbox"} autoComplete="off" data-matrimonial-structured-skip="true"
+      readOnly={sheet} inputMode={sheet ? "none" : undefined}
       style={{ ...field, borderColor: invalid ? "#dc2626" : "#8fa698" }} placeholder={!multi && value ? value : placeholder}
-      value={open ? query : multi ? "" : value}
-      onFocus={() => { setOpen(true); setQuery(""); setActive(0); }} onClick={() => setOpen(true)}
-      onChange={e => { setQuery(e.target.value); setActive(0); setOpen(true); }} onKeyDown={key}/>
-    {open && <ul id={id} role="listbox" aria-label={label} style={menu}>
-      {rows.length === 0 && <li style={{ ...item, cursor: "default" }}>Nothing found · کچھ نہیں ملا</li>}
-      {rows.map((o, i) => <li key={o} role="option" aria-selected={!multi && o === value} style={{ ...item, background: i === active ? "#e6f1ea" : "white", fontWeight: o === value ? 700 : 500 }}
-        onPointerEnter={() => setActive(i)} onClick={() => pick(o)}>{isNew && i === rows.length - 1 ? `Use “${o}” · یہی نام لکھیں` : o}</li>)}
-    </ul>}
+      value={open && !sheet ? query : multi ? "" : value}
+      onFocus={e => { if (window.matchMedia("(max-width:760px)").matches) { setSheet(true); e.target.readOnly = true; } else if (!open) show(); }} onClick={() => { if (!open) show(); }}
+      onChange={e => { setQuery(e.target.value); setActive(0); setOpen(true); }} onKeyDown={e => { if (sheet && !open && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); show(); } else key(e); }}/>
+    {open && !sheet && <ul id={id} role="listbox" aria-label={label} style={menu}>{list}</ul>}
+    {open && sheet && <div style={{ position: "fixed", inset: 0, zIndex: 2147483000, background: "rgba(0,0,0,.55)", display: "flex", alignItems: "flex-end" }} onClick={e => { if (e.target === e.currentTarget) hide(); }}>
+      <div role="dialog" aria-modal="true" aria-label={title || label} onKeyDown={e => { if (e.key === "Escape") hide(); }} style={{ background: "white", width: "100%", maxHeight: "82vh", borderRadius: "18px 18px 0 0", padding: "16px 16px calc(12px + env(safe-area-inset-bottom))", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><strong style={{ fontSize: 20, color: "#1a4d2e" }}>{title || label}</strong><button type="button" aria-label="Close" onClick={hide} style={{ width: 46, height: 46, borderRadius: "50%", border: "1px solid #c9d8ce", background: "white", fontSize: 24, lineHeight: 1, cursor: "pointer" }}>×</button></div>
+        <input type="search" aria-label={`Search ${label}`} data-matrimonial-structured-skip="true" style={{ ...field, borderColor: "#8fa698", margin: "10px 0" }} placeholder={placeholder} value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={key}/>
+        <ul id={id} role="listbox" aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, overflowY: "auto", flex: 1, minHeight: 220 }}>{list}</ul>
+      </div>
+    </div>}
   </div>;
 }
 const field: React.CSSProperties = { width: "100%", boxSizing: "border-box", minHeight: 48, border: "1px solid", borderRadius: 9, padding: "12px 13px", fontSize: 17, color: "#1f2b24", background: "white" };

@@ -1,3 +1,4 @@
+import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { OutcomeForm, Stars } from "../components/matrimonial/OutcomeForm";
 import { CandidatePrivacyControls, ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
 import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
@@ -41,6 +42,7 @@ export function MatrimonialMemberOnlyPage() {
   return (
     <div>
       <PageHeader title="Matrimonial Help Desk" subtitle="Private application status, official review and consent-controlled access" breadcrumb={["Home", "Matrimonial"]}/>
+      <MatrimonialTabs/>
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 74px" }}>
         <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 14, padding: 18, display: "flex", gap: 12, marginBottom: 22 }}>
           <ShieldCheck size={22} color={GREEN} style={{ flexShrink: 0 }}/>

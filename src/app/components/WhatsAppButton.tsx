@@ -30,7 +30,7 @@ export function WhatsAppButton() {
       {/* Popup panel */}
       {open && (
         <div style={{
-          position: "fixed", bottom: 90, right: 24, zIndex: 999,
+          position: "fixed", bottom: "calc(90px + var(--bottom-bar,0px))", right: 24, zIndex: 999,
           backgroundColor: "white", borderRadius: 16, width: 310,
           boxShadow: "0 8px 40px rgba(0,0,0,0.18)", overflow: "hidden",
           animation: "waSlideUp 0.2s ease",
@@ -93,7 +93,7 @@ export function WhatsAppButton() {
         onClick={() => setOpen(!open)}
         aria-label="WhatsApp Chat"
         style={{
-          position: "fixed", bottom: 24, right: 24, zIndex: 1000,
+          position: "fixed", bottom: "calc(24px + var(--bottom-bar,0px))", right: 24, zIndex: 1000,
           width: 56, height: 56, borderRadius: "50%",
           backgroundColor: WA_GREEN,
           border: "none", cursor: "pointer",
@@ -110,7 +110,7 @@ export function WhatsAppButton() {
       {/* Tooltip label */}
       {!open && (
         <div style={{
-          position: "fixed", bottom: 32, right: 88, zIndex: 999,
+          position: "fixed", bottom: "calc(32px + var(--bottom-bar,0px))", right: 88, zIndex: 999,
           backgroundColor: "#333", color: "white", fontSize: 12, fontWeight: 600,
           padding: "6px 12px", borderRadius: 20, whiteSpace: "nowrap",
           pointerEvents: "none",
@@ -120,6 +120,7 @@ export function WhatsAppButton() {
       )}
 
       <style>{`
+        @media(max-width:760px){ body.has-bottom-bar{ --bottom-bar:64px; padding-bottom:66px } body.has-bottom-bar button[aria-label="WhatsApp Chat"]:is(button){ bottom:82px!important } }
         @keyframes waSlideUp {
           from { opacity: 0; transform: translateY(16px); }
           to { opacity: 1; transform: translateY(0); }

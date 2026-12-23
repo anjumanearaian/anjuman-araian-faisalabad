@@ -470,16 +470,22 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         submit.click()
         expect(page.locator("#form-issues")).to_contain_text("Not submitted yet")
         step(1)
-        field("name").locator("input").fill("Synthetic Candidate");field("age").locator("input").fill("28")
+        field("name").locator("input").fill("Synthetic Candidate")
+        page.get_by_label("Date of birth").or_(page.locator("input[type=date]")).first.fill("1998-01-01")
+        assert int(field("age").locator("input").input_value())>=28
         field("maritalStatus").locator("select").select_option("Never Married");field("contact").locator("input").fill("03000000011")
         step(2)
-        city=field("city").get_by_role("combobox");city.click();city.fill("fai")
-        field("city").get_by_role("option",name="Faisalabad",exact=True).click();expect(city).to_have_value("Faisalabad")
-        field("education").locator("select").select_option("MBA");field("profession").locator("select").select_option("Poultry")
+        def choose(key,letters,name):
+            # Phones open a full list with its own search box.
+            box=field(key).get_by_role("combobox");box.click()
+            sheet=field(key).get_by_role("dialog");sheet.get_by_role("searchbox").fill(letters)
+            sheet.get_by_role("option",name=name,exact=True).click();expect(box).to_have_value(name);expect(sheet).to_have_count(0)
+        choose("city","fai","Faisalabad")
+        choose("education","mba","MBA");choose("profession","poul","Poultry")
         step(5)
         for k in ("photoUrl","cnicFrontUrl","cnicBackUrl"):
             with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
-                field(k).locator("input[type=file]").set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":picture()})
+                field(k).locator("input[type=file]").first.set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":picture()})
             assert up.value.status in (200,201)
         for i in range(2):
             boxes=field("references").locator("fieldset").nth(i).locator("input")
@@ -493,6 +499,7 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         field("timing").locator("input").nth(1).check();field("candidateConsent").locator("input").check();field("obligation").locator("input").check()
         step(3);step(6)
         expect(field("obligation").locator("input")).to_be_checked()
+        expect(page.locator(".mat-progress")).to_contain_text("100%")
         submit.click()
         page.get_by_role("dialog").locator("input[type=checkbox]").check()
         page.get_by_role("dialog").get_by_role("button",name=re.compile("I accept")).click()
@@ -557,6 +564,9 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     ctx,page=new_page(browser,390)
     try:
         open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000)
+        page.get_by_role("button",name="Save "+code).click();expect(page.get_by_role("button",name=re.compile("^Saved"))).to_contain_text("(1)")
+        expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(4)
+        page.locator("summary",has_text="Filter").click()
         page.get_by_label(re.compile("Looking for")).select_option("male");expect(page.get_by_text(code)).to_have_count(0)
     finally:
         ctx.close()
