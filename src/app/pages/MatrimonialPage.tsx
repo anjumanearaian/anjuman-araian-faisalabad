@@ -536,12 +536,12 @@ function AffidavitDialog({ guardian, signer, onSigner, defaultName, onCancel, on
   return <FormDialog title="اقرار نامہ · Declaration" onClose={onCancel}>
       <p style={{ ...muted, marginTop: 0 }}>Anjuman-e-Araian Faisalabad · Matrimonial service · version {AFFIDAVIT_VERSION}</p>
       <div dir="rtl" lang="ur" style={{ fontFamily: '"Noto Nastaliq Urdu","Noto Naskh Arabic","Jameel Noori Nastaleeq",serif', fontSize: 19, lineHeight: 2.1, background: "#faf7f2", border: "1px solid #e9dfc9", borderRadius: 10, padding: "12px 16px" }}>
-        <p style={{ margin: "0 0 6px" }}>میں <b>{name || "________"}</b> ({signer.relation === "Self" ? "امیدوار خود" : signer.relation})، {AFFIDAVIT_UR[0]}</p>
-        <ol style={{ margin: 0, paddingInlineStart: 26 }}>{AFFIDAVIT_UR.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
+        <p style={{ margin: "0 0 6px" }}>میں <b>{name || "________"}</b> ({signer.relation === "Self" ? "امیدوار خود" : signer.relation})، {AFFIDAVIT_UR[0].replace(/^میں /, "")}</p>
+        <ol style={{ margin: 0, paddingInlineStart: 30, listStyle: "decimal" }}>{AFFIDAVIT_UR.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
       </div>
       <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 16 }}>English translation</summary>
         <p style={{ fontSize: 16, lineHeight: 1.7, margin: "8px 0 4px" }}>{AFFIDAVIT_EN[0]}</p>
-        <ol style={{ fontSize: 16, lineHeight: 1.7, margin: 0 }}>{AFFIDAVIT_EN.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
+        <ol style={{ fontSize: 16, lineHeight: 1.7, margin: 0, paddingInlineStart: 26, listStyle: "decimal" }}>{AFFIDAVIT_EN.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
       </details>
       <div className="grid2" style={{ ...grid2, marginTop: 14 }}>
         <Field label="Who is filling this form? · فارم کون بھر رہا ہے؟"><select style={input} value={signer.relation} onChange={e => onSigner({ ...signer, relation: e.target.value })}>{AFFIDAVIT_RELATIONS.filter(r => guardian ? r !== "Self" : r === "Self").map(r => <option key={r} value={r}>{r === "Self" ? "Candidate (self) · امیدوار خود" : r}</option>)}</select></Field>
