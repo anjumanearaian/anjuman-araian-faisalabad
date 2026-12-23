@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { Briefcase, CheckCircle, ChevronDown, FileCheck2, Save, Upload } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
-import { businessCategories, createBusinessAdmin, sponsorshipPackages, BusinessStatus } from "../lib/businessStore";
+import { businessCategories, createBusinessAdmin, useSponsorshipPackages, BusinessStatus } from "../lib/businessStore";
 import { uploadFile } from "../lib/upload";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 
@@ -37,6 +37,7 @@ function apiErrorText(error: any, fallback: string) {
 }
 
 export function AdminBusinessCreatePage() {
+  const packages = useSponsorshipPackages();
   const { isAdmin, role } = useAdmin();
   const navigate = useNavigate();
   const allowed = ["admin", "super_admin", "welfare_manager"].includes(String(role || ""));
@@ -155,7 +156,7 @@ export function AdminBusinessCreatePage() {
 
           <Section title="Listing & Payment Proof" subtitle="Payment review status is automatic. You do not need to choose Submitted/Received manually."/>
           <div className="admin-business-grid" style={grid}>
-            <Field title="Listing Package"><select style={input} value={form.sponsorshipPackage} onChange={(e) => set("sponsorshipPackage", e.target.value)}>{Object.entries(sponsorshipPackages).map(([key, p]) => <option key={key} value={key}>{p.name} - {p.price}</option>)}</select></Field>
+            <Field title="Listing Package"><select style={input} value={form.sponsorshipPackage} onChange={(e) => set("sponsorshipPackage", e.target.value)}>{Object.entries(packages).map(([key, p]) => <option key={key} value={key}>{p.name} - {p.price}</option>)}</select></Field>
             <Field title="Business Status"><select style={input} value={form.status} onChange={(e) => set("status", e.target.value)}><option value="pending">Pending Review</option><option value="approved">Approved / Publish</option><option value="rejected">Rejected</option></select></Field>
             <UploadBox title={form.status === "approved" ? "Payment Slip / Receipt *" : "Payment Slip / Receipt (optional while pending)"} value={form.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
           </div>

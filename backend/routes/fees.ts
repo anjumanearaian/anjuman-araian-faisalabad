@@ -33,7 +33,7 @@ async function history() {
     ...membership.map((r) => {
       const before = flat(r.beforeData), after = flat(r.afterData);
       const changes = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]).map((k) => `${k}: ${before[k] ?? "new"} → ${after[k] ?? "removed"}`);
-      return { id: r.id, kind: "Membership", decision: done(r.action), by: r.actorName, at: r.createdAt, reason: String(r.afterData?.reason || ""), changes };
+      return { id: r.id, kind: "Membership and business", decision: done(r.action), by: r.actorName, at: r.createdAt, reason: String(r.afterData?.reason || ""), changes };
     }),
     ...matrimonial.map((r) => ({ id: r.id, kind: "Matrimonial", decision: done(r.action), by: r.actorName, at: r.createdAt, reason: String(r.details?.reason || ""),
       changes: typeof r.details?.member === "number" ? [`Member Rs. ${r.details.member.toLocaleString("en-US")}, non-member Rs. ${Number(r.details.nonMember).toLocaleString("en-US")}`] : [] })),
@@ -53,7 +53,7 @@ const Tier = z.object({
 }).strict();
 const decide = { proposalId: z.string().min(1).max(100), baseVersion: Version };
 const Body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("membership_fees_propose"), tiers: z.array(Tier).min(1).max(40), executiveFee: z.number().int().positive().max(100000000), reason: Reason, baseVersion: Version, assignedTo: Approver }).strict(),
+  z.object({ action: z.literal("membership_fees_propose"), tiers: z.array(Tier).min(1).max(40), executiveFee: z.number().int().positive().max(100000000), business: z.array(z.object({ key: z.enum(["basic", "premium", "vip"]), amount: z.number().int().positive().max(100000000), benefits: z.string().trim().max(300) }).strict()).max(3).optional(), reason: Reason, baseVersion: Version, assignedTo: Approver }).strict(),
   z.object({ action: z.literal("membership_fees_approve"), ...decide, singleOfficerReason: z.string().trim().min(10).max(500).optional() }).strict(),
   z.object({ action: z.literal("membership_fees_withdraw"), ...decide, reason: Reason }).strict(),
   z.object({ action: z.literal("membership_fees_reject"), ...decide, reason: Reason }).strict(),

@@ -325,7 +325,7 @@ def test_fee_management(api,browser,tokens):
     for t in tiers:
         if t["type"]=="ordinary": t["amount"]=1500
     tiers.append({"type":"","name":"Patron-in-Chief","description":"Synthetic","eligibility":"Office decision","amount":100000,"currency":"PKR","frequency":"once","months":None,"onForm":True,"active":True})
-    propose={"action":"membership_fees_propose","tiers":tiers,"executiveFee":13000,"reason":"Synthetic meeting decision","baseVersion":start["version"],"assignedTo":next(o["id"] for o in state["approvers"] if o["role"]=="finance_secretary")}
+    propose={"action":"membership_fees_propose","tiers":tiers,"executiveFee":13000,"business":[{"key":"vip","amount":20000,"benefits":"Synthetic VIP benefits"}],"reason":"Synthetic meeting decision","baseVersion":start["version"],"assignedTo":next(o["id"] for o in state["approvers"] if o["role"]=="finance_secretary")}
     assert send(boss,{**propose,"assignedTo":state["me"]["id"]}).status==400,"cannot choose yourself"
     assert send(boss,{**propose,"tiers":tiers[1:]}).status==400,"a used category cannot be deleted"
     waiting=response_ok(send(boss,propose))["membership"]["pending"]
@@ -341,7 +341,7 @@ def test_fee_management(api,browser,tokens):
     context,page=new_page(browser,390,sec,"finance_secretary")
     try:
         open_route(page,"/admin/finance#finance-fees")
-        card=page.get_by_role("region",name="Membership fee proposal")
+        card=page.get_by_role("region",name="Membership and business fee proposal")
         expect(card).to_contain_text("Rs. 1,500 / year",timeout=30000); expect(card).to_contain_text("finance_secretary@example.invalid")
         card.get_by_role("button",name="Approve",exact=True).click()
         expect(page.get_by_text("Approved. The new fee is now in force everywhere.")).to_be_visible(timeout=30000)
@@ -352,6 +352,7 @@ def test_fee_management(api,browser,tokens):
     assert live["ordinary"]["fee"]=="Rs. 1,500 / year" and live["c_patron_in_chief"]["fee"]=="Rs. 100,000 once" and now["membership"]["executiveFee"]==13000
     heads={h["name"]:h for h in response_ok(request(api,"GET","/api/finance/heads?kind=revenue",sec))}
     assert heads["Annual Membership Fee"]["defaultAmount"]==1500 and heads["Patron-in-Chief Membership Fee"]["defaultAmount"]==100000 and heads["Executive Committee Annual Contribution"]["defaultAmount"]==13000
+    assert [(b["key"],b["price"]) for b in public()["businessPackages"]]==[("basic","Rs. 1,000 / year"),("premium","Rs. 5,000 / year"),("vip","Rs. 20,000 / year")] and heads["Business Directory vip Listing"]["defaultAmount"]==20000
     assert request(api,"PATCH","/api/finance/heads/"+heads["Annual Membership Fee"]["id"],sec,{"defaultAmount":1}).status==409,"no second place to set a fee"
     assert financial_snapshot()==ledger,"a fee change never touches payments, receipts or the ledger"
     # A member who applied and paid before the change is still fully paid; the new category has its own fee and head.
@@ -382,13 +383,19 @@ def test_fee_management(api,browser,tokens):
     assert [x["fee"] for x in public()["matrimonialPackages"]]==["Rs. 5,000 once","Rs. 15,000 once"],"normal fee returns by itself"
     trail=[r["action"] for r in response_ok(request(api,"GET","/api/finance/audit-trail",sec))["rows"]]
     assert {"membership_fees_approved","membership_fees_rejected","matrimonial_fee_approved","matrimonial_fee_withdrawn"}<=set(trail)
-    context,page=new_page(browser,1366,boss,"super_admin")
+    context,page=new_page(browser,1366,tokens["admin"],"admin")  # an Admin prepares the change; no developer is needed
     try:
         open_route(page,"/admin/settings#matrimonial-rate-list")
         expect(page.get_by_role("heading",name="Matrimonial fee",exact=True)).to_be_visible(timeout=30000)
         page.get_by_role("button",name="Add category").click()
         page.get_by_label("Name",exact=True).fill("Honorary Member"); page.get_by_label("Fee",exact=True).fill("500"); page.get_by_role("button",name="Add to list").click()
-        expect(page.get_by_text("Honorary Member: Not in the list")).to_be_visible(); expect(page.get_by_role("button",name="Submit for approval")).to_be_visible()
+        page.get_by_label("Basic Listing fee per year").fill("1200")
+        expect(page.get_by_text("Honorary Member: Not in the list")).to_be_visible()
+        page.get_by_label("Reason",exact=True).first.fill("Synthetic admin change"); page.get_by_role("button",name="Submit for approval").first.click()
+        expect(page.get_by_text("Sent for approval.")).to_be_visible(timeout=30000)
+        waiting=fees(sec)["membership"]["pending"]
+        assert waiting["submittedRole"]=="admin" and waiting["canApprove"] and [b["amount"] for b in waiting["business"]]==[1200,5000,20000]
+        assert send(tokens["admin"],{"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":waiting["baseVersion"]}).status==403,"an Admin alone can never set a fee"
     finally: context.close()
     context,page=new_page(browser,390)
     try:

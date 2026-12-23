@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { feeText, isBaseType, type FeeCurrency, type FeeFrequency } from "../../../../../backend/lib/membershipFees";
 import { Notice } from "../finance/shared";
-import { membershipRows, ProposalCard, rs, SubmitBox, type Act, type FeesView, type MembershipFee } from "./shared";
+import { membershipRows, ProposalCard, rs, SubmitBox, type Act, type BusinessFee, type FeesView, type MembershipFee } from "./shared";
 
 type Draft = MembershipFee & { fresh?: boolean };
 const blank = (): Draft => ({ id: `new-${Date.now()}`, type: "", name: "", description: "", amount: null, currency: "PKR", frequency: "year", months: null, eligibility: "", onForm: true, active: true, incomeHead: "", fee: "", fresh: true });
@@ -41,20 +41,22 @@ function CategoryForm({ row, onSave, onCancel }: { row: Draft; onSave: (row: Dra
 }
 
 export function MembershipFees({ view, busy, act, canEdit }: { view: FeesView; busy: boolean; act: Act; canEdit: boolean }) {
-  const { tiers, executiveFee, version, pending } = view.membership;
-  const [draft, setDraft] = useState<Draft[] | null>(null), [exec, setExec] = useState(""), [open, setOpen] = useState("");
+  const { tiers, executiveFee, business, version, pending } = view.membership;
+  const [draft, setDraft] = useState<Draft[] | null>(null), [exec, setExec] = useState(""), [open, setOpen] = useState(""), [shops, setShops] = useState<BusinessFee[] | null>(null);
+  const shopRows = shops || business;
+  const setShop = (key: string, patch: Partial<BusinessFee>) => setShops(shopRows.map((b) => (b.key === key ? { ...b, ...patch } : b)));
   const rows: Draft[] = draft || tiers, execValue = exec === "" ? executiveFee : Number(exec);
-  const changes = useMemo(() => membershipRows(tiers, rows.map((r) => (r.type ? r : { ...r, type: r.id })), executiveFee, execValue), [tiers, rows, executiveFee, execValue]);
-  const reset = () => { setDraft(null); setExec(""); setOpen(""); };
+  const changes = useMemo(() => membershipRows(tiers, rows.map((r) => (r.type ? r : { ...r, type: r.id })), executiveFee, execValue, business, shopRows), [tiers, rows, executiveFee, execValue, business, shopRows]);
+  const reset = () => { setDraft(null); setExec(""); setOpen(""); setShops(null); };
   const put = (row: Draft) => { setDraft(rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]); setOpen(""); };
   async function submit(reason: string, assignedTo: string | null) {
     const list = rows.map((r) => ({ type: r.type, name: r.name, description: r.description, eligibility: r.eligibility, amount: r.amount, currency: r.currency, frequency: r.frequency, months: r.months, onForm: r.onForm, active: r.active }));
-    if (await act({ action: "membership_fees_propose", tiers: list, executiveFee: execValue, reason, baseVersion: version, assignedTo }, "Sent for approval.")) reset();
+    if (await act({ action: "membership_fees_propose", tiers: list, executiveFee: execValue, business: shopRows.map((b) => ({ key: b.key, amount: b.amount, benefits: b.benefits })), reason, baseVersion: version, assignedTo }, "Sent for approval.")) reset();
   }
-  const execOk = Number.isInteger(execValue) && execValue > 0;
+  const execOk = [execValue, ...shopRows.map((b) => b.amount)].every((n) => Number.isInteger(n) && n > 0);
   return <div className="fin-stack">
-    {pending && <ProposalCard title="Membership fee proposal" view={view} proposal={pending} prefix="membership_fees" busy={busy} act={act} rows={membershipRows(tiers, pending.tiers, executiveFee, pending.executiveFee)}
-      onEdit={canEdit ? () => { setDraft(pending.tiers.map((t) => (tiers.some((x) => x.type === t.type) ? t : { ...t, type: "", fresh: true }))); setExec(String(pending.executiveFee)); setOpen(""); } : undefined} />}
+    {pending && <ProposalCard title="Membership and business fee proposal" view={view} proposal={pending} prefix="membership_fees" busy={busy} act={act} rows={membershipRows(tiers, pending.tiers, executiveFee, pending.executiveFee, business, pending.business)}
+      onEdit={canEdit ? () => { setDraft(pending.tiers.map((t) => (tiers.some((x) => x.type === t.type) ? t : { ...t, type: "", fresh: true }))); setExec(String(pending.executiveFee)); setShops(pending.business); setOpen(""); } : undefined} />}
     <section className="fin-card fin-stack">
       <div className="fin-between"><h3>Membership categories</h3>{canEdit && <button type="button" className="fin-btn" onClick={() => setOpen("new")}><Plus size={17} aria-hidden />Add category</button>}</div>
       {open === "new" && <CategoryForm row={blank()} onSave={put} onCancel={() => setOpen("")} />}
@@ -71,7 +73,12 @@ export function MembershipFees({ view, busy, act, canEdit }: { view: FeesView; b
         <div style={{ flex: "1 1 280px" }}><strong>Executive Member contribution</strong><p className="fin-muted">Paid every year from January to December, in addition to the member's own Annual or Lifetime fee.</p></div>
         {canEdit ? <label className="fin-field">Rupees per year<input type="number" min={1} step={1} style={{ maxWidth: 170 }} value={exec === "" ? String(executiveFee) : exec} onChange={(e) => setExec(e.target.value)} /></label> : <strong>{rs(executiveFee)} / year</strong>}
       </div>
-      {canEdit && changes.length > 0 && <SubmitBox view={view} busy={busy || !execOk} onSubmit={(r, a) => void submit(r, a)} note={pending ? "This replaces the proposal that is waiting now." : undefined}>
+      <h3 style={{ marginTop: 6 }}>Business listing packages</h3>
+      <div className="fin-scroll fin-cards"><table className="fin-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Package</th><th role="columnheader" scope="col">Rupees per year</th><th role="columnheader" scope="col">Benefits</th></tr></thead>
+        <tbody role="rowgroup">{shopRows.map((b) => <tr role="row" key={b.key}><td role="cell" data-label="Package"><strong>{b.name}</strong></td>
+          <td role="cell" data-label="Rupees per year">{canEdit ? <input type="number" min={1} step={1} style={{ maxWidth: 150 }} aria-label={`${b.name} fee per year`} value={b.amount || ""} onChange={(e) => setShop(b.key, { amount: Number(e.target.value) })} /> : <strong>{b.price}</strong>}</td>
+          <td role="cell" data-label="Benefits">{canEdit ? <input type="text" maxLength={300} aria-label={`${b.name} benefits`} value={b.benefits} onChange={(e) => setShop(b.key, { benefits: e.target.value })} /> : b.benefits}</td></tr>)}</tbody></table></div>
+      {canEdit && changes.length > 0 && <SubmitBox view={view} busy={busy} blocked={execOk ? undefined : "Every fee must be a whole number above 0."} onSubmit={(r, a) => void submit(r, a)} note={pending ? "This replaces the proposal that is waiting now." : undefined}>
         <div><strong>Your changes</strong><ul style={{ margin: "6px 0 0", paddingLeft: 20, listStyle: "disc" }}>{changes.map(([k, a, b]) => <li key={k}>{k}: {a} → <strong>{b}</strong></li>)}</ul></div>
         <div><button type="button" className="fin-btn" onClick={reset}>Undo all changes</button></div>
       </SubmitBox>}

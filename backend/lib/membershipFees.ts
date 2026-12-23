@@ -118,10 +118,28 @@ export function planMembershipFees(current: MembershipFee[], input: MembershipFe
   if (!tiers.some((t) => t.active && t.onForm && t.amount)) return fail("Keep at least one category open for applications.");
   return { ok: true, tiers };
 }
+// Business listing packages. The three package codes are fixed because the directory order and badges use them; the
+// yearly fee and the benefits are set by the office. Each package is one Finance income head: amount and notes.
+export type BusinessPackageKey = "basic" | "premium" | "vip";
+export type BusinessFee = { key: BusinessPackageKey; name: string; amount: number; benefits: string; price: string; incomeHead: string };
+const PACKAGES: Array<[BusinessPackageKey, string, number, string]> = [
+  ["basic", "Basic Listing", 1000, "Standard business listing in the directory."],
+  ["premium", "Premium Listing", 5000, "Featured on top, highlighted badge, social media shoutout."],
+  ["vip", "VIP Sponsor", 15000, "Banner on Homepage, VIP badge, special newsletter inclusion."],
+];
+export const businessHead = (key: string) => `Business Directory ${key} Listing`;
+export const BUSINESS_HEADS = PACKAGES.map(([key]) => businessHead(key));
+export function readBusinessFees(saved?: Array<{ name: string; defaultAmount: number | null; notes: string | null }> | null): BusinessFee[] {
+  return PACKAGES.map(([key, name, amount, benefits]) => {
+    const head = saved?.find((h) => h.name === businessHead(key)), fee = head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : amount;
+    return { key, name, amount: fee, benefits: head?.notes || benefits, price: `Rs. ${fee.toLocaleString("en-US")} / year`, incomeHead: businessHead(key) };
+  });
+}
 /** Plain "category: fee" pairs, so the finance audit trail lists exactly what changed. */
-export function feeSummary(tiers: MembershipFee[], executiveFee: number | null): Record<string, string> {
+export function feeSummary(tiers: MembershipFee[], executiveFee: number | null, business: BusinessFee[] = []): Record<string, string> {
   const out: Record<string, string> = {};
   for (const t of tiers) out[t.name] = [t.fee, t.active ? "" : "archived", t.active && !t.onForm ? "office only" : ""].filter(Boolean).join(", ");
   if (executiveFee) out["Executive Member contribution"] = `Rs. ${executiveFee.toLocaleString("en-US")} / year`;
+  for (const b of business) out[`Business: ${b.name}`] = b.price;
   return out;
 }

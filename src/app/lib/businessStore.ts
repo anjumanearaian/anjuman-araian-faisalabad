@@ -1,3 +1,6 @@
+import { useEffect, useSyncExternalStore } from "react";
+import { readBusinessFees, type BusinessFee } from "../../../backend/lib/membershipFees";
+import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings } from "./settingsStore";
 export type BusinessStatus = "pending" | "approved" | "rejected";
 export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected";
 export type SponsorshipPackage = "basic" | "premium" | "vip";
@@ -58,23 +61,16 @@ export const businessCategories = [
   "Other"
 ];
 
-export const sponsorshipPackages: Record<SponsorshipPackage, { name: string; price: string; benefits: string }> = {
-  basic: {
-    name: "Basic Listing",
-    price: "Rs. 1,000 / year",
-    benefits: "Standard business listing in the directory."
-  },
-  premium: {
-    name: "Premium Listing",
-    price: "Rs. 5,000 / year",
-    benefits: "Featured on top, highlighted badge, social media shoutout."
-  },
-  vip: {
-    name: "VIP Sponsor",
-    price: "Rs. 15,000 / year",
-    benefits: "Banner on Homepage, VIP badge, special newsletter inclusion."
-  }
-};
+type PackageView = Record<SponsorshipPackage, { name: string; price: string; benefits: string }>;
+const packageView = (list: BusinessFee[]) => Object.fromEntries(list.map((p) => [p.key, p])) as unknown as PackageView;
+/** Listing packages with the approved yearly fee (GOV-04); the same record Finance uses. */
+export const sponsorshipPackages = () => packageView(getSiteSettings().businessPackages || readBusinessFees());
+/** The same list for a screen; it updates by itself when an approved fee arrives. */
+export function useSponsorshipPackages() {
+  const settings = useSyncExternalStore(subscribeSiteSettings, getSiteSettings, getSiteSettings);
+  useEffect(() => { void fetchSiteSettings(); }, []);
+  return packageView(settings.businessPackages || readBusinessFees());
+}
 
 export const businessStatusColors: Record<BusinessStatus, { bg: string; text: string; label: string }> = {
   pending:  { bg: "#fef9c3", text: "#854d0e", label: "Pending Review" },

@@ -34,10 +34,11 @@ The preview and all files are drawn from one report object (`backend/lib/finance
 | --- | --- | --- |
 | Membership categories | `SiteSettings.membershipTiers` | `backend/lib/membershipFeeSchedule.ts`, on approval only |
 | Executive Member contribution | `FinanceHead` "Executive Committee Annual Contribution" | the same approval |
+| Business listing packages | `FinanceHead` "Business Directory ... Listing" (amount, benefits) | the same approval |
 | Matrimonial | newest `fee_policy_approved_v1` in `MatrimonialAuditLog` | `backend/lib/matrimonialFeePolicy.ts`, on approval only |
 
 - `GET/POST /api/fees` shows, proposes, approves, returns and withdraws. Settings and Finance use the same route and the same screen parts. `PUT /api/settings` ignores fees. A fee-linked finance head cannot be edited in Finance.
-- A proposal needs a different Finance Secretary or Super Admin. The existing `AEA_FINANCE_SINGLE_SUPER_ADMIN` exception is unchanged and off unless configured.
+- Admin and Super Admin can propose in Settings, without a code change. A proposal needs a different Finance Secretary or Super Admin. The existing `AEA_FINANCE_SINGLE_SUPER_ADMIN` exception is unchanged and off unless configured.
 - Proposals, decisions and earlier fees stay in the append-only audit tables. No table, column or migration is added.
 - A free matrimonial period is kept beside the normal fee, never over it, so the normal fee returns by itself (Asia/Karachi dates). Existing case fees do not change.
 - A member who paid the fee in force after applying is still fully paid when the fee later changes.

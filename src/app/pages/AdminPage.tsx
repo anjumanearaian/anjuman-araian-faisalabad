@@ -605,7 +605,7 @@ function Dashboard() {
       await updateBusinessStatus(id, "approved", "verified");
       const b = businesses.find((x) => x.id === id);
       if (b) {
-        const pkg = sponsorshipPackages[b.sponsorshipPackage];
+        const pkg = sponsorshipPackages()[b.sponsorshipPackage];
         if (pkg) {
           await logRevenueRecord({ customerName: b.businessName, itemType: "business_sponsorship", itemName: pkg.name, feeString: pkg.price });
         }
@@ -2589,9 +2589,9 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <Crown size={18} /> Fees: Membership and Matrimonial
+          <Crown size={18} /> Fees: Membership, Business and Matrimonial
         </h3>
-        {["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit={role === "super_admin"} /> : <p>Fees are managed by the Super Admin and Finance.</p>}
+        {["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit /> : <p>Fees are managed by the Super Admin and Finance.</p>}
       </div>
     </div>
   );

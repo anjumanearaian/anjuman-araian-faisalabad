@@ -1,3 +1,4 @@
+import { currentBusinessFees } from "../lib/membershipFeeSchedule";
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
@@ -57,10 +58,10 @@ function parsePhotos(value?: string | null) {
   try { return value ? JSON.parse(value) as string[] : []; } catch { return []; }
 }
 
-function packageAmount(pkg: string) {
-  if (pkg === "vip") return 15000;
-  if (pkg === "premium") return 5000;
-  return 1000;
+// GOV-04: the listing fee comes from the approved fee record, never from code.
+async function packageAmount(db: any, pkg: string) {
+  const fees = await currentBusinessFees(db);
+  return (fees.find((f) => f.key === pkg) || fees[0]).amount;
 }
 
 function financeGuardMessage(error: any) {
@@ -112,7 +113,7 @@ async function syncBusinessPaymentSubmission(tx: any, business: any, params: {
   if (!business.paymentProofUrl) return;
 
   const sourceKey = `business-registration:${business.id}`;
-  const amount = packageAmount(String(business.sponsorshipPackage || "basic"));
+  const amount = await packageAmount(tx, String(business.sponsorshipPackage || "basic"));
   const senderName = String(params.paymentSenderName || "").trim() || business.ownerName;
   const documents = JSON.stringify(params.supportingDocuments || parsePhotos(business.additionalPhotos));
   const existing = await tx.$queryRaw<Array<{ id: string; status: string }>>`

@@ -1,6 +1,7 @@
 import express from "express";
 import prisma from "../lib/prisma";
 import { requireAdmin } from "../middleware/auth";
+import { currentBusinessFees } from "../lib/membershipFeeSchedule";
 import { findFee, readMembershipFees } from "../lib/membershipFees";
 
 const router = express.Router();
@@ -16,11 +17,7 @@ router.get("/", requireAdmin, async (_req, res) => {
       prisma.siteSettings.findUnique({ where: { id: "settings" } }),
     ]);
 
-    const defaultSponsorshipPackages: Record<string, { name: string; price: string }> = {
-      basic: { name: "Basic Listing", price: "Rs. 1,000 / year" },
-      premium: { name: "Premium Listing", price: "Rs. 5,000 / year" },
-      vip: { name: "VIP Sponsor", price: "Rs. 15,000 / year" }
-    };
+    const packages = await currentBusinessFees(prisma);
     const parseFeeAmount = (feeString: string): number => {
       if (!feeString) return 0;
       const match = feeString.replace(/,/g, "").match(/\d+(\.\d+)?/);
@@ -51,7 +48,7 @@ router.get("/", requireAdmin, async (_req, res) => {
     for (const b of approvedBusinesses) {
       const nameKey = b.businessName.toLowerCase().trim();
       if (!existingBusinesses.has(nameKey)) {
-        const pkg = defaultSponsorshipPackages[b.sponsorshipPackage];
+        const pkg = packages.find((p) => p.key === b.sponsorshipPackage);
         const feeString = pkg?.price || "Rs. 0";
         records.push({ id: `synthetic-business-${b.id}`, customerName: b.businessName, itemType: "business_sponsorship", itemName: pkg?.name || `${b.sponsorshipPackage} Sponsorship`, amount: parseFeeAmount(feeString), paymentFrequency: determineFrequency(feeString), reference: `business:${b.id}`, date: b.createdAt || new Date() });
       }

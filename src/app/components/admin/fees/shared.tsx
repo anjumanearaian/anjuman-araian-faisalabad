@@ -1,10 +1,10 @@
 // GOV-02/03/04/09: one fee screen model for Settings and Finance. All values come from /api/fees.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiClient } from "../../../lib/apiClient";
-import type { MembershipFee } from "../../../../../backend/lib/membershipFees";
+import type { BusinessFee, MembershipFee } from "../../../../../backend/lib/membershipFees";
 import { Notice, plain } from "../finance/shared";
 
-export type { MembershipFee };
+export type { BusinessFee, MembershipFee };
 export type Stage = "document_review" | "office_processing" | "contact_closure";
 export type FreeScope = "all" | "members" | "non_members";
 export type MatrimonialTerms = { member: number; nonMember: number; freeFrom: string | null; freeUntil: string | null; freeOpen: boolean; freeScope: FreeScope; mandatoryAdvance: boolean; advanceStage: Stage };
@@ -12,7 +12,7 @@ export type Proposal = { id: string; reason: string; baseVersion: string; submit
 export type FeesView = {
   me: { id: string | null; name: string; role: string };
   approvers: Array<{ id: string; name: string; role: string }>;
-  membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number }) | null };
+  membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[] }) | null };
   matrimonial: { available: boolean; active: MatrimonialTerms & { version: string; freeNow: boolean }; pending: (Proposal & MatrimonialTerms) | null };
   history: Array<{ id: string; kind: string; decision: string; by: string | null; at: string; reason: string; changes: string[] }>;
   emailed?: boolean;
@@ -46,7 +46,7 @@ export const roleText = (role: string) => plain(role).replace("admin", "Admin").
 export const today = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
 
 /** Approver and reason, asked the same way for every fee change. */
-export function SubmitBox({ view, busy, onSubmit, children, note }: { view: FeesView; busy: boolean; onSubmit: (reason: string, assignedTo: string | null) => void; children?: ReactNode; note?: string }) {
+export function SubmitBox({ view, busy, blocked, onSubmit, children, note }: { view: FeesView; busy: boolean; blocked?: string; onSubmit: (reason: string, assignedTo: string | null) => void; children?: ReactNode; note?: string }) {
   const [reason, setReason] = useState(""), [approver, setApprover] = useState(""), [problem, setProblem] = useState("");
   const others = view.approvers.filter((o) => o.id !== view.me.id);
   return <div className="fin-stack" style={{ borderTop: "1px solid #D9DFD9", paddingTop: 16 }}>
@@ -57,7 +57,7 @@ export function SubmitBox({ view, busy, onSubmit, children, note }: { view: Fees
       <label className="fin-field fin-wide">Reason<input type="text" maxLength={500} value={reason} onChange={(e) => { setReason(e.target.value); setProblem(""); }} placeholder="For example: decided in the meeting of 20 December" /></label>
     </div>
     {problem && <Notice kind="error">{problem}</Notice>}
-    <div className="fin-row"><button type="button" className="fin-btn fin-main" disabled={busy} onClick={() => { if (reason.trim().length < 5) { setProblem("Please write the reason."); return; } onSubmit(reason.trim(), approver || null); }}>{busy ? "Sending…" : "Submit for approval"}</button>
+    <div className="fin-row"><button type="button" className="fin-btn fin-main" disabled={busy} onClick={() => { if (blocked) { setProblem(blocked); return; } if (reason.trim().length < 5) { setProblem("Please write the reason."); return; } onSubmit(reason.trim(), approver || null); }}>{busy ? "Sending…" : "Submit for approval"}</button>
       <span className="fin-muted">{note || "The current fee stays in force until it is approved."}</span></div>
   </div>;
 }
@@ -105,7 +105,7 @@ export function FeeHistory({ rows }: { rows: FeesView["history"] }) {
     <p style={{ marginTop: 10 }}><a href="/admin/finance#finance-audit">Open the full Finance audit trail</a></p></details>;
 }
 
-export function membershipRows(before: MembershipFee[], after: MembershipFee[], execBefore: number, execAfter: number): Array<[string, string, string]> {
+export function membershipRows(before: MembershipFee[], after: MembershipFee[], execBefore: number, execAfter: number, businessBefore: BusinessFee[], businessAfter: BusinessFee[]): Array<[string, string, string]> {
   const text = (t?: MembershipFee) => (t ? `${t.fee}${t.active ? (t.onForm ? "" : ", office only") : ", archived"}` : "Not in the list");
   const rows: Array<[string, string, string]> = [];
   for (const t of after) {
@@ -115,6 +115,11 @@ export function membershipRows(before: MembershipFee[], after: MembershipFee[], 
     else if (old && (old.description !== t.description || old.eligibility !== t.eligibility)) rows.push([t.name, "Description", "Description updated"]);
   }
   if (execBefore !== execAfter) rows.push(["Executive Member contribution", `${rs(execBefore)} / year`, `${rs(execAfter)} / year`]);
+  for (const b of businessAfter) {
+    const old = businessBefore.find((x) => x.key === b.key)!;
+    if (old.amount !== b.amount) rows.push([`Business: ${b.name}`, old.price, `${rs(b.amount)} / year`]);
+    else if (old.benefits !== b.benefits) rows.push([`Business: ${b.name}`, "Benefits", "Benefits updated"]);
+  }
   return rows;
 }
 const WHO: Record<FreeScope, string> = { all: "everyone", members: "members only", non_members: "non-members only" };

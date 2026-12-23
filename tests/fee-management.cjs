@@ -24,6 +24,10 @@ for (const [bad, why] of [[(l) => l.slice(1), "delete"], [(l) => [...l, { ...ext
 assert.equal(F.planMembershipFees(added.tiers, input(added.tiers).map((t) => (t.type === "c_patron_in_chief" ? { ...t, name: "Chief" } : t))).ok, false, "a printed receipt name stays");
 assert.equal(C.canonicalMembershipType("c_patron_in_chief"), "c_patron_in_chief"); assert.equal(C.canonicalMembershipType("corporate"), null);
 assert.equal(C.membershipLabel("c_patron_in_chief"), "Patron In Chief Member");
+// Business packages: today's fees until an approved head says otherwise.
+assert.deepEqual(F.readBusinessFees().map((b) => b.price), ["Rs. 1,000 / year", "Rs. 5,000 / year", "Rs. 15,000 / year"]);
+assert.equal(F.readBusinessFees([{ name: "Business Directory vip Listing", defaultAmount: 20000, notes: null }])[2].amount, 20000);
+for (const f of ["backend/routes/businesses.ts", "backend/routes/revenue.ts", "src/app/lib/businessStore.ts"]) assert.ok(!/15,?000/.test(fs.readFileSync(f, "utf8")), f + " must not hold a fee");
 // Matrimonial free service, Pakistan dates.
 const r = { member: 5000, nonMember: 15000 }, fee = (x, member, day) => M.matrimonialQuote({ ...r, ...x }, member, day).fee;
 const dated = { freeFrom: "2027-01-01", freeUntil: "2027-01-31", freeScope: "all" };
