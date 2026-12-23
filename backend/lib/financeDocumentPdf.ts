@@ -25,7 +25,7 @@ type FinancePdfRow = {
   member?: { memberNo: string; fullName: string } | null;
 };
 
-const esc = (value: unknown) => String(value ?? "")
+export const esc = (value: unknown) => String(value ?? "")
   .replace(/\\/g, "\\\\")
   .replace(/\(/g, "\\(")
   .replace(/\)/g, "\\)")
@@ -59,7 +59,7 @@ function paeth(a: number, b: number, c: number) {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
-function pngToRgb(png: Buffer) {
+export function pngToRgb(png: Buffer) {
   const signature = "89504e470d0a1a0a";
   if (png.subarray(0, 8).toString("hex") !== signature) throw new Error("Invalid PNG logo");
   let offset = 8;
@@ -109,11 +109,11 @@ function pngToRgb(png: Buffer) {
   return { width, height, compressed: deflateSync(rgb, { level: 9 }) };
 }
 
-function wrapObject(index: number, body: Buffer) {
+export function wrapObject(index: number, body: Buffer) {
   return Buffer.concat([Buffer.from(`${index} 0 obj\n`, "latin1"), body, Buffer.from("\nendobj\n", "latin1")]);
 }
 
-function textCmd(font: "F1" | "F2", size: number, x: number, y: number, text: unknown, rgb = "0.12 0.12 0.12") {
+export function textCmd(font: "F1" | "F2", size: number, x: number, y: number, text: unknown, rgb = "0.12 0.12 0.12") {
   return `${rgb} rg BT /${font} ${size} Tf ${x} ${y} Td (${esc(text)}) Tj ET`;
 }
 

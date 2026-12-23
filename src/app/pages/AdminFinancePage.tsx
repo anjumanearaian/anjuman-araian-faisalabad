@@ -3,11 +3,7 @@ import { MatrimonialCashIntake } from "../components/admin/MatrimonialCashIntake
 
 import { apiClient } from "../lib/apiClient";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ArrowLeft, CheckCircle2, CircleDollarSign, Download, Edit2, Eye, FileCheck2, History,
-  Landmark, Lock, Plus, ReceiptText, RefreshCw, RotateCcw, Save, ShieldCheck, Trash2,
-  Upload, WalletCards, X, XCircle,
-} from "lucide-react";
+import { ArrowLeft, CheckCircle2, CircleDollarSign, Download, Eye, FileCheck2, Landmark, Plus, ReceiptText, RefreshCw, Save, ShieldCheck, Upload, WalletCards, X, XCircle } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 import { smartSearchSort } from "../lib/searchUtils";
 import { uploadFile } from "../lib/upload";
@@ -16,35 +12,36 @@ import {
   cancelFinanceInternalTransfer, confirmFinanceInternalTransfer, createFinanceCustodian, createFinanceHead,
   createFinanceInternalTransfer, createFinanceTransaction, createPaymentSubmission, fetchFinanceAudit, changeFinanceCustodian,
   fetchFinanceCustodians, fetchFinanceCustodySummary, fetchFinanceHeads, fetchFinanceInternalTransfers,
-  fetchFinanceLedger, fetchFinanceMembers, fetchFinanceOfficers, fetchFinanceSummary, fetchPaymentSubmissions,
+  fetchFinanceMembers, fetchFinanceOfficers, fetchFinanceSummary, fetchPaymentSubmissions,
   financeReceiptUrl, FinanceAuditRow, FinanceCustodian, FinanceCustodySummary, FinanceHead, FinanceInternalTransfer,
-  FinanceLedgerRow, FinanceLedgerView, FinanceMember, FinanceOfficer, FinanceSummary, PaymentSubmission,
+  FinanceLedgerRow, FinanceMember, FinanceOfficer, FinanceSummary, PaymentSubmission,
   PaymentSubmissionStatus, restoreFinanceTransaction, reviewPaymentSubmission, updateFinanceTransaction,
   voidFinanceTransaction,
 } from "../lib/financeStore";
 import { PendingFeeWaivers } from "../components/admin/FeeWaiverPanel";
+import * as Dialog from "@radix-ui/react-dialog";
+import { AuditList, C, FINANCE_CSS, LedgerRow, Notice, Overview, returnFocus, rupees } from "../components/admin/finance/shared";
+import { FinanceOverviewPanel } from "../components/admin/finance/FinanceOverviewPanel";
+import { FinanceLedgerPanel } from "../components/admin/finance/FinanceLedgerPanel";
+import { FinanceReportsPanel } from "../components/admin/finance/FinanceReportsPanel";
+import { FinanceAuditPanel, FinanceReconciliationPanel } from "../components/admin/finance/FinanceControlPanels";
 
-const GREEN = "#1a4d2e";
-const DARK = "#0d4328";
-const GOLD = "#c8a04a";
-const BG = "#f8f5ef";
-const BORDER = "#e8e2d7";
+const GREEN = C.green;
+const GOLD = C.gold;
+const BG = C.bg;
+const BORDER = C.line;
 const panel: React.CSSProperties = { background: "#fff", border: `1px solid ${BORDER}`, borderRadius: 14, boxShadow: "0 8px 30px rgba(25,61,41,.06)", padding: 20 };
-const field: React.CSSProperties = { width: "100%", minHeight: 42, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "9px 11px", fontSize: 13, color: "#333", background: "#fff", boxSizing: "border-box" };
+const field: React.CSSProperties = { width: "100%", minHeight: 42, border: `1px solid ${BORDER}`, borderRadius: 8, padding: "9px 11px", fontSize:14, color: "#333", background: "#fff", boxSizing: "border-box" };
 const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 14, fontWeight: 800, marginBottom: 6 };
 const primary: React.CSSProperties = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "10px 14px", fontSize: 14, fontWeight: 800, cursor: "pointer" };
 const secondary: React.CSSProperties = { ...primary, background: "white", color: GREEN, border: `1px solid rgba(21,90,53,.28)` };
 
 function money(value: number, currency = "PKR") {
   if (currency && currency.toUpperCase() !== "PKR") return `${currency.toUpperCase()} ${Number(value || 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
-  return `Rs. ${Number(value || 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
+  return rupees(Number(value || 0));
 }
 function dateOnly(value: string) { const d = new Date(value); return Number.isNaN(d.getTime()) ? value : d.toISOString().slice(0, 10); }
 function shownDate(value: string) { const d = new Date(value); return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("en-GB"); }
-function csvCell(value: unknown) {
-  const text = String(value ?? "").replace(/\r?\n/g, " ").trim();
-  return `"${text.replace(/"/g, '""')}"`;
-}
 function Field({ title, children }: { title: string; children: React.ReactNode }) { return <div><label style={label}>{title}</label>{children}</div>; }
 
 const blankForm = () => ({
@@ -54,6 +51,19 @@ const blankForm = () => ({
   cashBookNo: "", externalReference: "", description: "", transactionDate: new Date().toISOString().slice(0, 10), handledByAssignmentId: "", custodianId: "",
   proofUrl: "", supportingDocuments: [] as string[],
 });
+
+const NAV = [
+  ["finance-overview", "Finance overview", "مجموعی مالیاتی صورت حال"],
+  ["finance-accounts", "Accounts & transfers", "بینک، کیش اور دیگر اکاؤنٹس"],
+  ["finance-queue", "Payment verification", "ادائیگیوں کی تصدیق"],
+  ["finance-entry", "New receipt or voucher", "رسید اور واؤچر کا اندراج"],
+  ["finance-income", "Income & receipts", "تمام وصولیاں"],
+  ["finance-expenses", "Expenses & payments", "تمام اخراجات"],
+  ["finance-ledger", "General ledger", "مکمل مالیاتی رجسٹر"],
+  ["finance-reports", "Financial reports", "ماہانہ اور سالانہ رپورٹس"],
+  ["finance-reconciliation", "Reconciliation", "اکاؤنٹس کی مطابقت"],
+  ["finance-audit", "Audit trail", "تبدیلیوں کا ریکارڈ"],
+] as const;
 
 type PeriodTotals = Pick<FinanceSummary, "credits" | "debits" | "balance" | "count">;
 
@@ -77,19 +87,19 @@ function PostedLedgerChart({ summary }: { summary: FinanceSummary }) {
     return () => controller.abort();
   }, [from, to, invalid, summary]);
   const totals = from || to ? result : summary;
-  return <section style={panel} aria-label="Posted ledger chart">
-    <h2 style={{ color: GREEN, fontSize: 18 }}>Posted receipts and payments</h2>
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 14 }}>
-      <label>From (PKT) <input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-      <label>Through (PKT) <input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-      <button onClick={() => { setFrom(""); setTo(""); }}>All dates</button>
+  return <section className="fin" style={panel} aria-label="Totals for a chosen period">
+    <h3>Total for any dates</h3>
+    <div className="fin-filters" style={{ maxWidth: 620, marginTop: 12 }}>
+      <label className="fin-field">From<input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+      <label className="fin-field">To<input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+      <button type="button" className="fin-btn" onClick={() => { setFrom(""); setTo(""); }}>All dates</button>
     </div>
     <div aria-live="polite" style={{ marginTop: 14 }}>
       {invalid ? "Choose an end date on or after the start." : failed ? "Could not load the selected period."
         : !totals ? "Loading posted entries…" : !totals.count ? "No posted entries in this period." : <>
           {(["credits", "debits"] as const).map(key => <div key={key}>
             {key === "credits" ? "Receipts" : "Payments"} · {money(totals[key])}
-            <div style={{ margin: "5px 0 12px", height: 10, borderRadius: 5, background: key === "credits" ? GREEN : "#a76723",
+            <div style={{ margin: "5px 0 12px", height: 10, borderRadius: 5, background: key === "credits" ? C.positive : C.negative,
               width: (100 * totals[key] / (Math.max(totals.credits, totals.debits) || 1)) + "%" }} />
           </div>)}
           <strong>Net movement · {money(totals.balance)}</strong> · {totals.count} entries
@@ -102,17 +112,21 @@ export function AdminFinancePage() {
   const { role } = useAdmin();
   const isAdmin = ["admin", "super_admin", "finance_secretary", "assistant_finance_secretary"].includes(role || "");
   const isSuperAdmin = role === "super_admin";
-  const sections=["finance-overview","finance-accounts","finance-queue","finance-entry","finance-ledger"];
+  const sections=["finance-overview","finance-accounts","finance-queue","finance-entry","finance-income","finance-expenses","finance-ledger","finance-reports","finance-reconciliation","finance-audit"];
   const requestedSection=()=>{const hash=window.location.hash.slice(1);return hash==="matrimonial-intake"||(new URLSearchParams(window.location.search).has("matrimonialCaseId")&&!hash)?"finance-entry":sections.includes(hash)?hash:"finance-overview"};
   const [workspace,setWorkspace]=useState(requestedSection);
   const [entryMode,setEntryMode]=useState<"general"|"matrimonial">(()=>new URLSearchParams(window.location.search).has("matrimonialCaseId")||window.location.hash==="#matrimonial-intake"?"matrimonial":"general");
   useEffect(()=>{const change=()=>{setWorkspace(requestedSection());if(window.location.hash==="#matrimonial-intake")setEntryMode("matrimonial")};window.addEventListener("hashchange",change);return()=>window.removeEventListener("hashchange",change)},[]);
   function openWorkspace(next:string){setWorkspace(next);window.history.replaceState(null,"",window.location.pathname+window.location.search+"#"+next);window.scrollTo({top:0,behavior:"smooth"});}
+  // On a phone the menu is one scrolling row; keep the open section in sight.
+  useEffect(()=>{document.querySelector(".finance-nav [aria-current=page]")?.scrollIntoView({block:"nearest",inline:"center"})},[workspace]);
   const [singleOffice,setSingleOffice]=useState(false);
   useEffect(()=>{let live=true;setSingleOffice(false);if(isSuperAdmin)apiClient<{enabled:boolean}>("/finance/payment-submissions?view=single_super_admin_mode",{cache:"no-store"}).then(v=>{if(live)setSingleOffice(v.enabled===true)}).catch(()=>{});return()=>{live=false}},[isSuperAdmin]);
   const canConfirmInternalTransfer = ["super_admin", "finance_secretary", "assistant_finance_secretary"].includes(String(role));
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
-  const [ledger, setLedger] = useState<FinanceLedgerRow[]>([]);
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [overviewError, setOverviewError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
   const [members, setMembers] = useState<FinanceMember[]>([]);
   const [memberLoading, setMemberLoading] = useState(true);
   const [memberError, setMemberError] = useState("");
@@ -135,11 +149,6 @@ export function AdminFinancePage() {
   const [editingId, setEditingId] = useState("");
   const [memberQuery, setMemberQuery] = useState("");
   const [memberSearchOpen, setMemberSearchOpen] = useState(false);
-  const [ledgerQuery, setLedgerQuery] = useState("");
-  const [ledgerType, setLedgerType] = useState("all");
-  const [ledgerDirection, setLedgerDirection] = useState<"all" | "credit" | "debit">("all");
-  const [ledgerView, setLedgerView] = useState<FinanceLedgerView>("active");
-  const [selectedLedgerIds, setSelectedLedgerIds] = useState<string[]>([]);
   const [showHeadForm, setShowHeadForm] = useState(false);
   const [newHead, setNewHead] = useState({ name: "", defaultAmount: "", notes: "" });
   const [loading, setLoading] = useState(true);
@@ -161,13 +170,12 @@ export function AdminFinancePage() {
   ), [members, memberQuery]);
   const visibleHeads = useMemo(() => heads.filter((h) => h.kind === form.type && h.isActive), [heads, form.type]);
   const selectedMember = useMemo(() => members.find((m) => m.id === form.memberId) || null, [members, form.memberId]);
-  const visibleLedger = useMemo(() => ledger.filter((row) => ledgerDirection === "all" || row.direction === ledgerDirection), [ledger, ledgerDirection]);
-  const selectedLedgerRows = useMemo(() => ledger.filter((row) => selectedLedgerIds.includes(row.id)), [ledger, selectedLedgerIds]);
   const selectedPayment=payments.find(row=>row.id===selectedPaymentId);
   const selectedAccount=custodySummary.rows.find(row=>row.id===selectedAccountId);
   const editingAccount=custodians.find(row=>row.id===selectedAccountId);
-  const workspaceTitle:Record<string,string>={"finance-overview":"Overview","finance-accounts":"Accounts & transfers","finance-queue":"Payment verification","finance-entry":"Receipts & vouchers","finance-ledger":"Ledger & reports"};
-  function drillLedger(direction:"all"|"credit"|"debit"){setLedgerQuery("");setLedgerType("all");setLedgerView("active");setLedgerDirection(direction);openWorkspace("finance-ledger");}
+  const workspaceTitle:Record<string,string>={"finance-overview":"Finance overview","finance-accounts":"Accounts & transfers","finance-queue":"Payment verification","finance-entry":"New receipt or voucher","finance-income":"Income & receipts","finance-expenses":"Expenses & payments","finance-ledger":"General ledger","finance-reports":"Financial reports","finance-reconciliation":"Reconciliation","finance-audit":"Audit trail"};
+  const inLedger=["finance-ledger","finance-income","finance-expenses"].includes(workspace);
+  function drillLedger(direction:"all"|"credit"|"debit"){openWorkspace(direction==="credit"?"finance-income":direction==="debit"?"finance-expenses":"finance-ledger");}
   function openPending(){setPaymentQuery("");setPaymentStatus("pending");setSelectedPaymentId("");openWorkspace("finance-queue");}
 
   // GOV-02/04/06/09: a separate member directory request must not be
@@ -189,10 +197,13 @@ export function AdminFinancePage() {
     }
   }
 
-  async function load(includeLedger = true) {
+  async function load() {
     if (!isAdmin) return;
     setLoading(true); setError("");
     const directory = loadMembers();
+    setRefreshKey((n) => n + 1);
+    // Separate from the records below, so a dashboard problem never blocks receipts or approvals.
+    const dashboard = apiClient<Overview>("/finance/overview", { cache: "no-store" }).then((d) => { setOverview(d); setOverviewError(""); }).catch((e) => { setOverview(null); setOverviewError(e?.message || "The dashboard could not be loaded."); });
     try {
       const [h, o, s, queue, custodianRows, custody, transferRows] = await Promise.all([
         fetchFinanceHeads(), fetchFinanceOfficers(), fetchFinanceSummary(), fetchPaymentSubmissions(paymentStatus, paymentQuery),
@@ -200,17 +211,11 @@ export function AdminFinancePage() {
       ]);
       setHeads(h); setOfficers(o); setSummary(s); setPayments(queue);
       setCustodians(custodianRows); setCustodySummary(custody); setTransfers(transferRows);
-      if (includeLedger) setLedger(await fetchFinanceLedger(ledgerQuery, ledgerType, ledgerView));
     } catch (e: any) { setError(e?.message || "Finance records could not be loaded."); }
-    finally { await directory; setLoading(false); }
+    finally { await Promise.all([directory, dashboard]); setLoading(false); }
   }
 
   useEffect(() => { void load(); return () => { memberRequest.current++; }; }, [isAdmin]);
-  useEffect(() => {
-    if (!isAdmin) return;
-    const timer = window.setTimeout(() => fetchFinanceLedger(ledgerQuery, ledgerType, ledgerView).then(setLedger).catch((e) => setError(e?.message || "Ledger search failed.")), 180);
-    return () => window.clearTimeout(timer);
-  }, [ledgerQuery, ledgerType, ledgerView, isAdmin]);
   useEffect(() => {
     if (!isAdmin) return;
     const timer = window.setTimeout(() => fetchPaymentSubmissions(paymentStatus, paymentQuery).then(setPayments).catch((e) => setError(e?.message || "Payment verification queue could not be loaded.")), 180);
@@ -405,44 +410,6 @@ export function AdminFinancePage() {
     catch (e: any) { setError(e?.message || "Could not archive transaction."); }
   }
 
-  function toggleLedgerRow(id: string) {
-    setSelectedLedgerIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
-  }
-
-  function toggleAllVisibleLedger() {
-    const ids = visibleLedger.map((row) => row.id);
-    const allSelected = ids.length > 0 && ids.every((id) => selectedLedgerIds.includes(id));
-    setSelectedLedgerIds((current) => allSelected
-      ? current.filter((id) => !ids.includes(id))
-      : Array.from(new Set([...current, ...ids])));
-  }
-
-  function exportLedgerCsv(rows: FinanceLedgerRow[], filename: string) {
-    if (!rows.length) { setError("Select at least one ledger row to export."); return; }
-    const header = ["S.No.","Date","Direction","Party / Sender","Member No.","Head / Remarks","Receipt / Voucher","Cash Book","Amount","Payment Method","Reference","Received / Paid By","Status"];
-    const lines = rows.map((row) => [
-      row.serialNo ?? "Legacy",
-      shownDate(row.transactionDate),
-      row.direction === "credit" ? "Credit / Money Received" : "Debit / Money Paid",
-      row.partyName,
-      row.member?.memberNo || "",
-      [row.category, row.description || ""].filter(Boolean).join(" - "),
-      row.receiptNo || row.voucherNo || row.transactionNo,
-      row.cashBookNo || "",
-      row.amount,
-      row.paymentMethod || "",
-      row.externalReference || "",
-      row.handledByName || row.issuedByName || "Legacy",
-      row.status,
-    ].map(csvCell).join(","));
-    const csv = "\uFEFF" + [header.map(csvCell).join(","), ...lines].join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-  }
-
   async function changeAccount(action:"edit"|"archive"|"restore",row:FinanceCustodian){
     if(!isSuperAdmin||saving)return;
     setError("");
@@ -454,7 +421,7 @@ export function AdminFinancePage() {
     try{
       const common={reason:reason.trim(),expectedUpdatedAt:row.updatedAt};
       await changeFinanceCustodian(row.id,action==="edit"?{...common,action,name:newCustodian.name.trim(),kind:newCustodian.kind,accountLabel:newCustodian.accountLabel.trim()||null}:{...common,action});
-      setSelectedAccountId("");setAccountReason("");setAccountAction(action==="archive"?"archive":"list");await load(false);flash("Account record updated.");
+      setSelectedAccountId("");setAccountReason("");setAccountAction(action==="archive"?"archive":"list");await load();flash("Account record updated.");
     }catch(error:any){setError(error?.message||"Account update failed.");}finally{setSaving(false);}
   }
   async function saveCustodian() {
@@ -467,7 +434,7 @@ export function AdminFinancePage() {
         accountLabel: newCustodian.accountLabel.trim() || null,
       });
       setNewCustodian({ name: "", kind: "person", accountLabel: "" });
-      await load(false);
+      await load();
       setAccountAction("list");flash("Account / custodian saved.");
     } catch (e: any) { setError(e?.message || "Could not save account / custodian."); }
   }
@@ -489,7 +456,7 @@ export function AdminFinancePage() {
         transferDate: new Date().toISOString(),
       });
       setTransferForm({ fromCustodianId: "", toCustodianId: "", amount: "", paymentMethod: "Bank Transfer", externalReference: "", remarks: "" });
-      await load(false);
+      await load();
       setAccountAction("history");flash("Internal transfer recorded as Pending. It has not changed Anjuman's total funds.");
     } catch (e: any) { setError(e?.message || "Could not create internal transfer."); }
     finally { setSaving(false); }
@@ -498,7 +465,7 @@ export function AdminFinancePage() {
   async function confirmTransfer(row: FinanceInternalTransfer) {
     try {
       await confirmFinanceInternalTransfer(row.id);
-      await load(false);
+      await load();
       flash("Internal transfer confirmed. Custodian balances moved, but total Anjuman funds stayed unchanged.");
     } catch (e: any) { setError(e?.message || "Could not confirm transfer."); }
   }
@@ -509,7 +476,7 @@ export function AdminFinancePage() {
     if (!reason || reason.trim().length < 3) return;
     try {
       await cancelFinanceInternalTransfer(row.id, reason.trim());
-      await load(false);
+      await load();
       flash("Pending transfer cancelled with audit history retained.");
     } catch (e: any) { setError(e?.message || "Could not cancel transfer."); }
   }
@@ -523,63 +490,77 @@ export function AdminFinancePage() {
   }
 
   return <div style={{minHeight:"100vh",background:BG,fontFamily:"Lato,Arial,sans-serif",color:"#333"}}>
-    <style>{`.finance-workspace[hidden]{display:none!important}.finance-nav button:focus-visible{outline:3px solid #cda84d;outline-offset:2px}@media(max-width:850px){.finance-main{padding:16px!important}.finance-grid{grid-template-columns:1fr!important}.finance-cards{grid-template-columns:1fr 1fr!important}.finance-table{min-width:1200px}.finance-header{padding:18px 16px!important}.finance-actions{width:100%}.member-results{position:static!important;max-height:260px!important}.payment-table{min-width:620px}} @media(max-width:520px){.finance-cards{grid-template-columns:1fr!important}}`}</style>
-    <header className="finance-header" style={{background:DARK,color:"white",borderBottom:`3px solid ${GOLD}`,padding:"22px 6vw",display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><h1 style={{fontFamily:"Playfair Display,Georgia,serif",fontSize:28,margin:0}}>Central Finance Control</h1><p style={{margin:"5px 0 0",opacity:.78,fontSize:12}}>Anjuman-e-Araian Faisalabad · Finance & Accounts</p></div><div className="finance-actions" style={{display:"flex",gap:8}}><button style={{...secondary,background:"transparent",color:"white",borderColor:"rgba(255,255,255,.3)"}} onClick={()=>location.assign("/admin/operations")}><ArrowLeft size={14}/> Governance</button><button style={{...secondary,background:"transparent",color:"white",borderColor:"rgba(255,255,255,.3)"}} onClick={()=>location.assign("/admin")}><ArrowLeft size={14}/> Main Admin</button></div></header>
-    <main className="finance-main" style={{padding:"24px 4vw 60px",maxWidth:1440,margin:"0 auto"}}>
+    <style>{FINANCE_CSS + `.finance-workspace[hidden]{display:none!important}
+.finance-layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;max-width:1560px;margin:0 auto;padding:24px 28px 60px}
+.finance-nav{display:grid;gap:3px;align-content:start;position:sticky;top:16px}
+.finance-nav button,.finance-nav a{display:block;width:100%;min-height:52px;text-align:left;border:0;border-radius:9px;padding:7px 13px;background:none;color:${C.text};font:700 15px/1.3 Lato,Arial,sans-serif;cursor:pointer;text-decoration:none}
+.finance-nav span{display:block;font:400 14px/1.7 "Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif;color:${C.muted};direction:rtl;text-align:left}
+.finance-nav button:hover,.finance-nav a:hover{background:#E8EFEA}
+.finance-nav [aria-current=page]{background:${C.green};color:#fff}.finance-nav [aria-current=page] span{color:#DCE9E1}
+.finance-nav :focus-visible,.finance-header :focus-visible{outline:3px solid ${C.gold};outline-offset:2px}
+.finance-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+@media(max-width:1250px){.finance-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1000px){.finance-layout{grid-template-columns:minmax(0,1fr);padding:14px 14px 50px;gap:14px}.finance-nav{position:static;display:flex;overflow-x:auto;gap:6px;padding:4px 4px 10px}.finance-nav button,.finance-nav a{width:auto;flex:none;border:1px solid ${C.line};background:#fff}.finance-grid{grid-template-columns:1fr!important}.finance-header{padding:16px!important}.member-results{position:static!important;max-height:260px!important}.payment-table{min-width:620px}}
+@media(max-width:520px){.finance-cards{gap:10px}}`}</style>
+    <header className="finance-header" style={{background:GREEN,color:"white",borderBottom:`3px solid ${GOLD}`,padding:"20px 28px",display:"flex",justifyContent:"space-between",gap:12,alignItems:"center",flexWrap:"wrap"}}><div><h1 style={{fontFamily:"Playfair Display,Georgia,serif",fontSize:28,margin:0,color:"white"}}>Central Finance Control</h1><p style={{margin:"5px 0 0",fontSize:15}}>Anjuman-e-Araian Faisalabad · Finance & Accounts Management</p></div><div className="finance-actions" style={{display:"flex",gap:8,flexWrap:"wrap"}}><button style={{...secondary,background:"transparent",color:"white",borderColor:"rgba(255,255,255,.5)"}} onClick={()=>location.assign("/admin/operations")}><ArrowLeft size={14}/> Governance</button><button style={{...secondary,background:"transparent",color:"white",borderColor:"rgba(255,255,255,.5)"}} onClick={()=>location.assign("/admin")}><ArrowLeft size={14}/> Main Admin</button></div></header>
+    <div className="finance-layout">
+      <nav className="finance-nav" aria-label="Finance sections">{NAV.map(([id,title,urdu])=><button key={id} type="button" aria-current={workspace===id?"page":undefined} onClick={()=>openWorkspace(id)}>{title}<span lang="ur">{urdu}</span></button>)}{isSuperAdmin&&<a href="/admin/settings#matrimonial-rate-list">Finance settings<span lang="ur">فیس اور ریٹ</span></a>}</nav>
+      <main className="finance-main" style={{minWidth:0}}>
       <PendingFeeWaivers role={String(role||"")} />
-      <nav className="finance-nav" aria-label="Finance sections" style={{display:"flex",gap:8,flexWrap:"wrap",padding:8,background:"white",border:`1px solid ${BORDER}`,borderRadius:12,marginBottom:16}}>{[["finance-overview","Overview"],["finance-accounts","Accounts & transfers"],["finance-queue","Payment verification"],["finance-entry","Receipts & vouchers"],["finance-ledger","Ledger & reports"]].map(([id,label])=><button key={id} type="button" aria-pressed={workspace===id} onClick={()=>openWorkspace(id)} style={{...(workspace===id?primary:secondary),minHeight:44}}>{label}</button>)}{isSuperAdmin&&<a href="/admin/settings#matrimonial-rate-list" style={{...secondary,textDecoration:"none",display:"inline-flex",alignItems:"center",minHeight:44}}>Rate list settings</a>}</nav>
-      {isSuperAdmin&&<p role="status" style={{color:GREEN,fontSize:13}}>{singleOffice?"Central single-Super-Admin review enabled. Explicit reason and evidence required.":"Central administration access. Independent finance review is active."}</p>}
-      <div aria-label="Current workspace" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:16}}><div><small style={{color:"#65756a"}}>Administration / Finance / {workspaceTitle[workspace]}</small><h2 style={{margin:"4px 0 0",color:GREEN,fontSize:24}}>{workspaceTitle[workspace]}</h2></div><button type="button" disabled={loading} style={secondary} onClick={()=>void load()}><RefreshCw size={15}/> {loading?"Refreshing…":"Refresh records"}</button></div>
-      {error&&<div style={{padding:"11px 14px",borderRadius:9,background:"#fee2e2",color:"#991b1b",marginBottom:14,fontSize:12,fontWeight:700}}>{error}</div>}
-      {success&&<div style={{padding:"11px 14px",borderRadius:9,background:"#dcfce7",color:"#166534",marginBottom:14,fontSize:12,fontWeight:700}}>{success}</div>}
+      <div aria-label="Current workspace" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap",marginBottom:16}}><div><h2 style={{margin:0,color:GREEN,fontSize:26,fontWeight:700}}>{workspaceTitle[workspace]}</h2>{isSuperAdmin&&<p role="status" style={{color:C.muted,fontSize:14,margin:"3px 0 0"}}>{singleOffice?"One Super Admin may review payments, with a written reason and proof.":"Payments need a separate Finance review."}</p>}</div><button type="button" disabled={loading} style={{...secondary,minHeight:44}} onClick={()=>void load()}><RefreshCw size={15}/> {loading?"Refreshing…":"Refresh records"}</button></div>
+      {error&&<div role="alert" style={{padding:"11px 14px",borderRadius:9,background:"#fee2e2",color:"#991b1b",marginBottom:14,fontSize:14,fontWeight:700}}>{error}</div>}
+      {success&&<div role="status" style={{padding:"11px 14px",borderRadius:9,background:"#dcfce7",color:"#166534",marginBottom:14,fontSize:14,fontWeight:700}}>{success}</div>}
       <div id="finance-overview" className="finance-workspace" hidden={workspace!=="finance-overview"} style={{scrollMarginTop:16}}>
-      <div className="finance-cards" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:14,marginBottom:18}}>
-        <FinanceMetric title="Total revenue" value={summary?money(summary.credits):null} icon={CircleDollarSign} description="Posted credits · open ledger" href="#finance-ledger" onOpen={()=>drillLedger("credit")}/>
-        <FinanceMetric title="Total expenses" value={summary?money(summary.debits):null} icon={ReceiptText} description="Posted debits · open ledger" href="#finance-ledger" onOpen={()=>drillLedger("debit")}/>
-        <FinanceMetric title="Current balance" value={summary?money(summary.balance):null} icon={Landmark} description="Open accounts and custody" href="#finance-accounts" onOpen={()=>openWorkspace("finance-accounts")}/>
-        <FinanceMetric title="Pending verification" value={summary?.pendingPayments==null?null:String(summary.pendingPayments)} icon={WalletCards} description="Open approval work queue" href="#finance-queue" onOpen={openPending}/>
+      <div className="finance-cards">
+        <FinanceMetric title="Total receipts (+)" value={summary?rupees(summary.credits):null} icon={CircleDollarSign} description="Open receipts" href="#finance-income" onOpen={()=>drillLedger("credit")}/>
+        <FinanceMetric title="Total payments (−)" value={summary?rupees(summary.debits):null} icon={ReceiptText} description="Open payments" href="#finance-expenses" onOpen={()=>drillLedger("debit")}/>
+        <FinanceMetric title="Available balance" value={summary?rupees(summary.balance):null} icon={Landmark} description="Open accounts" href="#finance-accounts" onOpen={()=>openWorkspace("finance-accounts")}/>
+        <FinanceMetric title="Pending verification" value={overview?rupees(overview.pending.rupees):summary?.pendingPayments==null?null:String(summary.pendingPayments)} icon={WalletCards} description={overview?`${overview.pending.count} waiting, not in the balance${overview.pending.otherCurrency?`. ${overview.pending.otherCurrency} in other currency`:""}`:"Not in the balance"} href="#finance-queue" onOpen={openPending}/>
       </div>
-      <div className="finance-cards" style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:14,marginBottom:18}}><section style={panel}><h3 style={{margin:"0 0 10px",color:GREEN}}>Quick actions</h3><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" style={primary} onClick={()=>{selectType("revenue");openWorkspace("finance-entry")}}>New receipt</button><button type="button" style={secondary} onClick={()=>{selectType("expense");openWorkspace("finance-entry")}}>New voucher</button><button type="button" style={secondary} onClick={openPending}>Review pending</button></div></section><section style={panel}><h3 style={{margin:"0 0 10px",color:GREEN}}>Ledger & reports</h3><p style={{color:"#65756a",fontSize:14}}>Find verified transactions by party, reference, direction or finance head. Export or open existing receipt documents.</p><button type="button" style={secondary} onClick={()=>drillLedger("all")}>Open ledger & exports</button></section></div>
+      <div className="fin fin-stack" style={{marginBottom:16}}>
+        <div className="fin-row" style={{display:"flex",gap:8,flexWrap:"wrap"}}><button type="button" className="fin-btn fin-main" onClick={()=>{selectType("revenue");openWorkspace("finance-entry")}}><Plus size={17}/>New receipt</button><button type="button" className="fin-btn" onClick={()=>{selectType("expense");openWorkspace("finance-entry")}}><Plus size={17}/>New voucher</button><button type="button" className="fin-btn" onClick={()=>openWorkspace("finance-reports")}><Download size={17}/>Reports</button></div>
+        {overview?<FinanceOverviewPanel data={overview} onLedger={()=>drillLedger("all")} onAccounts={()=>openWorkspace("finance-accounts")} onReconcile={()=>openWorkspace("finance-reconciliation")}/>:overviewError?<Notice kind="error">{overviewError} Use Refresh records to try again.</Notice>:<p className="fin-card fin-empty" role="status">Loading the dashboard…</p>}
+      </div>
       {summary && <PostedLedgerChart summary={summary} />}
-      {summary && <details style={{...panel, marginTop: 16}}><summary style={{color:GREEN,fontWeight:700,cursor:"pointer"}}>Historical membership payments · Information only</summary><p><strong>{summary.historicalRecordedMembers ?? "Unavailable"}</strong> active approved members marked Recorded; <strong>{summary.newlyRecordedMembers ?? "Unavailable"}</strong> explicitly confirmed through the historical action.</p><p><strong>{summary.historicalReceiptReferences ?? "Unavailable"}</strong> original receipt references confirmed; <strong>{summary.historicalNoticesAccepted ?? "Unavailable"}</strong> member notices accepted by SMTP (not confirmed inbox delivery).</p><p style={{fontSize:12}}>Payments received before the online system are membership-status records only. No new credit, balance movement, transaction serial or receipt is generated by this action.</p></details>}
-      <details style={{...panel,marginTop:16}}><summary style={{fontWeight:700,color:GREEN,cursor:"pointer"}}>Payment control & accounting rules</summary><div style={{marginTop:12}}><div style={{padding:"11px 13px",border:"1px solid #d8c483",background:"#fff9e9",borderRadius:9,marginBottom:14,fontSize:12,color:"#4f5f55",display:"flex",gap:8,alignItems:"flex-start"}}><FileCheck2 size={17} color={GREEN}/><span><b>Payment control:</b> uploaded or manually entered revenue remains <b>Pending Verification</b> and is excluded from ledger totals. Finance/Accounts must open the slip, match sender/reference and approve it. Only then is a receipt and locked ledger entry created. Expenses require proof before posting.</span></div></div></details>
+      {summary && <details style={{...panel, marginTop: 16}}><summary style={{color:GREEN,fontWeight:700,cursor:"pointer"}}>Historical membership payments · Information only</summary><p><strong>{summary.historicalRecordedMembers ?? "Unavailable"}</strong> active approved members marked Recorded; <strong>{summary.newlyRecordedMembers ?? "Unavailable"}</strong> explicitly confirmed through the historical action.</p><p><strong>{summary.historicalReceiptReferences ?? "Unavailable"}</strong> original receipt references confirmed; <strong>{summary.historicalNoticesAccepted ?? "Unavailable"}</strong> member notices accepted by SMTP (not confirmed inbox delivery).</p><p style={{fontSize:14}}>Payments received before the online system are membership-status records only. No new credit, balance movement, transaction serial or receipt is generated by this action.</p></details>}
+      <details style={{...panel,marginTop:16}}><summary style={{fontWeight:700,color:GREEN,cursor:"pointer"}}>Payment control & accounting rules</summary><div style={{marginTop:12}}><div style={{padding:"11px 13px",border:"1px solid #d8c483",background:"#fff9e9",borderRadius:9,marginBottom:14,fontSize:14,color:"#4f5f55",display:"flex",gap:8,alignItems:"flex-start"}}><FileCheck2 size={17} color={GREEN}/><span><b>Payment control:</b> uploaded or manually entered revenue remains <b>Pending Verification</b> and is excluded from ledger totals. Finance/Accounts must open the slip, match sender/reference and approve it. Only then is a receipt and locked ledger entry created. Expenses require proof before posting.</span></div></div></details>
       </div>
       <section id="finance-accounts" className="finance-workspace" hidden={workspace!=="finance-accounts"} style={{...panel,marginBottom:18,borderColor:"#cfded4",scrollMarginTop:16}}>
         <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start",flexWrap:"wrap",marginBottom:12}}>
-          <div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 4px"}}>Funds by Account / Custodian</h2><p style={{margin:0,color:"#777",fontSize:12}}>This is the official custody view. Internal transfers move money between holders/accounts only and never change Anjuman's total funds.</p></div>
-          <div style={{fontSize:12,color:custodySummary.total===summary?.balance?GREEN:"#9a6700",fontWeight:800}}>Custody total: {money(custodySummary.total)} · Ledger balance: {summary ? money(summary.balance) : "Unavailable"}</div>
+          <div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 4px"}}>Funds by Account / Custodian</h2><p style={{margin:0,color:"#44574E",fontSize:14}}>This is the official custody view. Internal transfers move money between holders/accounts only and never change Anjuman's total funds.</p></div>
+          <div style={{fontSize:14,color:custodySummary.total===summary?.balance?GREEN:"#9a6700",fontWeight:800}}>Custody total: {money(custodySummary.total)} · Ledger balance: {summary ? money(summary.balance) : "Unavailable"}</div>
         </div>
         <nav aria-label="Account actions" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}>{([["list","Accounts list"],["create","Add account"],["transfer","New transfer"],["history","Transfer history"],["archive","Archived accounts"]] as const).map(([id,label])=><button type="button" key={id} aria-pressed={accountAction===id} style={accountAction===id?primary:secondary} onClick={()=>{setAccountAction(id);setSelectedAccountId("")}}>{label}</button>)}</nav>
         {accountAction==="list"&&<><div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:12,marginBottom:12}}>
-          {custodySummary.rows.filter(row=>row.isActive).map((row)=><div key={row.id} style={{border:`1px solid ${BORDER}`,borderRadius:10,padding:12,background:BG}}><strong style={{color:GREEN,fontSize:12}}>{row.name}</strong><small style={{display:"block",color:"#888",marginTop:2}}>{row.accountLabel||row.kind.replace(/_/g," ")}</small><div style={{fontSize:23,fontWeight:800,color:"#26382d",marginTop:7}}>{money(row.balance)}</div><button type="button" style={{...secondary,marginTop:12}} onClick={()=>setSelectedAccountId(row.id)}>View account</button></div>)}
-          {Math.abs(custodySummary.unassigned)>0.005&&<div style={{border:"1px solid #e9cc83",borderRadius:10,padding:12,background:"#fff9e9"}}><strong style={{color:"#8a6500",fontSize:12}}>Unassigned / needs allocation</strong><small style={{display:"block",color:"#8a6d22",marginTop:2}}>Verified ledger money not yet linked to a holder/account</small><div style={{fontSize:18,fontWeight:900,color:"#8a6500",marginTop:7}}>{money(custodySummary.unassigned)}</div></div>}
+          {custodySummary.rows.filter(row=>row.isActive).map((row)=><div key={row.id} style={{border:`1px solid ${BORDER}`,borderRadius:10,padding:12,background:BG}}><strong style={{color:GREEN,fontSize:14}}>{row.name}</strong><small style={{display:"block",color:"#44574E",marginTop:2}}>{row.accountLabel||row.kind.replace(/_/g," ")}</small><div style={{fontSize:23,fontWeight:800,color:"#26382d",marginTop:7}}>{money(row.balance)}</div><button type="button" style={{...secondary,marginTop:12}} onClick={()=>setSelectedAccountId(row.id)}>View account</button></div>)}
+          {Math.abs(custodySummary.unassigned)>0.005&&<div style={{border:"1px solid #e9cc83",borderRadius:10,padding:12,background:"#fff9e9"}}><strong style={{color:"#8a6500",fontSize:14}}>Unassigned / needs allocation</strong><small style={{display:"block",color:"#8a6d22",marginTop:2}}>Verified ledger money not yet linked to a holder/account</small><div style={{fontSize:18,fontWeight:900,color:"#8a6500",marginTop:7}}>{money(custodySummary.unassigned)}</div></div>}
         </div>
         {selectedAccount&&<section style={{...panel,marginTop:12}}><div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}}><h3 style={{margin:0,color:GREEN}}>{selectedAccount.name}</h3><button type="button" style={secondary} onClick={()=>setSelectedAccountId("")}>Close details</button></div><p>Account type: {selectedAccount.kind.replace(/_/g," ")} · {selectedAccount.isActive?"Active":"Inactive"}</p><p>Recorded label: {selectedAccount.accountLabel||"Not recorded"}</p><strong>{money(selectedAccount.balance)}</strong><div style={{marginTop:14}}><div style={{display:"flex",flexWrap:"wrap",gap:8}}><button type="button" style={secondary} onClick={()=>{setTransferForm(v=>({...v,fromCustodianId:selectedAccount.id}));setAccountAction("transfer")}}>Open transfer form</button>{isSuperAdmin&&editingAccount&&<><button type="button" style={secondary} onClick={()=>{setNewCustodian({name:editingAccount.name,kind:editingAccount.kind,accountLabel:editingAccount.accountLabel||""});setAccountReason("");setAccountAction("edit")}}>Edit account</button><button type="button" disabled={saving} style={secondary} onClick={()=>void changeAccount("archive",editingAccount)}>Archive account</button></>}</div></div></section>}</>}
         {accountAction==="archive"&&<section style={panel}><h3 style={{color:GREEN}}>Archived accounts</h3>{custodians.filter(x=>!x.isActive).length===0?<p>No archived accounts.</p>:custodians.filter(x=>!x.isActive).map(row=><div key={row.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",padding:12,borderBottom:`1px solid ${BORDER}`}}><span>{row.name} · {row.accountLabel||row.kind}</span>{isSuperAdmin&&<button type="button" disabled={saving} style={secondary} onClick={()=>void changeAccount("restore",row)}>Restore</button>}</div>)}</section>}
         {accountAction==="edit"&&editingAccount&&isSuperAdmin&&<section style={{...panel,maxWidth:620}}><h3 style={{color:GREEN}}>Edit account details</h3><div style={{display:"grid",gap:10}}><Field title="Account name"><input style={field} value={newCustodian.name} onChange={x=>setNewCustodian(v=>({...v,name:x.target.value}))}/></Field><Field title="Account type"><select style={field} value={newCustodian.kind} onChange={x=>setNewCustodian(v=>({...v,kind:x.target.value as FinanceCustodian["kind"]}))}>{["person","organization_account","cash","wallet","other"].map(k=><option key={k} value={k}>{k.replace(/_/g," ")}</option>)}</select></Field><Field title="Account label (not credentials)"><input style={field} value={newCustodian.accountLabel} onChange={x=>setNewCustodian(v=>({...v,accountLabel:x.target.value}))}/></Field><Field title="Official reason"><textarea style={field} value={accountReason} onChange={x=>setAccountReason(x.target.value)}/></Field><div style={{display:"flex",gap:8}}><button type="button" disabled={saving} style={primary} onClick={()=>void changeAccount("edit",editingAccount)}>Save account details</button><button type="button" style={secondary} onClick={()=>setAccountAction("list")}>Cancel</button></div></div></section>}
         {accountAction==="create"&&<div style={{background:BG,borderRadius:10,padding:16,border:`1px solid ${BORDER}`,maxWidth:620}}>
-            <strong style={{color:GREEN,fontSize:12}}>Add account / custodian</strong>
+            <strong style={{color:GREEN,fontSize:14}}>Add account / custodian</strong>
             <div style={{display:"grid",gap:7,marginTop:8}}><input style={field} placeholder="e.g. Finance Secretary / Bank Account" value={newCustodian.name} onChange={(e)=>setNewCustodian({...newCustodian,name:e.target.value})}/><select style={field} value={newCustodian.kind} onChange={(e)=>setNewCustodian({...newCustodian,kind:e.target.value as any})}><option value="person">Person / Custodian</option><option value="organization_account">Organization Bank Account</option><option value="cash">Cash in Hand</option><option value="wallet">Wallet</option><option value="other">Other</option></select><input style={field} placeholder="Account label / last digits (optional)" value={newCustodian.accountLabel} onChange={(e)=>setNewCustodian({...newCustodian,accountLabel:e.target.value})}/><button style={primary} onClick={()=>void saveCustodian()}><Plus size={13}/> Save Custodian</button></div>
           </div>}
           {accountAction==="transfer"&&<div style={{background:BG,borderRadius:10,padding:16,border:`1px solid ${BORDER}`}}>
             <strong style={{color:GREEN,fontSize:14}}>Internal Transfer / Handover</strong>
-            <div style={{color:"#777",fontSize:10,marginTop:3}}>Example: Atif → Finance Secretary. This changes custody only, not revenue, expense or total balance.</div>
+            <div style={{color:"#44574E",fontSize:14,marginTop:3}}>Example: Atif → Finance Secretary. This changes custody only, not revenue, expense or total balance.</div>
             <div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:7,marginTop:8}}><select style={field} value={transferForm.fromCustodianId} onChange={(e)=>setTransferForm({...transferForm,fromCustodianId:e.target.value})}><option value="">From account / custodian</option>{custodians.filter(x=>x.isActive).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select><select style={field} value={transferForm.toCustodianId} onChange={(e)=>setTransferForm({...transferForm,toCustodianId:e.target.value})}><option value="">To account / custodian</option>{custodians.filter(x=>x.isActive).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select><input style={field} type="number" min="0" placeholder="Amount" value={transferForm.amount} onChange={(e)=>setTransferForm({...transferForm,amount:e.target.value})}/><select style={field} value={transferForm.paymentMethod} onChange={(e)=>setTransferForm({...transferForm,paymentMethod:e.target.value})}><option>Bank Transfer</option><option>Cash</option><option>JazzCash</option><option>Easypaisa</option><option>Cheque</option><option>Other</option></select><input style={field} placeholder="Transfer reference" value={transferForm.externalReference} onChange={(e)=>setTransferForm({...transferForm,externalReference:e.target.value})}/><input style={field} placeholder="Remarks / handover details" value={transferForm.remarks} onChange={(e)=>setTransferForm({...transferForm,remarks:e.target.value})}/></div>
             <button disabled={saving} style={{...primary,marginTop:8}} onClick={()=>void saveInternalTransfer()}><WalletCards size={13}/> Record Internal Transfer</button>
           </div>}
-        {accountAction==="history"&&!transfers.length&&<p style={{padding:16,color:"#65756a"}}>No transfer records in this view.</p>}
-        {accountAction==="history"&&transfers.length>0&&<div style={{overflowX:"auto",marginTop:12}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}><thead><tr style={{background:BG}}>{["Transfer","Date","From","To","Amount","Status","Action"].map(h=><th key={h} style={{padding:8,textAlign:"left",color:"#777"}}>{h}</th>)}</tr></thead><tbody>{transfers.slice(0,12).map(t=><tr key={t.id} style={{borderTop:`1px solid ${BORDER}`}}><td style={{padding:8}}>{t.transferNo}</td><td style={{padding:8}}>{shownDate(t.transferDate)}</td><td style={{padding:8,fontWeight:800}}>{t.fromCustodian.name}</td><td style={{padding:8,fontWeight:800}}>{t.toCustodian.name}</td><td style={{padding:8,color:GREEN,fontWeight:900}}>{money(t.amount)}</td><td style={{padding:8}}><StatusPill status={t.status}/></td><td style={{padding:8}}>{t.status==="pending"?<div style={{display:"flex",gap:5}}>{canConfirmInternalTransfer?<button style={{...primary,padding:"6px 9px"}} onClick={()=>void confirmTransfer(t)}><CheckCircle2 size={11}/> Confirm Received</button>:<small style={{color:"#8a6500"}}>Awaiting Finance Secretary confirmation</small>}{isSuperAdmin&&<button style={{...secondary,padding:"6px 9px",color:"#9b2c2c"}} onClick={()=>void cancelTransfer(t)}>Cancel</button>}</div>:<small style={{color:"#777"}}>{t.confirmedByName||t.initiatedByName||"Recorded"}</small>}</td></tr>)}</tbody></table></div>}
+        {accountAction==="history"&&!transfers.length&&<p style={{padding:16,color:"#44574E"}}>No transfer records in this view.</p>}
+        {accountAction==="history"&&transfers.length>0&&<div style={{overflowX:"auto",marginTop:12}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:14}}><thead><tr style={{background:BG}}>{["Transfer","Date","From","To","Amount","Status","Action"].map(h=><th key={h} style={{padding:8,textAlign:"left",color:"#44574E"}}>{h}</th>)}</tr></thead><tbody>{transfers.slice(0,12).map(t=><tr key={t.id} style={{borderTop:`1px solid ${BORDER}`}}><td style={{padding:8}}>{t.transferNo}</td><td style={{padding:8}}>{shownDate(t.transferDate)}</td><td style={{padding:8,fontWeight:800}}>{t.fromCustodian.name}</td><td style={{padding:8,fontWeight:800}}>{t.toCustodian.name}</td><td style={{padding:8,color:GREEN,fontWeight:900}}>{money(t.amount)}</td><td style={{padding:8}}><StatusPill status={t.status}/></td><td style={{padding:8}}>{t.status==="pending"?<div style={{display:"flex",gap:5}}>{canConfirmInternalTransfer?<button style={{...primary,padding:"6px 9px"}} onClick={()=>void confirmTransfer(t)}><CheckCircle2 size={11}/> Confirm Received</button>:<small style={{color:"#8a6500"}}>Awaiting Finance Secretary confirmation</small>}{isSuperAdmin&&<button style={{...secondary,padding:"6px 9px",color:"#9b2c2c"}} onClick={()=>void cancelTransfer(t)}>Cancel</button>}</div>:<small style={{color:"#44574E"}}>{t.confirmedByName||t.initiatedByName||"Recorded"}</small>}</td></tr>)}</tbody></table></div>}
       </section>
 
       <section id="finance-queue" className="finance-workspace" hidden={workspace!=="finance-queue"} style={{...panel,marginBottom:18,borderColor:"#dfcf98",scrollMarginTop:16}}>
-        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,flexWrap:"wrap",marginBottom:12}}><div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 4px"}}>Payment Verification Queue</h2><p style={{margin:0,color:"#777",fontSize:12}}>Membership, business, matrimonial and manual payment proofs arrive here first. Pending items do not affect revenue or balance.</p></div><div style={{display:"flex",gap:7,flexWrap:"wrap"}}><input style={{...field,width:250}} placeholder="Search payer, sender, member no, reference..." value={paymentQuery} onChange={(e)=>{setSelectedPaymentId("");setPaymentQuery(e.target.value)}}/><select style={{...field,width:160}} value={paymentStatus} onChange={(e)=>{setSelectedPaymentId("");setPaymentStatus(e.target.value as PaymentSubmissionStatus)}}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select><button style={secondary} onClick={()=>void load()}><RefreshCw size={13}/> Refresh</button></div></div>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:10,flexWrap:"wrap",marginBottom:12}}><div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 4px"}}>Payment Verification Queue</h2><p style={{margin:0,color:"#44574E",fontSize:14}}>Membership, business, matrimonial and manual payment proofs arrive here first. Pending items do not affect revenue or balance.</p></div><div style={{display:"flex",gap:7,flexWrap:"wrap"}}><input style={{...field,width:250}} placeholder="Search payer, sender, member no, reference..." value={paymentQuery} onChange={(e)=>{setSelectedPaymentId("");setPaymentQuery(e.target.value)}}/><select style={{...field,width:160}} value={paymentStatus} onChange={(e)=>{setSelectedPaymentId("");setPaymentStatus(e.target.value as PaymentSubmissionStatus)}}><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="all">All</option></select><button style={secondary} onClick={()=>void load()}><RefreshCw size={13}/> Refresh</button></div></div>
         {selectedPayment?<div style={{border:"1px solid "+BORDER,borderRadius:12,padding:18,marginBottom:14}}>
-          <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}><div><small style={{color:"#65756a"}}>Verification / Payment details</small><h3 style={{margin:"4px 0",color:GREEN,fontSize:20}}>{selectedPayment.payerName}</h3><StatusPill status={selectedPayment.status}/></div><button style={secondary} type="button" onClick={()=>setSelectedPaymentId("")}><ArrowLeft size={15}/> Back to queue</button></div>
-          <div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:12,margin:"16px 0"}}>{[["Amount",money(selectedPayment.amount,selectedPayment.currency)],["Sender",selectedPayment.senderName],["Category",selectedPayment.category],["Reference",selectedPayment.transactionReference||"Not provided"],["Method",selectedPayment.paymentMethod||"Not recorded"],["Member number",selectedPayment.memberNo||"Not linked"],["Source",selectedPayment.sourceType.replace(/_/g," ")],["Submitted",shownDate(selectedPayment.submittedAt)],["Submitted by",selectedPayment.submittedByName||"Applicant"]].map(([k,v])=><div key={k} style={{background:BG,padding:12,borderRadius:8,overflowWrap:"anywhere"}}><small style={{color:"#65756a"}}>{k}</small><div style={{fontWeight:700,marginTop:5}}>{v}</div></div>)}</div>
+          <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap",alignItems:"center"}}><div><small style={{color:"#44574E"}}>Verification / Payment details</small><h3 style={{margin:"4px 0",color:GREEN,fontSize:20}}>{selectedPayment.payerName}</h3><StatusPill status={selectedPayment.status}/></div><button style={secondary} type="button" onClick={()=>setSelectedPaymentId("")}><ArrowLeft size={15}/> Back to queue</button></div>
+          <div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:12,margin:"16px 0"}}>{[["Amount",money(selectedPayment.amount,selectedPayment.currency)],["Sender",selectedPayment.senderName],["Category",selectedPayment.category],["Reference",selectedPayment.transactionReference||"Not provided"],["Method",selectedPayment.paymentMethod||"Not recorded"],["Member number",selectedPayment.memberNo||"Not linked"],["Source",selectedPayment.sourceType.replace(/_/g," ")],["Submitted",shownDate(selectedPayment.submittedAt)],["Submitted by",selectedPayment.submittedByName||"Applicant"]].map(([k,v])=><div key={k} style={{background:BG,padding:12,borderRadius:8,overflowWrap:"anywhere"}}><small style={{color:"#44574E"}}>{k}</small><div style={{fontWeight:700,marginTop:5}}>{v}</div></div>)}</div>
           {selectedPayment.description&&<p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{selectedPayment.description}</p>}
           <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:16}}><button type="button" style={secondary} onClick={()=>void openDocument(selectedPayment.proofUrl)}><Eye size={15}/> Open payment proof</button>{(selectedPayment.supportingDocuments||[]).map((url,i)=><button key={i} type="button" style={secondary} onClick={()=>void openDocument(url)}>Supporting document {i+1}</button>)}{["admin","super_admin"].includes(String(role))&&selectedPayment.sourceType==="matrimonial"&&selectedPayment.sourceRecordId&&<a style={{...secondary,textDecoration:"none"}} href={"/admin/matrimonial/edit/"+encodeURIComponent(selectedPayment.sourceRecordId)}>Open source case</a>}{["admin","super_admin"].includes(String(role))&&selectedPayment.memberId&&<a style={{...secondary,textDecoration:"none"}} href="/admin/members">Member records</a>}</div>
           {selectedPayment.status==="pending"?<div style={{display:"grid",gap:10,maxWidth:540}}><Field title="Received into / held by"><select style={field} value={paymentCustodianIds[selectedPayment.id]||""} onChange={e=>setPaymentCustodianIds({...paymentCustodianIds,[selectedPayment.id]:e.target.value})}><option value="">{isSuperAdmin?"Select account (Super Admin override allowed)":"Select account (required)"}</option>{custodians.filter(x=>x.isActive).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field><div style={{display:"flex",gap:8,flexWrap:"wrap"}}><button disabled={reviewingId===selectedPayment.id||(!paymentCustodianIds[selectedPayment.id]&&!isSuperAdmin)} style={primary} onClick={()=>void reviewPayment(selectedPayment,"approve")}><CheckCircle2 size={15}/> Approve payment</button><button disabled={reviewingId===selectedPayment.id} style={{...secondary,color:"#9b2c2c"}} onClick={()=>void reviewPayment(selectedPayment,"reject")}><XCircle size={15}/> Reject payment</button></div></div>:<p>{selectedPayment.reviewNote||"Reviewed"} · {selectedPayment.reviewedByName||"Recorded reviewer"}</p>}
-        </div>:<div style={{overflowX:"auto"}}><table className="payment-table" style={{width:"100%",borderCollapse:"collapse",fontSize:14}}><thead><tr style={{background:BG}}>{["Payer / reference","Source","Amount","Status","Action"].map(h=><th key={h} style={{padding:12,textAlign:"left",color:"#65756a",fontSize:12}}>{h}</th>)}</tr></thead><tbody>{payments.map(p=><tr key={p.id} style={{borderTop:"1px solid "+BORDER}}><td style={{padding:12}}><button type="button" style={{border:0,background:"transparent",color:GREEN,fontWeight:700,cursor:"pointer",textAlign:"left",padding:0,fontSize:14}} onClick={()=>setSelectedPaymentId(p.id)}>{p.payerName}</button><small style={{display:"block",color:"#65756a"}}>{p.transactionReference||p.memberNo||"No reference"}</small></td><td style={{padding:12}}>{p.sourceType.replace(/_/g," ")}<small style={{display:"block",color:"#65756a"}}>{shownDate(p.submittedAt)}</small></td><td style={{padding:12,fontWeight:700}}>{money(p.amount,p.currency)}</td><td style={{padding:12}}><StatusPill status={p.status}/></td><td style={{padding:12}}><button type="button" style={secondary} onClick={()=>setSelectedPaymentId(p.id)}>Review details</button></td></tr>)}{!payments.length&&<tr><td colSpan={5} style={{padding:36,textAlign:"center",color:"#65756a"}}>{loading?"Loading payment records…":"No payment submissions in this view."}</td></tr>}</tbody></table></div>}
+        </div>:<div style={{overflowX:"auto"}}><table className="payment-table" style={{width:"100%",borderCollapse:"collapse",fontSize:14}}><thead><tr style={{background:BG}}>{["Payer / reference","Source","Amount","Status","Action"].map(h=><th key={h} style={{padding:12,textAlign:"left",color:"#44574E",fontSize:14}}>{h}</th>)}</tr></thead><tbody>{payments.map(p=><tr key={p.id} style={{borderTop:"1px solid "+BORDER}}><td style={{padding:12}}><button type="button" style={{border:0,background:"transparent",color:GREEN,fontWeight:700,cursor:"pointer",textAlign:"left",padding:0,fontSize:14}} onClick={()=>setSelectedPaymentId(p.id)}>{p.payerName}</button><small style={{display:"block",color:"#44574E"}}>{p.transactionReference||p.memberNo||"No reference"}</small></td><td style={{padding:12}}>{p.sourceType.replace(/_/g," ")}<small style={{display:"block",color:"#44574E"}}>{shownDate(p.submittedAt)}</small></td><td style={{padding:12,fontWeight:700}}>{money(p.amount,p.currency)}</td><td style={{padding:12}}><StatusPill status={p.status}/></td><td style={{padding:12}}><button type="button" style={secondary} onClick={()=>setSelectedPaymentId(p.id)}>Review details</button></td></tr>)}{!payments.length&&<tr><td colSpan={5} style={{padding:36,textAlign:"center",color:"#44574E"}}>{loading?"Loading payment records…":"No payment submissions in this view."}</td></tr>}</tbody></table></div>}
       </section>
 
       <section id="finance-entry" className="finance-workspace" hidden={workspace!=="finance-entry"} style={{...panel,marginBottom:18,scrollMarginTop:16}}>
@@ -590,11 +571,11 @@ export function AdminFinancePage() {
           <button type="button" aria-pressed={entryMode==="matrimonial"} style={entryMode==="matrimonial"?primary:secondary} onClick={()=>setEntryMode("matrimonial")}>Matrimonial case payment · Credit</button>
         </div>}
         {entryMode==="matrimonial"&&!editingId?<MatrimonialCashIntake onSaved={()=>{setPaymentStatus("pending");setPaymentQuery("");void load()}} onReview={()=>{setPaymentStatus("pending");setPaymentQuery("");openWorkspace("finance-queue");void load()}}/>:<>
-        <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"flex-start",flexWrap:"wrap"}}><div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 5px"}}>{editingId?"Super Admin Correction":form.type==="revenue"?"Credit Form · Money Received":"Debit Form · Money Paid"}</h2><p style={{fontSize:12,color:"#777",margin:"0 0 14px"}}>{form.type==="revenue"?"Use this form only for money received. Revenue stays Pending Verification until Finance approves the proof.":"Use this form only for money paid out. Debit entries require supporting proof/voucher before posting."}</p></div>{editingId&&<span style={{padding:"4px 9px",background:"#fff4cf",color:"#765b09",borderRadius:999,fontSize:11,fontWeight:800}}>Super Admin correction · audited</span>}</div>
+        <div style={{display:"flex",justifyContent:"space-between",gap:10,alignItems:"flex-start",flexWrap:"wrap"}}><div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:"0 0 5px"}}>{editingId?"Super Admin Correction":form.type==="revenue"?"Credit Form · Money Received":"Debit Form · Money Paid"}</h2><p style={{fontSize:14,color:"#44574E",margin:"0 0 14px"}}>{form.type==="revenue"?"Use this form only for money received. Revenue stays Pending Verification until Finance approves the proof.":"Use this form only for money paid out. Debit entries require supporting proof/voucher before posting."}</p></div>{editingId&&<span style={{padding:"4px 9px",background:"#fff4cf",color:"#765b09",borderRadius:999,fontSize:14,fontWeight:800}}>Super Admin correction · audited</span>}</div>
         <div className="finance-grid" style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:12}}>
           {editingId&&<Field title="Transaction"><select disabled style={{...field,background:"#f5f5f5"}} value={form.type}><option value="revenue">Revenue / Receipt</option><option value="expense">Expense / Payment</option><option value="adjustment">Adjustment (+ / -)</option></select></Field>}
           {form.type==="adjustment"&&<Field title="Adjustment direction"><select disabled={!!editingId} style={field} value={form.direction} onChange={(e)=>setForm({...form,direction:e.target.value as any})}><option value="credit">Plus / Credit</option><option value="debit">Minus / Debit</option></select></Field>}
-          <Field title="Search & link approved member (optional)"><div style={{position:"relative"}}><input style={field} placeholder="Type Atif, Khalid, member no..." value={memberQuery} onFocus={()=>setMemberSearchOpen(true)} onChange={(e)=>{setMemberQuery(e.target.value);setMemberSearchOpen(true);setForm(old=>({...old,memberId:""}));}}/>{selectedMember&&<div style={{marginTop:5,fontSize:10,color:GREEN,fontWeight:800}}>Linked: {selectedMember.fullName} · {selectedMember.memberNo} <button type="button" onClick={()=>{setForm({...form,memberId:""});setMemberQuery("");setMemberSearchOpen(true);}} style={{border:0,background:"transparent",color:"#9b2c2c",cursor:"pointer",fontSize:10}}>Clear</button></div>}{memberError&&<div role="alert" style={{marginTop:6,fontSize:11,color:"#9b2c2c"}}>{memberError} <button type="button" disabled={memberLoading} onClick={()=>void loadMembers()} style={secondary}>Retry</button></div>}{memberSearchOpen&&memberQuery.trim().length>=2&&memberLoading&&<div role="status" style={{fontSize:11,marginTop:5}}>Loading approved members…</div>}{memberSearchOpen&&memberQuery.trim().length>=2&&!memberLoading&&!memberError&&<div className="member-results" style={{position:"absolute",zIndex:30,left:0,right:0,top:46,background:"white",border:`1px solid ${BORDER}`,borderRadius:9,boxShadow:"0 12px 28px rgba(0,0,0,.14)",maxHeight:260,overflowY:"auto"}}><div style={{padding:"7px 10px",fontSize:10,color:"#777",background:BG,borderBottom:`1px solid ${BORDER}`}}>{visibleMembers.length} matching member{visibleMembers.length===1?"":"s"}. Tap a name to link.</div>{visibleMembers.map((m)=><button type="button" key={m.id} onClick={()=>selectMember(m.id)} style={{width:"100%",display:"block",textAlign:"left",padding:"9px 11px",border:0,borderBottom:`1px solid ${BORDER}`,background:m.id===form.memberId?"#eef7f1":"white",cursor:"pointer"}}><strong style={{display:"block",fontSize:12,color:"#26382d"}}>{m.fullName}</strong><span style={{fontSize:10,color:"#777"}}>{m.memberNo}{m.email?` · ${m.email}`:""}</span></button>)}{!visibleMembers.length&&<div style={{padding:14,fontSize:11,color:"#888"}}>No matching approved member.</div>}</div>}</div></Field>
+          <Field title="Search & link approved member (optional)"><div style={{position:"relative"}}><input style={field} placeholder="Type Atif, Khalid, member no..." value={memberQuery} onFocus={()=>setMemberSearchOpen(true)} onChange={(e)=>{setMemberQuery(e.target.value);setMemberSearchOpen(true);setForm(old=>({...old,memberId:""}));}}/>{selectedMember&&<div style={{marginTop:5,fontSize:14,color:GREEN,fontWeight:800}}>Linked: {selectedMember.fullName} · {selectedMember.memberNo} <button type="button" onClick={()=>{setForm({...form,memberId:""});setMemberQuery("");setMemberSearchOpen(true);}} style={{border:0,background:"transparent",color:"#9b2c2c",cursor:"pointer",fontSize:14}}>Clear</button></div>}{memberError&&<div role="alert" style={{marginTop:6,fontSize:14,color:"#9b2c2c"}}>{memberError} <button type="button" disabled={memberLoading} onClick={()=>void loadMembers()} style={secondary}>Retry</button></div>}{memberSearchOpen&&memberQuery.trim().length>=2&&memberLoading&&<div role="status" style={{fontSize:14,marginTop:5}}>Loading approved members…</div>}{memberSearchOpen&&memberQuery.trim().length>=2&&!memberLoading&&!memberError&&<div className="member-results" style={{position:"absolute",zIndex:30,left:0,right:0,top:46,background:"white",border:`1px solid ${BORDER}`,borderRadius:9,boxShadow:"0 12px 28px rgba(0,0,0,.14)",maxHeight:260,overflowY:"auto"}}><div style={{padding:"7px 10px",fontSize:14,color:"#44574E",background:BG,borderBottom:`1px solid ${BORDER}`}}>{visibleMembers.length} matching member{visibleMembers.length===1?"":"s"}. Tap a name to link.</div>{visibleMembers.map((m)=><button type="button" key={m.id} onClick={()=>selectMember(m.id)} style={{width:"100%",display:"block",textAlign:"left",padding:"9px 11px",border:0,borderBottom:`1px solid ${BORDER}`,background:m.id===form.memberId?"#eef7f1":"white",cursor:"pointer"}}><strong style={{display:"block",fontSize:14,color:"#26382d"}}>{m.fullName}</strong><span style={{fontSize:14,color:"#44574E"}}>{m.memberNo}{m.email?` · ${m.email}`:""}</span></button>)}{!visibleMembers.length&&<div style={{padding:14,fontSize:14,color:"#44574E"}}>No matching approved member.</div>}</div>}</div></Field>
           <Field title="Name / payer / payee"><input style={field} value={form.partyName} onChange={(e)=>setForm({...form,partyName:e.target.value})}/></Field>
           {form.type==="revenue"&&<Field title="Sender / account-holder name *"><input style={field} placeholder="Name shown on bank/e-wallet slip" value={form.paymentSenderName} onChange={(e)=>setForm({...form,paymentSenderName:e.target.value})}/></Field>}
           <Field title="Finance head / category"><div style={{display:"flex",gap:6}}><select style={field} value={form.category} onChange={(e)=>selectHead(e.target.value)}>{!visibleHeads.some(h=>h.name===form.category)&&form.category&&<option value={form.category}>{form.category}</option>}{visibleHeads.map((h)=><option key={h.id} value={h.name}>{h.name}{h.defaultAmount!=null?` · ${money(h.defaultAmount)}`:""}</option>)}</select><button type="button" style={{...secondary,padding:"8px 10px",whiteSpace:"nowrap"}} onClick={()=>setShowHeadForm(v=>!v)}><Plus size={13}/> Head</button></div></Field>
@@ -606,31 +587,36 @@ export function AdminFinancePage() {
           <Field title={(form.type==="expense"||form.direction==="debit"?"Paid from account / custodian":"Received into / held by")+(isSuperAdmin?" · Super Admin override allowed":" · Required")}><select style={field} value={form.custodianId} onChange={(e)=>setForm({...form,custodianId:e.target.value})}><option value="">{isSuperAdmin?"Unassigned (Super Admin override)":"Select account / custodian"}</option>{custodians.filter(x=>x.isActive).map(x=><option key={x.id} value={x.id}>{x.name}{x.accountLabel?` · ${x.accountLabel}`:""}</option>)}</select></Field>
           {form.type!=="revenue"&&<Field title={form.type==="expense"||form.direction==="debit"?"Paid / authorized by":"Handled by"}><select style={field} value={form.handledByAssignmentId} onChange={(e)=>setForm({...form,handledByAssignmentId:e.target.value})}><option value="">Current logged-in finance/admin user</option>{officers.map((o)=><option key={o.id} value={o.id}>{o.name} · {o.role}{o.unit?` · ${o.unit}`:""}</option>)}</select></Field>}
           <Field title={form.type==="revenue"?"Bank / wallet transaction reference":"External reference"}><input style={field} value={form.externalReference} onChange={(e)=>setForm({...form,externalReference:e.target.value})}/></Field>
-          <Field title={form.type==="expense"?"Expense proof / voucher *":"Payment proof / slip *"}><label style={{...field,display:"flex",alignItems:"center",justifyContent:"center",gap:7,cursor:"pointer",borderStyle:"dashed",color:form.proofUrl?GREEN:"#777",fontWeight:700}}>{form.proofUrl?<><FileCheck2 size={15}/> Proof uploaded</>:<><Upload size={15}/> {uploading?"Uploading...":"Upload image / PDF"}</>}<input type="file" accept="image/*,.pdf" style={{display:"none"}} onChange={handleProofUpload}/></label>{form.proofUrl&&<button type="button" onClick={()=>void openDocument(form.proofUrl)} style={{border:0,background:"transparent",color:GREEN,fontSize:10,cursor:"pointer",marginTop:4}}>View uploaded proof</button>}</Field>
+          <Field title={form.type==="expense"?"Expense proof / voucher *":"Payment proof / slip *"}><label style={{...field,display:"flex",alignItems:"center",justifyContent:"center",gap:7,cursor:"pointer",borderStyle:"dashed",color:form.proofUrl?GREEN:"#44574E",fontWeight:700}}>{form.proofUrl?<><FileCheck2 size={15}/> Proof uploaded</>:<><Upload size={15}/> {uploading?"Uploading...":"Upload image / PDF"}</>}<input type="file" accept="image/*,.pdf" style={{display:"none"}} onChange={handleProofUpload}/></label>{form.proofUrl&&<button type="button" onClick={()=>void openDocument(form.proofUrl)} style={{border:0,background:"transparent",color:GREEN,fontSize:14,cursor:"pointer",marginTop:4}}>View uploaded proof</button>}</Field>
         </div>
-        {showHeadForm&&<div style={{background:BG,border:`1px solid ${BORDER}`,borderRadius:10,padding:12,marginTop:12}}><strong style={{color:GREEN,fontSize:12}}>Create reusable {form.type} head</strong><div className="finance-grid" style={{display:"grid",gridTemplateColumns:"1.2fr .7fr 1.5fr",gap:8,marginTop:8}}><input style={field} placeholder="New head name" value={newHead.name} onChange={(e)=>setNewHead({...newHead,name:e.target.value})}/><input style={field} type="number" min="0" placeholder="Default amount (optional)" value={newHead.defaultAmount} onChange={(e)=>setNewHead({...newHead,defaultAmount:e.target.value})}/><input style={field} placeholder="Head note / purpose" value={newHead.notes} onChange={(e)=>setNewHead({...newHead,notes:e.target.value})}/></div><div style={{display:"flex",gap:7,marginTop:8}}><button style={primary} onClick={()=>void saveHead()}><Save size={13}/> Save Head</button><button style={secondary} onClick={()=>setShowHeadForm(false)}>Cancel</button></div></div>}
+        {showHeadForm&&<div style={{background:BG,border:`1px solid ${BORDER}`,borderRadius:10,padding:12,marginTop:12}}><strong style={{color:GREEN,fontSize:14}}>Create reusable {form.type} head</strong><div className="finance-grid" style={{display:"grid",gridTemplateColumns:"1.2fr .7fr 1.5fr",gap:8,marginTop:8}}><input style={field} placeholder="New head name" value={newHead.name} onChange={(e)=>setNewHead({...newHead,name:e.target.value})}/><input style={field} type="number" min="0" placeholder="Default amount (optional)" value={newHead.defaultAmount} onChange={(e)=>setNewHead({...newHead,defaultAmount:e.target.value})}/><input style={field} placeholder="Head note / purpose" value={newHead.notes} onChange={(e)=>setNewHead({...newHead,notes:e.target.value})}/></div><div style={{display:"flex",gap:7,marginTop:8}}><button style={primary} onClick={()=>void saveHead()}><Save size={13}/> Save Head</button><button style={secondary} onClick={()=>setShowHeadForm(false)}>Cancel</button></div></div>}
         <div style={{marginTop:12}}><MultiImageUpload label="Supporting documents / additional proof (optional)" images={form.supportingDocuments} onChange={(images)=>setForm({...form,supportingDocuments:images})}/></div>
         <div style={{marginTop:12}}><Field title="Remarks / purpose"><textarea style={{...field,minHeight:72}} placeholder={form.category==="Contribution"?"Required: what is this contribution for?":"Details / verification context"} value={form.description} onChange={(e)=>setForm({...form,description:e.target.value})}/></Field></div>
         <div style={{display:"flex",gap:8,marginTop:12,flexWrap:"wrap"}}><button disabled={saving||uploading||Boolean(editingId&&!isSuperAdmin)} style={{...primary,opacity:saving||uploading?.6:1}} onClick={()=>void saveTransaction()}><Save size={14}/> {editingId?"Save Audited Correction":form.type==="revenue"?"Submit for Verification":"Post & Lock Entry"}</button>{editingId&&<button style={secondary} onClick={resetForm}>Cancel Edit</button>}</div>
         </>}
       </section>
 
-      <section id="finance-ledger" className="finance-workspace" hidden={workspace!=="finance-ledger"} style={{...panel,scrollMarginTop:16}}><div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:12}}><div><h2 style={{color:GREEN,fontFamily:"Playfair Display,serif",margin:0}}>Ledger records</h2><small style={{color:"#888"}}>Official ledger: only verified/posted transactions affect these totals. Legacy/imported reference rows appear only in Super Admin “All Records”, never in current totals. Internal transfers are custody movements and are not income or expense.</small></div><div style={{display:"flex",gap:7,flexWrap:"wrap"}}><input style={{...field,width:260}} placeholder="Search name, head, receipt, member no..." value={ledgerQuery} onChange={(e)=>setLedgerQuery(e.target.value)}/><select style={{...field,width:145}} value={ledgerDirection} onChange={(e)=>setLedgerDirection(e.target.value as any)}><option value="all">Credit + Debit</option><option value="credit">Credit Only</option><option value="debit">Debit Only</option></select><select style={{...field,width:145}} value={ledgerType} onChange={(e)=>setLedgerType(e.target.value)}><option value="all">All Types</option><option value="revenue">Revenue</option><option value="expense">Expense</option><option value="adjustment">Adjustments</option></select><select style={{...field,width:165}} value={ledgerView} onChange={(e)=>setLedgerView(e.target.value as FinanceLedgerView)}><option value="active">Active Ledger</option><option value="archived">Archived Records</option>{isSuperAdmin&&<option value="all">All Records</option>}</select><button style={secondary} onClick={()=>void load()}><RefreshCw size={13}/> Refresh</button></div></div>
-        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10,padding:"9px 10px",background:BG,borderRadius:9,border:`1px solid ${BORDER}`}}>
-          <strong style={{color:GREEN,fontSize:11}}>{selectedLedgerRows.length} selected</strong>
-          <button type="button" style={secondary} onClick={()=>exportLedgerCsv(selectedLedgerRows,`finance-selected-${new Date().toISOString().slice(0,10)}.csv`)} disabled={!selectedLedgerRows.length}><Download size={12}/> Export Selected CSV</button>
-          <button type="button" style={secondary} onClick={()=>exportLedgerCsv(visibleLedger,`finance-ledger-${ledgerDirection}-${new Date().toISOString().slice(0,10)}.csv`)} disabled={!visibleLedger.length}><Download size={12}/> Export Visible CSV</button>
-          {selectedLedgerRows.length>0&&<button type="button" style={secondary} onClick={()=>setSelectedLedgerIds([])}>Clear Selection</button>}
-        </div>
-        {loading?<div style={{padding:30,textAlign:"center",color:"#777"}}>Loading finance records...</div>:<div style={{overflowX:"auto"}}><table className="finance-table" style={{width:"100%",borderCollapse:"collapse",fontSize:12}}><thead><tr style={{background:BG}}><th style={{padding:10,textAlign:"center"}}><input type="checkbox" aria-label="Select all visible ledger rows" checked={visibleLedger.length>0&&visibleLedger.every((row)=>selectedLedgerIds.includes(row.id))} onChange={toggleAllVisibleLedger}/></th>{["S.No.","Date","Party / Sender","Head / Remarks","Receipt / Voucher","Cash Book","Credit","Debit","Account / Custodian","Received / Paid By","Proof / Action"].map(h=><th key={h} style={{padding:10,textAlign:"left",color:"#777",fontSize:10,textTransform:"uppercase"}}>{h}</th>)}</tr></thead><tbody>{visibleLedger.map((r)=><tr key={r.id} style={{borderTop:`1px solid ${BORDER}`,opacity:r.status==="void"?.6:1,background:selectedLedgerIds.includes(r.id)?"#f0f7f3":r.status==="void"?"#fafafa":"transparent"}}><td style={{padding:10,textAlign:"center"}}><input type="checkbox" aria-label={`Select ${r.partyName}`} checked={selectedLedgerIds.includes(r.id)} onChange={()=>toggleLedgerRow(r.id)}/></td><td style={{padding:10}}>{r.serialNo??"Legacy"}{r.status==="void"&&<small style={{display:"block",color:"#9b2c2c",fontWeight:800}}>ARCHIVED</small>}</td><td style={{padding:10}}>{shownDate(r.transactionDate)}</td><td style={{padding:10}}><strong>{r.partyName}</strong>{r.paymentSenderName&&r.paymentSenderName!==r.partyName&&<small style={{display:"block",color:"#777"}}>Sender: {r.paymentSenderName}</small>}{r.member?.memberNo&&<small style={{display:"block",color:"#999"}}>{r.member.memberNo}</small>}</td><td style={{padding:10}}><strong>{r.category}</strong>{r.description&&<small style={{display:"block",color:"#888",maxWidth:240}}>{r.description}</small>}</td><td style={{padding:10}}>{r.receiptNo||r.voucherNo||r.transactionNo}</td><td style={{padding:10}}>{r.cashBookNo||"-"}</td><td style={{padding:10,color:GREEN,fontWeight:800}}>{r.direction==="credit"?money(r.amount):"-"}</td><td style={{padding:10,color:"#b42318",fontWeight:800}}>{r.direction==="debit"?money(r.amount):"-"}</td><td style={{padding:10}}>{r.custodian?<><strong>{r.custodian.name}</strong>{r.custodian.accountLabel&&<small style={{display:"block",color:"#999"}}>{r.custodian.accountLabel}</small>}</>:<span style={{color:"#9a6700",fontWeight:800}}>Not allocated</span>}</td><td style={{padding:10}}><strong>{r.handledByName||r.issuedByName||"Legacy"}</strong><small style={{display:"block",color:"#999"}}>{r.handledByRole||r.issuedByRole?.replace(/_/g," ")||""}</small></td><td style={{padding:10}}><div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{r.proofUrl&&<button style={secondary} onClick={()=>void openDocument(r.proofUrl!)}><Eye size={12}/> Proof</button>}{r.source==="ledger"&&<button style={secondary} onClick={()=>void downloadPdf(r)}><Download size={12}/> PDF</button>}{r.source==="ledger"&&<button style={secondary} onClick={()=>void openAudit(r)}><History size={12}/> Audit</button>}{r.source==="ledger"&&r.status!=="void"&&isSuperAdmin&&<button style={secondary} onClick={()=>editRow(r)}><Edit2 size={12}/> Edit</button>}{r.source==="ledger"&&r.status!=="void"&&isSuperAdmin&&<button style={{...secondary,color:"#9b2c2c",borderColor:"#e7b8b8"}} onClick={()=>void archiveRow(r)}><History size={12}/> Archive</button>}{r.source==="ledger"&&r.status==="void"&&isSuperAdmin&&<button style={secondary} onClick={()=>void restoreRow(r)}><RotateCcw size={12}/> Restore</button>}{r.source==="ledger"&&!isSuperAdmin&&<span style={{display:"inline-flex",alignItems:"center",gap:4,padding:"6px 8px",fontSize:10,color:"#6b756e",background:"#f2f5f3",borderRadius:6}}><Lock size={11}/> Locked</span>}</div></td></tr>)}{!visibleLedger.length&&<tr><td colSpan={12} style={{padding:30,textAlign:"center",color:"#888"}}>No ledger entries found in this view.</td></tr>}</tbody></table></div>}
+      {/* Income, expenses and the full ledger are one table with a different starting filter. */}
+      <section id="finance-ledger" className="finance-workspace fin" hidden={!inLedger} style={{scrollMarginTop:16}}>
+        {inLedger&&<FinanceLedgerPanel direction={workspace==="finance-income"?"credit":workspace==="finance-expenses"?"debit":"all"} isSuperAdmin={isSuperAdmin} refreshKey={refreshKey} accounts={custodians}
+          onEdit={row=>editRow(asLedger(row))} onArchive={row=>void archiveRow(asLedger(row))} onRestore={row=>void restoreRow(asLedger(row))} onPdf={row=>void downloadPdf(asLedger(row))} onAudit={row=>void openAudit(asLedger(row))}/>}
       </section>
-    </main>
-    {auditFor&&<div style={{position:"fixed",inset:0,zIndex:1000,background:"rgba(0,0,0,.55)",display:"grid",placeItems:"center",padding:16}}><div style={{width:"min(760px,96vw)",maxHeight:"88vh",overflow:"auto",background:"white",borderRadius:14,boxShadow:"0 24px 70px rgba(0,0,0,.25)"}}><div style={{padding:"16px 18px",borderBottom:`1px solid ${BORDER}`,display:"flex",justifyContent:"space-between",gap:10,alignItems:"center"}}><div><h3 style={{margin:0,color:GREEN,fontFamily:"Playfair Display,serif"}}>Audit History</h3><small style={{color:"#777"}}>{auditFor.receiptNo||auditFor.voucherNo||auditFor.transactionNo} · {auditFor.partyName}</small></div><button style={{border:0,background:"transparent",cursor:"pointer",color:"#777"}} onClick={()=>{setAuditFor(null);setAuditRows([]);}}><X size={20}/></button></div><div style={{padding:18}}>{auditLoading?<div style={{padding:20,textAlign:"center",color:"#777"}}>Loading audit history...</div>:auditRows.length?<div style={{display:"grid",gap:9}}>{auditRows.map((a)=><div key={a.id} style={{border:`1px solid ${BORDER}`,borderRadius:9,padding:"10px 12px"}}><div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}><strong style={{color:GREEN,textTransform:"capitalize"}}>{a.action.replace(/_/g," ")}</strong><span style={{fontSize:10,color:"#888"}}>{new Date(a.createdAt).toLocaleString("en-GB")}</span></div><div style={{fontSize:11,color:"#666",marginTop:4}}>By: {a.actorName||"System / Admin"}</div></div>)}</div>:<div style={{padding:20,textAlign:"center",color:"#888"}}>No audit events found.</div>}</div></div></div>}
+      <section id="finance-reports" className="finance-workspace fin" hidden={workspace!=="finance-reports"}>{workspace==="finance-reports"&&<FinanceReportsPanel accounts={custodians}/>}</section>
+      <section id="finance-reconciliation" className="finance-workspace fin" hidden={workspace!=="finance-reconciliation"}>{workspace==="finance-reconciliation"&&<FinanceReconciliationPanel refreshKey={refreshKey}/>}</section>
+      <section id="finance-audit" className="finance-workspace fin" hidden={workspace!=="finance-audit"}>{workspace==="finance-audit"&&<FinanceAuditPanel refreshKey={refreshKey}/>}</section>
+      </main>
+    </div>
+    <Dialog.Root open={Boolean(auditFor)} onOpenChange={open=>{if(!open){setAuditFor(null);setAuditRows([]);}}}><Dialog.Portal><Dialog.Overlay className="fin-overlay"/><Dialog.Content className="fin-dialog" onCloseAutoFocus={returnFocus} aria-describedby={undefined}>
+      {auditFor&&<><div style={{display:"flex",justifyContent:"space-between",gap:12,marginBottom:14}}><div><Dialog.Title style={{margin:0,fontSize:20,color:GREEN}}>Audit history</Dialog.Title><div>{auditFor.receiptNo||auditFor.voucherNo||auditFor.transactionNo} · {auditFor.partyName}</div></div><Dialog.Close className="fin-btn" aria-label="Close audit history"><X size={18}/></Dialog.Close></div>
+        {auditLoading?<p role="status">Loading audit history…</p>:auditRows.length?<AuditList rows={auditRows}/>:<p>No audit events found.</p>}</>}
+    </Dialog.Content></Dialog.Portal></Dialog.Root>
   </div>;
 }
 
+const asLedger = (row: LedgerRow) => row as unknown as FinanceLedgerRow;
+
 function StatusPill({status}:{status:string}) {
   const good=status==="approved", bad=status==="rejected";
-  return <span style={{display:"inline-block",padding:"4px 8px",borderRadius:999,fontSize:10,fontWeight:800,textTransform:"capitalize",background:good?"#dcfce7":bad?"#fee2e2":"#fef3c7",color:good?"#166534":bad?"#991b1b":"#854d0e"}}>{status}</span>;
+  return <span style={{display:"inline-block",padding:"4px 8px",borderRadius:999,fontSize:14,fontWeight:800,textTransform:"capitalize",background:good?"#dcfce7":bad?"#fee2e2":"#fef3c7",color:good?"#166534":bad?"#991b1b":"#854d0e"}}>{status}</span>;
 }
-function FinanceMetric({title,value,icon:Icon,description,href,onOpen}:{title:string;value:string|null;icon:any;description:string;href:string;onOpen:()=>void}){return <a href={href} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen()}}} style={{...panel,display:"block",textDecoration:"none",color:GREEN,minWidth:0}}><Icon size={21} color={GOLD}/><p style={{margin:"10px 0 5px",fontSize:14,color:"#65756a"}}>{title}</p><strong style={{fontSize:27,display:"block",overflowWrap:"anywhere"}}>{value??"Unavailable"}</strong><div style={{marginTop:10,fontSize:13}}>{description} →</div></a>}
+function FinanceMetric({title,value,icon:Icon,description,href,onOpen}:{title:string;value:string|null;icon:any;description:string;href:string;onOpen:()=>void}){return <a href={href} onClick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){e.preventDefault();onOpen()}}} style={{...panel,display:"block",textDecoration:"none",color:GREEN,minWidth:0}}><Icon size={21} color={GOLD}/><p style={{margin:"10px 0 5px",fontSize:14,color:"#44574E"}}>{title}</p><strong style={{fontSize:"clamp(17px,4.4vw,27px)",display:"block",overflowWrap:"anywhere"}}>{value??"Unavailable"}</strong><div style={{marginTop:10,fontSize:14}}>{description} →</div></a>}

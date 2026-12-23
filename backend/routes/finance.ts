@@ -11,6 +11,8 @@ import {account,canPost} from "../lib/matrimonialAccount";
 import {feePolicyState,writeFeePolicy} from "../lib/matrimonialFeePolicy";
 import {canSingleOfficerReview,singleSuperAdminMode} from "../lib/matrimonialBaselinePolicy";
 import {financeReviewRecipient} from "../lib/financeReviewRecipient";
+import { accountTotals, buildStatement, fromPaisa, toPaisa } from "../lib/financeCalc";
+import { registerFinanceReportRoutes } from "./financeReports";
 import { membershipCategoryByReceipt, applyPostedReceiptCorrection } from "../lib/membershipReceiptReconciliation";
 
 const router = Router();
@@ -275,7 +277,11 @@ function distanceWithin(a: string, b: string, max: number) {
 
 function fuzzyMatch(values: unknown[], query: string) {
   const q = normalize(query);
-  if (!q) return true;
+  if (!q) {
+    // Urdu script has no a-z letters, so normalize() empties it. Match the words as typed instead of showing every record.
+    const typed = String(query || "").trim();
+    return !typed || values.filter(Boolean).join(" ").includes(typed);
+  }
   const hay = normalize(values.filter(Boolean).join(" "));
   if (hay.includes(q)) return true;
   const hayTokens = hay.split(" ").filter(Boolean);
@@ -593,14 +599,10 @@ router.get("/summary", requireFinanceAdmin, async (req, res, next) => {
       where: { status: "posted", transactionDate: {
         gte: from ?? undefined, lt: to ? new Date(to.getTime() + 86400000) : undefined,
       } },
-      select: { direction: true, amount: true },
+      select: { id: true, serialNo: true, status: true, transactionDate: true, direction: true, amount: true },
     });
-    const total = (direction: string) => rows.reduce((sum, row) =>
-      row.direction === direction ? sum.plus(row.amount) : sum, new Prisma.Decimal(0));
-    const credits = total("credit");
-    const debits = total("debit");
-    const totals = { credits: credits.toNumber(), debits: debits.toNumber(),
-      balance: credits.minus(debits).toNumber(), count: rows.length };
+    const posted = buildStatement(rows as any[], []);
+    const totals = { credits: fromPaisa(posted.credits), debits: fromPaisa(posted.debits), balance: fromPaisa(posted.net), count: rows.length };
     if (from || to) return void res.json(totals);
     const [pendingResult, legacyResult, transferResult, historicalResult] = await Promise.all([
       prisma.$queryRaw<Array<{ count: number }>>`SELECT COUNT(*)::int AS count FROM "PaymentSubmission" WHERE "status" = 'pending'`,
@@ -697,29 +699,20 @@ router.get("/custody-summary", requireFinanceAdmin, async (_req, res, next) => {
       prisma.financeCustodian.findMany({ orderBy: [{ isActive:"desc" },{ name:"asc" }] }),
       prisma.financeTransaction.findMany({
         where: { status: "posted" },
-        select: { custodianId: true, direction: true, amount: true },
+        select: { id: true, serialNo: true, status: true, transactionDate: true, custodianId: true, direction: true, amount: true },
       }),
       prisma.financeInternalTransfer.findMany({
         where: { status: "confirmed" },
-        select: { fromCustodianId: true, toCustodianId: true, amount: true },
+        select: { id: true, transferNo: true, status: true, transferDate: true, fromCustodianId: true, toCustodianId: true, amount: true },
       }),
     ]);
 
-    const balances = new Map<string, number>();
-    let unassigned = 0;
-    for (const row of transactions) {
-      const signed = row.direction === "debit" ? -Number(row.amount || 0) : Number(row.amount || 0);
-      if (row.custodianId) balances.set(row.custodianId, (balances.get(row.custodianId) || 0) + signed);
-      else unassigned += signed;
-    }
-    for (const transfer of transfers) {
-      const amount = Number(transfer.amount || 0);
-      balances.set(transfer.fromCustodianId, (balances.get(transfer.fromCustodianId) || 0) - amount);
-      balances.set(transfer.toCustodianId, (balances.get(transfer.toCustodianId) || 0) + amount);
-    }
-    const rows = custodians.map((x) => ({ ...x, balance: balances.get(x.id) || 0 }));
-    const assignedTotal = rows.reduce((sum, x) => sum + Number(x.balance || 0), 0);
-    res.json({ rows, unassigned, total: assignedTotal + unassigned });
+    // GOV-04: account balances come from the shared calculation layer, added in whole paisa.
+    const totals = accountTotals(custodians, transactions as any[], transfers as any[]);
+    const closing = new Map(totals.map((x) => [x.id, x.closing]));
+    const unassigned = fromPaisa(closing.get(null) || 0);
+    const rows = custodians.map((x) => ({ ...x, balance: fromPaisa(closing.get(x.id) || 0) }));
+    res.json({ rows, unassigned, total: fromPaisa(totals.reduce((sum, x) => sum + x.closing, 0)) });
   } catch (error) { next(error); }
 });
 
@@ -752,15 +745,14 @@ router.post("/internal-transfers", requireFinanceAdmin, async (req, res, next) =
 
     const summaryTransactions = await prisma.financeTransaction.findMany({
       where: { status: "posted", custodianId: data.fromCustodianId },
-      select: { direction: true, amount: true },
+      select: { id: true, serialNo: true, status: true, transactionDate: true, custodianId: true, direction: true, amount: true },
     });
     const summaryTransfers = await prisma.financeInternalTransfer.findMany({
       where: { status: "confirmed", OR: [{ fromCustodianId: data.fromCustodianId }, { toCustodianId: data.fromCustodianId }] },
-      select: { fromCustodianId: true, toCustodianId: true, amount: true },
+      select: { id: true, transferNo: true, status: true, transferDate: true, fromCustodianId: true, toCustodianId: true, amount: true },
     });
-    let available = summaryTransactions.reduce((sum, row) => sum + (row.direction === "debit" ? -Number(row.amount || 0) : Number(row.amount || 0)), 0);
-    for (const row of summaryTransfers) available += row.toCustodianId === data.fromCustodianId ? Number(row.amount || 0) : -Number(row.amount || 0);
-    if (Number(data.amount) > available + 0.005) return void res.status(400).json({ error: `Transfer exceeds available balance of Rs. ${available.toLocaleString("en-PK")} with this custodian/account.` });
+    const available = buildStatement(summaryTransactions as any[], summaryTransfers as any[], { accountIds: [data.fromCustodianId] }).closing;
+    if (toPaisa(data.amount) > available) return void res.status(400).json({ error: `Transfer exceeds available balance of Rs. ${fromPaisa(available).toLocaleString("en-PK")} with this custodian/account.` });
 
     const who = await actor(req);
     const row = await prisma.financeInternalTransfer.create({
@@ -1315,5 +1307,7 @@ router.get("/transactions/:id/receipt.pdf", requireFinanceAdmin, async (req, res
     res.send(buffer);
   } catch (error) { next(error); }
 });
+
+registerFinanceReportRoutes(router, { financeRows, fuzzyMatch, actor, reportDay });
 
 export default router;
