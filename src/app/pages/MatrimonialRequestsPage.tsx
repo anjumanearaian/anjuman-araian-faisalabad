@@ -1,3 +1,4 @@
+import { ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
 import {FamilyContact} from "./FamilyContact";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -61,6 +62,7 @@ export function MatrimonialRequestsPage() {
       <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 11, padding: 14, display: "flex", gap: 9, marginBottom: 20 }}><ShieldCheck size={19} color={GREEN}/><p style={{ margin: 0, color: "#4b5563", fontSize: 15, lineHeight: 1.7 }}><strong style={{ color: GREEN }}>Privacy workflow:</strong> match percentage and safe basics first → consent → privacy-permitted profile/photo/contact release. The service facilitates matching and introduction; candidates/families remain responsible for independent verification and final decisions.</p></div>
       {error && <div style={{ background: "#fee2e2", color: "#b91c1c", borderRadius: 8, padding: 11, marginBottom: 14, fontSize: 15 }}>{error}</div>}
       {loading ? <div style={{ padding: 35, color: "#3d4c44", textAlign:"center" }}>Loading private requests...</div> : <div className="request-cols" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}><RequestColumn title={`Incoming (${incoming.length})`} requests={incoming} busyId={busyId} onRespond={respond}/><RequestColumn title={`Outgoing (${outgoing.length})`} requests={outgoing} busyId={busyId} onRespond={respond}/></div>}
+      <ReportConcern/>
     </section>
     <style>{`@media(max-width:850px){.request-cols{grid-template-columns:1fr!important}.interest-flow{grid-template-columns:1fr 1fr!important}}@media(max-width:480px){.interest-flow{grid-template-columns:1fr!important}}`}</style>
   </div>;

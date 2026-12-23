@@ -10,6 +10,10 @@ const aff=require("../backend/dist/lib/matrimonialAffidavit.js");
 const ur=aff.AFFIDAVIT_UR.join(" "),en=aff.AFFIDAVIT_EN.join(" ");
 for(const phrase of ["حاضر و ناظر","ختمِ نبوت","آخری نبی","درست اور اصل","جھوٹ","رضامندی"])assert.ok(ur.includes(phrase),phrase);
 for(const phrase of ["Hazir-o-Nazir","Khatm-e-Nabuwwat","last Prophet","true and genuine","own full consent"])assert.ok(en.includes(phrase),phrase);
+// Version 2: the Anjuman only connects families; checking, money matters and the marriage are the families' own.
+assert.equal(aff.AFFIDAVIT_VERSION,"AEA-HALF-2");
+for(const phrase of ["صرف خاندانوں کا آپس میں رابطہ","وکیل","نجی معاملات","ذمہ دار نہیں"])assert.ok(ur.includes(phrase),phrase);
+for(const phrase of ["only connects families","has been asked","lawyer","private matters","not responsible"])assert.ok(en.includes(phrase),phrase);
 assert.equal(aff.AFFIDAVIT_UR.length,aff.AFFIDAVIT_EN.length,"every Urdu line has a translation");
 assert.match(fs.readFileSync(path.join(root,"backend/routes/matrimonial.ts"),"utf8"),/obligation:z\.literal\(true\),affidavit\}\)\.strict\(\)/,"submission requires the signed affidavit");
 // 2. Compulsory fee gate.

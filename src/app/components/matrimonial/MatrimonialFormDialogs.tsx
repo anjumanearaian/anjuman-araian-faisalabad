@@ -29,11 +29,10 @@ export function FormDialog({ title, onClose, children }: { title: string; onClos
 }
 
 /** The candidate answers Yes or No. Nothing is chosen for them; closing the pop-up saves no permission. */
-export function SharingDialog({ guardian = false, onAnswer, onClose }: { guardian?: boolean; onAnswer: (yes: boolean) => void; onClose: () => void }) {
+export function SharingDialog({ onAnswer, onClose }: { onAnswer: (yes: boolean) => void; onClose: () => void }) {
   return <FormDialog title="May we share a short introduction?" onClose={onClose}>
     <p style={text}>Sharing helps you find a match faster. After the office checks and approves your file, we can show a short introduction on the Anjuman website, in Anjuman WhatsApp groups and to trusted partner organisations.</p>
     <p lang="ur" dir="rtl" style={urdu}>آپ کی اجازت سے، دفتر کی منظوری کے بعد، ہم مختصر تعارف انجمن کی ویب سائٹ، واٹس ایپ گروپس اور قابلِ اعتماد اداروں میں دے سکتے ہیں۔ اس سے رشتہ جلد ملنے میں مدد ملتی ہے۔</p>
-    {guardian && <p style={{ ...text, background: "#fff8e6", border: "1px solid #e0c476", padding: 12, borderRadius: 8 }}>The office will also ask the candidate. Nothing is shared if the candidate says no. <span lang="ur" dir="rtl" style={{ ...urdu, display: "block" }}>دفتر امیدوار سے بھی پوچھے گا۔ امیدوار انکار کرے تو کچھ نہیں دیا جائے گا۔</span></p>}
     <div style={{ ...panelBox, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ ...text, color: GREEN }}>✓ We will share · یہ بتایا جائے گا</strong>
       <ul style={list}><li>File number, boy or girl, age and height</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education and work you prefer in a partner</li></ul></div>
     <div style={{ ...panelBox, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ ...text, color: "#8f1d12" }}>✕ We will never share here · یہ کبھی نہیں بتایا جائے گا</strong>
@@ -52,8 +51,8 @@ export function LegalHelpRequest({ requested, value, onChange }: { requested: bo
   const topic = LEGAL_TOPICS.find(t => t.value === value?.topic);
   return <section style={{ ...panelBox, background: "#fbfdfb", marginTop: 16 }}>
     <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Do you need a lawyer? (optional)</h3>
-    <p style={text}>The office can put you in touch with a lawyer. The lawyer's fee is separate from the Anjuman fee.</p>
-    <p lang="ur" dir="rtl" style={urdu}>اگر وکیل کی ضرورت ہو تو دفتر رابطہ کروا سکتا ہے۔ وکیل کی فیس انجمن کی فیس سے الگ ہوگی۔</p>
+    <p style={text}>The Anjuman does not investigate families. If you want more checks, a lawyer can do them. The lawyer's fee and work are between you and the lawyer.</p>
+    <p lang="ur" dir="rtl" style={urdu}>انجمن خاندانوں کی چھان بین نہیں کرتی۔ مزید تصدیق چاہیے تو وکیل سے کروائی جا سکتی ہے۔ وکیل کی فیس اور کام آپ کے اور وکیل کے درمیان ہوگا۔</p>
     {requested && <p role="status" style={{ ...text, background: "#eef7f1", padding: 12, borderRadius: 8 }}><strong>Request added{topic ? `: ${topic.label}` : ""}.</strong> It goes to the office when you submit the form.</p>}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
       <button type="button" style={{ ...small, background: GREEN, color: "white" }} onClick={() => setOpen(true)}>{requested ? "Change my request" : "Ask for a lawyer · درخواست کریں"}</button>

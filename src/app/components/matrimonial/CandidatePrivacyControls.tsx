@@ -36,9 +36,9 @@ export function ReportConcern() {
     catch (err: any) { setMsg(err?.message || "Could not submit. Please contact the office directly."); }
     finally { setBusy(false); }
   }
-  return <section style={{ background: "white", border: "1px solid #f1d4d4", borderRadius: 12, padding: 16, marginTop: 18 }}>
-    <strong style={{ color: "#991b1b", fontSize: 17 }}>Report a concern · شکایت یا خدشہ درج کریں</strong>
-    <p style={{ fontSize: 15, lineHeight: 1.7, color: "#555", margin: "6px 0 10px" }}>Report harassment, a fake profile, misuse of your information or any safety concern. It goes confidentially to the matrimonial office. In an emergency, call 15.</p>
+  return <details style={{ background: "white", border: "1px solid #cfdcd3", borderRadius: 12, padding: "6px 16px", marginTop: 18 }}>
+    <summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 16, minHeight: 44, display: "flex", alignItems: "center" }}>Need help or want to complain about someone? · کسی کی شکایت کرنی ہے؟</summary>
+    <p style={{ fontSize: 16, lineHeight: 1.7, color: "#2f3d35", margin: "6px 0 10px" }}>Tell the office if someone troubles you, sends wrong messages, or uses a fake profile. Only the office reads it. In an emergency, call 15.</p>
     {!open ? <button type="button" onClick={() => setOpen(true)} style={btn("#991b1b")}>Report a concern</button> :
       <form onSubmit={submit} style={{ display: "grid", gap: 10 }}>
         <label style={lbl}>What happened?<select style={inp} value={category} onChange={e => setCategory(e.target.value)}>{CATEGORIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
@@ -47,7 +47,7 @@ export function ReportConcern() {
         <div style={{ display: "flex", gap: 8 }}><button type="submit" disabled={busy} style={btn("#991b1b")}>{busy ? "Sending…" : "Submit confidentially"}</button><button type="button" onClick={() => setOpen(false)} style={btn("#6b7280")}>Cancel</button></div>
       </form>}
     {msg && <p role="status" style={{ fontSize: 15, color: GREEN }}>{msg}</p>}
-  </section>;
+  </details>;
 }
 const btn = (bg: string): React.CSSProperties => ({ background: bg, color: "white", border: 0, borderRadius: 8, padding: "10px 14px", minHeight: 44, fontWeight: 700, fontSize: 15, cursor: "pointer" });
 const lbl: React.CSSProperties = { display: "grid", gap: 6, fontSize: 15, fontWeight: 700, color: GREEN };

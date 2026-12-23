@@ -74,13 +74,11 @@ export function MatrimonialMemberOnlyPage() {
         ) : (
           <>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 18 }}>
-              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>See your files and their status. If you filled the form for a family member, the office will call the candidate before approval.</p></div>
+              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>See your files and their status. The Anjuman only connects families. Please check the other family yourself before you decide.</p></div>
               <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link><Link to="/rishtas" style={secondaryLink}>See rishta profiles · رشتے دیکھیں</Link>
             </div>
 
             <ClosedFiles/>
-            <LegacyConsentAcknowledgement/>
-            <ReportConcern/>
             {loading ? <div style={{ padding: 36, textAlign: "center", color: "#3d4c44" }}>Loading candidate records...</div> : profiles.length ? (
               <div style={{ display: "grid", gap: 14 }}>
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
@@ -88,7 +86,7 @@ export function MatrimonialMemberOnlyPage() {
                     <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#3d4c44", fontSize: 15, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/><Badge text={`Finance: ${p.paymentStatus||"pending"}`}/></div>
                   </div>
-                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.applicationSource==="guardian_service"&&!p.candidateConsent&&p.status!=="rejected"?"The office will call the candidate to confirm. دفتر امیدوار کو فون کر کے تصدیق کرے گا۔":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
+                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Administrative approval recorded. Identity, consent and finance remain separate.":p.status==="rejected"?"Contact the office for clarification before submitting another record.":"Awaiting office review. Check your saved information and respond to any verification request."}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
                   <ServiceBalance id={p.id}/>
                   <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
@@ -104,6 +102,8 @@ export function MatrimonialMemberOnlyPage() {
             ) : (
               <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={32} color={GOLD}/><h3 style={{ color: GREEN, marginBottom: 7 }}>No candidate profile yet</h3><p style={body}>Create the first private candidate profile. It will remain hidden from matching until review and approval.</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Start Profile</Link></div>
             )}
+            <LegacyConsentAcknowledgement/>
+            <ReportConcern/>
           </>
         )}
       </section>

@@ -32,10 +32,11 @@ for (const bad of [{ ...good, agreed: false }, { ...good, topic: "x" }, { ...goo
 const G = load("backend/lib/matrimonialGuardian.ts");
 assert.ok(G.GuardianSchema.safeParse({ candidatePhone: "03001234567", candidateInformed: true, noticeVersion: "v" }).success);
 for (const bad of [{ candidatePhone: "0300", candidateInformed: true, noticeVersion: "v" }, { candidatePhone: "03001234567", candidateInformed: false, noticeVersion: "v" }]) assert.equal(G.GuardianSchema.safeParse(bad).success, false);
-assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["officeConsent", "outcomeReport", "closure"]);
-assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_anjuman" }).success, false, "marriage through the Anjuman needs a rating");
-assert.ok(G.OutcomeReportSchema.safeParse({ result: "married_other" }).success);
-assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_other", rating: 6 }).success, false);
+assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["familyConsent", "officeConsent", "outcomeReport", "closure"]);
+assert.equal(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_anjuman" }).success, false, "marriage through the Anjuman needs a rating");
+assert.ok(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_other" }).success);
+assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_other" }).success, false, "the closing note must be accepted");
+assert.equal(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_other", rating: 6 }).success, false);
 // The website list needs the answer to the question that names the website.
 const { publicListAllowed, LISTING_NOTICE_VERSIONS } = load("backend/lib/matrimonialCard.ts");
 const listed = { id: "x", authUserId: "u", relationToCandidate: "Self", applicationSource: "self_service", age: "25", candidateConsent: true, candidateConsentAt: "2026-12-01T00:00:00Z", isActive: true, status: "approved", showOnPortal: true, verificationStatus: "identity_checked", privacyData: { shareGroup: true, sharingAnswer: { answer: "yes", noticeVersion: LISTING_NOTICE_VERSIONS[0] } } };

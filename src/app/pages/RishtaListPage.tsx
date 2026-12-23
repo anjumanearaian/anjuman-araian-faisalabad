@@ -18,8 +18,8 @@ export function RishtaListPage() {
   const shown = useMemo(() => { const [min, max] = age.split("-").map(Number); return cards.filter(c => (!gender || c.gender === gender) && (!city || c.city === city) && (!age || (Number(c.age) >= min && Number(c.age) <= max)) && (!query.trim() || smartSearchMatch([c.profileCode, c.city, c.country, c.education, c.profession, c.maritalStatus], query))); }, [cards, gender, city, age, query]);
   return <div><PageHeader title="Rishta Profiles" subtitle="رشتوں کی مختصر پروفائلیں" breadcrumb={["Home", "Matrimonial", "Profiles"]}/>
     <section style={{ maxWidth: 1100, margin: "0 auto", padding: "26px 16px 60px" }}>
-      <p style={text}>Names, photos and phone numbers are not shown here. Both families get them only after both sides agree.</p>
-      <p lang="ur" dir="rtl" style={{ ...text, fontSize: 18, lineHeight: 1.9 }}>یہاں نام، تصویر اور فون نمبر نہیں دکھائے جاتے۔ یہ صرف دونوں خاندانوں کی رضامندی کے بعد دیے جاتے ہیں۔</p>
+      <p style={text}>Names, photos and phone numbers are not shown here. Both families get them only after both sides agree. The Anjuman only connects families. Please check the other family yourself.</p>
+      <p lang="ur" dir="rtl" style={{ ...text, fontSize: 18, lineHeight: 1.9 }}>یہاں نام، تصویر اور فون نمبر نہیں دکھائے جاتے۔ یہ صرف دونوں خاندانوں کی رضامندی کے بعد دیے جاتے ہیں۔ انجمن صرف رابطہ کرواتی ہے، چھان بین خاندان خود کریں۔</p>
       {state === "ok" && cards.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, margin: "16px 0" }}>
         <label style={lab}>Looking for · تلاش<select style={field} value={gender} onChange={e => setGender(e.target.value)}><option value="">Boys and girls</option><option value="female">Girls · لڑکیاں</option><option value="male">Boys · لڑکے</option></select></label>
         <label style={lab}>Age · عمر<select style={field} value={age} onChange={e => setAge(e.target.value)}><option value="">Any age</option>{["18-24", "25-29", "30-34", "35-44", "45-110"].map(a => <option key={a} value={a}>{a === "45-110" ? "45 and above" : a.replace("-", " to ")}</option>)}</select></label>
@@ -28,7 +28,7 @@ export function RishtaListPage() {
       </div>}
       {state === "loading" && <p role="status" style={text}>Loading profiles…</p>}
       {state === "failed" && <div role="alert" style={text}>Profiles could not be loaded. <button type="button" style={btn} onClick={() => setRetry(n => n + 1)}>Try again</button></div>}
-      {state === "ok" && !cards.length && <div style={{ ...card, textAlign: "center" }}><h2 style={{ color: GREEN, fontSize: 21, marginTop: 0 }}>No profiles to show yet · ابھی کوئی پروفائل نہیں</h2><p style={text}>A profile appears here after the office approves it and the candidate agrees.</p><Link to="/matrimonial" style={btn}>Go to Matrimonial · رشتہ سروس</Link></div>}
+      {state === "ok" && !cards.length && <div style={{ ...card, textAlign: "center" }}><h2 style={{ color: GREEN, fontSize: 21, marginTop: 0 }}>No profiles to show yet · ابھی کوئی پروفائل نہیں</h2><p style={text}>A profile appears here after the office approves it, if the family allowed it.</p><Link to="/matrimonial" style={btn}>Go to Matrimonial · رشتہ سروس</Link></div>}
       {state === "ok" && cards.length > 0 && <p role="status" style={{ ...text, fontWeight: 700 }}>{shown.length} {shown.length === 1 ? "profile" : "profiles"}</p>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,300px),1fr))", gap: 14 }}>{shown.map(c => <article key={c.profileCode} style={card}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}><strong style={{ color: GREEN, fontSize: 20 }}>{c.gender === "female" ? "Girl" : "Boy"}{c.age ? `, ${c.age}` : ""} · {c.gender === "female" ? "لڑکی" : "لڑکا"}</strong><span style={{ fontSize: 15, color: "#3d4c44" }}>{c.profileCode}</span></div>

@@ -3,6 +3,7 @@
 import { z } from "zod";
 export const LEGAL_TOPIC_LABELS = {
   advice: "Legal advice",
+  check_family: "Check the other family",
   nikah_nama: "Nikah nama or marriage papers",
   documents: "Document check",
   divorce_papers: "Divorce or earlier marriage papers",

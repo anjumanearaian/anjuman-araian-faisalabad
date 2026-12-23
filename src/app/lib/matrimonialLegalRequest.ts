@@ -2,6 +2,7 @@
 export const LEGAL_NOTICE_VERSION = "2026-12-23-v1";
 export const LEGAL_TOPICS = [
   { value: "advice", label: "I need legal advice", ur: "قانونی مشورہ چاہیے" },
+  { value: "check_family", label: "Check the other family", ur: "دوسرے خاندان کی تصدیق" },
   { value: "nikah_nama", label: "Nikah nama or marriage papers", ur: "نکاح نامہ یا شادی کے کاغذات" },
   { value: "documents", label: "Check my documents", ur: "کاغذات کی جانچ" },
   { value: "divorce_papers", label: "Divorce or earlier marriage papers", ur: "طلاق یا سابقہ شادی کے کاغذات" },

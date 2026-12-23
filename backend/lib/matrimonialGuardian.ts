@@ -1,6 +1,8 @@
 // GOV-03/09, owner decision 23 Dec 2026: a parent, brother, sister or other relative may submit a file
-// from their own account, without the candidate's email. The relative's word is not the candidate's
-// consent: the office speaks to the candidate and records the answer before any approval or sharing.
+// from their own account, without the candidate's email. The relative declares by name that the adult candidate
+// was asked and agrees, and takes responsibility for it. The office is not required to phone the candidate.
+// The record always says which of the two it is: "familyConsent" (declared) or "officeConsent" (asked by the office).
+// If the office does ask and the candidate refuses, the refusal wins and the family cannot resubmit over it.
 import { z } from "zod";
 export const GUARDIAN_RELATIONS = ["Son", "Daughter", "Brother", "Sister", "Other family member"] as const;
 export const isGuardianRelation = (v: unknown) => (GUARDIAN_RELATIONS as readonly unknown[]).includes(v);
@@ -18,10 +20,13 @@ export const CandidateConsentSchema = z.object({
   expectedUpdatedAt: z.string(),
 }).strict();
 // Facts written only by the server. A browser can never supply or change them.
-export const SERVER_OWNED_PROFILE_KEYS = ["officeConsent", "outcomeReport", "closure"] as const;
+export const SERVER_OWNED_PROFILE_KEYS = ["familyConsent", "officeConsent", "outcomeReport", "closure"] as const;
 
 export const SOURCES = ["anjuman", "other"] as const;
+// Closing note shown to the family with their final answer.
+export const CLOSING_NOTICE_VERSION = "2026-12-23-v1";
 export const OutcomeReportSchema = z.object({
+  accepted: z.literal(true),
   result: z.enum(["married_anjuman", "married_other", "stop_searching"]),
   rating: z.number().int().min(1).max(5).optional(),
   comment: z.string().trim().max(500).optional(),
