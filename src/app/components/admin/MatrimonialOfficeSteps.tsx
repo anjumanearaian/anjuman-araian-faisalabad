@@ -81,7 +81,7 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
       {guardian && (consent ? <p style={text}>The office asked the candidate {consent.method === "phone" ? "by phone" : "in person"} on {new Date(consent.at).toLocaleDateString("en-GB")}: <strong>{consent.agreed ? "agrees" : "does not agree"}</strong>.</p>
         : <ConsentCall profile={profile} busy={busy} onSave={body => run(() => apiClient("/matrimonial/" + encodeURIComponent(profile.id) + "/candidate-consent", { method: "POST", body: JSON.stringify({ ...body, expectedUpdatedAt: profile.updatedAt }) }))}/>)}
       {refs.map((r, i) => <p key={i} style={{ ...text, overflowWrap: "anywhere" }}><strong>{r.name}</strong> · {r.profession} · {r.city || r.address} · <a href={"tel:" + String(r.phone || "").replace(/[^\d+]/g, "")} style={{ color: GREEN, fontWeight: 700 }}>{r.phone}</a></p>)}
-      <ReferenceCheckPanel profileId={profile.id} updatedAt={String(profile.updatedAt)} references={refs}/>
+      <ReferenceCheckPanel profileId={profile.id} updatedAt={String(profile.updatedAt)} references={refs} closed={profile.isActive === false}/>
     </details>
   </section>;
 }
