@@ -4,6 +4,8 @@ All requests target a loopback fixture. Only outbound email is mocked (provider 
 no payment provider, production data or external browser request is used.
 """
 import base64
+import csv
+import io
 import json
 import os
 import re
@@ -270,6 +272,38 @@ def test_registration_upload_finance(api,tokens):
     response_ok(request(api,"PATCH","/api/members/"+member["id"]+"/status",tokens["admin"],{"status":"approved"}))
     me=response_ok(request(api,"GET","/api/members/me",token))
     assert me["id"]==member["id"] and me["status"]=="approved"
+
+def test_finance_figures_agree(api,tokens):
+    """GOV-04: database, dashboard, ledger, accounts, reconciliation and CSV show the same money."""
+    t=tokens["finance_secretary"]; get=lambda p:response_ok(request(api,"GET","/api/finance/"+p,t))
+    for path in ("overview","statement","reconciliation","audit-trail"):
+        assert request(api,"GET","/api/finance/"+path,tokens["welfare_manager"]).status==403
+    assert request(api,"POST","/api/finance/report",tokens["welfare_manager"],{"report":"income","format":"json"}).status==403
+    custodian=response_ok(request(api,"POST","/api/finance/custodians",t,{"name":"Synthetic QA Bank","kind":"organization_account"}))
+    # Dated earlier than it was recorded, so later balances must include it.
+    response_ok(request(api,"POST","/api/finance/transactions",t,{"type":"expense","partyName":"Synthetic Payee","category":"Office Expense","amount":250.5,
+        "custodianId":custodian["id"],"proofUrl":"/uploads/synthetic-proof.png","transactionDate":"2026-01-05"}))
+    database=int(sql("""SELECT COALESCE(sum(CASE WHEN direction='debit' THEN -round(amount::numeric*100) ELSE round(amount::numeric*100) END),0)::bigint FROM "FinanceTransaction" WHERE status='posted'"""))
+    statement=get("statement?pageSize=100"); overview=get("overview"); match=get("reconciliation")
+    for value in (statement["closing"],overview["balance"],get("summary")["balance"],get("custody-summary")["total"],match["ledgerBalance"],match["accountsTotal"]):
+        assert round(value*100)==database
+    assert statement["rows"][0]["balance"]==statement["closing"]
+    oldest=statement["rows"][-1]
+    assert oldest["partyName"]=="Synthetic Payee" and oldest["balance"]==-250.5
+    only=get("statement?direction=credit&pageSize=100")
+    known={r["id"]:r["balance"] for r in statement["rows"]}
+    assert only["rows"] and all(known[r["id"]]==r["balance"] for r in only["rows"])
+    ledger=financial_snapshot()
+    exported=request(api,"POST","/api/finance/report",t,{"report":"general-ledger","format":"csv"})
+    assert exported.status==200
+    lines=list(csv.DictReader(io.StringIO(exported.body().decode("utf-8-sig"))))
+    assert len(lines)==statement["total"]
+    assert sum(round(float(r["Credit (+) PKR"] or 0)*100)+round(float(r["Debit (-) PKR"] or 0)*100) for r in lines)==database
+    for kind in ("xlsx","pdf"):
+        r=request(api,"POST","/api/finance/report",t,{"report":"reconciliation","format":kind})
+        assert r.status==200 and len(r.body())>1000
+    assert financial_snapshot()==ledger,"Exports must not change finance records"
+    assert any(r["action"]=="report_exported" for r in get("audit-trail")["rows"])
 
 
 @pytest.mark.parametrize("path",[r for r in ROUTES if r.startswith("/admin")])
