@@ -39,6 +39,8 @@ async function run(){
  await q('CREATE TABLE "MemberAuditLog" (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"memberId" text NOT NULL,action text NOT NULL,"actorAdminId" text,"actorName" text,"actorRole" text,reason text,"beforeData" jsonb,"afterData" jsonb,"createdAt" timestamp NOT NULL DEFAULT now())');
  await q('CREATE TABLE "PaymentSubmission" (id text PRIMARY KEY,"sourceType" text,"sourceRecordId" text,status text,"financeTransactionId" text)');
  await q('CREATE TABLE "FinanceTransaction" (id text PRIMARY KEY,"memberId" text,category text,"receiptNo" text,amount numeric)');
+ // Which receipts belong to a membership now comes from the approved fee list in site settings (empty here = fixed categories).
+ await q('CREATE TABLE "SiteSettings" (id text PRIMARY KEY,"membershipTiers" jsonb)');
  await q('CREATE TABLE "StoredFile" (id text PRIMARY KEY,data bytea)');
  await q('CREATE TABLE "Business" (id text PRIMARY KEY,"paymentStatus" text)');
  await q('CREATE TABLE "Matrimonial" (id text PRIMARY KEY,"paymentStatus" text)');
