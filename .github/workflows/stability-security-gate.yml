@@ -53,6 +53,7 @@ jobs:
       - name: Matrimonial source and compiled policy regression
         run: |
           node tests/matrimonial-final-01-source.cjs
+          node tests/matrimonial-form-ux.cjs
           node tests/matrimonial-baseline-policy.cjs
           node tests/matrimonial-reference-intake.cjs
           node tests/family-intro.cjs

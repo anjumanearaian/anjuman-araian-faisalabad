@@ -56,6 +56,7 @@ mail.sendEmail = async (to, subject, html) => {
     assert.ok(code, "OTP template did not contain a six-digit code");
     fs.writeFileSync(inbox, JSON.stringify({ to, code }), { mode: 0o600 });
   }
+  if (subject.startsWith("Lawyer request")) fs.appendFileSync(resolve(process.env.RUNNER_TEMP, "aea-test-office-mail.txt"), to + "|" + subject + "|" + (html.includes("Synthetic private note") ? "LEAK" : "clean") + "\n");
   // Subjects of fixture messages only, so a test can prove the office was told before the response.
   if (subject.startsWith("New website message")) fs.appendFileSync(resolve(process.env.RUNNER_TEMP, "aea-test-office-mail.txt"), to + "|" + subject + "\n");
   return { sent: true, status: "smtp_accepted", messageId: "synthetic-mail" };
@@ -63,6 +64,7 @@ mail.sendEmail = async (to, subject, html) => {
 
 // Real deployment adapter and backend; no fake API responses.
 const { default: handler } = await import("../../api/[...path].ts");
+const { default: lifecycle } = await import("../../api/matrimonial-lifecycle.ts");
 const express = require("express");
 const app = express();
 app.disable("x-powered-by");
@@ -71,6 +73,8 @@ app.use((req, res, next) => {
   if (url.pathname === "/__audit/ready") return res.send("isolated fixture");
   // Deny all automation and recovery routes in this harness. They are tested separately.
   if (/^\/api\/(?:__proxy__)?(?:automation|online-backup|direct-backup)(?:\/|__|$)/.test(url.pathname)) return res.sendStatus(403);
+  // Standalone Vercel function with its own file; same handler as production.
+  if (/^\/api\/(?:__proxy__)?matrimonial-lifecycle$/.test(url.pathname)) return express.json()(req, res, () => Promise.resolve(lifecycle(req, res)).catch(next));
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/members/verify/")) {
     // The Vercel adapter receives body-parsed JSON for its standalone handlers.
     if (/^\/api\/(?:__proxy__members__admin-create|members\/admin-create|__proxy__matrimonial__manual-flow|matrimonial\/manual-flow)$/.test(url.pathname)) {

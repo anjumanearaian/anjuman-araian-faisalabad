@@ -21,12 +21,12 @@ export const RESIDENCE_STATUS_OPTIONS = ["Citizen", "Permanent Resident", "Work 
 export const INCOME_BANDS = ["Prefer not to say", "Below 50,000", "50,000–100,000", "100,000–150,000", "150,000–200,000", "200,000–300,000", "300,000–500,000", "500,000–1,000,000", "Above 1,000,000"];
 export const IMPORTANCE_OPTIONS = ["must", "very important", "important", "preferred", "nice to have"];
 export const PHOTO_PRIVACY_OPTIONS = [
-  { value: "mutual_interest", label: "Show only after mutual interest" },
-  { value: "admin_only", label: "Keep photo visible to authorized manager only" },
+  { value: "mutual_interest", label: "After both sides agree" },
+  { value: "admin_only", label: "Office only" },
 ];
 export const CONTACT_PRIVACY_OPTIONS = [
-  { value: "mutual_interest", label: "Release only after mutual consent" },
-  { value: "admin_only", label: "Keep contact with authorized manager only" },
+  { value: "mutual_interest", label: "After both sides agree" },
+  { value: "admin_only", label: "Office only" },
 ];
 
 export const PARTNER_EDUCATION_OPTIONS = ["No Preference", ...EDUCATION_OPTIONS];

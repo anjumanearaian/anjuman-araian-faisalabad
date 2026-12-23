@@ -2,13 +2,13 @@
 // the public card link are shared; never names, phone numbers, addresses, CNIC or photos.
 export type BasicCard = {
   profileCode: string; gender: "male" | "female"; age?: string; city?: string; country?: string; education?: string; profession?: string;
-  maritalStatus?: string; heightCm?: number; familySetup?: string; verified: boolean; verification?: { en: string; ur: string; scope: string } | null; preferredAge?: string; preferredEducation?: string; preferredProfession?: string; url: string;
+  maritalStatus?: string; heightCm?: number; weightKg?: number; preferredCity?: string; familySetup?: string; verified: boolean; verification?: { en: string; ur: string; scope: string } | null; preferredAge?: string; preferredEducation?: string; preferredProfession?: string; url: string;
 };
 export function cardText(c: BasicCard, lang: "ur" | "en" = "ur") {
   const ur = lang === "ur";
   const rows: [string, string | number | undefined][] = ur
-    ? [["جنس", c.gender === "female" ? "لڑکی" : "لڑکا"], ["عمر", c.age && c.age + " سال"], ["قد", c.heightCm && c.heightCm + " سینٹی میٹر"], ["تعلیم", c.education], ["پیشہ", c.profession], ["شہر", [c.city, c.country].filter(Boolean).join("، ")], ["ازدواجی حیثیت", c.maritalStatus], ["خاندان", c.familySetup], ["مطلوبہ عمر", c.preferredAge], ["مطلوبہ تعلیم", c.preferredEducation], ["مطلوبہ پیشہ", c.preferredProfession]]
-    : [["Gender", c.gender === "female" ? "Girl" : "Boy"], ["Age", c.age && c.age + " years"], ["Height", c.heightCm && c.heightCm + " cm"], ["Education", c.education], ["Profession", c.profession], ["City", [c.city, c.country].filter(Boolean).join(", ")], ["Marital status", c.maritalStatus], ["Family", c.familySetup], ["Preferred age", c.preferredAge], ["Preferred education", c.preferredEducation], ["Preferred profession", c.preferredProfession]];
+    ? [["جنس", c.gender === "female" ? "لڑکی" : "لڑکا"], ["عمر", c.age && c.age + " سال"], ["قد", c.heightCm && c.heightCm + " سینٹی میٹر"], ["وزن", c.weightKg && c.weightKg + " کلوگرام"], ["تعلیم", c.education], ["پیشہ", c.profession], ["شہر", [c.city, c.country].filter(Boolean).join("، ")], ["ازدواجی حیثیت", c.maritalStatus], ["خاندان", c.familySetup], ["مطلوبہ عمر", c.preferredAge], ["مطلوبہ تعلیم", c.preferredEducation], ["مطلوبہ پیشہ", c.preferredProfession], ["مطلوبہ شہر", c.preferredCity]]
+    : [["Gender", c.gender === "female" ? "Girl" : "Boy"], ["Age", c.age && c.age + " years"], ["Height", c.heightCm && c.heightCm + " cm"], ["Weight", c.weightKg && c.weightKg + " kg"], ["Education", c.education], ["Profession", c.profession], ["City", [c.city, c.country].filter(Boolean).join(", ")], ["Marital status", c.maritalStatus], ["Family", c.familySetup], ["Preferred age", c.preferredAge], ["Preferred education", c.preferredEducation], ["Preferred profession", c.preferredProfession], ["Preferred city", c.preferredCity]];
   return [
     ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
     (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,

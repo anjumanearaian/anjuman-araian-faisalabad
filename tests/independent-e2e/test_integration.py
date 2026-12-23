@@ -437,3 +437,204 @@ def test_new_message_is_saved_and_office_is_emailed(api):
 
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
+
+def picture():
+    # A real 40x40 PNG: the browser decodes and resizes photos before upload, so a stub is not enough.
+    import struct,zlib
+    chunk=lambda t,d:struct.pack(">I",len(d))+t+d+struct.pack(">I",zlib.crc32(t+d))
+    return b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",40,40,8,2,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+b"\xb4"*120)*40))+chunk(b"IEND",b"")
+
+def candidate_session(api,email):
+    response_ok(request(api,"POST","/api/auth/email/request-otp",data={"email":email}))
+    otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
+    return response_ok(request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}))["token"]
+
+def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
+    """GOV-03/04/09: the whole form, on a phone, with PKR 0 paid today."""
+    token=candidate_session(api,"synthetic-candidate@example.invalid")
+    quote=response_ok(request(api,"GET","/api/matrimonial/service-quote",token))
+    assert quote["isMember"] is False and quote["fee"]==quote["schedule"]["nonMember"]==15000 and quote["schedule"]["member"]==5000
+    # An admin session is open in the same tab, as when an officer tests the form.
+    ctx,page=new_page(browser,390,tokens["super_admin"],"super_admin")
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(token)+")")
+    errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+    field=lambda k:page.locator(f"[data-field='{k}']")
+    step=lambda n:page.locator("nav[aria-label='Registration steps'] button").nth(n-1).click()
+    submit=page.get_by_role("button",name=re.compile("Submit form"))
+    try:
+        open_route(page,"/matrimonial/new")
+        expect(page.locator(".mat-registration-form")).to_be_visible(timeout=30000)
+        for n in range(1,7):
+            step(n)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),f"step {n} is wider than the phone"
+        submit.click()
+        expect(page.locator("#form-issues")).to_contain_text("Not submitted yet")
+        step(1)
+        field("name").locator("input").fill("Synthetic Candidate")
+        page.get_by_label("Date of birth").or_(page.locator("input[type=date]")).first.fill("1998-01-01")
+        assert int(field("age").locator("input").input_value())>=28
+        field("maritalStatus").locator("select").select_option("Never Married");field("weightKg").locator("input").fill("68");field("contact").locator("input").fill("03000000011")
+        step(2)
+        def choose(key,letters,name):
+            # Phones open a full list with its own search box.
+            box=field(key).get_by_role("combobox");box.click()
+            sheet=field(key).get_by_role("dialog");sheet.get_by_role("searchbox").fill(letters)
+            sheet.get_by_role("option",name=name,exact=True).click();expect(box).to_have_value(name);expect(sheet).to_have_count(0)
+        choose("city","fai","Faisalabad")
+        choose("education","mba","MBA");choose("profession","poul","Poultry")
+        step(5)
+        for k in ("photoUrl","cnicFrontUrl","cnicBackUrl"):
+            with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
+                field(k).locator("input[type=file]").first.set_input_files({"name":"synthetic.png","mimeType":"image/png","buffer":picture()})
+            assert up.value.status in (200,201)
+        # A second photo that the other family may not see yet; the uploader sees it before sending the form.
+        field("gallery").locator("input[type=file]").first.set_input_files({"name":"second.png","mimeType":"image/png","buffer":picture()})
+        field("gallery").get_by_role("radio",name=re.compile("Not now")).check(timeout=30000)
+        expect(field("gallery").locator("img")).to_be_visible(timeout=30000)
+        for i in range(2):
+            boxes=field("references").locator("fieldset").nth(i).locator("input")
+            for j,v in enumerate((f"Synthetic Ref {i}","Teacher",f"0300000002{i}","Lahore")):boxes.nth(j).fill(v)
+        page.get_by_role("button",name=re.compile("Ask for a lawyer")).click()
+        dialog=page.get_by_role("dialog")
+        dialog.locator("select").first.select_option("advice");dialog.locator("textarea").fill("Synthetic private note")
+        expect(dialog.get_by_role("button",name=re.compile("Add request"))).to_be_disabled()
+        dialog.locator("input[type=checkbox]").check();dialog.get_by_role("button",name=re.compile("Add request")).click()
+        step(6)
+        field("timing").locator("input").nth(1).check();field("candidateConsent").locator("input").check();field("obligation").locator("input").check()
+        step(3);step(6)
+        expect(field("obligation").locator("input")).to_be_checked()
+        expect(page.locator(".mat-progress")).to_contain_text("100%")
+        submit.click()
+        page.get_by_role("dialog").locator("input[type=checkbox]").check()
+        page.get_by_role("dialog").get_by_role("button",name=re.compile("I accept")).click()
+        expect(page.get_by_role("dialog")).to_contain_text("May we share a short introduction?")
+        assert sql("SELECT count(*) FROM \"Matrimonial\" WHERE name='Synthetic Candidate'")=="0"
+        page.get_by_role("dialog").get_by_role("button",name=re.compile("Yes, share")).click()
+        expect(page.get_by_text("Candidate profile received")).to_be_visible(timeout=60000)
+        expect(page.get_by_text("Your references are saved.")).to_be_visible(timeout=60000)
+        assert not errors
+    finally:
+        ctx.close()
+    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}') FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
+    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"kg":68,"show":"hold","checked":False}
+    assert sql("SELECT count(*) FROM \"FormDraft\" WHERE \"formType\"='matrimonial:new' AND status='incomplete'")=="0"
+    log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
+    assert log.count("office@example.invalid|Lawyer request")==1 and "LEAK" not in log
+
+def test_family_file_from_form_to_rating(browser,api,tokens):
+    """GOV-03/04/09: a brother sends his sister's form; the office matches the CNIC, approves, lists and closes it."""
+    token=candidate_session(api,"synthetic-brother@example.invalid");office=tokens["admin"]
+    def body(**changes):
+        guardian=changes.pop("guardian",{"candidatePhone":"03000000031","candidateInformed":True,"noticeVersion":"t"});signer=changes.pop("signer","Brother")
+        return {"name":"Synthetic Sister","gender":"female","age":"25","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000030","relationToCandidate":"Sister","candidateConsent":True,"applicationSource":"guardian_service",
+          "profileData":{"guardian":guardian,"familyConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"officeConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":"Synthetic Brother","relation":signer,"accepted":True}}},
+          "privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-23-v2"}},**changes}
+    submit=lambda **c:request(api,"POST","/api/matrimonial/submit",token,body(**c))
+    assert submit(guardian={}).status==400
+    assert submit(signer="Self").status==400
+    assert submit(applicationSource="self_service").status==400
+    assert submit(age="17").status==400
+    saved=response_ok(submit());pid=saved["id"]
+    family=saved["profileData"]["familyConsent"]
+    assert family["basis"]=="family_declaration" and family["relation"]=="Brother" and family["by"]!="forged" and "officeConsent" not in saved["profileData"]
+    case=lambda:response_ok(request(api,"GET","/api/matrimonial?id="+pid,office))["profiles"][0]
+    listed=lambda:[c["profileCode"] for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]]
+    code="AAF-MAT-"+pid.replace("-","")[:8].upper()
+    assert request(api,"PATCH",f"/api/matrimonial/{pid}/status",office,{"status":"approved","adminNote":"Synthetic early approval","expectedUpdatedAt":case()["updatedAt"]}).status==409
+    call={"answer":"agreed","method":"phone","spokeToCandidate":True,"shareIntroduction":True,"note":"Synthetic call"}
+    assert request(api,"POST",f"/api/matrimonial/{pid}/candidate-consent",token,{**call,"expectedUpdatedAt":case()["updatedAt"]}).status in (401,403)
+    assert request(api,"POST",f"/api/matrimonial/{pid}/candidate-consent",office,{**call,"spokeToCandidate":False,"expectedUpdatedAt":case()["updatedAt"]}).status==400
+    # The office does every step from one screen on a phone.
+    ctx,page=new_page(browser,390,office,"admin")
+    page.on("dialog",lambda d:d.accept("Synthetic check") if d.type=="prompt" else d.accept())
+    steps=page.get_by_role("region",name="Office steps")
+    try:
+        open_route(page,"/admin/matrimonial/edit/"+pid)
+        expect(steps).to_contain_text("Synthetic Brother",timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        approve=steps.get_by_role("button",name=re.compile("^Approve"))
+        expect(approve).to_be_disabled()
+        steps.get_by_label(re.compile("^The CNIC matches")).check()
+        assert code not in listed()
+        # One press: CNIC match recorded, approved and shown for matching. No phone call is needed.
+        approve.click()
+        expect(steps.locator("button",has_text="Hide this file")).to_be_attached(timeout=30000)
+        page.screenshot(path="audit-results/office-steps.png",full_page=True)
+    finally:
+        ctx.close()
+    assert case()["candidateConsent"] is True and code in listed()
+    public=json.dumps(response_ok(request(api,"GET","/api/matrimonial/cards")))
+    for secret in ("Synthetic Sister","03000000030","03000000031",pid):assert secret not in public
+    ctx,page=new_page(browser,390)
+    try:
+        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000)
+        page.get_by_role("button",name="Save "+code).click();expect(page.get_by_role("button",name=re.compile("^Saved"))).to_contain_text("(1)")
+        expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(4)
+        page.locator("summary",has_text="Filter").click()
+        page.get_by_label(re.compile("Looking for")).select_option("male");expect(page.get_by_text(code)).to_have_count(0)
+    finally:
+        ctx.close()
+    # The family reports the marriage: hidden at once, then the office closes with the source.
+    outcome=lambda d:request(api,"POST",f"/api/matrimonial/mine/{pid}/outcome",token,d)
+    assert outcome({"accepted":True,"result":"married_anjuman"}).status==400
+    response_ok(outcome({"accepted":True,"result":"married_anjuman","rating":5,"comment":"Synthetic thanks"}))
+    assert code not in listed()
+    close={"outcome":"married_reported","nextStep":"closed","nextDate":"","evidence":"family-report","version":"","authorised":True,"marriageSource":"anjuman"}
+    assert request(api,"POST",f"/api/matrimonial/{pid}/reviews",office,close).status==409
+    assert request(api,"GET",f"/api/matrimonial/{pid}/balance",office).json()["due"]==15000
+    assert request(api,"POST",f"/api/matrimonial/{pid}/reviews",tokens["super_admin"],{**close,"debtOverride":True,"overrideReason":"Synthetic reason"}).status in (200,201)
+    assert sql(f"SELECT \"isActive\"||'|'||(\"profileData\"#>>'{{closure,source}}')||'|'||(\"profileData\"#>>'{{outcomeReport,rating}}') FROM \"Matrimonial\" WHERE id='{pid}'")=="false|anjuman|5"
+    summary=response_ok(request(api,"GET","/api/matrimonial/outcomes-summary",office))
+    assert summary["throughAnjuman"]==1 and summary["average"]==5 and summary["ratings"]==1
+    mine=response_ok(request(api,"GET","/api/matrimonial/mine",token));assert not mine["profiles"] and mine["closed"][0]["id"]==pid
+
+def test_photos_open_only_as_each_family_allows(api,tokens):
+    """GOV-03/06/09: several photos, each with its own timing; saved profiles stay in the account."""
+    office=tokens["super_admin"];sister=candidate_session(api,"synthetic-photo-brother@example.invalid");groom=candidate_session(api,"synthetic-photo-groom@example.invalid")
+    def photo(token):
+        pace();return response_ok(api.post(BASE+"/api/matrimonial/private-upload",headers=headers(token),multipart={"category":"matrimonial-photo","file":{"name":"p.png","mimeType":"image/png","buffer":picture()}}))["url"]
+    a1,a2,a3,b1=photo(sister),photo(sister),photo(sister),photo(groom)
+    def form(name,gender,relation,signer,main,gallery,**extra):
+        data={"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":signer,"accepted":True}},"gallery":[{"url":a3,"show":"both","checked":True}]}
+        if relation!="Self":data["guardian"]={"candidatePhone":"03000000051","candidateInformed":True,"noticeVersion":"t"}
+        return {"name":name,"gender":gender,"age":"26","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000050","relationToCandidate":relation,"candidateConsent":True,"photoUrl":main,"gallery":gallery,"profileData":data,
+          "privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","broadLocation":True},**extra}
+    her=response_ok(request(api,"POST","/api/matrimonial/submit",sister,form("Synthetic Photo Sister","female","Sister","Brother",a1,[{"url":a2,"show":"both"},{"url":a3,"show":"hold"}])))
+    assert [(g["show"],g["checked"]) for g in her["profileData"]["gallery"]]==[("both",False),("hold",False)]
+    # Someone else's photo cannot be added, even when its address is known.
+    assert request(api,"POST","/api/matrimonial/submit",groom,form("Synthetic Photo Groom","male","Self","Self",b1,[{"url":a2,"show":"both"}])).status==400
+    him=response_ok(request(api,"POST","/api/matrimonial/submit",groom,form("Synthetic Photo Groom","male","Self","Self",b1,[],preferenceData={"city":{"primary":["Lahore"],"importance":"important"},"education":{"primary":["PhD"],"importance":"preferred"}})))
+    sql(f"UPDATE \"Matrimonial\" SET status='approved',\"verificationStatus\"='identity_checked',\"showOnPortal\"=true WHERE id IN ('{her['id']}','{him['id']}')")
+    sees=lambda url,token=groom:request(api,"GET",url,token).status
+    assert sees(a1)==sees(a2)==403 and sees(a2,sister)==200
+    found=[m for m in response_ok(request(api,"GET","/api/matrimonial/matches?profileId="+him["id"],groom))["matches"] if m["id"]==her["id"]][0]
+    assert found["yourRequirements"]["matched"]==["City"] and found["yourRequirements"]["missed"]==["Education"] and "private-file" not in json.dumps(found) and "Synthetic" not in json.dumps(found)
+    ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",groom,{"requesterProfileId":him["id"],"targetProfileId":her["id"]}))
+    response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/admin",office,{"action":"forward"}));assert sees(a1)==403
+    response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",sister,{"decision":"accept"}))
+    assert (sees(a1),sees(a2),sees(a3),sees(b1,sister))==(200,403,403,200)
+    assert request(api,"POST",f"/api/matrimonial/{her['id']}/photo-check",sister,{"url":a2,"ok":True}).status in (401,403)
+    response_ok(request(api,"POST",f"/api/matrimonial/{her['id']}/photo-check",office,{"url":a2,"ok":True}))
+    assert (sees(a2),sees(a3))==(200,403)
+    peer=lambda:response_ok(request(api,"GET","/api/matrimonial/match-requests/mine",groom))["requests"][0]["counterpart"]
+    assert peer()["photoUrl"]==a1 and peer()["gallery"]==[a2]
+    timing=lambda main,show,token=sister:request(api,"POST",f"/api/matrimonial/mine/{her['id']}/photos",token,{"main":main,"gallery":[{"url":a2,"show":show}]})
+    assert timing("both","hold",groom).status==404
+    response_ok(timing("both","hold"));assert (sees(a1),sees(a2))==(200,403)
+    response_ok(timing("hold","both"));assert sees(a1)==sees(a2)==403 and not peer().get("photoUrl")
+    response_ok(timing("both","both"));assert sees(a1)==sees(a2)==200
+    # Saved profiles: this account only, and never in the office list of forms.
+    code=her["profileCode"]
+    assert response_ok(request(api,"PUT","/api/matrimonial/saved",groom,{"codes":[code,code]}))["codes"]==[code]
+    assert response_ok(request(api,"GET","/api/matrimonial/saved",groom))["codes"]==[code] and response_ok(request(api,"GET","/api/matrimonial/saved",sister))["codes"]==[]
+    assert request(api,"GET","/api/matrimonial/saved").status==401 and request(api,"PUT","/api/matrimonial/saved",groom,{"codes":["<b>"]}).status==400
+    assert "rishta_saved" not in json.dumps(response_ok(request(api,"GET","/api/forms/admin/all",office)))
+
+def test_candidate_who_refuses_is_never_listed(api,tokens):
+    token=candidate_session(api,"synthetic-father@example.invalid");office=tokens["super_admin"]
+    body={"name":"Synthetic Daughter","gender":"female","age":"22","city":"Lahore","education":"MBA","profession":"Student","contact":"03000000040","relationToCandidate":"Daughter","profileData":{"guardian":{"candidatePhone":"03000000041","candidateInformed":True,"noticeVersion":"t"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":"Synthetic Father","relation":"Father","accepted":True}}},"privacyData":{"shareGroup":True}}
+    saved=response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
+    done=response_ok(request(api,"POST",f"/api/matrimonial/{saved['id']}/candidate-consent",office,{"answer":"refused","method":"phone","spokeToCandidate":True,"shareIntroduction":True,"note":"Synthetic refusal","expectedUpdatedAt":saved["updatedAt"]}))
+    assert done["status"]=="rejected" and done["candidateConsent"] is False and done["privacyData"]["shareGroup"] is False and done["showOnPortal"] is False
+    # The family cannot send the same file again over the candidate's refusal.
+    assert request(api,"POST","/api/matrimonial/submit",token,{**body,"profileId":saved["id"]}).status==409

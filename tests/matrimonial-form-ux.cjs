@@ -1,0 +1,70 @@
+// GOV-02/03/04/09/11: candidate form rules that can be checked without a browser.
+const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), esbuild = require("esbuild");
+const root = path.join(__dirname, "..");
+const load = (file) => { const code = esbuild.buildSync({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: "cjs", platform: "node", jsx: "automatic", external: ["react", "react/jsx-runtime", "zod"] }).outputFiles[0].text; const m = { exports: {} }; new Function("module", "exports", "require", code)(m, m.exports, require); return m.exports; };
+
+// Cities: A to Z, and one to five letters find the city that starts with them first.
+const { citiesForProvince, pakistanCitiesByProvince } = load("src/app/lib/pakistanLocations.ts");
+for (const p of Object.keys(pakistanCitiesByProvince)) { const c = citiesForProvince(p); assert.deepEqual(c, [...c].sort((a, b) => a.localeCompare(b)), p); assert.equal(c.length, pakistanCitiesByProvince[p].length); }
+const { rankOptions } = load("src/app/components/ui/SearchPicker.tsx");
+const punjab = citiesForProvince("Punjab");
+assert.equal(rankOptions(punjab, "f")[0], "Faisalabad");
+assert.equal(rankOptions(punjab, "FAISA")[0], "Faisalabad");
+assert.equal(rankOptions(punjab, "khan")[0], "Khanewal");
+assert.ok(rankOptions(punjab, "khan").includes("Rahim Yar Khan"));
+assert.deepEqual(rankOptions(punjab, "zzz"), []);
+
+// References: plain reason for what is missing; the same phone twice is refused as on the server.
+const { referenceProblem } = load("src/app/components/matrimonial/MatrimonialSelfReferences.tsx");
+const ref = (phone) => ({ name: "A", profession: "Teacher", phone, city: "Lahore", address: "" });
+assert.equal(referenceProblem([ref("03001112221"), ref("03001112222")]), "");
+assert.match(referenceProblem([ref("03001112221"), ref("+923001112221")]), /different mobile number/);
+assert.match(referenceProblem([ref("03001112221"), { ...ref("0300"), city: "" }]), /Reference 2: please add mobile number, city/);
+
+// Lawyer request: browser and server lists agree; no agreement means no request.
+const ui = load("src/app/lib/matrimonialLegalRequest.ts"), server = load("backend/lib/matrimonialLegalRequest.ts");
+assert.deepEqual(ui.LEGAL_TOPICS.map(t => t.value), Object.keys(server.LEGAL_TOPIC_LABELS));
+const good = { topic: "advice", callTime: "any", note: "", agreed: true, noticeVersion: ui.LEGAL_NOTICE_VERSION };
+assert.ok(server.LegalRequestSchema.safeParse(good).success);
+for (const bad of [{ ...good, agreed: false }, { ...good, topic: "x" }, { ...good, note: "a".repeat(501) }, { ...good, extra: 1 }]) assert.equal(server.LegalRequestSchema.safeParse(bad).success, false);
+
+// A relative needs a phone number for the candidate, never an email; the browser cannot write office facts.
+const G = load("backend/lib/matrimonialGuardian.ts");
+assert.ok(G.GuardianSchema.safeParse({ candidatePhone: "03001234567", candidateInformed: true, noticeVersion: "v" }).success);
+for (const bad of [{ candidatePhone: "0300", candidateInformed: true, noticeVersion: "v" }, { candidatePhone: "03001234567", candidateInformed: false, noticeVersion: "v" }]) assert.equal(G.GuardianSchema.safeParse(bad).success, false);
+assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["familyConsent", "officeConsent", "outcomeReport", "closure", "gallery"]);
+assert.equal(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_anjuman" }).success, false, "marriage through the Anjuman needs a rating");
+assert.ok(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_other" }).success);
+assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_other" }).success, false, "the closing note must be accepted");
+assert.equal(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_other", rating: 6 }).success, false);
+// The website list needs the answer to the question that names the website.
+const { publicListAllowed, LISTING_NOTICE_VERSIONS } = load("backend/lib/matrimonialCard.ts");
+const listed = { id: "x", authUserId: "u", relationToCandidate: "Self", applicationSource: "self_service", age: "25", candidateConsent: true, candidateConsentAt: "2026-12-01T00:00:00Z", isActive: true, status: "approved", showOnPortal: true, verificationStatus: "identity_checked", privacyData: { shareGroup: true, sharingAnswer: { answer: "yes", noticeVersion: LISTING_NOTICE_VERSIONS[0] } } };
+assert.equal(publicListAllowed(listed), true);
+for (const privacyData of [{ shareGroup: true }, { ...listed.privacyData, shareGroup: false }, { shareGroup: true, sharingAnswer: { answer: "yes", noticeVersion: "2026-12-23-v1" } }]) assert.equal(publicListAllowed({ ...listed, privacyData }), false);
+assert.ok(fs.readFileSync(path.join(root, "src/app/components/matrimonial/MatrimonialFormDialogs.tsx"), "utf8").includes(`SHARING_NOTICE_VERSION = "${LISTING_NOTICE_VERSIONS[0]}"`));
+
+// Shared points on a match: equal values only, the city only with permission, never sect or income.
+const { whatIsCommon } = load("backend/lib/matrimonialCommon.ts");
+const m1 = { city: "Lahore", education: "MBA", profession: "Teacher", maritalStatus: "Never Married", profileData: { sect: "Sunni", incomeBand: "x", languages: ["Urdu", "Punjabi"], hobbies: "Reading, Travel", familySetup: "Joint Family" } };
+const m2 = { ...m1, education: "BBA", profileData: { ...m1.profileData, languages: ["Punjabi"], hobbies: "travel, Cricket", familySetup: "Flexible / No Preference" } };
+assert.deepEqual(whatIsCommon(m1, m2), [{ label: "City", value: "Lahore" }, { label: "Profession", value: "Teacher" }, { label: "Marital status", value: "Never Married" }, { label: "Languages", value: "Punjabi" }, { label: "Interests", value: "travel" }]);
+assert.ok(!whatIsCommon(m1, { ...m2, privacyData: { broadLocation: false } }).some(x => x.label === "City"));
+assert.deepEqual(whatIsCommon({}, {}), []);
+assert.deepEqual(rankOptions(["PhD", "BBA", "MBA"], "", true), ["PhD", "BBA", "MBA"], "education keeps its natural order");
+
+const { requirementsMet } = load("backend/lib/matrimonialCommon.ts");
+assert.deepEqual(requirementsMet([{ criterion: "City", category: "corePreferences", known: true, score: 100 }, { criterion: "Age", category: "corePreferences", known: true, score: 0 }, { criterion: "Sect", category: "corePreferences", known: false, score: 0 }, { criterion: "Marriage timeline", category: "marriageTiming", known: true, score: 100 }]), { met: 1, total: 2, matched: ["City"], missed: ["Age"] });
+const Gal = load("backend/lib/matrimonialGallery.ts"), fileUrl = n => "/api/matrimonial/private-file/00000000-0000-4000-8000-00000000000" + n;
+assert.ok(!Gal.GallerySchema.safeParse([{ url: fileUrl(1), show: "both", checked: true }]).success, "a browser cannot mark its own photo as checked");
+assert.ok(!Gal.GallerySchema.safeParse([{ url: "https://example.invalid/a.png", show: "both" }]).success);
+assert.ok(!Gal.GallerySchema.safeParse([1, 2, 3, 4, 5].map(n => ({ url: fileUrl(n), show: "both" }))).success);
+assert.deepEqual(Gal.mergeGallery([{ url: fileUrl(1), show: "hold" }, { url: fileUrl(2), show: "both" }], [{ url: fileUrl(1), show: "both", checked: true }]).map(x => x.checked), [true, false]);
+assert.deepEqual(Gal.releasablePhotos({ photoUrl: fileUrl(9), profileData: { gallery: [{ url: fileUrl(1), show: "both", checked: true }, { url: fileUrl(2), show: "hold", checked: true }, { url: fileUrl(3), show: "both" }] } }), [fileUrl(9), fileUrl(1)]);
+
+// Sharing is a question the candidate answers: nothing is on before the answer.
+const page = fs.readFileSync(path.join(root, "src/app/pages/MatrimonialPage.tsx"), "utf8");
+assert.ok(!/shareGroup:\s*true/.test(page) && !/shareChoice:\s*"yes"\s*,\s*references/.test(page));
+assert.ok(page.includes("if(!next.shareChoice){setShareOpen(true);return}"));
+assert.ok(!page.includes("sign(false);acceptFee(false)},[form,quote]"), "changing page must not remove a signature");
+console.log("PASS: candidate form rules (cities, references, lawyer request, sharing answer)");

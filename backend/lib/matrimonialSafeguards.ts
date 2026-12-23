@@ -1,7 +1,7 @@
 // AEA-MAT-04 / Matrimonial 2.0 §5, §11, §22, §23. GOV-03/09/12. Pure rules, unit-tested.
 // Privacy rights (pause, withdraw consent, report a concern) are NEVER conditional on payment.
 export const VISIBILITY_ACTIONS = ["pause", "withdraw"] as const;
-export const CONCERN_CATEGORIES = ["harassment", "impersonation", "fake_profile", "misuse_of_information", "coercion", "payment", "other"] as const;
+export const CONCERN_CATEGORIES = ["harassment", "impersonation", "fake_profile", "misuse_of_information", "coercion", "asking_money", "payment", "other"] as const;
 export const CONCERN_STATES = ["received", "under_review", "action_taken", "resolved", "dismissed"] as const;
 // Evidence-based reference outcomes (no subjective ratings of people).
 export const REFERENCE_OUTCOMES = ["verified", "partially_verified", "unable_to_verify", "discrepancy_identified"] as const;

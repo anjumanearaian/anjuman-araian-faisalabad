@@ -119,6 +119,7 @@ export const router = createBrowserRouter([
       { path: "matrimonial/new", lazy: lazyPage(() => import("./pages/MatrimonialPage"), "MatrimonialPage") },
       { path: "matrimonial/matches", lazy: lazyPage(() => import("./pages/MatrimonialMatchesPage"), "MatrimonialMatchesPage") },
       { path: "matrimonial/requests", lazy: lazyPage(() => import("./pages/MatrimonialRequestsPage"), "MatrimonialRequestsPage") },
+      { path: "rishtas", lazy: lazyPage(() => import("./pages/RishtaListPage"), "RishtaListPage") },
       { path: "rishta/:code", lazy: lazyPage(() => import("./pages/RishtaCardPage"), "RishtaCardPage") },
       { path: "services", lazy: lazyPage(() => import("./pages/ServicesDirectoryPage"), "ServicesDirectoryPage") },
       { path: "business", lazy: lazyPage(() => import("./pages/BusinessPage"), "BusinessPage") },

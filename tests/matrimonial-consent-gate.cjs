@@ -11,4 +11,9 @@ assert.equal(fieldReleaseAllowed(a,b,"contact"),true);
 assert.equal(fieldReleaseAllowed(a,{...b,privacyData:{}},"contact"),false);
 assert.equal(fieldReleaseAllowed(a,{...b,privacyData:{photoVisibility:"admin_only"}},"photo"),false);
 assert.equal(fieldReleaseAllowed(a,{...b,candidateConsent:false},"photo"),false);
+// A relative's file: the named declaration or the office's own question counts; a refusal always blocks.
+const at="2026-12-23T00:00:00Z",yes={agreed:true,by:"x",at},g={...a,relationToCandidate:"Sister",applicationSource:"guardian_service",profileData:{familyConsent:yes}};
+assert.equal(recordedAdultSelfConsent(g),true);assert.equal(adultMatchReviewAllowed(g),true);
+assert.equal(recordedAdultSelfConsent({...g,profileData:{officeConsent:yes}}),true);
+for(const change of [{profileData:{}},{profileData:{familyConsent:yes,officeConsent:{...yes,agreed:false}}},{profileData:{familyConsent:{agreed:true,at}}},{candidateConsent:false},{age:"17"},{relationToCandidate:"Self"},{relationToCandidate:"Neighbour"},{applicationSource:"admin_manual"},{authUserId:null}])assert.equal(recordedAdultSelfConsent({...g,...change}),false,JSON.stringify(change));
 console.log("21 synthetic interim consent-gate assertions passed");

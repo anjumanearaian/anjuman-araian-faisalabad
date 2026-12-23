@@ -44,7 +44,8 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
     const paged = req.query.page === "1";
     const cursor = String(req.query.cursor || "");
     const drafts = await prisma.formDraft.findMany({
-      where: { status },
+      // Saved rishta profiles are private to the account and are not a form.
+      where: { status, formType: { not: "rishta_saved" } },
       include: { authUser: { select: { email: true, name: true } } },
       orderBy: paged ? [{ createdAt: "desc" }, { id: "desc" }] : { updatedAt: "desc" },
       ...(paged && cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
