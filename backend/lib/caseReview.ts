@@ -10,7 +10,7 @@ export function requirements(p:any){
   if(!p.email?.trim()||!p.authUserId)missing.push("Email / account link");
   if(!["identity_checked","committee_verified"].includes(p.verificationStatus))missing.push("Identity review");
   const refs=p.profileData?.references;
-  if(!Array.isArray(refs)||refs.filter(r=>r&&[r.name,r.profession,r.phone,r.city,r.address].every(v=>String(v||"").trim())).length<2)missing.push("Two references");
+  if(!Array.isArray(refs)||refs.filter(r=>r&&[r.name,r.phone].every(v=>String(v||"").trim())).length<2)missing.push("Two references");
   if(!["verified","received"].includes(p.paymentStatus))missing.push("Finance clearance");
   if(p.status!=="approved")missing.push("Approval");
   return missing;

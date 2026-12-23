@@ -114,18 +114,21 @@ async function recalculateAlerts(profileId: string, user: any) {
 async function syncProfile(req: any, res: any, user: any) {
   const body = bodyOf(req);
   const profileId = clean(body.profileId);
-  const email = clean(body.email).toLowerCase();
+  const typed = clean(body.email).toLowerCase();
   if (!profileId) return res.status(400).json({ error: "Profile ID is required" });
-  if (!validEmail(email)) return res.status(400).json({ error: "A valid candidate email is required." });
+  if (typed && !validEmail(typed)) return res.status(400).json({ error: "A valid candidate email is required." });
   const profile = await rawProfile(profileId);
   if (!profile) return res.status(404).json({ error: "Candidate profile not found" });
-  const references = await verifyReferences(Array.isArray(body.references) ? body.references : [],profile.profileData?.references);
+  // Office entry: email and references may be left empty. Whatever is already saved then stays as it is.
+  const email = typed || clean(profile.email) || null, sent = Array.isArray(body.references) ? body.references : [];
+  const saved = Array.isArray(profile.profileData?.references) ? profile.profileData.references : [];
+  const references = sent.length ? await verifyReferences(sent, saved) : saved;
   const nextProfileData = { ...jsonObject(profile.profileData), references };
   const changed=await prisma.$executeRaw`UPDATE "Matrimonial" SET "email"=${email},"profileData"=${JSON.stringify(nextProfileData)}::jsonb,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId} AND "updatedAt"=${profile.updatedAt}`;
   if(changed!==1)return res.status(409).json({error:"Profile changed. Reload before editing."});
   await audit(user, "candidate_email_and_references_synced", profileId, null, { referenceCount: references.length, officialVerification:"pending" });
   const updated = await rawProfile(profileId);
-  const emailResult = body.sendEmail === false ? { sent:false, reason:"disabled" } : await sendProfilePacket(updated);
+  const emailResult = body.sendEmail === false || !email ? { sent:false, reason:"disabled" } : await sendProfilePacket(updated);
   if (emailResult.sent) await prisma.$executeRaw`UPDATE "Matrimonial" SET "lastProfileEmailAt"=CURRENT_TIMESTAMP WHERE "id"=${profileId}`;
   await audit(user, "candidate_profile_packet_email", profileId, null, { sent:Boolean(emailResult.sent), reason:(emailResult as any).reason || null });
   const matching = await recalculateAlerts(profileId, user);

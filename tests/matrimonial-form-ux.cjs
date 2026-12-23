@@ -19,7 +19,8 @@ const { referenceProblem } = load("src/app/components/matrimonial/MatrimonialSel
 const ref = (phone) => ({ name: "A", profession: "Teacher", phone, city: "Lahore", address: "" });
 assert.equal(referenceProblem([ref("03001112221"), ref("03001112222")]), "");
 assert.match(referenceProblem([ref("03001112221"), ref("+923001112221")]), /different mobile number/);
-assert.match(referenceProblem([ref("03001112221"), { ...ref("0300"), city: "" }]), /Reference 2: please add mobile number, city/);
+assert.match(referenceProblem([ref("03001112221"), { ...ref("0300"), city: "" }]), /Reference 2: please add mobile number\./);
+assert.equal(referenceProblem([ref("03001112221"), { ...ref("03001112222"), profession: "", city: "" }]), "");
 
 // Lawyer request: browser and server lists agree; no agreement means no request.
 const ui = load("src/app/lib/matrimonialLegalRequest.ts"), server = load("backend/lib/matrimonialLegalRequest.ts");

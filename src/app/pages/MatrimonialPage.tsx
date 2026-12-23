@@ -266,9 +266,9 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     add(form.photoUrl&&!form.photoVisibility,"photoUrl",5,"Choose Agree or Not agree for the photos.","تصویروں کے لیے راضی ہوں یا راضی نہیں منتخب کریں۔");
     add(!form.cnicFrontUrl,"cnicFrontUrl",5,"Add the front of the CNIC.","شناختی کارڈ کا سامنے والا حصہ لگائیں۔");
     add(!form.cnicBackUrl,"cnicBackUrl",5,"Add the back of the CNIC.","شناختی کارڈ کا پچھلا حصہ لگائیں۔");
-    const ref=referenceProblem(form.references);add(ref,"references",5,ref,"دو حوالہ جات مکمل کریں: نام، پیشہ، موبائل نمبر اور شہر۔");
     add(!quote,"quote",6,"The fee has not loaded. Press “Try again” in the fee box.","فیس معلوم نہیں ہوئی۔ فیس والے خانے میں دوبارہ کوشش کریں۔");
     add(quote&&!free&&!form.timing,"timing",6,"Choose when you will pay: now or later.","فیس ابھی دیں گے یا بعد میں، منتخب کریں۔");
+    const ref=referenceProblem(form.references);add(ref,"references",6,ref,"دو حوالہ جات لکھیں: صرف نام اور موبائل نمبر ضروری ہے۔");
     add(!form.candidateConsent,"candidateConsent",6,relative?"Tick that the candidate was asked and agrees.":"The candidate must tick the consent box.",relative?"نشان لگائیں کہ امیدوار سے پوچھ لیا ہے اور وہ راضی ہے۔":"امیدوار رضامندی کے خانے پر نشان لگائے۔");
     add(quote&&!obligation,"obligation",6,"Tick the fee agreement box.","فیس کے اقرار والے خانے پر نشان لگائیں۔");
     return list;
@@ -466,7 +466,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <Field label="Other Partner Expectations"><textarea rows={3} style={{ ...input, resize: "vertical" }} value={form.partnerNotes} onChange={(e) => set("partnerNotes", e.target.value)} placeholder="Add expectations that are not covered by structured criteria."/></Field>
 
         </div><div hidden={page!==5}>
-        <Section n="5" title="Photo, CNIC and references · تصویر اور کاغذات" subtitle="Papers are for the office only. Photos are never public."/>
+        <Section n="5" title="Photo and CNIC · تصویر اور شناختی کارڈ" subtitle="Papers are for the office only. Photos are never public."/>
         <div data-field="photoUrl" data-error={err("photoUrl")?"true":undefined} style={{marginBottom:18}}><strong style={{color:GREEN,fontSize:18}}>Candidate photos * · تصویریں</strong><p lang="ur" dir="rtl" style={{fontSize:18,lineHeight:1.9,color:"#2f3d35",margin:"4px 0 10px"}}>ایک ہی بار میں پانچ تک تصویریں چن سکتے ہیں۔ پہلی تصویر چہرے کی صاف تصویر ہو۔</p>
           <PhotoSet name="photo-agree" photos={[...(form.photoUrl?[form.photoUrl]:[]),...(form.gallery||[]).map(g=>g.url)]} agree={form.photoVisibility===""?null:form.photoVisibility==="mutual_interest"}
             onPhotos={change=>setForm(old=>{const next=change([...(old.photoUrl?[old.photoUrl]:[]),...(old.gallery||[]).map(g=>g.url)]);return {...old,photoUrl:next[0]||"",gallery:next.slice(1).map(url=>({url,show:"both" as const}))};})}
@@ -485,7 +485,6 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <div style={{ marginTop: 12 }}><MultiImageUpload label="Other documents — education certificates, etc. (private) · دیگر دستاویزات / تعلیمی اسناد" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
 
 
-        <div data-field="references"><ReferencesFields email={accountEmail} refs={form.references} error={err("references")} onChange={refs=>set("references",refs)}/></div>
         <LegalHelpRequest requested={form.legalAssistanceRequested ?? form.legalAssistanceExisting ?? false} value={form.legalRequest} onChange={(yes,v)=>setForm(old=>({...old,legalAssistanceRequested:yes,legalRequest:v}))}/>
         </div><div hidden={page!==6}>
         <Section n="6" title="Check and submit · چیک کریں اور جمع کروائیں" subtitle="Read your answers. Press a button below to change anything."/>
@@ -500,6 +499,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         {(["now","later"] as const).map(v=><label key={v} style={{display:"flex",gap:12,alignItems:"center",padding:"12px 10px",fontSize:17,minHeight:48,cursor:"pointer"}}><input type="radio" name="timing" style={{width:22,height:22,flexShrink:0}} checked={form.timing===v} onChange={()=>set("timing",v)}/>{v==="now"?"Pay now · ابھی فیس دوں گا / گی":"Pay later: submit today with PKR 0 · بعد میں، آج کچھ نہیں دینا"}</label>)}
         {form.timing==="now"&&<div>          <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
           <UploadBox title="Payment Slip / Receipt (can be added before approval)" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/></div>}</fieldset>}
+        <div data-field="references"><ReferencesFields email={accountEmail} refs={form.references} error={err("references")} onChange={refs=>set("references",refs)}/></div>
         <Consent guardian={relative} error={err("candidateConsent")} checked={form.candidateConsent} onChange={(v) => set("candidateConsent", v)}/>
         <div style={{border:`2px solid ${truth?"#16a34a":GOLD}`,borderRadius:10,padding:14,margin:"12px 0",background:truth?"#f0fdf4":"#fffbeb"}}>
           <strong style={{color:GREEN,fontSize:16}}>Declaration · اقرار نامہ {truth?"✓ accepted":"(required)"}</strong>

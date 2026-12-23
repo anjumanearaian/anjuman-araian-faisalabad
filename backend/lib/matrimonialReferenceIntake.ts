@@ -7,7 +7,7 @@ export function normalizeReferenceIntake(input: unknown) {
   return input.map((r: any, index: number) => {
     const ref = {name:clean(r?.name,180),profession:clean(r?.profession,180),phone:clean(r?.phone,35),city:clean(r?.city,180),address:clean(r?.address,500),relationship:clean(r?.relationship,100)};
     const digits = ref.phone.replace(/\D/g,"");
-    if (!ref.name || !ref.profession || digits.length < 10 || digits.length > 15 || (!ref.city && !ref.address)) throw Object.assign(new Error("Reference " + (index+1) + " is incomplete."),{status:400});
+    if (!ref.name || digits.length < 10 || digits.length > 15) throw Object.assign(new Error("Reference " + (index+1) + " is incomplete."),{status:400});
     const key = digits.slice(-10);
     if (seen.has(key)) throw Object.assign(new Error("References must have distinct phone numbers."),{status:400});
     seen.add(key);

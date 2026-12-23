@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { apiClient } from "../../lib/apiClient";
 import { MatrimonialProfile, updateMatrimonial, updateMatrimonialStatus } from "../../lib/matrimonialStore";
-import { ReferenceCheckPanel } from "./ReferenceCheckPanel";
 import { galleryOf } from "../matrimonial/CandidatePhotos";
 import { SecureMatrimonialImage } from "../SecureMatrimonialImage";
 import { Stars } from "../matrimonial/OutcomeForm";
@@ -77,11 +76,12 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
         : <CloseFile profile={profile} role={role} busy={busy} onRun={run}/>}
     </Step>
 
-    <details style={{ borderTop: "1px solid #dfe8e2", paddingTop: 10 }}><summary style={{ cursor: "pointer", fontSize: 17, fontWeight: 700, color: GREEN, minHeight: 44 }}>Extra checks, only if you want · اضافی جانچ، لازمی نہیں</summary>
+    <details style={{ borderTop: "1px solid #dfe8e2", paddingTop: 10 }}><summary style={{ cursor: "pointer", fontSize: 17, fontWeight: 700, color: GREEN, minHeight: 44 }}>Not required: references and phone record · لازمی نہیں: حوالہ جات اور فون کا ریکارڈ</summary>
+      <p style={text}>You do not have to call anyone. The office checks only the CNIC, the photo and the fee.</p>
+      <p lang="ur" dir="rtl" style={ur}>کسی کو فون کرنا ضروری نہیں۔ دفتر صرف شناختی کارڈ، تصویر اور فیس دیکھتا ہے۔ خاندان مزید جانچ خود یا اپنے وکیل سے کروائے۔ وکیل کا فارم ملے تو <Link to={`/admin/matrimonial/print/${profile.id}`} style={{ color: GREEN, fontWeight: 700 }}>دفتری فائل</Link> میں Supporting document کے طور پر لگا دیں۔</p>
       {guardian && (consent ? <p style={text}>The office asked the candidate {consent.method === "phone" ? "by phone" : "in person"} on {new Date(consent.at).toLocaleDateString("en-GB")}: <strong>{consent.agreed ? "agrees" : "does not agree"}</strong>.</p>
         : <ConsentCall profile={profile} busy={busy} onSave={body => run(() => apiClient("/matrimonial/" + encodeURIComponent(profile.id) + "/candidate-consent", { method: "POST", body: JSON.stringify({ ...body, expectedUpdatedAt: profile.updatedAt }) }))}/>)}
-      {refs.map((r, i) => <p key={i} style={{ ...text, overflowWrap: "anywhere" }}><strong>{r.name}</strong> · {r.profession} · {r.city || r.address} · <a href={"tel:" + String(r.phone || "").replace(/[^\d+]/g, "")} style={{ color: GREEN, fontWeight: 700 }}>{r.phone}</a></p>)}
-      <ReferenceCheckPanel profileId={profile.id} updatedAt={String(profile.updatedAt)} references={refs} closed={profile.isActive === false}/>
+      {refs.map((r, i) => <p key={i} style={{ ...text, overflowWrap: "anywhere" }}><strong>{r.name}</strong> · {[r.profession, r.city || r.address].filter(Boolean).map(v => v + " · ").join("")}<a href={"tel:" + String(r.phone || "").replace(/[^\d+]/g, "")} style={{ color: GREEN, fontWeight: 700 }}>{r.phone}</a></p>)}
     </details>
   </section>;
 }
