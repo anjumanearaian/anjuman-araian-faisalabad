@@ -403,6 +403,46 @@ def test_fee_management(api,browser,tokens):
         expect(page.locator("option",has_text="Patron-in-Chief")).to_be_attached(timeout=30000)
     finally: context.close()
 
+def test_added_category_reaches_every_module(api,browser,tokens):
+    """AEA-68 owner audit: a category added in the admin panel works in form, database, Finance, receipt, member record, exports, directory and card."""
+    sec,boss,adm=tokens["finance_secretary"],tokens["super_admin"],tokens["admin"]; code,name,head="c_patron_in_chief","Patron-in-Chief","Patron-in-Chief Membership Fee"
+    email="synthetic-chain@example.invalid"
+    response_ok(request(api,"POST","/api/auth/email/request-otp",data={"email":email}))
+    otp=json.loads((Path(os.environ["RUNNER_TEMP"])/"aea-test-otp.json").read_text())
+    token=response_ok(request(api,"POST","/api/auth/email/verify-otp",data={"email":email,"code":otp["code"]}))["token"]
+    files={k:upload(api,token,"member-"+k) for k in ("cnicFrontUrl","cnicBackUrl","paymentProofUrl","photoUrl")}
+    body={"fullName":"Synthetic Chain","fatherName":"Synthetic Parent","cnic":"00000-0000007-1","dob":"1980-01-01","gender":"male","email":email,"phone":"03000000007","address":"Synthetic fixture address",
+        "city":"Faisalabad","district":"Faisalabad","province":"Punjab","occupation":"Engineer","education":"University","paymentSenderName":"Synthetic Chain",**files}
+    assert request(api,"POST","/api/members/register",token,{**body,"membershipType":"c_not_approved"}).status==400
+    member=response_ok(request(api,"POST","/api/members/register",token,{**body,"membershipType":code}))
+    assert sql(f"""SELECT "membershipType" FROM "Member" WHERE id='{member['id']}'""")==code
+    queue=[r for r in response_ok(request(api,"GET","/api/finance/payment-submissions",sec)) if r.get("sourceRecordId")==member["id"]]
+    assert [(r["category"],r["amount"],r["currency"]) for r in queue]==[(head,100000,"PKR")]
+    custodian=response_ok(request(api,"POST","/api/finance/custodians",sec,{"name":"Synthetic Chain Bank","kind":"organization_account"}))
+    response_ok(request(api,"PATCH","/api/finance/payment-submissions/"+queue[0]["id"]+"/review",sec,{"action":"approve","custodianId":custodian["id"]}))
+    receipt=json.loads(sql(f"""SELECT json_build_object('id',id,'head',category,'amount',amount,'no',"receiptNo",'status',status) FROM "FinanceTransaction" WHERE "memberId"='{member['id']}'"""))
+    assert receipt["head"]==head and receipt["amount"]==100000 and receipt["status"]=="posted" and receipt["no"]
+    assert request(api,"GET","/api/finance/transactions/"+receipt["id"]+"/receipt.pdf",sec).body()[:5]==b"%PDF-"
+    response_ok(request(api,"PATCH","/api/members/"+member["id"]+"/status",adm,{"status":"approved"}))
+    me=response_ok(request(api,"GET","/api/members/me",token)); assert me["status"]=="approved" and me["membershipType"]==code
+    report=response_ok(request(api,"POST","/api/finance/report",sec,{"report":"membership","format":"json"}))
+    assert any(head in [str(c) for c in row] for s in report["sections"] for row in s["rows"]),"in the membership report"
+    exported=request(api,"GET","/api/data-hub/complete-file.csv",boss).body().decode("utf-8-sig")
+    line=next(r for r in csv.DictReader(io.StringIO(exported)) if "Synthetic Chain" in r.values()); assert line["Membership Category"]==name
+    # A member the office adds: only an approved category, and the proof waits in Finance by itself.
+    office={"fullName":"Synthetic Office Entry","fatherName":"Synthetic Parent","cnic":"00000-0000008-1","phone":"03000000008","paymentStatus":"pending","paymentProofUrl":files["paymentProofUrl"]+"?office"}
+    assert request(api,"POST","/api/members/admin-create",adm,{**office,"membershipType":"anything"}).status==400
+    added=response_ok(request(api,"POST","/api/members/admin-create",adm,{**office,"membershipType":code}))
+    assert [(r["category"],r["amount"]) for r in response_ok(request(api,"GET","/api/finance/payment-submissions",sec)) if r.get("sourceRecordId")==added["id"]]==[(head,100000)]
+    # Public website: form choice, directory filter and name, verified card.
+    sql(f"""UPDATE "Member" SET "showOnWeb"=true,visibility='public' WHERE id='{member['id']}'""")
+    card=api.get(BASE+"/members/verify/"+me["memberNo"]); assert card.status==200 and name in card.text() and code not in card.text()
+    context,page=new_page(browser,390)
+    try:
+        open_route(page,"/members?type="+code)
+        expect(page.get_by_text("Synthetic Chain").first).to_be_visible(timeout=30000); expect(page.locator("span",has_text=name).first).to_be_visible()
+    finally: context.close()
+
 @pytest.mark.parametrize("path",[r for r in ROUTES if r.startswith("/admin")])
 def test_authenticated_admin_route(browser,tokens,path):
     context,page=new_page(browser,1366,tokens["super_admin"],"super_admin")

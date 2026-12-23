@@ -324,7 +324,7 @@ export function AdminFinancePage() {
       if (editingId) {
         correctionReason = prompt("Reason for this Super Admin correction (required for audit):", "Correct account / custodian allocation.")?.trim() || "";
         if (correctionReason.length < 3) throw new Error("Enter a correction reason for the audit trail.");
-        if(form.memberId&&form.type==="revenue"&&["Annual Membership Fee","Life Membership Fee","Patron Membership Fee"].includes(form.category)){
+        if(form.memberId&&form.type==="revenue"&&(form.category==="Patron Membership Fee"||(getSiteSettings().membershipTiers||[]).some(t=>t.incomeHead===form.category))){
           reconcileMembership=window.confirm("Apply this corrected, verified membership fee receipt to the linked member category as well? Confirm the receipt proof and fee period. No new receipt or approval will be created.");
           if(!reconcileMembership&&!window.confirm("Save ledger correction only? The membership category will NOT be updated and may still need reconciliation."))return;
         }

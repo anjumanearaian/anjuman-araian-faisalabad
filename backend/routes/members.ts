@@ -179,7 +179,8 @@ router.get("/:id/share-summary",requireWelfareAdmin,async(req,res,next)=>{
  if(!member||(await archiveState(id))?.isArchived)return void res.sendStatus(404);
  const evidence=await memberDocumentEvidence(id);
  if(!evidence||evidence.status!==member.status||evidence.paymentStatus!==member.paymentStatus)return void res.status(409).json({error:"Record changed; refresh before preparing the summary."});
- const pdf=createApplicationPacketPdf({title:"MEMBERSHIP SUMMARY - NOT A RECEIPT",reference:member.memberNo,status:member.status,rows:[["Name",member.fullName],["Category",member.membershipType],["Payment status",member.paymentStatus],...historicalDocumentRows(evidence),["Notice","Administrative summary only. Refer to Finance for actual receipts."]]});
+ await currentMembershipFees(prisma); // names of added categories
+ const pdf=createApplicationPacketPdf({title:"MEMBERSHIP SUMMARY - NOT A RECEIPT",reference:member.memberNo,status:member.status,rows:[["Name",member.fullName],["Category",membershipLabel(member.membershipType)],["Payment status",member.paymentStatus],...historicalDocumentRows(evidence),["Notice","Administrative summary only. Refer to Finance for actual receipts."]]});
  res.json({filename:"Membership-summary.pdf",pdfBase64:pdf.toString("base64")});
  }catch(e){next(e);}
 });
@@ -407,6 +408,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
       generatedAt: newMember.createdAt,
       rows: rowsFromRecord({
         ...req.body,
+        membershipType: membershipLabel(memberData.membershipType),
         familyInfo: req.body.familyInfo ? JSON.stringify(req.body.familyInfo) : "",
         children: Array.isArray(req.body.children) ? req.body.children.map((x: any) => x.fullName).join(", ") : "",
       }, ["photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos"]),
@@ -637,6 +639,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
               generatedAt: result.member.approvedAt || new Date(),
               rows: [...historicalDocumentRows(approvalEvidence), ...rowsFromRecord({
                 ...approvedRecord,
+                membershipType: tier?.name || membershipLabel(approvedRecord.membershipType),
                 familyInfo: approvedRecord.familyInfo ? JSON.stringify(approvedRecord.familyInfo) : "",
                 children: approvedRecord.children?.map((x: any) => x.fullName).join(", ") || "",
               }, ["id", "password", "authUserId", "photoUrl", "cnicFrontUrl", "cnicBackUrl", "paymentProofUrl", "additionalPhotos", "adminNote"])],

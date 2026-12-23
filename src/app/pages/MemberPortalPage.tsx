@@ -1,3 +1,5 @@
+import { membershipLabel } from "../lib/membershipCategory";
+import { useCategoryNames } from "../components/AddedCategoryOptions";
 import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
@@ -46,6 +48,7 @@ const labelStyle: React.CSSProperties = {
 };
 
 export function MemberPortalPage() {
+  useCategoryNames();
   const { member, logout, refresh } = useMember();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -430,7 +433,7 @@ export function MemberPortalPage() {
                 <div style={{ marginTop: 32, padding: "20px 24px", backgroundColor: "#f0f7f3", borderRadius: 12, border: "1px solid rgba(26,77,46,0.1)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 12 }}><CheckCircle size={18} color={GREEN} /><span style={{ color: GREEN, fontWeight: 700, fontSize: 15 }}>Member ID</span></div>
                   <div style={{ backgroundColor: GREEN, borderRadius: 10, padding: "20px 24px", color: "white", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16 }}>
-                    <div><p style={{ color: GOLD, fontSize: 11, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>Anjuman-e-Araian Faisalabad</p><p style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 700, margin: "6px 0 4px" }}>{member.fullName}</p><p style={{ color: "rgba(255,255,255,0.7)", fontSize: 13, margin: 0 }}>{member.membershipType?.charAt(0).toUpperCase() + member.membershipType?.slice(1)} Member · {member.province}</p></div>
+                    <div><p style={{ color: GOLD, fontSize: 11, letterSpacing: "0.1em", textTransform: "uppercase", margin: 0 }}>Anjuman-e-Araian Faisalabad</p><p style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 700, margin: "6px 0 4px" }}>{member.fullName}</p><p style={{ color: "rgba(255,255,255,0.7)", fontSize: 13, margin: 0 }}>{membershipLabel(member.membershipType)} · {member.province}</p></div>
                     <div style={{ textAlign: "right" }}><p style={{ color: GOLD, fontFamily: "'Playfair Display', serif", fontSize: 19, fontWeight: 700, margin: 0 }}>{member.memberNo}</p><p style={{ color: "rgba(255,255,255,0.5)", fontSize: 10, margin: "4px 0 0" }}>{member.formNo ? `Form ${member.formNo}` : "Member No."}</p></div>
                   </div>
                 </div>

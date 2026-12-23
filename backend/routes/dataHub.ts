@@ -7,9 +7,12 @@ import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireAdmin, requireFinanceAdmin, requireSuperAdmin } from "../middleware/auth";
 import { buildDuesRegister, duesCsv, EXECUTIVE_FEE_HEAD, DEFAULT_EXECUTIVE_FEE, type DuesMember, type DuesPayment, type DuesAttendance } from "../lib/executiveDues";
+import { currentMembershipFees } from "../lib/membershipFeeSchedule";
 import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 
 const router = Router();
+// GOV-03/14: load the names of added categories before any list, file or check prints them.
+router.use((_req, _res, next) => { currentMembershipFees(prisma).then(() => next(), next); });
 // Admin, Super Admin, Finance Secretary and Assistant Finance Secretary.
 const requireDuesAccess = requireFinanceAdmin;
 

@@ -1,5 +1,5 @@
 import { isAddedCategory, membershipLabel } from "../lib/membershipCategory";
-import { AddedCategoryOptions } from "./AddedCategoryOptions";
+import { AddedCategoryOptions, useCategoryNames } from "./AddedCategoryOptions";
 import { useEffect, useMemo, useState } from "react";
 import { Search, MapPin, Briefcase, Star, X, Users, UserRound, Crown, QrCode, Share2, Download } from "lucide-react";
 import { fetchMemberDirectory, type DirectoryMember, type MemberDirectorySummary } from "../lib/memberDirectoryStore";
@@ -52,6 +52,7 @@ export function MemberDirectory({
   initialType?: string;
   publicHeading?: boolean;
 }) {
+  useCategoryNames();
   const [search, setSearch] = useState("");
   const [cell, setCell] = useState<"all" | "male" | "women">(initialCell);
   const [membershipType, setMembershipType] = useState(initialType);

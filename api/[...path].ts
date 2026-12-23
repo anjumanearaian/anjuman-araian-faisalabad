@@ -10,6 +10,8 @@ const manualMatrimonialFlow = manualFlowModule.manualMatrimonialFlow;
 const memberAutomationModule = require("../backend/dist/serverless/memberAutomation.js");
 const memberAutomation = memberAutomationModule.memberAutomation;
 const jwt = require("jsonwebtoken");
+const { officeCategory } = require("../backend/dist/lib/membershipFeeSchedule.js");
+const { queueOfficeProof } = require("../backend/dist/lib/membershipReceiptReconciliation.js");
 const { handleMemberCard } = require("../backend/dist/serverless/memberCard.js");
 
 function bodyOf(req: any) {
@@ -127,6 +129,9 @@ async function createAdminMember(req: any, res: any) {
   if (cleared && user.role === "welfare_manager") return res.status(403).json({ error: "Finance review required" });
   if (status === "approved" && !cleared) return res.status(400).json({ error: "Payment verification required" });
 
+  const membershipType = await officeCategory(prisma, b.membershipType);
+  if (!membershipType) return res.status(400).json({ error: "Choose an active membership category from the list." });
+
   try {
     const created = await prisma.$transaction(async (tx: any) => {
       const year = new Date().getFullYear();
@@ -146,7 +151,7 @@ async function createAdminMember(req: any, res: any) {
         formNo = `${prefix}${String(lastSeq + 1).padStart(5, "0")}`;
       }
 
-      return tx.member.create({
+      const saved = await tx.member.create({
         data: {
           formNo, memberNo, fullName, fatherName, cnic,
           dob: text(b.dob), gender: text(b.gender, "male") || "male", bloodGroup: text(b.bloodGroup),
@@ -159,7 +164,7 @@ async function createAdminMember(req: any, res: any) {
           education: text(b.education, "Not provided") || "Not provided",
           designation: text(b.designation) || null, institutionName: text(b.institutionName) || null, businessName: text(b.businessName) || null,
           memberCell: text(b.memberCell) || (text(b.gender).toLowerCase() === "female" ? "women" : "male"),
-          membershipType: text(b.membershipType, "ordinary") || "ordinary", password: null,
+          membershipType, password: null,
           paymentStatus, status, visibility: text(b.visibility, "private") || "private",
           showOnWeb: Boolean(b.showOnWeb), showOnPortal: b.showOnPortal !== false,
           photoUrl: text(b.photoUrl) || null, cnicFrontUrl: text(b.cnicFrontUrl) || null, cnicBackUrl: text(b.cnicBackUrl) || null,
@@ -174,6 +179,8 @@ async function createAdminMember(req: any, res: any) {
         },
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } },
       });
+      await queueOfficeProof(tx, saved);
+      return saved;
     }, { maxWait: 15000, timeout: 30000 });
     return res.status(201).json(created);
   } catch (error: any) {

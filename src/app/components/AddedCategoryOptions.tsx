@@ -8,3 +8,8 @@ export function AddedCategoryOptions() {
   if (!asked) { asked = true; void fetchSiteSettings(); }
   return <>{(settings.membershipTiers || []).filter((t) => isAddedCategory(t.type) && t.active !== false).map((t) => <option key={t.type} value={t.type}>{t.name}</option>)}</>;
 }
+/** Call in a screen that prints category names or expiry, so it redraws when the approved list arrives. */
+export function useCategoryNames() {
+  useSyncExternalStore(subscribeSiteSettings, getSiteSettings, getSiteSettings);
+  if (!asked) { asked = true; void fetchSiteSettings(); }
+}

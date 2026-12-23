@@ -109,3 +109,15 @@ export async function applyPostedReceiptCorrection(db:any,current:Current&{updat
   ${JSON.stringify({...plan.data,paymentStatus:plan.data.paymentStatus||current.paymentStatus,status:current.status,financeTransactionId:receiptId})}::jsonb)`;
  return true;
 }
+
+// GOV-04: a payment proof added while the office creates a member also waits in Finance, with the approved head and amount.
+// (The database trigger only sees a proof that is changed later.) Recorded old payments and verified ones are not queued.
+export async function queueOfficeProof(db:any,member:{id:string;fullName:string;membershipType:string;paymentStatus:string;paymentProofUrl:string|null}){
+ if(!member.paymentProofUrl||!["pending","submitted"].includes(member.paymentStatus))return;
+ const [store]=await db.$queryRaw`SELECT to_regclass('"PaymentSubmission"') IS NOT NULL AS ready`;
+ const fee=membershipPayment(member.membershipType,await currentMembershipFees(db));
+ if(!store?.ready||!fee.amount)return;
+ await db.$executeRaw`INSERT INTO "PaymentSubmission" ("sourceType","sourceRecordId","sourceKey","memberId","payerName","senderName","category","amount","currency","proofUrl","supportingDocuments","description","status")
+  VALUES ('membership',${member.id},${"membership-registration:"+member.id},${member.id},${member.fullName},${member.fullName},${fee.category},${fee.amount},${fee.currency},${member.paymentProofUrl},'[]','Payment proof added by the office with the new member; finance verification required before ledger posting.','pending')
+  ON CONFLICT ("sourceKey") DO NOTHING`;
+}

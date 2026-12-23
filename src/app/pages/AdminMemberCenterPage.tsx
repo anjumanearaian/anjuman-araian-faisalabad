@@ -1,4 +1,4 @@
-import { AddedCategoryOptions } from "../components/AddedCategoryOptions";
+import { AddedCategoryOptions, useCategoryNames } from "../components/AddedCategoryOptions";
 import { MemberChangeReviewPanel } from "../components/admin/MemberChangeReviewPanel";
 import { apiClient } from "../lib/apiClient";
 import { MembershipNotificationStatus } from "../components/admin/MembershipNotificationStatus";
@@ -114,6 +114,7 @@ const blankMember = () => ({
 });
 
 export function AdminMemberCenterPage() {
+  useCategoryNames();
   const { role } = useAdmin();
   const isAdmin = ["admin", "super_admin", "welfare_manager"].includes(role || "");
   const isSuperAdmin = role === "super_admin";

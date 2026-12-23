@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { canApproveMatrimonialRate, canSingleOfficerReview, singleSuperAdminMode } from "./matrimonialBaselinePolicy";
-import { BUSINESS_HEADS, feeSummary, isBaseType, planMembershipFees, readBusinessFees, readMembershipFees, type BusinessFee, type BusinessPackageKey, type MembershipFee, type MembershipFeeInput } from "./membershipFees";
+import { BUSINESS_HEADS, feeSummary, findFee, isBaseType, planMembershipFees, readBusinessFees, readMembershipFees, type BusinessFee, type BusinessPackageKey, type MembershipFee, type MembershipFeeInput } from "./membershipFees";
 import { DEFAULT_EXECUTIVE_FEE, EXECUTIVE_FEE_HEAD } from "./executiveDues";
 import { writeFinanceAudit } from "./feeAudit";
 // GOV-02/04/05/09/14. Membership categories and fees have one current record: SiteSettings.membershipTiers, the record
@@ -108,4 +108,11 @@ export async function writeMembershipFees(tx: Prisma.TransactionClient, who: Off
 /** Finance heads whose amount follows the approved fee and so cannot be typed directly in Finance. */
 export async function isFeeHead(db: any, name: string): Promise<boolean> {
   return name === EXECUTIVE_FEE_HEAD || BUSINESS_HEADS.some((h) => h.toLowerCase() === name.trim().toLowerCase()) || (await currentMembershipFees(db)).some((t) => t.currency === "PKR" && t.incomeHead.toLowerCase() === name.trim().toLowerCase());
+}
+
+/** Category for a member the office adds: an active approved one, by code or by name; null when it is not in the list. */
+export async function officeCategory(db: any, value: unknown): Promise<string | null> {
+  const typed = String(value || "ordinary").trim(), fees = await currentMembershipFees(db);
+  const tier = findFee(fees, typed) || fees.find((t) => t.name.toLowerCase() === typed.toLowerCase());
+  return tier?.active ? tier.type : null;
 }

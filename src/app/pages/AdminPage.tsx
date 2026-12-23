@@ -22,7 +22,7 @@ import { getSiteSettings, saveSiteSettings, fetchSiteSettings, updateSiteSetting
 import { fetchAllMessages, updateMessageStatus, deleteMessage, MessageRequest, MessageStatus } from "../lib/messageStore";
 import { getRevenueRecords, getProfitSharing, saveProfitSharing, RevenueRecord, ProfitSharingConfig, logRevenueRecord } from "../lib/revenueStore";
 import { apiClient } from "../lib/apiClient";
-import { canonicalMembershipType } from "../lib/membershipCategory";
+import { canonicalMembershipType, membershipLabel } from "../lib/membershipCategory";
 import { excerptFromHtml } from "../lib/contentSeo";
 import { MessageThread } from "../components/admin/MessageThread";
 import { whatsappLinkFor } from "../lib/whatsapp";
@@ -1141,7 +1141,7 @@ return (
                       </td>
                       <td style={{ padding: "12px 14px", fontSize: 12, color: "#555" }}>{m.city}, {m.province}</td>
                       <td style={{ padding: "12px 14px" }}>
-                        <span style={{ backgroundColor: "#f0f7f3", color: GREEN, fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 8, textTransform: "capitalize" }}>{m.membershipType}</span>
+                        <span style={{ backgroundColor: "#f0f7f3", color: GREEN, fontSize: 11, fontWeight: 700, padding: "3px 8px", borderRadius: 8, textTransform: "capitalize" }}>{membershipLabel(m.membershipType)}</span>
                       </td>
                       <td style={{ padding: "12px 14px" }}>
                         <span style={{ backgroundColor: sc.bg, color: sc.text, fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 20 }}>{sc.label}</span>
@@ -1554,7 +1554,7 @@ return (
                   <p style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 700, margin: 0 }}>{viewingMember.fullName}</p>
                   <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
                     {viewingMember.memberNo && <span style={{ backgroundColor: GOLD, color: "#1a1a1a", fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10 }}>{viewingMember.memberNo}</span>}
-                    <span style={{ backgroundColor: "rgba(255,255,255,0.2)", color: "white", fontSize: 11, padding: "2px 8px", borderRadius: 10 }}>{viewingMember.membershipType} member</span>
+                    <span style={{ backgroundColor: "rgba(255,255,255,0.2)", color: "white", fontSize: 11, padding: "2px 8px", borderRadius: 10 }}>{membershipLabel(viewingMember.membershipType)}</span>
                   </div>
                 </div>
               </div>
