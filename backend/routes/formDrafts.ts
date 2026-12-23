@@ -2,6 +2,8 @@ import { draftProgress } from "../lib/registrationSchema";
 import {validDraftRevision,draftRevisionMatches,privateDraftProfileId} from "../lib/privateDraftRevision";
 import { Router, Request, Response, NextFunction } from "express";
 import prisma from "../lib/prisma";
+import { findFee, termMonths } from "../lib/membershipFees";
+import { currentMembershipFees } from "../lib/membershipFeeSchedule";
 import { requireWelfareAdmin, requireMember } from "../middleware/auth";
 
 const router = Router();
@@ -91,7 +93,7 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
       throw error;
     }) : [];
     const paymentByMember = new Map(payments.map(row => [row.sourceRecordId, row]));
-    const annualMembershipTypes = new Set(["ordinary", "annual", "overseas"]);
+    const fees = await currentMembershipFees(prisma);
 
     const response = drafts.map((row) => {
       const draft = { ...row, data: reviewData(row.data) };
@@ -102,9 +104,10 @@ router.get("/admin/all", requireWelfareAdmin, async (req: Request, res: Response
       const approvedAt = member.approvedAt || null;
       const payment = paymentByMember.get(member.id);
       let expiryDate: Date | null = null;
-      if (approvedAt && annualMembershipTypes.has(String(member.membershipType || "").toLowerCase())) {
+      const months = termMonths(findFee(fees, member.membershipType));
+      if (approvedAt && months) {
         expiryDate = new Date(approvedAt);
-        expiryDate.setFullYear(expiryDate.getFullYear() + 1);
+        expiryDate.setMonth(expiryDate.getMonth() + months);
       }
 
       const rawData = draft.data;

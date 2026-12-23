@@ -1,5 +1,7 @@
+import { membershipLabel } from "../../lib/membershipCategory";
 // AEA-068 Historical Members (Master Policy PR #117). Super Admin workspace.
 // Deliberately contains NO payment, fee, receipt or finance field (HM-02).
+import { AddedCategoryOptions, useCategoryNames } from "../AddedCategoryOptions";
 import { useEffect, useState } from "react";
 import { History, Plus, RefreshCw, CheckCircle, RotateCcw, X } from "lucide-react";
 import {
@@ -113,7 +115,7 @@ function BulkHistoricalSection({ onDone }: { onDone: (msg: string) => void }) {
         <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>{(rows || []).map(r => <tr key={r.id}>
           <td style={td}><input type="checkbox" aria-label={"Select " + r.memberNo} disabled={r.onlinePayment || busy} checked={picked.has(r.id)} onChange={e => setPicked(old => { const n = new Set(old); e.target.checked ? n.add(r.id) : n.delete(r.id); return n; })} /></td>
           <td style={td}><b>{r.memberNo}</b> · {r.fullName} <span style={{ color: "#777" }}>s/o {r.fatherName}</span></td>
-          <td style={td}>{r.status}</td><td style={td}>{CATEGORY[r.membershipType] || r.membershipType}</td>
+          <td style={td}>{r.status}</td><td style={td}>{CATEGORY[r.membershipType] || membershipLabel(r.membershipType)}</td>
           <td style={td}>{r.onlinePayment ? "Joined online — review individually" : r.imported ? "Imported list" : "Not in the imported list — check the register"}</td></tr>)}</tbody></table>
       </div>
       <EvidenceFields value={ev} onChange={setEv} />
@@ -127,6 +129,7 @@ function BulkHistoricalSection({ onDone }: { onDone: (msg: string) => void }) {
 }
 
 export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged: () => void; onOpenProfile: (id: string) => void }) {
+  useCategoryNames();
   const [rows, setRows] = useState<HistoricalRegistryRow[]>([]);
   const [counts, setCounts] = useState({ historical: 0, pending: 0, returned: 0 });
   const [error, setError] = useState(""); const [message, setMessage] = useState("");
@@ -179,7 +182,7 @@ export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged
         <label style={label}>Gender<select style={field} value={form.gender} onChange={e => set("gender", e.target.value as AddForm["gender"])}><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></label>
         <label style={label}>Date of birth<input type="date" style={field} value={form.dob} onChange={e => set("dob", e.target.value)} /></label>
         <label style={{ ...label, gridColumn: "1/-1" }}>Address<input style={field} value={form.address} onChange={e => set("address", e.target.value)} /></label>
-        <label style={label}>True original category *<select style={field} value={form.membershipType} onChange={e => set("membershipType", e.target.value as MembershipType)}><option value="ordinary">Annual</option><option value="life">Lifetime</option><option value="patron">Patron</option><option value="overseas_life">Overseas Lifetime</option><option value="overseas">Overseas Annual</option></select></label>
+        <label style={label}>True original category *<select style={field} value={form.membershipType} onChange={e => set("membershipType", e.target.value as MembershipType)}><option value="ordinary">Annual</option><option value="life">Lifetime</option><option value="patron">Patron</option><option value="overseas_life">Overseas Lifetime</option><option value="overseas">Overseas Annual</option><AddedCategoryOptions /></select></label>
         <label style={label}>Original Member No (only if evidenced)<input style={field} value={form.memberNo} onChange={e => set("memberNo", e.target.value)} placeholder="Leave blank to auto-number" /></label>
       </div>
       <h4 style={{ color: GREEN }}>Historical membership evidence</h4>
@@ -193,7 +196,7 @@ export function HistoricalMembersPanel({ onChanged, onOpenProfile }: { onChanged
         <thead><tr>{["Member", "Category", "Membership", "Historical review", "Evidence", "Actions"].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
         <tbody>{visible.map(r => <tr key={r.id}>
           <td style={td}><b>{r.memberNo}</b><br />{r.fullName}<br /><span style={{ color: "#777" }}>s/o {r.fatherName} · {r.city}</span></td>
-          <td style={td}>{CATEGORY[r.membershipType] || r.membershipType}</td>
+          <td style={td}>{CATEGORY[r.membershipType] || membershipLabel(r.membershipType)}</td>
           <td style={td}>{r.isArchived ? "Archived" : r.status}{r.membershipBasis === "historical" && <><br /><span style={{ color: GREEN, fontWeight: 700 }}>Historical basis</span></>}</td>
           <td style={td}>{STATE[r.reviewState || ""] || (r.membershipBasis === "historical" ? "Approved historical" : "—")}{r.reviewedByName && <><br /><span style={{ color: "#777" }}>{r.reviewedByName}{r.reviewedAt ? " · " + new Date(r.reviewedAt).toLocaleDateString("en-GB", { timeZone: "Asia/Karachi" }) : ""}</span></>}</td>
           <td style={td}>{r.sourceType ? HISTORICAL_SOURCE_LABELS[r.sourceType] : "—"}{r.sourceReference && <><br /><span style={{ color: "#777" }}>{r.sourceReference}</span></>}{r.originalAdmissionDate && <><br />Since {r.originalAdmissionDate}</>}</td>

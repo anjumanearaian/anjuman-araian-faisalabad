@@ -35,6 +35,6 @@ assert.ok(waiver.includes('"fee_waiver_proposed"') && waiver.includes('"fee_waiv
 assert.ok(waiver.includes("Resolve the pending receipt before waiving."), "no waiver over a pending receipt");
 const acct = fs.readFileSync("backend/lib/matrimonialAccount.ts", "utf8");
 assert.ok(acct.indexOf("two-person fee waiver") < acct.indexOf('if(role==="super_admin")return null;'), "even the Super Admin cannot make a case free alone");
-const ui = fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx", "utf8");
-assert.ok(ui.includes('<option value="contact_closure">') && ui.includes("How the fee works"), "admin sees the new stage and a plain explanation");
+const ui = fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx", "utf8"), feeText = fs.readFileSync("src/app/components/admin/fees/shared.tsx", "utf8");
+assert.ok(feeText.includes('contact_closure: "Before contacts are shared and the file is closed (recommended)"') && ui.includes('t.mandatoryAdvance ? t.advanceStage : "contact_closure"'), "the owner's stage is explained, recommended and offered first");
 console.log("PASS: contact_closure stage (free processing, contacts and closure after payment) and two-person fee waiver.");

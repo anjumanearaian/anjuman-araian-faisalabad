@@ -82,20 +82,20 @@ function LegalDialog({ value, onSave, onClose }: { value?: LegalRequest; onSave:
   </FormDialog>;
 }
 
-export type FeeQuote = { fee: number; paid: number; due: number; basis?: string; freeUntil?: string | null; isMember?: boolean; schedule?: { member: number; nonMember: number; freeUntil: string | null; freeScope: "members" | "all" } };
+export type FeeQuote = { fee: number; paid: number; due: number; basis?: string; freeUntil?: string | null; isMember?: boolean; schedule?: { member: number; nonMember: number; freeUntil: string | null; freeOpen?: boolean; freeScope: "members" | "non_members" | "all" } };
 const money = (n: number) => n === 0 ? "Free · مفت" : `PKR ${n.toLocaleString("en-PK")}`;
 const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 export function FeeSummary({ quote, failed, onRetry }: { quote: FeeQuote | null; failed: boolean; onRetry: () => void }) {
   if (!quote) return failed ? <div role="alert" style={{ ...panelBox, borderColor: "#e3aaa0", background: "#fff4f2" }}><p style={{ ...text, marginTop: 0 }}>The fee could not be loaded. Please check your internet. · فیس معلوم نہیں ہو سکی۔</p><button type="button" style={small} onClick={onRetry}>Try again · دوبارہ کوشش</button></div> : <p style={text}>Loading your fee…</p>;
   const s = quote.schedule, member = quote.isMember;
-  const active = s?.freeUntil && quote.basis === "free_period";
+  const active = (s?.freeUntil || s?.freeOpen) && quote.basis === "free_period";
   const row = (name: string, fee: number, mine: boolean) => <tr style={{ background: mine ? "#e6f1ea" : "white" }}><th scope="row" style={{ ...cell, textAlign: "left", fontWeight: mine ? 800 : 600 }}>{name}{mine && <span style={{ display: "block", color: GREEN, fontSize: 15 }}>← This is you · یہ آپ ہیں</span>}</th><td style={{ ...cell, fontWeight: 800, whiteSpace: "nowrap" }}>{money(fee)}</td></tr>;
   return <section aria-label="Service fee" style={{ ...panelBox, background: "white" }}>
     <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Your fee · آپ کی فیس</h3>
     <p style={{ fontSize: 26, fontWeight: 800, color: GREEN, margin: "6px 0" }}>{money(quote.fee)}</p>
     {s && <table style={{ width: "100%", borderCollapse: "collapse", margin: "8px 0" }}><caption style={{ ...text, textAlign: "left", marginBottom: 6 }}>Fee for one candidate file · ایک امیدوار کی فیس</caption><tbody>{row("Anjuman member · انجمن کا رکن", s.member, member === true)}{row("Not a member · غیر رکن", s.nonMember, member === false)}</tbody></table>}
-    {active && <p style={text}><strong>Free period:</strong> {s!.freeScope === "members" ? "Anjuman members" : "everyone"} until {day(s!.freeUntil!)}.</p>}
+    {active && <p style={text}><strong>Free period:</strong> {s!.freeScope === "members" ? "Anjuman members" : s!.freeScope === "non_members" ? "people who are not members" : "everyone"} {s!.freeOpen ? "until further orders" : `until ${day(s!.freeUntil!)}`}.</p>}
     {quote.paid > 0 && <p style={text}>Paid: {money(quote.paid)} · Remaining: <strong>PKR {quote.due.toLocaleString("en-PK")}</strong></p>}
     {quote.fee > 0 && <p style={text}>You can submit now and pay later. Nothing has to be paid today. The fee must be paid before the case is closed.</p>}
     {quote.fee > 0 && <p lang="ur" dir="rtl" style={urdu}>آپ فارم ابھی جمع کر کے فیس بعد میں دے سکتے ہیں۔ آج کوئی رقم دینا ضروری نہیں۔ فیس کیس مکمل ہونے سے پہلے دینی ہوگی۔</p>}

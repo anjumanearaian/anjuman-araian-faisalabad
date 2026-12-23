@@ -20,7 +20,7 @@ const exports={};
 const context={exports,URL,URLSearchParams,console:{error(){}},require(name){
   if(name==="../backend/dist/index.js")return {default:(_req,res)=>{fallback++;return res.status(404).send("unhandled");}};
   if(name==="../backend/dist/lib/prisma.js")return {default:prisma};
-  if(name.startsWith("../backend/dist/serverless/")||name==="jsonwebtoken")return {};
+  if(name.startsWith("../backend/dist/serverless/")||["jsonwebtoken","../backend/dist/lib/membershipFeeSchedule.js","../backend/dist/lib/membershipReceiptReconciliation.js"].includes(name))return {};
   throw Error("Unexpected require: "+name);
 }};
 vm.runInNewContext(compiled,context);

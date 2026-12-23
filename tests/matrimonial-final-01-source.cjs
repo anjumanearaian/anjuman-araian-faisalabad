@@ -69,8 +69,8 @@ assert.ok(!registry.includes('>Edit</Link>'));
 assert.ok(registry.includes("#matrimonial-intake"));
 assert.ok(editor.includes('id="case-approval"'));
 assert.ok(editor.includes('id="case-verification"'));
-const rateUI=fs.readFileSync("src/app/components/admin/MatrimonialFeePolicy.tsx","utf8");
-assert.ok(rateUI.includes("state.pending.canApprove&&"));
+const rateUI=fs.readFileSync("src/app/components/admin/fees/shared.tsx","utf8");
+assert.ok(rateUI.includes("{proposal.canApprove && <button"));
 const cashUI=fs.readFileSync("src/app/components/admin/MatrimonialCashIntake.tsx","utf8");
 assert.ok(cashUI.includes('id="matrimonial-intake"'));
 
@@ -88,8 +88,9 @@ assert.ok(centralAdmin.includes('rows==null?null:'));
 // GOV-02/04/09/12: canonical rate placement and one receipt mode per entry.
 const financePage=fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8");
 assert.ok(!financePage.includes("<MatrimonialFeePolicy"));
-assert.ok(centralPage.includes('id="matrimonial-rate-list"'));
-assert.ok(centralPage.includes("<MatrimonialFeePolicy/>"));
+const feesPanel=fs.readFileSync("src/app/components/admin/fees/FeesPanel.tsx","utf8");
+assert.ok(feesPanel.includes('id="matrimonial-rate-list"')&&feesPanel.includes("<MatrimonialFeePolicy "),"old links to the matrimonial fee still work");
+assert.ok(centralPage.includes('<FeesPanel place="settings"')&&financePage.includes('<FeesPanel place="finance" canEdit={false}/>'),"one fee screen: proposed in Settings, approved in Finance");
 assert.ok(financePage.includes('hidden={workspace!=="finance-queue"}'));
 assert.ok(financePage.includes('entryMode==="matrimonial"&&!editingId?<MatrimonialCashIntake'));
 assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceReview(slip.row.id)'));

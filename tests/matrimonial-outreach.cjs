@@ -52,7 +52,7 @@ const r = (f) => fs.readFileSync(path.join(root, f), "utf8");
   assert.ok(html.includes("&quot;quote&quot; &lt;b&gt;") && html.includes('property="og:image"'));
 
   // 4) Fee proposal: visible result next to the button; no silent browser block
-  const fee = r("src/app/components/admin/MatrimonialFeePolicy.tsx");
-  assert.match(fee, /<form noValidate/); assert.match(fee, /Proposal saved\. It now waits for approval/); assert.match(fee, /does not change fees/);
+  const fee = r("src/app/components/admin/fees/shared.tsx") + r("src/app/components/admin/fees/FeesPanel.tsx");
+  assert.match(fee, /Please write the reason/); assert.match(fee, /Waiting for approval/); assert.match(fee, /aria-live="polite"/); assert.match(fee, /stays in force until it is approved/);
   console.log("matrimonial-outreach: ok");
 })().catch((e) => { console.error(e); process.exit(1); });

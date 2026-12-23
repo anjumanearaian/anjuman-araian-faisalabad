@@ -646,7 +646,7 @@ router.get("/service-quote",requireMember,candidateAccount,async(req,res,next)=>
     const isMember=Boolean(await linkedMemberForUser(user)),q=matrimonialQuote(rates,isMember);
     // GOV-03/04: the applicant sees both approved rates and which one applies before signing.
     res.json({fee:q.fee,paid:0,due:q.fee,basis:q.basis,freeUntil:q.freeUntil,isMember,
-      schedule:{member:rates.member,nonMember:rates.nonMember,freeUntil:rates.freeNow?rates.freeUntil??null:null,freeScope:rates.freeScope??"all"}});
+      schedule:{member:rates.member,nonMember:rates.nonMember,freeUntil:rates.freeNow?rates.freeUntil??null:null,freeOpen:rates.freeNow&&rates.freeOpen,freeScope:rates.freeScope??"all"}});
   }catch(e){next(e);}
 });
 router.patch("/:id/service-fee",requireMatrimonialAdmin,async(req,res,next)=>{

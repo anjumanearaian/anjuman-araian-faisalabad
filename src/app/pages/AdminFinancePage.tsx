@@ -24,6 +24,9 @@ import { AuditList, C, FINANCE_CSS, LedgerRow, Notice, Overview, returnFocus, ru
 import { FinanceOverviewPanel } from "../components/admin/finance/FinanceOverviewPanel";
 import { FinanceLedgerPanel } from "../components/admin/finance/FinanceLedgerPanel";
 import { FinanceReportsPanel } from "../components/admin/finance/FinanceReportsPanel";
+import { FeesPanel } from "../components/admin/fees/FeesPanel";
+import { findFee } from "../../../backend/lib/membershipFees";
+import { fetchSiteSettings, getSiteSettings } from "../lib/settingsStore";
 import { FinanceAuditPanel, FinanceReconciliationPanel } from "../components/admin/finance/FinanceControlPanels";
 
 const GREEN = C.green;
@@ -47,7 +50,7 @@ function Field({ title, children }: { title: string; children: React.ReactNode }
 const blankForm = () => ({
   type: "revenue" as "revenue" | "expense" | "adjustment",
   direction: "credit" as "credit" | "debit",
-  memberId: "", partyName: "", paymentSenderName: "", category: "Annual Membership Fee", amount: "1000", currency: "PKR", paymentMethod: "Bank Transfer",
+  memberId: "", partyName: "", paymentSenderName: "", category: "Annual Membership Fee", amount: String(findFee(getSiteSettings().membershipTiers || [], "ordinary")?.amount ?? ""), currency: "PKR", paymentMethod: "Bank Transfer",
   cashBookNo: "", externalReference: "", description: "", transactionDate: new Date().toISOString().slice(0, 10), handledByAssignmentId: "", custodianId: "",
   proofUrl: "", supportingDocuments: [] as string[],
 });
@@ -56,6 +59,7 @@ const NAV = [
   ["finance-overview", "Finance overview", "مجموعی مالیاتی صورت حال"],
   ["finance-accounts", "Accounts & transfers", "بینک، کیش اور دیگر اکاؤنٹس"],
   ["finance-queue", "Payment verification", "ادائیگیوں کی تصدیق"],
+  ["finance-fees", "Fees & approvals", "فیس اور منظوری"],
   ["finance-entry", "New receipt or voucher", "رسید اور واؤچر کا اندراج"],
   ["finance-income", "Income & receipts", "تمام وصولیاں"],
   ["finance-expenses", "Expenses & payments", "تمام اخراجات"],
@@ -112,7 +116,7 @@ export function AdminFinancePage() {
   const { role } = useAdmin();
   const isAdmin = ["admin", "super_admin", "finance_secretary", "assistant_finance_secretary"].includes(role || "");
   const isSuperAdmin = role === "super_admin";
-  const sections=["finance-overview","finance-accounts","finance-queue","finance-entry","finance-income","finance-expenses","finance-ledger","finance-reports","finance-reconciliation","finance-audit"];
+  const sections=["finance-overview","finance-accounts","finance-queue","finance-fees","finance-entry","finance-income","finance-expenses","finance-ledger","finance-reports","finance-reconciliation","finance-audit"];
   const requestedSection=()=>{const hash=window.location.hash.slice(1);return hash==="matrimonial-intake"||(new URLSearchParams(window.location.search).has("matrimonialCaseId")&&!hash)?"finance-entry":sections.includes(hash)?hash:"finance-overview"};
   const [workspace,setWorkspace]=useState(requestedSection);
   const [entryMode,setEntryMode]=useState<"general"|"matrimonial">(()=>new URLSearchParams(window.location.search).has("matrimonialCaseId")||window.location.hash==="#matrimonial-intake"?"matrimonial":"general");
@@ -173,7 +177,7 @@ export function AdminFinancePage() {
   const selectedPayment=payments.find(row=>row.id===selectedPaymentId);
   const selectedAccount=custodySummary.rows.find(row=>row.id===selectedAccountId);
   const editingAccount=custodians.find(row=>row.id===selectedAccountId);
-  const workspaceTitle:Record<string,string>={"finance-overview":"Finance overview","finance-accounts":"Accounts & transfers","finance-queue":"Payment verification","finance-entry":"New receipt or voucher","finance-income":"Income & receipts","finance-expenses":"Expenses & payments","finance-ledger":"General ledger","finance-reports":"Financial reports","finance-reconciliation":"Reconciliation","finance-audit":"Audit trail"};
+  const workspaceTitle:Record<string,string>={"finance-overview":"Finance overview","finance-accounts":"Accounts & transfers","finance-queue":"Payment verification","finance-fees":"Fees & approvals","finance-entry":"New receipt or voucher","finance-income":"Income & receipts","finance-expenses":"Expenses & payments","finance-ledger":"General ledger","finance-reports":"Financial reports","finance-reconciliation":"Reconciliation","finance-audit":"Audit trail"};
   const inLedger=["finance-ledger","finance-income","finance-expenses"].includes(workspace);
   function drillLedger(direction:"all"|"credit"|"debit"){openWorkspace(direction==="credit"?"finance-income":direction==="debit"?"finance-expenses":"finance-ledger");}
   function openPending(){setPaymentQuery("");setPaymentStatus("pending");setSelectedPaymentId("");openWorkspace("finance-queue");}
@@ -200,6 +204,7 @@ export function AdminFinancePage() {
   async function load() {
     if (!isAdmin) return;
     setLoading(true); setError("");
+    void fetchSiteSettings();
     const directory = loadMembers();
     setRefreshKey((n) => n + 1);
     // Separate from the records below, so a dashboard problem never blocks receipts or approvals.
@@ -246,8 +251,9 @@ export function AdminFinancePage() {
   function selectMember(id: string) {
     const m = members.find((x) => x.id === id);
     let category = form.category, amount = form.amount;
-    if (form.type === "revenue" && m?.membershipType === "ordinary") { category = "Annual Membership Fee"; amount = "1000"; }
-    if (form.type === "revenue" && m?.membershipType === "life") { category = "Life Membership Fee"; amount = "3000"; }
+    // GOV-04: head and amount come from the approved fee of the member's category, never typed here.
+    const fee = form.type === "revenue" && m ? findFee(getSiteSettings().membershipTiers || [], m.membershipType) : undefined;
+    if (fee?.amount && fee.currency === "PKR") { category = fee.incomeHead; amount = String(fee.amount); }
     setForm({ ...form, memberId: id, partyName: m?.fullName || form.partyName, category, amount });
     setMemberQuery(m ? `${m.fullName} · ${m.memberNo}` : "");
     setMemberSearchOpen(false);
@@ -318,7 +324,7 @@ export function AdminFinancePage() {
       if (editingId) {
         correctionReason = prompt("Reason for this Super Admin correction (required for audit):", "Correct account / custodian allocation.")?.trim() || "";
         if (correctionReason.length < 3) throw new Error("Enter a correction reason for the audit trail.");
-        if(form.memberId&&form.type==="revenue"&&["Annual Membership Fee","Life Membership Fee","Patron Membership Fee"].includes(form.category)){
+        if(form.memberId&&form.type==="revenue"&&(form.category==="Patron Membership Fee"||(getSiteSettings().membershipTiers||[]).some(t=>t.incomeHead===form.category))){
           reconcileMembership=window.confirm("Apply this corrected, verified membership fee receipt to the linked member category as well? Confirm the receipt proof and fee period. No new receipt or approval will be created.");
           if(!reconcileMembership&&!window.confirm("Save ledger correction only? The membership category will NOT be updated and may still need reconciliation."))return;
         }
@@ -603,6 +609,7 @@ export function AdminFinancePage() {
       </section>
       <section id="finance-reports" className="finance-workspace fin" hidden={workspace!=="finance-reports"}>{workspace==="finance-reports"&&<FinanceReportsPanel accounts={custodians}/>}</section>
       <section id="finance-reconciliation" className="finance-workspace fin" hidden={workspace!=="finance-reconciliation"}>{workspace==="finance-reconciliation"&&<FinanceReconciliationPanel refreshKey={refreshKey}/>}</section>
+      <section id="finance-fees" className="finance-workspace fin" hidden={workspace!=="finance-fees"}>{workspace==="finance-fees"&&<FeesPanel place="finance" canEdit={false}/>}</section>
       <section id="finance-audit" className="finance-workspace fin" hidden={workspace!=="finance-audit"}>{workspace==="finance-audit"&&<FinanceAuditPanel refreshKey={refreshKey}/>}</section>
       </main>
     </div>

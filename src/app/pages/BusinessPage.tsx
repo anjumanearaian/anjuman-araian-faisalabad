@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
-import { fetchAllBusinesses, businessCategories, sponsorshipPackages, Business } from "../lib/businessStore";
+import { fetchAllBusinesses, businessCategories, Business } from "../lib/businessStore";
 import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
 import { smartSearchMatch } from "../lib/smartSearch";
 import { whatsappLinkFor } from "../lib/whatsapp";

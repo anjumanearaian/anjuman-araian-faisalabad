@@ -1,3 +1,5 @@
+import { isAddedCategory, membershipLabel } from "../lib/membershipCategory";
+import { AddedCategoryOptions, useCategoryNames } from "./AddedCategoryOptions";
 import { useEffect, useMemo, useState } from "react";
 import { Search, MapPin, Briefcase, Star, X, Users, UserRound, Crown, QrCode, Share2, Download } from "lucide-react";
 import { fetchMemberDirectory, type DirectoryMember, type MemberDirectorySummary } from "../lib/memberDirectoryStore";
@@ -11,7 +13,7 @@ function typeLabel(value?: string | null) {
   if (value === "patron") return "Patron Member";
   if (value === "overseas") return "Overseas Annual Member";
   if (value === "overseas_life") return "Overseas Lifetime Member";
-  return "Annual Member";
+  return isAddedCategory(value) ? membershipLabel(value) : "Annual Member";
 }
 
 function fallbackLeadershipRank(value?: string | null) {
@@ -47,9 +49,10 @@ export function MemberDirectory({
 }: {
   currentMemberId?: string;
   initialCell?: "all" | "male" | "women";
-  initialType?: "all" | "ordinary" | "life" | "patron" | "overseas" | "overseas_life";
+  initialType?: string;
   publicHeading?: boolean;
 }) {
+  useCategoryNames();
   const [search, setSearch] = useState("");
   const [cell, setCell] = useState<"all" | "male" | "women">(initialCell);
   const [membershipType, setMembershipType] = useState(initialType);
@@ -152,7 +155,7 @@ export function MemberDirectory({
         {!publicHeading && <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>Member Directory</h3>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginLeft: publicHeading ? "auto" : undefined }}>
           <select value={cell} onChange={(e) => setCell(e.target.value as any)} style={filterStyle}><option value="all">All Wings</option><option value="male">Men's Wing</option><option value="women">Women's Wing</option></select>
-          <select value={membershipType} onChange={(e) => setMembershipType(e.target.value as any)} style={filterStyle}><option value="all">All Memberships</option><option value="ordinary">Annual</option><option value="life">Lifetime</option><option value="overseas_life">Overseas Lifetime</option><option value="overseas">Overseas Annual</option></select>
+          <select value={membershipType} onChange={(e) => setMembershipType(e.target.value as any)} style={filterStyle}><option value="all">All Memberships</option><option value="ordinary">Annual</option><option value="life">Lifetime</option><option value="overseas_life">Overseas Lifetime</option><option value="overseas">Overseas Annual</option><AddedCategoryOptions /></select>
           <div style={{ position: "relative" }}><Search size={16} color="#aaa" style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)" }} /><input type="search" placeholder="Search name, city, profession, role..." value={search} onChange={(e) => setSearch(e.target.value)} autoComplete="off" style={{ padding: "9px 12px 9px 35px", borderRadius: 20, border: "1px solid #d9dfdb", fontSize: 12, width: 300, maxWidth: "74vw", outline: "none", fontFamily: "'Lato', sans-serif" }} /></div>
         </div>
       </div>

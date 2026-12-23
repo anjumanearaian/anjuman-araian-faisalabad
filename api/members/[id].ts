@@ -6,6 +6,8 @@ const app = backendModule.default ?? backendModule;
 const prismaModule = require("../../backend/dist/lib/prisma.js");
 const prisma = prismaModule.default ?? prismaModule.prisma;
 const jwt = require("jsonwebtoken");
+const { officeCategory } = require("../../backend/dist/lib/membershipFeeSchedule.js");
+const { queueOfficeProof } = require("../../backend/dist/lib/membershipReceiptReconciliation.js");
 const { hasCurrentRole } = require("../../backend/dist/middleware/auth.js");
 
 function readBody(req: any) {
@@ -126,14 +128,17 @@ export default async function handler(req: any, res: any) {
         return res.status(400).json({ error: "Verify or record payment before creating an approved member." });
       }
 
-      const created = await prisma.member.create({
+      const membershipType = await officeCategory(prisma, body.membershipType);
+      if (!membershipType) return res.status(400).json({ error: "Choose an active membership category from the list." });
+
+      const created = await prisma.$transaction(async (tx: any) => { const saved = await tx.member.create({
         data: {
           ...(formNo ? { formNo } : {}), memberNo, fullName, fatherName, cnic,
           dob: String(body.dob || ""), gender: String(body.gender || "male"), bloodGroup: String(body.bloodGroup || ""),
           email, phone, whatsapp: String(body.whatsapp || phone), whatsappPublic: Boolean(body.whatsappPublic),
           address: String(body.address || "Not provided"), localArea: String(body.localArea || "") || null,
           city: String(body.city || "Faisalabad"), district: String(body.district || "Faisalabad"), province: String(body.province || "Punjab"),
-          occupation: String(body.occupation || "Other"), education: String(body.education || "Other"), membershipType: String(body.membershipType || "ordinary"),
+          occupation: String(body.occupation || "Other"), education: String(body.education || "Other"), membershipType,
           password: null, designation: String(body.designation || "") || null, institutionName: String(body.institutionName || "") || null,
           businessName: String(body.businessName || "") || null, memberCell: String(body.memberCell || (String(body.gender) === "female" ? "women" : "male")),
           paymentStatus: String(body.paymentStatus || "pending"), familyInfoPublic: Boolean(body.familyInfoPublic), status,
@@ -147,7 +152,7 @@ export default async function handler(req: any, res: any) {
           ...(children.length ? { children: { create: children.map((c: any) => ({ fullName: String(c.fullName).trim(), dob: String(c.dob || ""), education: String(c.education || "") })) } } : {}),
         },
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } },
-      });
+      }); await queueOfficeProof(tx, saved); return saved; });
       return res.status(201).json({ ...created, password: undefined, additionalPhotos: [] });
     } catch (error: any) {
       if (error?.code === "P2002") return res.status(409).json({ error: "Form number, registration number or another unique value is already in use" });

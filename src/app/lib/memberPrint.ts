@@ -4,6 +4,8 @@ import logo from "../../imports/logo.png";
 import { apiClient } from "./apiClient";
 import type { MemberDocumentEvidence, DocumentEvent } from "../../../backend/lib/memberDocumentEvidence";
 import { canonicalMembershipType, membershipLabel } from "./membershipCategory";
+import { findFee } from "../../../backend/lib/membershipFees";
+import { getSiteSettings } from "./settingsStore";
 
 const MEMBERSHIP_LABELS: Record<string, string> = {
   ordinary: "Annual Membership",
@@ -24,10 +26,9 @@ function membershipTypeLabel(value?: string | null) {
 }
 
 function membershipStandardFee(value?: string | null) {
-  const key = String(value || "").trim().toLowerCase();
-  if (["ordinary", "annual"].includes(key)) return 1000;
-  if (["life", "lifetime"].includes(key)) return 3000;
-  return null;
+  // GOV-04: the approved rupee fee; dollar fees are not printed as rupees.
+  const fee = findFee(getSiteSettings().membershipTiers || [], value);
+  return fee?.currency === "PKR" ? fee.amount : null;
 }
 
 function escapeHtml(value: unknown) {

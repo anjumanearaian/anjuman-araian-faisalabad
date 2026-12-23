@@ -32,6 +32,7 @@ vm.runInNewContext(compiled,{exports:moduleExports,Buffer,URL,Date,require(name)
   if(name==="../assets/anjumanLogo")return require("../backend/dist/assets/anjumanLogo.js");
   if(name==="./memberCardQr")return {verificationQrSvg};
   if(name==="../lib/membershipCategory")return require("../backend/dist/lib/membershipCategory.js");
+  if(name==="../lib/membershipFeeSchedule")return {currentMembershipFees:async()=>[]};
   throw Error("Unexpected import: "+name);
 }});
 const {cardAllowed,adultDob,renderExecutiveCard,findPublicCard}=moduleExports;

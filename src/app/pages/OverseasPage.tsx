@@ -2,6 +2,7 @@ import { PageHeader } from "../components/PageHeader";
 import { Globe, Phone, Mail } from "lucide-react";
 import { useState, useEffect } from "react";
 import { fetchOverseasChapters, OverseasChapter } from "../lib/overseasStore";
+import { isOverseasCategory } from "../lib/membershipCategory";
 import { fetchAllMembers, Member } from "../lib/memberStore";
 
 const GREEN = "#1a4d2e";
@@ -20,7 +21,7 @@ export function OverseasPage() {
     ]).then(([chaps, membersRes]) => {
       if (isMounted) {
         setChapters(chaps);
-        const overseas = membersRes.data.filter((m: Member) => m.status === "approved" && (m.membershipType === "overseas" || m.membershipType === "overseas_life"));
+        const overseas = membersRes.data.filter((m: Member) => m.status === "approved" && isOverseasCategory(m.membershipType));
         setOverseasMembers(overseas);
         setLoading(false);
       }

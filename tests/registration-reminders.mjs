@@ -67,6 +67,8 @@ const birthdayCtx={exports:{},Date,require(name){
  if(name==="../lib/prisma")return {__esModule:true,default:auditDb};
  if(name==="./registrationReminders")return {runRegistrationReminders:async()=>({})};
  if(name==="./profileCompletionReminders")return {runProfileCompletionReminders:async()=>({status:"disabled"})};
+ // Fee rules are tested separately; the birthday functions under test never read them.
+ if(name==="../lib/membershipFees"||name==="../lib/membershipFeeSchedule")return {};
  if(name==="../lib/email")return {MASTER_EMAIL:"admin@example.test",emailConfigured:()=>smtpConfigured,emailFrame:(_t,b)=>b,sendEmail:async()=>{birthdaySends++;if(birthdayFail)throw Error("synthetic error");return {sent:true};}};
  throw Error(name);
 }};

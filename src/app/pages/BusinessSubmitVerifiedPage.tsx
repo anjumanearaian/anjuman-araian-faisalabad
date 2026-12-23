@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { ArrowLeft, Briefcase, CheckCircle, ChevronDown, DollarSign, FileCheck2, Save, Upload } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
-import { businessCategories, createBusiness, sponsorshipPackages } from "../lib/businessStore";
+import { businessCategories, createBusiness, useSponsorshipPackages } from "../lib/businessStore";
 import { fetchSiteSettings } from "../lib/settingsStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { PaymentInstructions } from "../components/PaymentInstructions";
@@ -64,6 +64,7 @@ function apiErrorText(error: any, fallback: string) {
 }
 
 export function BusinessSubmitVerifiedPage() {
+  const packages = useSponsorshipPackages();
   const { settings, status: settingsStatus, refresh: refreshSettings } = useSiteSettings();
   const memberToken = typeof window !== "undefined" ? localStorage.getItem("araian_member_token") : null;
   const [form, setForm] = useState<FormState>(() => memberToken ? blankForm() : readLocalDraft() || blankForm());
@@ -191,7 +192,7 @@ export function BusinessSubmitVerifiedPage() {
         id: created.id,
         reference,
         businessName: created.businessName,
-        packageName: sponsorshipPackages[created.sponsorshipPackage]?.name || "Business Listing",
+        packageName: packages[created.sponsorshipPackage]?.name || "Business Listing",
         createdAt: created.createdAt || new Date().toISOString(),
       };
       setReceipt(nextReceipt);
@@ -273,8 +274,8 @@ export function BusinessSubmitVerifiedPage() {
 
           <StepHeading step="2" title="Choose Listing Package" subtitle="Select the package you want published in the directory."/>
           <div className="packages" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 10, marginBottom: 10 }}>
-            {(Object.keys(sponsorshipPackages) as Array<keyof typeof sponsorshipPackages>).map((key) => {
-              const p = sponsorshipPackages[key];
+            {(Object.keys(packages) as Array<keyof typeof packages>).map((key) => {
+              const p = packages[key];
               const active = form.sponsorshipPackage === key;
               return <button type="button" key={key} onClick={() => set("sponsorshipPackage", key)} style={{ textAlign: "left", border: `2px solid ${active ? GOLD : "#e5e7eb"}`, background: active ? "#fff9ef" : "white", borderRadius: 9, padding: 13, cursor: "pointer" }}><b style={{ color: GREEN }}>{p.name}</b><div style={{ color: "#9b741b", fontWeight: 800, margin: "3px 0" }}>{p.price}</div><small style={{ lineHeight: 1.45 }}>{p.benefits}</small></button>;
             })}

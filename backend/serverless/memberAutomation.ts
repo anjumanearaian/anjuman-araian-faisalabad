@@ -1,5 +1,7 @@
 import { runProfileCompletionReminders } from "./profileCompletionReminders";
 import prisma from "../lib/prisma";
+import { findFee, termMonths } from "../lib/membershipFees";
+import { currentMembershipFees } from "../lib/membershipFeeSchedule";
 import { runRegistrationReminders, runInterestReminders } from "./registrationReminders";
 import { MASTER_EMAIL, emailConfigured, emailFrame, sendEmail } from "../lib/email";
 
@@ -16,9 +18,9 @@ function pktDateParts(date = new Date()) {
   };
 }
 
-function annualExpiry(approvedAt: Date) {
+function annualExpiry(approvedAt: Date, months = 12) {
   const expiry = new Date(approvedAt);
-  expiry.setUTCFullYear(expiry.getUTCFullYear() + 1);
+  expiry.setUTCMonth(expiry.getUTCMonth() + months);
   return expiry;
 }
 
@@ -42,9 +44,6 @@ function dobMonthDay(value?: string | null) {
   return date.toISOString().slice(5, 10);
 }
 
-function isAnnualMembership(value?: string | null) {
-  return ["ordinary", "annual", "overseas"].includes(String(value || "").trim().toLowerCase());
-}
 
 async function alreadyLogged(memberId: string, action: string) {
   const rows = await prisma.$queryRaw<Array<{ id: string }>>`
@@ -135,6 +134,7 @@ export async function memberAutomation(req: any, res: any) {
       orderBy: { createdAt: "desc" },
     });
 
+    const fees = await currentMembershipFees(prisma);
     const adminLines: string[] = [];
 
     for (const member of members) {
@@ -181,8 +181,10 @@ export async function memberAutomation(req: any, res: any) {
         }
       }
 
-      if (!isAnnualMembership(member.membershipType) || !member.approvedAt) continue;
-      const expiry = annualExpiry(member.approvedAt);
+      // GOV-03/14: how long a membership lasts comes from the approved category (null = for life).
+      const months = termMonths(findFee(fees, member.membershipType));
+      if (!months || !member.approvedAt) continue;
+      const expiry = annualExpiry(member.approvedAt, months);
       const days = daysBetweenPakistanDates(expiry, now);
       const expiryIso = new Date(expiry.getTime() + PKT_OFFSET_MS).toISOString().slice(0, 10);
 
@@ -193,8 +195,8 @@ export async function memberAutomation(req: any, res: any) {
           member.id,
           action,
           member.email,
-          "Annual membership expired - renewal required",
-          emailFrame("Membership Renewal Required", `<p>Dear ${member.fullName},</p><p>Your annual membership of Anjuman-e-Araian Faisalabad expired on <strong>${expiry.toLocaleDateString("en-GB")}</strong>.</p><p>Member No: <strong>${member.memberNo}</strong></p><p>Please contact the Anjuman office to renew your annual membership.</p>`),
+          "Membership expired - renewal required",
+          emailFrame("Membership Renewal Required", `<p>Dear ${member.fullName},</p><p>Your membership of Anjuman-e-Araian Faisalabad expired on <strong>${expiry.toLocaleDateString("en-GB")}</strong>.</p><p>Member No: <strong>${member.memberNo}</strong></p><p>Please contact the Anjuman office to renew your membership.</p>`),
           `Annual membership expired on ${expiryIso}`,
         );
         if (sent) stats.expiryReminders++;
@@ -211,8 +213,8 @@ export async function memberAutomation(req: any, res: any) {
         member.id,
         action,
         member.email,
-        days === 0 ? "Annual membership expires today" : `Annual membership expires in ${days} days`,
-        emailFrame("Annual Membership Reminder", `<p>Dear ${member.fullName},</p><p>Your annual membership of Anjuman-e-Araian Faisalabad ${days === 0 ? "expires today" : `will expire in <strong>${days} days</strong>`}.</p><p>Expiry date: <strong>${expiry.toLocaleDateString("en-GB")}</strong><br>Member No: <strong>${member.memberNo}</strong></p><p>Please arrange renewal to keep your membership active.</p>`),
+        days === 0 ? "Membership expires today" : `Membership expires in ${days} days`,
+        emailFrame("Membership Reminder", `<p>Dear ${member.fullName},</p><p>Your membership of Anjuman-e-Araian Faisalabad ${days === 0 ? "expires today" : `will expire in <strong>${days} days</strong>`}.</p><p>Expiry date: <strong>${expiry.toLocaleDateString("en-GB")}</strong><br>Member No: <strong>${member.memberNo}</strong></p><p>Please arrange renewal to keep your membership active.</p>`),
         `Annual membership reminder: ${days} days until ${expiryIso}`,
       );
       if (sent) stats.expiryReminders++;
@@ -224,7 +226,7 @@ export async function memberAutomation(req: any, res: any) {
       const result = await sendEmail(
         MASTER_EMAIL,
         `Membership expiry summary - ${today.iso}`,
-        emailFrame("Membership Expiry Summary", `<p>The following annual memberships need attention:</p><ul>${summary}</ul><p>Open the Member & Approval Center to review renewal status.</p>`),
+        emailFrame("Membership Expiry Summary", `<p>The following memberships need attention:</p><ul>${summary}</ul><p>Open the Member & Approval Center to review renewal status.</p>`),
       );
       stats.adminSummary = Boolean(result.sent);
     }

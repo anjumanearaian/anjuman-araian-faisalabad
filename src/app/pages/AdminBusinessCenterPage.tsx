@@ -16,7 +16,7 @@ import {
   fetchAllBusinesses,
   fetchBusinessAudit,
   paymentStatusColors,
-  sponsorshipPackages,
+  useSponsorshipPackages,
   updateBusiness,
   updateBusinessStatus,
 } from "../lib/businessStore";
@@ -76,6 +76,7 @@ function editFormFromBusiness(b: Business): EditForm {
 }
 
 export function AdminBusinessCenterPage() {
+  const packages = useSponsorshipPackages();
   const { isAdmin, role } = useAdmin();
   const allowed = ["admin", "super_admin", "welfare_manager"].includes(String(role || ""));
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -263,7 +264,7 @@ export function AdminBusinessCenterPage() {
                     <td style={td}><div style={{ display: "flex", alignItems: "center", gap: 10 }}>{b.logoUrl ? <img src={b.logoUrl} alt="" style={{ width: 38, height: 38, objectFit: "contain", borderRadius: 7, border: "1px solid #eee" }}/> : <span style={logoPlaceholder}><Briefcase size={17}/></span>}<div><strong style={{ color: GREEN }}>{b.businessName}</strong><small style={small}>{b.category}</small></div></div></td>
                     <td style={td}>{b.ownerName}<small style={small}>{b.phone}</small></td>
                     <td style={td}>{b.city}</td>
-                    <td style={td}>{sponsorshipPackages[b.sponsorshipPackage]?.name || b.sponsorshipPackage}</td>
+                    <td style={td}>{packages[b.sponsorshipPackage]?.name || b.sponsorshipPackage}</td>
                     <td style={td}><span style={pill(sc.bg, sc.text)}>{sc.label}</span></td>
                     <td style={td}><span style={pill(pc.bg, pc.text)}>{pc.label}</span></td>
                     <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}</div></td>
@@ -279,7 +280,7 @@ export function AdminBusinessCenterPage() {
 
       {selected && <Modal title={selected.businessName} onClose={() => setSelected(null)}>
         <div style={{ display: "grid", gap: 15 }}>
-          <div style={summaryGrid}><Info title="Owner / Contact" value={selected.ownerName}/><Info title="Category" value={selected.category}/><Info title="City" value={selected.city}/><Info title="Phone" value={selected.phone}/><Info title="Email" value={selected.email || "-"}/><Info title="Website" value={selected.website || "-"}/><Info title="Package" value={sponsorshipPackages[selected.sponsorshipPackage]?.name || selected.sponsorshipPackage}/><Info title="Created" value={fmtDate(selected.createdAt)}/></div>
+          <div style={summaryGrid}><Info title="Owner / Contact" value={selected.ownerName}/><Info title="Category" value={selected.category}/><Info title="City" value={selected.city}/><Info title="Phone" value={selected.phone}/><Info title="Email" value={selected.email || "-"}/><Info title="Website" value={selected.website || "-"}/><Info title="Package" value={packages[selected.sponsorshipPackage]?.name || selected.sponsorshipPackage}/><Info title="Created" value={fmtDate(selected.createdAt)}/></div>
           <ProtectedSummaryActions endpoint={"/businesses/"+encodeURIComponent(selected.id)+"/share-summary"}/>
           <Info title="Address" value={selected.address}/><Info title="Description" value={selected.description || "-"}/>{selected.productsServices && <Info title="Products / Services" value={selected.productsServices}/>} {selected.discountOffer && <Info title="Member Offer" value={selected.discountOffer}/>} 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{selected.paymentProofUrl && <a onClick={e => { e.preventDefault(); void openDocument(selected.paymentProofUrl!); }} href="#" target="_blank" rel="noreferrer" style={proofLink}><FileText size={13}/>Payment Proof</a>}<button style={secondaryButton} onClick={() => { setSelected(null); openEdit(selected); }}><Edit2 size={13}/>Edit</button><button style={secondaryButton} onClick={() => void openAudit(selected)}><History size={13}/>Audit History</button>{selected.status === "pending" && <button style={primaryBtn as React.CSSProperties} onClick={() => void approve(selected)}><UserCheck size={13}/>Approve Listing</button>}<button style={{ ...secondaryButton, color: "#9b2c2c", borderColor: "#e7b8b8" }} onClick={() => void remove(selected)}><Trash2 size={13}/>Delete</button></div>
@@ -296,7 +297,7 @@ export function AdminBusinessCenterPage() {
           <Field title="Email"><input type="email" style={field} value={editForm.email} onChange={(e) => setEdit("email", e.target.value)}/></Field>
           <div style={{ gridColumn: "span 2" }}><Field title="Address *"><input style={field} value={editForm.address} onChange={(e) => setEdit("address", e.target.value)}/></Field></div>
           <div style={{ gridColumn: "span 2" }}><Field title="Description"><textarea rows={3} style={{ ...field, resize: "vertical" }} value={editForm.description} onChange={(e) => setEdit("description", e.target.value)}/></Field></div>
-          <Field title="Listing Package"><select style={field} value={editForm.sponsorshipPackage} onChange={(e) => setEdit("sponsorshipPackage", e.target.value)}>{Object.entries(sponsorshipPackages).map(([key, p]) => <option key={key} value={key}>{p.name} - {p.price}</option>)}</select></Field>
+          <Field title="Listing Package"><select style={field} value={editForm.sponsorshipPackage} onChange={(e) => setEdit("sponsorshipPackage", e.target.value)}>{Object.entries(packages).map(([key, p]) => <option key={key} value={key}>{p.name} - {p.price}</option>)}</select></Field>
           <UploadEdit title="Payment Slip / Receipt" value={editForm.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={uploadEdit("paymentProofUrl")}/>
         </div>
         <details style={detailsBox}><summary style={summaryStyle}>More profile details</summary><div className="edit-grid" style={editGrid}><Field title="WhatsApp"><input style={field} value={editForm.whatsapp} onChange={(e) => setEdit("whatsapp", e.target.value)}/></Field><Field title="Website"><input style={field} value={editForm.website} onChange={(e) => setEdit("website", e.target.value)}/></Field><div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={field} value={editForm.productsServices} onChange={(e) => setEdit("productsServices", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Member Offer"><input style={field} value={editForm.discountOffer} onChange={(e) => setEdit("discountOffer", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={field} value={editForm.socialLinks} onChange={(e) => setEdit("socialLinks", e.target.value)}/></Field></div><UploadEdit title="Business Logo" value={editForm.logoUrl} loading={uploading} accept="image/*" onChange={uploadEdit("logoUrl")} image/></div><MultiImageUpload label="Business Photos / Supporting Documents" images={editForm.additionalPhotos} onChange={(images) => setEdit("additionalPhotos", images)}/></details>

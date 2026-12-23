@@ -13,12 +13,10 @@ import { put } from "@vercel/blob";
 import { emailFrame, emailConfigured, sendEmail } from "./lib/email";
 
 import prisma from "./lib/prisma";
-import { MATRIMONIAL_DEFAULT_FEE, freePeriodActive } from "./lib/matrimonialBaselinePolicy";
-// Public price label: shows the approved free period, a free rate, or the rupee amount.
-function matrimonialFeeLabel(fee: number, freeUntil: string | null) {
-  if (freePeriodActive(freeUntil)) return `Free until ${new Date(freeUntil + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}`;
-  return fee === 0 ? "Free" : `Rs. ${fee.toLocaleString("en-PK")} once`;
-}
+import { matrimonialQuote } from "./lib/matrimonialBaselinePolicy";
+import { readMembershipFees } from "./lib/membershipFees";
+import { currentBusinessFees } from "./lib/membershipFeeSchedule";
+import feesRouter from "./routes/fees";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
@@ -164,6 +162,7 @@ app.use("/api/revenue", revenueRouter);
 app.use("/api/governance", governanceRouter);
 app.use("/api/data-hub", dataHubRouter);
 app.use("/api/finance", financeRouter);
+app.use("/api/fees", feesRouter);
 app.use("/api/activities", activitiesRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/homepage", homepageRouter);
@@ -340,6 +339,20 @@ app.put("/api/auth/admin/reset-password", requireSuperAdmin, async (req: Request
   }
 });
 
+// GOV-02/04: the public price list always comes from the approved fee records, for readers and after a settings save.
+async function publicSettings(settings: any) {
+  const feePolicy=await readMatrimonialRates(prisma);
+  const label = (isMember: boolean) => {
+    const q = matrimonialQuote(feePolicy, isMember);
+    if (q.basis === "free_period") return q.freeUntil ? `Free until ${new Date(q.freeUntil + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : "Free until further orders";
+    return q.fee === 0 ? "Free" : `Rs. ${q.fee.toLocaleString("en-PK")} once`;
+  };
+  return { ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: await currentBusinessFees(prisma), matrimonialPackages: [
+    { id: "mp1", name: "Member Matrimonial Application", fee: label(true), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
+    { id: "mp2", name: "Non-Member Matrimonial Application", fee: label(false), description: "For a new applicant, including verification and office processing.", isFeatured: false },
+  ], matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
+}
+
 // ─── Settings Route (Public) ──────────────────────────────────────────────────
 app.get("/api/settings", async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -356,26 +369,11 @@ app.get("/api/settings", async (req: Request, res: Response, next: NextFunction)
           twitterUrl: "https://twitter.com",
           instagramUrl: "https://instagram.com",
           linkedinUrl: "https://linkedin.com",
-          membershipTiers: [
-            { id: "t1", type: "ordinary", name: "Regular / Annual Member", fee: "Rs. 1,000 / year", description: "Voting rights, welfare access and member directory" },
-            { id: "t2", type: "life", name: "Life Member", fee: "Rs. 3,000 once", description: "Permanent membership with all regular-member benefits" },
-            { id: "t3", type: "patron", name: "Patron Member", fee: "Rs. 25,000 once", description: "Patron benefits and advisory access" },
-            { id: "t4", type: "overseas", name: "Overseas Member", fee: "$100 / year", description: "International chapter access" },
-          ],
-          matrimonialPackages: [
-            { id: "mp1", name: "Member Matrimonial Application", fee: `Rs. ${MATRIMONIAL_DEFAULT_FEE.member.toLocaleString("en-PK")} once`, description: "For an approved member or their son/daughter", isFeatured: false },
-            { id: "mp2", name: "Non-Member Matrimonial Application", fee: `Rs. ${MATRIMONIAL_DEFAULT_FEE.non_member.toLocaleString("en-PK")} once`, description: "Includes verification and office processing", isFeatured: false },
-          ],
+          membershipTiers: readMembershipFees(null) as any,
         },
       });
     }
-    const membershipTiers = Array.isArray(settings.membershipTiers) ? (settings.membershipTiers as any[]).map((tier) => tier.type === "ordinary" ? { ...tier, name: "Regular / Annual Member", fee: "Rs. 1,000 / year" } : tier.type === "life" ? { ...tier, fee: "Rs. 3,000 once" } : tier) : settings.membershipTiers;
-    const feePolicy=await readMatrimonialRates(prisma);
-    const matrimonialPackages = [
-      { id: "mp1", name: "Member Matrimonial Application", fee: matrimonialFeeLabel(feePolicy.member, feePolicy.freeUntil), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
-      { id: "mp2", name: "Non-Member Matrimonial Application", fee: matrimonialFeeLabel(feePolicy.nonMember, feePolicy.freeUntil), description: "For a new applicant, including verification and office processing.", isFeatured: false },
-    ];
-    res.json({ ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers, matrimonialPackages, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} });
+    res.json(await publicSettings(settings));
   } catch (err) {
     next(err);
   }
@@ -396,8 +394,7 @@ app.put("/api/settings", requireAdmin, async (req: Request, res: Response, next:
       linkedinUrl: payload.linkedinUrl,
       heroSlides: payload.heroSlides,
       paymentMethods: payload.paymentMethods,
-      membershipTiers: payload.membershipTiers,
-      matrimonialPackages: payload.matrimonialPackages,
+      // GOV-04: fees are not saved here. They change only through /api/fees, after a second officer approves.
       constitutionPdfUrl: payload.constitutionPdfUrl,
       constitutionPdfName: payload.constitutionPdfName,
       memorandumPdfUrl: payload.memorandumPdfUrl,
@@ -417,8 +414,7 @@ app.put("/api/settings", requireAdmin, async (req: Request, res: Response, next:
       linkedinUrl: payload.linkedinUrl || "https://linkedin.com",
       heroSlides: payload.heroSlides || [],
       paymentMethods: payload.paymentMethods || [],
-      membershipTiers: payload.membershipTiers || [],
-      matrimonialPackages: payload.matrimonialPackages || [],
+      membershipTiers: readMembershipFees(null),
       constitutionPdfUrl: payload.constitutionPdfUrl,
       constitutionPdfName: payload.constitutionPdfName,
       memorandumPdfUrl: payload.memorandumPdfUrl,
@@ -431,7 +427,7 @@ app.put("/api/settings", requireAdmin, async (req: Request, res: Response, next:
       update: updateData,
       create: createData,
     });
-    res.json(settings);
+    res.json(await publicSettings(settings));
   } catch (err) {
     next(err);
   }

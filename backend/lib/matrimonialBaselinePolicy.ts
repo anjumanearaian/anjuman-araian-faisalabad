@@ -28,13 +28,19 @@ export function validFreeUntil(value: unknown, today=karachiToday()): value is s
 export function freePeriodActive(freeUntil: unknown, today=karachiToday()): boolean {
   return typeof freeUntil==="string" && /^\d{4}-\d{2}-\d{2}$/.test(freeUntil) && today<=freeUntil;
 }
-// Who the free period covers: "members" = approved Anjuman members only (non-members still pay their rate);
-// "all" = every new application. Records approved before this option existed mean "all".
-export type FreeScope = "members" | "all";
-export const freeScopeOf = (v: unknown): FreeScope => v === "members" ? "members" : "all";
-// The single rule used for every new quote: free while the approved free period lasts (for those it covers), otherwise the rate.
-export function matrimonialQuote(rates:{member:number;nonMember:number;freeUntil?:string|null;freeScope?:FreeScope}, isMember:boolean, today=karachiToday()){
-  if(freePeriodActive(rates.freeUntil,today)&&(freeScopeOf(rates.freeScope)==="all"||isMember))return {fee:0,basis:"free_period" as const,freeUntil:rates.freeUntil as string};
+// Who the free period covers. Records approved before this option existed mean "all".
+export type FreeScope = "members" | "non_members" | "all";
+export const freeScopeOf = (v: unknown): FreeScope => v === "members" || v === "non_members" ? v : "all";
+type FreePlan = {freeUntil?:string|null;freeFrom?:string|null;freeOpen?:boolean};
+/** Free now: started, and either open until further orders or not yet past its last day (Pakistan date). */
+export const freeRunning = (r: FreePlan, today=karachiToday()): boolean => (!r.freeFrom||today>=r.freeFrom)&&(r.freeOpen===true||freePeriodActive(r.freeUntil,today));
+/** Approved, but the start date has not come yet. */
+export const freeScheduled = (r: FreePlan, today=karachiToday()): boolean => Boolean(r.freeFrom&&today<r.freeFrom&&(r.freeOpen===true||freePeriodActive(r.freeUntil,today)));
+export const freeCovers = (scope: unknown, isMember: boolean): boolean => { const s=freeScopeOf(scope); return s==="all"||(s==="members")===isMember; };
+// The single rule used for every new quote: free while the approved free period lasts (for those it covers), otherwise
+// the normal rate. The normal rates are never overwritten, so they return by themselves when the free period ends.
+export function matrimonialQuote(rates:{member:number;nonMember:number;freeScope?:FreeScope}&FreePlan, isMember:boolean, today=karachiToday()){
+  if(freeRunning(rates,today)&&freeCovers(rates.freeScope,isMember))return {fee:0,basis:"free_period" as const,freeUntil:rates.freeOpen?null:rates.freeUntil as string};
   const fee=isMember?rates.member:rates.nonMember;
   return {fee,basis:fee===0?"free_rate" as const:isMember?"member_rate" as const:"non_member_rate" as const,freeUntil:null};
 }

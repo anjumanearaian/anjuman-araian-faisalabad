@@ -11,11 +11,11 @@ assert.deepStrictEqual(P.matrimonialQuote(rates, false, today).fee, 0, "old reco
 assert.deepStrictEqual(P.matrimonialQuote({ ...rates, freeScope: "members" }, true, "2027-01-01").fee, 5000, "after the date the member rate applies");
 const fin = fs.readFileSync(path.join(__dirname, "../backend/routes/finance.ts"), "utf8");
 assert.match(fin, /advanceStage:z\.enum\(\["document_review","office_processing","contact_closure"\]\)/, "contact_closure accepted");
-assert.match(fin, /freeScope:z\.enum\(\["members","all"\]\)\.optional\(\)/);
+assert.match(fin, /freeScope:z\.enum\(\["members","non_members","all"\]\)\.optional\(\)/);
 assert.match(fin, /action: "fee_head_updated"/, "fee head changes audited");
 const pol = fs.readFileSync(path.join(__dirname, "../backend/lib/matrimonialFeePolicy.ts"), "utf8");
 assert.ok((pol.match(/freeScope/g) || []).length >= 5, "scope flows propose → approve → active");
 const ui = fs.readFileSync(path.join(__dirname, "../src/app/components/admin/MatrimonialFeePolicy.tsx"), "utf8");
-assert.match(ui, /Anjuman members only \(recommended\)/); assert.match(ui, /freeScope,mandatoryAdvance/);
-assert.match(fs.readFileSync(path.join(__dirname, "../src/app/pages/AdminPage.tsx"), "utf8"), /<ExecutiveFeeSetting \/>/);
+assert.match(ui, /Members only \(recommended\)/); assert.match(ui, /non_members/);
+assert.match(fs.readFileSync(path.join(__dirname, "../src/app/components/admin/fees/MembershipFees.tsx"), "utf8"), /Executive Member contribution/);
 console.log("matrimonial-free-scope: ok");
