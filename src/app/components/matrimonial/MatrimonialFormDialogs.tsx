@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { LEGAL_CALL_TIMES, LEGAL_NOTICE_VERSION, LEGAL_TOPICS, type LegalRequest } from "../../lib/matrimonialLegalRequest";
 
 const GREEN = "#1a4d2e";
-export const SHARING_NOTICE_VERSION = "2026-12-23-v2";
+export const SHARING_NOTICE_VERSION = "2026-12-23-v3";
 
 export function FormDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -34,7 +34,7 @@ export function SharingDialog({ onAnswer, onClose }: { onAnswer: (yes: boolean) 
     <p style={text}>Sharing helps you find a match faster. After the office checks and approves your file, we can show a short introduction on the Anjuman website, in Anjuman WhatsApp groups and to trusted partner organisations.</p>
     <p lang="ur" dir="rtl" style={urdu}>آپ کی اجازت سے، دفتر کی منظوری کے بعد، ہم مختصر تعارف انجمن کی ویب سائٹ، واٹس ایپ گروپس اور قابلِ اعتماد اداروں میں دے سکتے ہیں۔ اس سے رشتہ جلد ملنے میں مدد ملتی ہے۔</p>
     <div style={{ ...panelBox, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ ...text, color: GREEN }}>✓ We will share · یہ بتایا جائے گا</strong>
-      <ul style={list}><li>File number, boy or girl, age and height</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education and work you prefer in a partner</li></ul></div>
+      <ul style={list}><li>File number, boy or girl, age, height and weight</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education, work and city you want in a partner</li></ul></div>
     <div style={{ ...panelBox, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ ...text, color: "#8f1d12" }}>✕ We will never share here · یہ کبھی نہیں بتایا جائے گا</strong>
       <ul style={list}><li>Name, photo or phone number</li><li>Home address or CNIC</li><li>Income, papers or references</li></ul></div>
     <p style={text}>You can say no and still use the service. You can change your answer later. Messages already sent to a group cannot be taken back.</p>

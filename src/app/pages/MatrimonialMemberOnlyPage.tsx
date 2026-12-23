@@ -1,3 +1,4 @@
+import { PhotoControls } from "../components/matrimonial/CandidatePhotos";
 import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { OutcomeForm, Stars } from "../components/matrimonial/OutcomeForm";
 import { CandidatePrivacyControls, ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
@@ -93,6 +94,7 @@ export function MatrimonialMemberOnlyPage() {
                   <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
                   {p.profileData?.outcomeReport?<p role="status" style={{...body,background:"#fff8e6",padding:12,borderRadius:8}}>You told us: <strong>{REPORTS[p.profileData.outcomeReport.result]}</strong>. The office will confirm and close this file.</p>:<OutcomeForm id={p.id} onSaved={()=>window.location.reload()}/>}
+                  <PhotoControls profile={p}/>
                   <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)}/>
                   <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
                     <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>

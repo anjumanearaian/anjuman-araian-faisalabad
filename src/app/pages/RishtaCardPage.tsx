@@ -1,3 +1,4 @@
+import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ShieldCheck, Lock, Share2, MessageCircle } from "lucide-react";
@@ -25,8 +26,8 @@ export function RishtaCardPage() {
   if (state === "missing" || !card) return <section style={wrap}><div style={box}><h1 style={{ color: GREEN, fontSize: 24 }}>Profile not available</h1><p style={p}>This rishta profile is not public, has been withdrawn, or the link is incorrect.</p><Link to="/matrimonial" style={btn}>Matrimonial service</Link></div></section>;
   const text = cardText(card, lang);
   const rows: [string, string | number | undefined][] = ur
-    ? [["عمر", card.age && card.age + " سال"], ["قد", card.heightCm && card.heightCm + " سینٹی میٹر"], ["تعلیم", card.education], ["پیشہ", card.profession], ["شہر", [card.city, card.country].filter(Boolean).join("، ")], ["ازدواجی حیثیت", card.maritalStatus], ["خاندان", card.familySetup], ["مطلوبہ عمر", card.preferredAge], ["مطلوبہ تعلیم", card.preferredEducation], ["مطلوبہ پیشہ", card.preferredProfession]]
-    : [["Age", card.age && card.age + " years"], ["Height", card.heightCm && card.heightCm + " cm"], ["Education", card.education], ["Profession", card.profession], ["City", [card.city, card.country].filter(Boolean).join(", ")], ["Marital status", card.maritalStatus], ["Family", card.familySetup], ["Preferred age", card.preferredAge], ["Preferred education", card.preferredEducation], ["Preferred profession", card.preferredProfession]];
+    ? [["عمر", card.age && card.age + " سال"], ["قد", card.heightCm && card.heightCm + " سینٹی میٹر"], ["وزن", card.weightKg && card.weightKg + " کلوگرام"], ["تعلیم", card.education], ["پیشہ", card.profession], ["شہر", [card.city, card.country].filter(Boolean).join("، ")], ["ازدواجی حیثیت", card.maritalStatus], ["خاندان", card.familySetup], ["مطلوبہ عمر", card.preferredAge], ["مطلوبہ تعلیم", card.preferredEducation], ["مطلوبہ پیشہ", card.preferredProfession], ["مطلوبہ شہر", card.preferredCity]]
+    : [["Age", card.age && card.age + " years"], ["Height", card.heightCm && card.heightCm + " cm"], ["Weight", card.weightKg && card.weightKg + " kg"], ["Education", card.education], ["Profession", card.profession], ["City", [card.city, card.country].filter(Boolean).join(", ")], ["Marital status", card.maritalStatus], ["Family", card.familySetup], ["Preferred age", card.preferredAge], ["Preferred education", card.preferredEducation], ["Preferred profession", card.preferredProfession], ["Preferred city", card.preferredCity]];
   return <section style={wrap}>
     <div style={box}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -35,7 +36,7 @@ export function RishtaCardPage() {
       </div>
       {card.verification && <div style={{ marginTop: 10 }}><div style={{ display: "inline-flex", gap: 6, alignItems: "center", background: "#dcfce7", color: "#166534", borderRadius: 20, padding: "6px 12px", fontWeight: 800, fontSize: 15 }}><ShieldCheck size={18} />{ur ? card.verification.ur : card.verification.en}</div><div style={{ fontSize: 13, color: "#667", marginTop: 4 }}>{ur ? "یہ صرف درج شدہ جانچ کی نشاندہی کرتا ہے؛ کسی کے کردار یا غیر جانچی گئی معلومات کی ضمانت نہیں۔" : "Shows only the check listed; not a guarantee of character or of information not checked."}</div></div>}
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", marginTop: 16, flexWrap: "wrap" }}>
-        <div aria-hidden="true" style={{ width: 120, height: 140, borderRadius: 12, background: "linear-gradient(160deg,#eef3ef,#dfe8e1)", display: "grid", placeItems: "center", color: GREEN, flexShrink: 0 }}><Lock size={30} /></div>
+        <div aria-hidden="true" style={{ width: 120, height: 140, borderRadius: 12, background: "linear-gradient(160deg,#eef3ef,#dfe8e1)", display: "grid", placeItems: "center", color: GREEN, flexShrink: 0 }}><CandidateAvatar gender={card.gender} size={112}/></div>
         <dl dir={ur ? "rtl" : "ltr"} style={{ flex: 1, minWidth: 220, margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "8px 14px", fontSize: 18, lineHeight: 1.6 }}>
           {rows.filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt style={{ color: "#667", fontWeight: 700 }}>{k}</dt><dd style={{ margin: 0, color: "#222", fontWeight: 700 }}>{v}</dd></div>)}
         </dl>

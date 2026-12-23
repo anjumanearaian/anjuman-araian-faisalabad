@@ -32,7 +32,7 @@ for (const bad of [{ ...good, agreed: false }, { ...good, topic: "x" }, { ...goo
 const G = load("backend/lib/matrimonialGuardian.ts");
 assert.ok(G.GuardianSchema.safeParse({ candidatePhone: "03001234567", candidateInformed: true, noticeVersion: "v" }).success);
 for (const bad of [{ candidatePhone: "0300", candidateInformed: true, noticeVersion: "v" }, { candidatePhone: "03001234567", candidateInformed: false, noticeVersion: "v" }]) assert.equal(G.GuardianSchema.safeParse(bad).success, false);
-assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["familyConsent", "officeConsent", "outcomeReport", "closure"]);
+assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["familyConsent", "officeConsent", "outcomeReport", "closure", "gallery"]);
 assert.equal(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_anjuman" }).success, false, "marriage through the Anjuman needs a rating");
 assert.ok(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_other" }).success);
 assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_other" }).success, false, "the closing note must be accepted");
@@ -52,6 +52,15 @@ assert.deepEqual(whatIsCommon(m1, m2), [{ label: "City", value: "Lahore" }, { la
 assert.ok(!whatIsCommon(m1, { ...m2, privacyData: { broadLocation: false } }).some(x => x.label === "City"));
 assert.deepEqual(whatIsCommon({}, {}), []);
 assert.deepEqual(rankOptions(["PhD", "BBA", "MBA"], "", true), ["PhD", "BBA", "MBA"], "education keeps its natural order");
+
+const { requirementsMet } = load("backend/lib/matrimonialCommon.ts");
+assert.deepEqual(requirementsMet([{ criterion: "City", category: "corePreferences", known: true, score: 100 }, { criterion: "Age", category: "corePreferences", known: true, score: 0 }, { criterion: "Sect", category: "corePreferences", known: false, score: 0 }, { criterion: "Marriage timeline", category: "marriageTiming", known: true, score: 100 }]), { met: 1, total: 2, matched: ["City"], missed: ["Age"] });
+const Gal = load("backend/lib/matrimonialGallery.ts"), fileUrl = n => "/api/matrimonial/private-file/00000000-0000-4000-8000-00000000000" + n;
+assert.ok(!Gal.GallerySchema.safeParse([{ url: fileUrl(1), show: "both", checked: true }]).success, "a browser cannot mark its own photo as checked");
+assert.ok(!Gal.GallerySchema.safeParse([{ url: "https://example.invalid/a.png", show: "both" }]).success);
+assert.ok(!Gal.GallerySchema.safeParse([1, 2, 3, 4, 5].map(n => ({ url: fileUrl(n), show: "both" }))).success);
+assert.deepEqual(Gal.mergeGallery([{ url: fileUrl(1), show: "hold" }, { url: fileUrl(2), show: "both" }], [{ url: fileUrl(1), show: "both", checked: true }]).map(x => x.checked), [true, false]);
+assert.deepEqual(Gal.releasablePhotos({ photoUrl: fileUrl(9), profileData: { gallery: [{ url: fileUrl(1), show: "both", checked: true }, { url: fileUrl(2), show: "hold", checked: true }, { url: fileUrl(3), show: "both" }] } }), [fileUrl(9), fileUrl(1)]);
 
 // Sharing is a question the candidate answers: nothing is on before the answer.
 const page = fs.readFileSync(path.join(root, "src/app/pages/MatrimonialPage.tsx"), "utf8");

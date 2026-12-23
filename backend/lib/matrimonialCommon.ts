@@ -17,3 +17,10 @@ export function whatIsCommon(own: any, other: any): { label: string; value: stri
   shared("Interests", a.hobbies, b.hobbies);
   return out;
 }
+
+/** "6 of your 8 wishes match": counts only wishes the other file answers. */
+export function requirementsMet(details: any[]): { met: number; total: number; matched: string[]; missed: string[] } {
+  const known = (Array.isArray(details) ? details : []).filter(d => d?.known && d.category === "corePreferences");
+  const ok = known.filter(d => Number(d.score) >= 60);
+  return { met: ok.length, total: known.length, matched: ok.map(d => String(d.criterion)), missed: known.filter(d => !ok.includes(d)).map(d => String(d.criterion)) };
+}

@@ -34,6 +34,7 @@ function getAuthToken(endpoint: string) {
     endpoint.startsWith("/matrimonial-lifecycle") ||
     endpoint.startsWith("/matrimonial/published") ||
     endpoint.startsWith("/matrimonial/matches") ||
+    endpoint === "/matrimonial/saved" ||
     endpoint.startsWith("/matrimonial/private-upload") ||
     endpoint.startsWith("/matrimonial/private-file") ||
     (endpoint.startsWith("/forms/") && !endpoint.startsWith("/forms/admin/")) ||

@@ -4,9 +4,12 @@ import { Link } from "react-router";
 import { apiClient } from "../../lib/apiClient";
 import { MatrimonialProfile, updateMatrimonial, updateMatrimonialStatus } from "../../lib/matrimonialStore";
 import { ReferenceCheckPanel } from "./ReferenceCheckPanel";
+import { galleryOf } from "../matrimonial/CandidatePhotos";
+import { SecureMatrimonialImage } from "../SecureMatrimonialImage";
 import { Stars } from "../matrimonial/OutcomeForm";
 
 const GREEN = "#1a4d2e";
+const checkPhoto = (id: string, url: string, ok: boolean) => apiClient("/matrimonial/" + encodeURIComponent(id) + "/photo-check", { method: "POST", body: JSON.stringify({ url, ok }) });
 export const REPORTS: Record<string, string> = { married_anjuman: "Marriage through the Anjuman · انجمن کے ذریعے شادی", married_other: "Marriage from another source · کسی اور ذریعے سے شادی", stop_searching: "No longer looking · اب رشتہ نہیں دیکھ رہے" };
 const CLOSINGS = [
   { value: "married_anjuman", label: "Marriage through the Anjuman · انجمن کے ذریعے شادی", outcome: "married_reported", source: "anjuman" },
@@ -44,6 +47,11 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
     <p lang="ur" dir="rtl" style={ur}>انجمن کا کام خاندانوں کو جوڑنا ہے۔ صرف شناختی کارڈ کو فارم سے ملائیں، پھر منظور کریں۔ حوالہ جات یا امیدوار کو فون کرنا لازمی نہیں۔</p>
     {error && <p role="alert" style={{ ...text, background: "#fee2e2", color: "#8f1d12", padding: 12, borderRadius: 8 }}>{error}</p>}
     {data.outcomeReport && profile.isActive !== false && <div role="status" style={{ ...text, background: "#fff8e6", border: "1px solid #e0c476", padding: 12, borderRadius: 8 }}><strong>The family sent an update:</strong> {REPORTS[data.outcomeReport.result]}{data.outcomeReport.rating ? <> <Stars value={data.outcomeReport.rating}/></> : null}{data.outcomeReport.comment ? <><br/>“{String(data.outcomeReport.comment)}”</> : null}<br/>Please check it and close the file in step 4.</div>}
+
+    {galleryOf(data).length > 0 && <div style={{ borderTop: "1px solid #dfe8e2", padding: "10px 0" }}><strong style={{ fontSize: 18, color: GREEN }}>Extra photos · مزید تصویریں</strong><p style={text}>Look at each new photo. Only checked photos can open for a family that both sides accepted.</p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>{galleryOf(data).map((g, i) => <div key={g.url} style={{ width: 170, border: "1px solid #c9d8ce", borderRadius: 10, padding: 10 }}><SecureMatrimonialImage src={g.url} alt={`Extra photo ${i + 1}`} style={{ width: 150, height: 170, objectFit: "cover", borderRadius: 8 }}/><div style={{ fontSize: 15, marginTop: 6 }}>{g.show === "both" ? "Family allows it after both agree" : "Family says: not now"}</div>
+        {g.checked ? <div style={{ fontSize: 16, fontWeight: 700, color: GREEN }}>✓ Checked</div> : <button type="button" disabled={busy} style={main} onClick={() => run(() => checkPhoto(profile.id, g.url, true))}>Photo is fine · ٹھیک ہے</button>}
+        <button type="button" disabled={busy} style={{ ...plain, color: "#8f1d12", borderColor: "#8f1d12" }} onClick={() => { if (window.confirm("Remove this photo from the file?")) void run(() => checkPhoto(profile.id, g.url, false)); }}>Remove · ہٹائیں</button></div>)}</div></div>}
 
     <Step n={1} done={identity && approved} title="Match CNIC and approve · شناختی کارڈ ملائیں اور منظور کریں">
       {approved && identity ? <p style={text}>CNIC matched and the file is approved.</p> : <>
