@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { useMember } from "../context/MemberContext";
 import { fetchPublicServices, whatsappLink, type PublicService } from "../lib/serviceListingStore";
 import { smartSearchMatch } from "../lib/smartSearch";
@@ -9,6 +10,7 @@ import "../../styles/member-self-service.css";
 const unique = (values: string[]) => Array.from(new Set(values.filter(Boolean))).sort((a, b) => a.localeCompare(b));
 
 export function ServicesDirectoryPage() {
+  const t = usePageText("headings");
   const { member } = useMember();
   const [services, setServices] = useState<PublicService[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -22,10 +24,10 @@ export function ServicesDirectoryPage() {
     && (!search.trim() || smartSearchMatch([s.title, s.category, s.city, s.area, s.description, s.memberName], search))), [services, search, category, city]);
 
   return <div>
-    <PageHeader title="Services Directory" subtitle="Services offered by approved members of the Anjuman" breadcrumb={["Home", "Services Directory"]} />
+    <PageHeader title={t.services_title} subtitle={t.services_subtitle} breadcrumb={["Home", "Services Directory"]} />
     <section className="aea-self" style={{ maxWidth: 1140, margin: "0 auto", padding: "40px 24px 64px" }}>
       <div className="aea-self__card aea-self__head" style={{ background: "#f8f5ef" }}>
-        <div style={{ maxWidth: 640 }}><h3>Do you offer a service?</h3><p>Approved members can list it from their member portal. The office reviews each listing before it appears here.</p></div>
+        <div style={{ maxWidth: 640 }}><h3>{t.services_heading}</h3><p dir="auto">{t.services_text}</p></div>
         <Link className="aea-self__button" to={member ? "/member/portal?tab=services" : "/member/login"}>{member ? "Add my service" : "Sign in to add a service"}</Link>
       </div>
       {!!services?.length && <div className="aea-self__filters">

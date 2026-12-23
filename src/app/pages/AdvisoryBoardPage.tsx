@@ -1,4 +1,5 @@
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { fetchLeadershipProfiles, LeadershipProfile } from "../lib/leadershipStore";
 import { useState, useEffect } from "react";
 
@@ -6,6 +7,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function AdvisoryBoardPage() {
+  const t = usePageText("advisory-board");
   const [advisors, setAdvisors] = useState<LeadershipProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -18,11 +20,9 @@ export function AdvisoryBoardPage() {
 
   return (
     <div>
-      <PageHeader title="Advisory Board" subtitle="Distinguished experts guiding our strategic direction" breadcrumb={["Home", "Leadership", "Advisory Board"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Leadership", "Advisory Board"]} />
       <section style={{ maxWidth: 1100, margin: "0 auto", padding: "56px 24px" }}>
-        <p style={{ color: "#666", fontSize: 15, lineHeight: 1.9, textAlign: "center", marginBottom: 48, maxWidth: 660, marginLeft: "auto", marginRight: "auto" }}>
-          The Advisory Board comprises eminent personalities from diverse fields who volunteer their expertise to guide the organization's policies, programs, and strategic decisions.
-        </p>
+        <p style={{ color: "#666", fontSize: 15, lineHeight: 1.9, textAlign: "center", marginBottom: 48, maxWidth: 660, marginLeft: "auto", marginRight: "auto" }} dir="auto">{t.intro}</p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 24 }} className="adv-grid">
           {advisors.map((a) => (
             <div key={a.id} style={{ backgroundColor: "white", borderRadius: 12, padding: "24px 22px", boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: `1px solid rgba(26,77,46,0.08)`, display: "flex", gap: 16, alignItems: "flex-start" }}>

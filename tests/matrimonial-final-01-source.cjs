@@ -9,7 +9,7 @@ assert.ok(page.includes("loadedForm.current === form"));
 assert.ok(page.includes("if (!hydrated.current || initializing || saving || !validate())"));
 assert.ok(route.includes("if(body.profileId&&(!existing||existing.authUserId!==user.id))"));
 assert.doesNotMatch(route,/createMatrimonialProfilePdf|approvalAttachments|submittedPdf/);
-assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes('title="Matrimonial Help Desk"'));
+assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes('title={t.matrimonial_title}')&&fs.readFileSync("backend/lib/siteContentDefaults.ts","utf8").includes('"value": "Matrimonial Help Desk"'));
 console.log("Matrimonial FINAL-01 source contract passed (runtime tests still required)");
 
 // Legal intake is a private request flag, not approval to share information.
@@ -90,7 +90,7 @@ const financePage=fs.readFileSync("src/app/pages/AdminFinancePage.tsx","utf8");
 assert.ok(!financePage.includes("<MatrimonialFeePolicy"));
 const feesPanel=fs.readFileSync("src/app/components/admin/fees/FeesPanel.tsx","utf8");
 assert.ok(feesPanel.includes('id="matrimonial-rate-list"')&&feesPanel.includes("<MatrimonialFeePolicy "),"old links to the matrimonial fee still work");
-assert.ok(centralPage.includes('<FeesPanel place="settings"')&&financePage.includes('<FeesPanel place="finance" canEdit={false}/>'),"one fee screen: proposed in Settings, approved in Finance");
+assert.ok(centralPage.includes('<FeesPanel place="settings"')&&financePage.includes('<FeesPanel place="finance" canEdit={["admin","super_admin"].includes(role||"")}/>'),"one fee record: the Admin proposes in Settings or Finance, a different officer approves");
 assert.ok(financePage.includes('hidden={workspace!=="finance-queue"}'));
 assert.ok(financePage.includes('entryMode==="matrimonial"&&!editingId?<MatrimonialCashIntake'));
 assert.ok(centralFinanceRoute.includes('if(slip.created)await notifyFinanceReview(slip.row.id)'));

@@ -1,19 +1,23 @@
 import { useState } from "react";
 import { PageHeader } from "../components/PageHeader";
-import { Phone, MapPin, Send, CheckCircle } from "lucide-react";
+import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, Send, CheckCircle } from "lucide-react";
+import { useOffices, usePageText } from "../lib/siteContentStore";
+import { whatsappLinkFor } from "../lib/whatsapp";
 import { createMessage } from "../lib/messageStore";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
-const leadershipContacts = [
-  { role: "President", name: "Dr M. Ahsanul Haq", phone: "+92 301 866 5199" },
-  { role: "General Secretary", name: "Dr Mian Saqib Rehman", phone: "+92 300 865 5522" },
-];
+type Person = { role: string; name: string; phone: string };
 
 const blank = { name: "", email: "", phone: "", subject: "", message: "" };
 
+const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, "")}`;
+
 export function ContactPage() {
+  const t = usePageText("contact");
+  const offices = useOffices();
+  const people = t.people as Person[];
   const [form, setForm] = useState(blank);
   const [sent, setSent] = useState(false);
 
@@ -39,64 +43,58 @@ export function ContactPage() {
 
   return (
     <div className="aea-form-page">
-      <PageHeader title="Contact Us" subtitle="Official contact information for Anjuman-e-Araian Faisalabad" breadcrumb={["Home", "Contact"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Contact"]} />
 
-      <div style={{ width: "100%", minHeight: 210, backgroundColor: "#f0f5ee", display: "flex", alignItems: "center", justifyContent: "center", borderBottom: `3px solid ${GOLD}`, padding: "28px 20px", boxSizing: "border-box" }}>
-        <div style={{ textAlign: "center", maxWidth: 760 }}>
-          <MapPin size={36} color={GREEN} style={{ margin: "0 auto 8px" }} />
-          <p style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: "0 0 14px" }}>Faisalabad</p>
-          <div style={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 14 }}>
-            {leadershipContacts.map((contact) => (
-              <a
-                key={contact.role}
-                href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`}
-                style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#555", fontSize: 14, textDecoration: "none", background: "rgba(255,255,255,.62)", border: "1px solid rgba(26,77,46,.12)", borderRadius: 999, padding: "8px 14px" }}
-              >
-                <Phone size={14} color={GOLD} />
-                <strong style={{ color: GREEN }}>{contact.role}:</strong>
-                <span>{contact.name}</span>
-                <span>{contact.phone}</span>
-              </a>
-            ))}
-          </div>
+      <section id="offices" style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px 0", scrollMarginTop: 110 }}>
+        <h2 dir="auto" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, margin: "0 0 6px" }}>{t.offices_heading}</h2>
+        <div style={{ width: 48, height: 3, backgroundColor: GOLD, borderRadius: 2, marginBottom: 22 }} />
+        <div className="office-grid">
+          {offices.map((office) => {
+            const wa = office.whatsapp && whatsappLinkFor(office.whatsapp, "Assalam-o-Alaikum");
+            return <article key={office.id} className="office-card" dir="auto">
+              <p className="office-card__type">{office.type}</p>
+              <h3>{office.name}</h3>
+              <p><MapPin size={16} color={GOLD} /><span>{office.address}{[office.city, office.country].filter((part) => part && !office.address.toLowerCase().includes(part.toLowerCase())).length > 0 && <small>{[office.city, office.country].filter(Boolean).join(", ")}</small>}</span></p>
+              {office.phone && <p><Phone size={16} color={GOLD} /><a href={telHref(office.phone)} dir="ltr">{office.phone}</a></p>}
+              {wa && <p><MessageCircle size={16} color={GOLD} /><a href={wa} target="_blank" rel="noreferrer" dir="ltr">WhatsApp {office.whatsapp}</a></p>}
+              {office.email && <p><Mail size={16} color={GOLD} /><a href={`mailto:${office.email}`}>{office.email}</a></p>}
+              {office.hours && <p><Clock size={16} color={GOLD} /><span>{office.hours}</span></p>}
+              {office.mapUrl && <p><ExternalLink size={16} color={GOLD} /><a href={office.mapUrl} target="_blank" rel="noreferrer">Open map</a></p>}
+            </article>;
+          })}
         </div>
-      </div>
+      </section>
 
-      <section style={{ maxWidth: 1100, margin: "0 auto", padding: "56px 24px" }}>
+      <section style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px 56px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 48 }} className="contact-layout">
-          {/* Info */}
+          {/* People */}
           <div>
-            <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, marginBottom: 6 }}>Get in Touch</h2>
+            <h2 dir="auto" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, marginBottom: 6 }}>{t.heading}</h2>
             <div style={{ width: 48, height: 3, backgroundColor: GOLD, borderRadius: 2, marginBottom: 24 }} />
-
-            <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, marginBottom: 16 }}>Faisalabad</h3>
-            <div style={{ backgroundColor: "#f8f5ef", borderRadius: 10, padding: "18px", border: `1px solid rgba(200,160,74,0.2)` }}>
-              <p style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 16, fontWeight: 700, margin: "0 0 14px" }}>Faisalabad</p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {leadershipContacts.map((contact) => (
-                  <div key={contact.role}>
-                    <p style={{ margin: 0, color: "#555", fontSize: 13, fontWeight: 700 }}>{contact.role}</p>
-                    <p style={{ margin: "2px 0 5px", color: GREEN, fontSize: 14, fontWeight: 700 }}>{contact.name}</p>
-                    <a href={`tel:${contact.phone.replace(/[^+\d]/g, "")}`} style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#555", fontSize: 13, textDecoration: "none" }}>
-                      <Phone size={13} color={GOLD} /> {contact.phone}
-                    </a>
-                  </div>
-                ))}
-              </div>
-            </div>
+            {people.length > 0 && <div style={{ backgroundColor: "#f8f5ef", borderRadius: 10, padding: 18, border: `1px solid rgba(200,160,74,0.35)`, display: "grid", gap: 16 }}>
+              {people.map((contact, i) => (
+                <div key={i} dir="auto">
+                  <p style={{ margin: 0, color: "#555", fontSize: 14, fontWeight: 700 }}>{contact.role}</p>
+                  <p style={{ margin: "2px 0 5px", color: GREEN, fontSize: 16, fontWeight: 700 }}>{contact.name}</p>
+                  {contact.phone && <a href={telHref(contact.phone)} dir="ltr" style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#444", fontSize: 15, minHeight: 32, textDecoration: "none" }}>
+                    <Phone size={15} color={GOLD} /> {contact.phone}
+                  </a>}
+                </div>
+              ))}
+            </div>}
           </div>
 
           {/* Form */}
-          <div style={{ backgroundColor: "white", borderRadius: 14, padding: "36px 32px", boxShadow: "0 4px 24px rgba(0,0,0,0.07)", border: `1px solid rgba(26,77,46,0.08)` }}>
+          <div className="contact-form" style={{ backgroundColor: "white", borderRadius: 14, padding: "36px 32px", boxShadow: "0 4px 24px rgba(0,0,0,0.07)", border: `1px solid rgba(26,77,46,0.08)` }}>
             {sent ? (
               <div style={{ textAlign: "center", padding: "48px 0" }}>
                 <CheckCircle size={52} color={GREEN} style={{ margin: "0 auto 16px" }} />
                 <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, marginBottom: 8 }}>Message Sent!</h3>
-                <p style={{ color: "#666", fontSize: 15, lineHeight: 1.8 }}>Thank you for contacting us. We will respond within 24–48 hours.</p>
+                <p style={{ color: "#666", fontSize: 15, lineHeight: 1.8 }}>{t.sent_text}</p>
               </div>
             ) : (
               <>
-                <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>Send a Message</h3>
+                <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, marginBottom: 24 }}>{t.form_heading}</h3>
                 <form onSubmit={submit}>
                   <div className="aea-form-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 16, marginBottom: 16 }}>
                     {[{ key: "name", label: "Full Name *", type: "text", placeholder: "Ch. Muhammad Ali" }, { key: "email", label: "Email *", type: "email", placeholder: "you@example.com" }].map(({ key, label, type, placeholder }) => (
@@ -128,7 +126,18 @@ export function ContactPage() {
           </div>
         </div>
       </section>
-      <style>{`@media (max-width: 900px) { .contact-layout { grid-template-columns: 1fr !important; } }`}</style>
+      <style>{`
+        .office-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+        .office-card { background: white; border: 1px solid rgba(26,77,46,.14); border-top: 3px solid ${GOLD}; border-radius: 10px; padding: 18px; min-width: 0; }
+        .office-card h3 { color: ${GREEN}; font-family: 'Playfair Display', serif; font-size: 19px; font-weight: 700; margin: 2px 0 12px; }
+        .office-card__type { color: #6d5417 !important; font-weight: 700; }
+        .office-card p { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 9px; color: #444; font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+        .office-card p svg { flex: 0 0 auto; margin-top: 4px; }
+        .office-card small { display: block; color: #666; font-size: 14px; }
+        .office-card a { color: ${GREEN}; font-weight: 600; }
+        @media (max-width: 900px) { .contact-layout { grid-template-columns: 1fr !important; gap: 32px !important; } }
+        @media (max-width: 600px) { .contact-form { padding: 22px 18px !important; } }
+      `}</style>
     </div>
   );
 }

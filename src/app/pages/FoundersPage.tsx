@@ -1,4 +1,5 @@
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { fetchLeadershipProfiles, LeadershipProfile } from "../lib/leadershipStore";
 import { useState, useEffect } from "react";
 
@@ -6,6 +7,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function FoundersPage() {
+  const t = usePageText("founders");
   const [allFounders, setAllFounders] = useState<LeadershipProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -21,15 +23,13 @@ export function FoundersPage() {
 
   return (
     <div>
-      <PageHeader title="Founders and Patrons" subtitle="Honouring those who built this organization from nothing" breadcrumb={["Home", "Leadership", "Founders and Patrons"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Leadership", "Founders and Patrons"]} />
 
       <section style={{ maxWidth: 1100, margin: "0 auto", padding: "56px 24px" }}>
         <div style={{ textAlign: "center", marginBottom: 40 }}>
-          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700 }}>Founding Members (1947)</h2>
+          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700 }}>{t.founders_heading}</h2>
           <div style={{ width: 56, height: 3, backgroundColor: GOLD, borderRadius: 2, margin: "12px auto 0" }} />
-          <p style={{ color: "#666", fontSize: 15, marginTop: 16, maxWidth: 600, marginLeft: "auto", marginRight: "auto" }}>
-            These pioneering individuals came together in the turbulent days of Pakistan's founding to establish a lasting institution for the Araian community.
-          </p>
+          <p style={{ color: "#666", fontSize: 15, marginTop: 16, maxWidth: 600, marginLeft: "auto", marginRight: "auto" }} dir="auto">{t.founders_text}</p>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 28, marginBottom: 64 }} className="founders-grid">
@@ -55,11 +55,9 @@ export function FoundersPage() {
         </div>
 
         <div style={{ textAlign: "center", marginBottom: 40 }}>
-          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700 }}>Distinguished Patrons</h2>
+          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700 }}>{t.patrons_heading}</h2>
           <div style={{ width: 56, height: 3, backgroundColor: GOLD, borderRadius: 2, margin: "12px auto 0" }} />
-          <p style={{ color: "#666", fontSize: 15, marginTop: 16, maxWidth: 600, marginLeft: "auto", marginRight: "auto" }}>
-            Our patrons have made extraordinary contributions that have shaped the organization and improved countless lives.
-          </p>
+          <p style={{ color: "#666", fontSize: 15, marginTop: 16, maxWidth: 600, marginLeft: "auto", marginRight: "auto" }} dir="auto">{t.patrons_text}</p>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 20 }} className="patrons-grid">

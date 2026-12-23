@@ -1,5 +1,5 @@
 # Master Technical Governance and AI Quality Protocol
-Version 1.3 | AEA-AI-001 | 2026-12-23
+Version 1.4 | AEA-AI-001 | 2026-12-23
 Status: proposed for review; applies upon approval. Canonical policy for authorized changes to anjumanearaian.org.
 
 ## GOV-01 Authority and preservation
@@ -46,6 +46,12 @@ Issue #68 owner clarification, 20 December 2026. Implement with GOV-03/04/09/11/
 - Do not send previously paid and evidenced historical memberships to new-payment checkout or Finance solely because they are old or were accidentally reclassified. Permit an individually verified and explicitly confirmed historical correction, including rejected linked submission review under GOV-14, without recording new money. For legacy members still marked Recorded, routine edits must not reset payment, membership approval or public card eligibility. Where an actual new fee is due, route it through Finance, regardless of whether entered by a member or an administrator. A Super Admin office-entry exception applies to duplicate membership-approval steps or confirmed old payments, not proof of present-day payment, debt waiver, or new revenue authorization.
 - Apply the same eligibility function to public profile/card/QR, and make privacy withdrawals, security suspensions and valid revocations effective immediately. Do not change permanent membership numbers or create another record to evade a review. Name, CNIC or photo changes require targeted review of changed values, not blanket reapproval or a second payment. Keep the last authorized public representation where consent and security allow.
 - Acceptance: three identity alert types only; ordinary edits and no-ops produce no identity alert; role enforcement, immutable alert resolution and audit trail, authorized office creation and one-step approval for eligible records, historical-state recovery with rejected linked submission and preserved history, newly due payments follow Finance, no duplicate membership/receipt/revenue, unchanged eligible cards, public QR, synthetic regression and verified production acceptance. Do not close Issue #68 until all applicable critical gates pass.
+
+## GOV-16 Website wording, offices and leaders
+- Public page wording and offices have one record: the newest `website_content` entry in `GovernanceAuditLog`, saved from Admin, Site Settings. First wording is in `backend/lib/siteContentDefaults.ts`. New public wording is added there as a field, not typed into a page. Earlier entries are never changed or deleted.
+- The footer shows one office. Saving the offices also writes its address to `SiteSettings.address`; that address is not edited elsewhere.
+- Wording is plain text. Only Admin and Super Admin save it, and a save from an outdated screen is refused.
+- Links, form labels, search-engine titles and the developer credit stay in code.
 
 ## Acceptance
 No unresolved release-blocking defects; all applicable approved requirements independently verified. Preserve, centralize, improve, verify, release safely, monitor continuously.

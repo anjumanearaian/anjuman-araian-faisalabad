@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { X, Play, ChevronLeft, ChevronRight, Images } from "lucide-react";
 import { fetchMediaAlbums, MediaAlbum } from "../lib/mediaStore";
 import { VideoEmbed } from "../components/VideoEmbed";
@@ -31,6 +32,7 @@ function isDirectVideo(url: string) {
 }
 
 export function MediaPage() {
+  const t = usePageText("headings");
   const [searchParams, setSearchParams] = useSearchParams();
   const [albums, setAlbums] = useState<MediaAlbum[]>([]);
   const [loading, setLoading] = useState(true);
@@ -69,11 +71,11 @@ export function MediaPage() {
 
   return (
     <div>
-      <PageHeader title="Media Gallery" subtitle="Event-wise photo albums and videos from Anjuman-e-Araian Faisalabad" breadcrumb={["Home", "News and Events", "Media"]} />
+      <PageHeader title={t.media_title} subtitle={t.media_subtitle} breadcrumb={["Home", "News and Events", "Media"]} />
       <section style={{ maxWidth: 1100, margin: "0 auto", padding: "56px 24px" }}>
         <div style={{ marginBottom: 28 }}>
-          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 25 }}>Event Albums</h2>
-          <p style={{ color: "#6b7280", fontSize: 13, margin: "7px 0 0" }}>Each event is kept in its own folder so photos and videos never mix with another event.</p>
+          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: 0, fontSize: 25 }}>{t.media_heading}</h2>
+          <p style={{ color: "#6b7280", fontSize: 13, margin: "7px 0 0" }}>{t.media_text}</p>
         </div>
 
         {loading ? (

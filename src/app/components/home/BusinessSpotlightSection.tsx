@@ -1,3 +1,4 @@
+import { usePageText } from "../../lib/siteContentStore";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, Building2 } from "lucide-react";
@@ -16,6 +17,7 @@ function isPlatinum(business: Business) {
 }
 
 export default function BusinessSpotlightSection() {
+  const t = usePageText("home");
   const [businesses, setBusinesses] = useState<Business[]>([]);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function BusinessSpotlightSection() {
   return <section className="home-section home-business-section home-business-slider-section">
     <div className="home-shell">
       <div className="home-heading">
-        <div><span className="home-eyebrow home-eyebrow--green">Platinum business members</span><h2>Our Business Partners</h2><p className="home-business-intro">Platinum partners receive premium homepage visibility. Member discounts and partner benefits are highlighted where available.</p></div>
+        <div><span className="home-eyebrow home-eyebrow--green">{t.partners_eyebrow}</span><h2>{t.partners_heading}</h2><p className="home-business-intro">{t.partners_text}</p></div>
         <Link to="/business">View Business Community <ArrowRight size={17} /></Link>
       </div>
       {display.length ? <div className="home-partner-slider" aria-label="Platinum business partners">

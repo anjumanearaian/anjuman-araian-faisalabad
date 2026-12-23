@@ -828,3 +828,45 @@ def test_candidate_who_refuses_is_never_listed(api,tokens):
     assert done["status"]=="rejected" and done["candidateConsent"] is False and done["privacyData"]["shareGroup"] is False and done["showOnPortal"] is False
     # The family cannot send the same file again over the candidate's refusal.
     assert request(api,"POST","/api/matrimonial/submit",token,{**body,"profileId":saved["id"]}).status==409
+
+
+def test_website_content_and_offices(browser, api, tokens):
+    """GOV-02/09/14: Admin changes the website text and offices; public pages, footer and database follow; every version is kept."""
+    admin=tokens["admin"]
+    assert request(api,"PUT","/api/__proxy__site-content__page__about",data={"values":{},"baseVersion":None}).status==401
+    assert request(api,"PUT","/api/__proxy__site-content__page__about",tokens["welfare_manager"],data={"values":{},"baseVersion":None}).status==403
+    assert request(api,"GET","/api/__proxy__site-content__versions").status==401
+    context,page=new_page(browser,390,admin,"admin"); errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/admin/settings")
+    expect(page.get_by_role("navigation",name="Site Settings")).to_be_visible(timeout=15000)
+    # On a phone the menu is closed until it is asked for.
+    expect(page.get_by_role("button",name="Media Gallery",exact=True)).to_be_hidden()
+    page.get_by_role("button",name="Menu",exact=True).click(); expect(page.get_by_role("button",name="Media Gallery",exact=True)).to_be_visible(); page.get_by_role("button",name="Close",exact=True).click()
+    page.get_by_role("button",name="Offices and addresses",exact=True).click()
+    page.get_by_role("button",name="Add office").click()
+    page.get_by_role("combobox",name="Type",exact=True).select_option("Foreign office"); page.get_by_label("Office name",exact=True).fill("Synthetic UK office")
+    page.get_by_role("button",name="Save to website").click(); expect(page.get_by_text("Write the name and address of every office.")).to_be_visible()
+    page.get_by_role("textbox",name="Address",exact=True).fill("1 Synthetic Road, London"); page.get_by_role("textbox",name="WhatsApp").fill("+44 7700 900123")
+    page.get_by_role("button",name="Save to website").click(); expect(page.get_by_text("Saved. The website shows it now.")).to_be_visible(timeout=10000)
+    page.get_by_role("button",name="Website text",exact=True).click(); page.get_by_label("Main heading",exact=True).fill("Synthetic heading \u0627\u0631\u0627\u0626\u06cc\u06ba")
+    page.get_by_role("button",name="Save to website").click(); expect(page.get_by_text("Saved. The website shows it now.")).to_be_visible(timeout=10000)
+    page.get_by_role("combobox",name="Page",exact=True).select_option("history"); expect(page.get_by_label("Year",exact=True).first).to_have_value("1947")
+    page.get_by_role("button",name="Messages and people",exact=True).click(); expect(page.get_by_text("President Name")).to_be_visible()
+    page.get_by_role("button",name="Overseas chapters",exact=True).click(); expect(page.get_by_role("button",name="Add Chapter")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth")<=390
+    context.close()
+    # A visitor who was never here before.
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/about"); expect(page.get_by_role("heading",name="Synthetic heading")).to_be_visible(timeout=10000)
+    open_route(page,"/contact"); expect(page.locator(".office-card")).to_have_count(2,timeout=10000); expect(page.locator(".office-card").filter(has_text="Synthetic UK office").get_by_role("link",name="WhatsApp")).to_have_attribute("href",re.compile("wa.me/447700900123"))
+    expect(page.locator("footer")).not_to_contain_text("Synthetic Road"); context.close()
+    assert not errors,errors
+    # The footer office is the one address everywhere, and an old screen can not overwrite newer text.
+    saved=response_ok(request(api,"GET","/api/site-content")); offices=saved["offices"]; versions=response_ok(request(api,"GET","/api/__proxy__site-content__versions",admin))
+    for o in offices: o["inFooter"]=o["type"]=="Foreign office"
+    assert request(api,"PUT","/api/__proxy__site-content__page__offices",admin,data={"values":offices,"baseVersion":None}).status==409
+    response_ok(request(api,"PUT","/api/__proxy__site-content__page__offices",admin,data={"values":offices,"baseVersion":versions["offices"]["version"]}))
+    assert response_ok(request(api,"GET","/api/settings"))["address"]=="1 Synthetic Road, London"
+    assert request(api,"PUT","/api/__proxy__site-content__page__about",admin,data={"values":{"title":"x"},"baseVersion":versions["about"]["version"]}).status==400
+    history=response_ok(request(api,"GET","/api/__proxy__site-content__history__offices",admin)); assert len(history)==2 and history[1]["values"]!=history[0]["values"]
+    message=response_ok(request(api,"PUT","/api/__proxy__leadership__messages__president",admin,data={"name":"Synthetic President","body":"<p>Synthetic message</p>"})); assert message["name"]=="Synthetic President"

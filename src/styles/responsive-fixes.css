@@ -18,3 +18,23 @@ html,body,#root{max-width:100%;overflow-x:hidden}img{max-width:100%}.site-header
   .rtable td.rt-actions button { min-height: 42px; min-width: 42px; }
   .rtable-media td.rt-cover img, .rtable-media td.rt-cover > div { width: 100% !important; height: 170px !important; }
 }
+
+/* GOV-03/14: public pages on phones. The slider arrows moved off the text; dots and swipe-free buttons stay. */
+@media(max-width:640px){
+  .home-hero__arrow{top:auto!important;bottom:14px!important;transform:none!important;width:40px!important;height:40px!important}
+  .home-hero__content{padding:44px 0 96px!important}
+  .home-hero .home-actions .home-btn{width:100%;justify-content:center;box-sizing:border-box}
+  .home-section{padding-top:46px!important;padding-bottom:46px!important}
+}
+/* GOV-14: on phones the admin menu opens from one button, so every admin page starts at its own content. */
+.admin-menu-button{display:none}
+@media(max-width:760px){
+  .admin-sidebar{position:sticky!important;top:0!important;z-index:20!important;overflow:visible!important}
+  .admin-sidebar.is-open{max-height:100vh!important;overflow-y:auto!important}
+  .admin-sidebar>div:first-child{padding:12px 16px!important;flex-direction:row!important;align-items:center;justify-content:space-between}
+  .admin-menu-button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.4);border-radius:9px;background:transparent;color:#fff;font-size:15px;font-weight:700;cursor:pointer}
+  .admin-sidebar:not(.is-open)>nav,.admin-sidebar:not(.is-open)>.admin-sidebar-foot{display:none!important}
+  .admin-sidebar nav{grid-template-columns:1fr!important;gap:2px!important}
+  .admin-sidebar nav a,.admin-sidebar nav button{min-height:46px;margin:0!important;padding:10px 12px!important;font-size:15px!important;box-sizing:border-box}
+  .admin-main-header{position:static!important}
+}

@@ -1,3 +1,4 @@
+import { usePageText } from "../../lib/siteContentStore";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, CalendarDays, Newspaper } from "lucide-react";
@@ -12,6 +13,7 @@ function bodyFor(item: HubItem) {
 }
 
 export default function ActivitiesSection() {
+  const t = usePageText("home");
   const [items, setItems] = useState<HubItem[]>([]);
 
   useEffect(() => {
@@ -24,7 +26,7 @@ export default function ActivitiesSection() {
 
   return <section className="home-section home-updates-section">
     <div className="home-shell">
-      <div className="home-heading"><div><span className="home-eyebrow home-eyebrow--green">Community updates</span><h2>Latest Updates</h2></div><Link to="/updates">View all updates <ArrowUpRight size={17} /></Link></div>
+      <div className="home-heading"><div><span className="home-eyebrow home-eyebrow--green">{t.updates_eyebrow}</span><h2>{t.updates_heading}</h2></div><Link to="/updates">View all updates <ArrowUpRight size={17} /></Link></div>
       {items.length ? <div className={`home-news-grid home-news-grid--landscape ${countClass}`}>{items.map((item) => {
         const excerpt = excerptFromHtml(bodyFor(item), 135);
         return <article className="home-news-card home-news-card--uniform" key={item.id} data-content-id={item.id}>

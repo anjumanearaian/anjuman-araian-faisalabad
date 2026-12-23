@@ -1,4 +1,5 @@
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { fetchLeadershipProfiles, LeadershipProfile } from "../lib/leadershipStore";
 import { useState, useEffect } from "react";
 
@@ -6,6 +7,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function ExPresidentsPage() {
+  const t = usePageText("ex-presidents");
   const [exPresidents, setExPresidents] = useState<LeadershipProfile[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -17,12 +19,10 @@ export function ExPresidentsPage() {
 
   return (
     <div>
-      <PageHeader title="Ex-Presidents" subtitle="Honouring the leaders who served before us" breadcrumb={["Home", "Leadership", "Ex-Presidents"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Leadership", "Ex-Presidents"]} />
 
       <section style={{ maxWidth: 1000, margin: "0 auto", padding: "56px 24px" }}>
-        <p style={{ color: "#666", fontSize: 15, lineHeight: 1.9, textAlign: "center", marginBottom: 40, maxWidth: 680, marginLeft: "auto", marginRight: "auto" }}>
-          This record honours the presidents who have served the organisation. Profiles, tenure and achievements shown here are maintained through the official Leadership section in the Admin Panel.
-        </p>
+        <p style={{ color: "#666", fontSize: 15, lineHeight: 1.9, textAlign: "center", marginBottom: 40, maxWidth: 680, marginLeft: "auto", marginRight: "auto" }} dir="auto">{t.intro}</p>
 
         {loading ? <div style={{ textAlign: "center", color: "#888", padding: 30 }}>Loading leadership record…</div> : exPresidents.length === 0 ? (
           <div style={{ background: "#f8f5ef", border: "1px dashed #cbd5cf", borderRadius: 12, padding: 30, color: "#66736b", textAlign: "center" }}>No ex-president profiles have been published yet.</div>
@@ -43,7 +43,7 @@ export function ExPresidentsPage() {
           <div className="ex-presidents-cards">{exPresidents.map((p, i) => <article key={p.id}><div className="ex-president-head"><Portrait profile={p} /><div><span>{String(i + 1).padStart(2, "0")}</span><h3>{p.name}</h3><p>{p.period || "Tenure not specified"}</p></div></div><dl><div><dt>Home City</dt><dd>{p.city || "—"}</dd></div><div><dt>Key Achievement</dt><dd>{p.description || "—"}</dd></div></dl></article>)}</div>
         </>}
 
-        {exPresidents.length > 0 && <div style={{ marginTop: 42, backgroundColor: "#f0f7f3", borderRadius: 12, padding: "24px 28px", border: `1px solid rgba(26,77,46,0.1)`, textAlign: "center" }}><p style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 600, margin: 0 }}>We honour the service of past leadership by preserving an accurate institutional record and continuing community work.</p></div>}
+        {exPresidents.length > 0 && <div style={{ marginTop: 42, backgroundColor: "#f0f7f3", borderRadius: 12, padding: "24px 28px", border: `1px solid rgba(26,77,46,0.1)`, textAlign: "center" }}><p style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 600, margin: 0 }} dir="auto">{t.closing}</p></div>}
       </section>
       <style>{`.ex-presidents-cards{display:none}@media(max-width:700px){.ex-presidents-table{display:none}.ex-presidents-cards{display:grid;gap:14px}.ex-presidents-cards article{border:1px solid #dfe7e1;border-radius:12px;padding:18px;background:#fff}.ex-president-head{display:flex;gap:13px;align-items:center}.ex-president-head span{color:${GOLD};font-size:11px;font-weight:800}.ex-president-head h3{font-family:'Playfair Display',serif;color:${GREEN};font-size:19px;margin:2px 0}.ex-president-head p{color:#777;margin:0;font-size:13px}.ex-presidents-cards dl{margin:15px 0 0}.ex-presidents-cards dl>div{padding:9px 0;border-top:1px solid #eef1ef}.ex-presidents-cards dt{color:#849087;font-size:11px;text-transform:uppercase;font-weight:800}.ex-presidents-cards dd{margin:4px 0 0;color:#465149;font-size:14px;line-height:1.55}}`}</style>
     </div>

@@ -4,6 +4,7 @@ import { Phone, Mail, Facebook, Twitter, Instagram, Linkedin, Menu, X, ChevronDo
 import { useAdmin } from "../context/AdminContext";
 import { useMember } from "../context/MemberContext";
 import { getSiteSettings } from "../lib/settingsStore";
+import { socialLink, usePageText } from "../lib/siteContentStore";
 import logoImg from "../../imports/logo.png";
 
 const GREEN = "#1a4d2e";
@@ -60,6 +61,7 @@ export function Navbar() {
   const location = useLocation();
   const { isAdmin } = useAdmin();
   const { member } = useMember();
+  const brand = usePageText("footer");
   const settings = getSiteSettings();
 
   const pathOnly = (to: string) => to.split("?")[0].split("#")[0] || "/";
@@ -83,10 +85,10 @@ export function Navbar() {
           </div>
           <div className="site-topbar__social" style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {isAdmin && <span style={{ backgroundColor: "white", color: GREEN, fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10 }}>ADMIN MODE</span>}
-            {settings.facebookUrl && <a href={settings.facebookUrl} aria-label="Facebook" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Facebook size={14} /></a>}
-            {settings.twitterUrl && <a href={settings.twitterUrl} aria-label="X / Twitter" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Twitter size={14} /></a>}
-            {settings.instagramUrl && <a href={settings.instagramUrl} aria-label="Instagram" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Instagram size={14} /></a>}
-            {settings.linkedinUrl && <a href={settings.linkedinUrl} aria-label="LinkedIn" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Linkedin size={14} /></a>}
+            {socialLink(settings.facebookUrl) && <a href={socialLink(settings.facebookUrl)} aria-label="Facebook" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Facebook size={14} /></a>}
+            {socialLink(settings.twitterUrl) && <a href={socialLink(settings.twitterUrl)} aria-label="X / Twitter" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Twitter size={14} /></a>}
+            {socialLink(settings.instagramUrl) && <a href={socialLink(settings.instagramUrl)} aria-label="Instagram" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Instagram size={14} /></a>}
+            {socialLink(settings.linkedinUrl) && <a href={socialLink(settings.linkedinUrl)} aria-label="LinkedIn" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Linkedin size={14} /></a>}
           </div>
         </div>
       </div>
@@ -97,7 +99,7 @@ export function Navbar() {
             <span className="site-brand__logo-wrap" style={{ width: 58, height: 58, borderRadius: 14, background: "#fff", display: "grid", placeItems: "center", padding: 3, boxSizing: "border-box", border: "1px solid #e5dcc4", boxShadow: "0 4px 14px rgba(26,77,46,.08)", flexShrink: 0 }}>
               <img className="site-brand__logo" src={logoImg} alt="Anjuman-e-Araian Faisalabad logo" width={52} height={52} style={{ width: 52, height: 52, objectFit: "contain", display: "block" }} />
             </span>
-            <div className="site-brand__copy" style={{ minWidth: 0 }}><div style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 19, fontWeight: 700, lineHeight: 1.15 }}>Anjuman-e-Araian</div><div style={{ color: "#778078", fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", marginTop: 4 }}>Faisalabad · Est. 1947</div></div>
+            <div className="site-brand__copy" style={{ minWidth: 0 }}><div style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 19, fontWeight: 700, lineHeight: 1.15 }}>{brand.name}</div><div style={{ color: "#778078", fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", marginTop: 4 }}>{brand.tagline}</div></div>
           </Link>
 
           <nav aria-label="Primary navigation" style={{ display: "flex", alignItems: "center", gap: 2 }} className="desktop-nav">

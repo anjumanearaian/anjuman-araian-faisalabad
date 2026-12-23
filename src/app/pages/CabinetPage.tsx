@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { apiClient } from "../lib/apiClient";
 import { UserRound } from "lucide-react";
 
@@ -48,6 +49,7 @@ function Section({ title, members, columns = 3, note }: { title: string; members
 }
 
 export function CabinetPage() {
+  const t = usePageText("cabinet");
   const [data, setData] = useState<LeadershipData>({ sections: [], election: [] });
   const [loading, setLoading] = useState(true);
 
@@ -69,11 +71,9 @@ export function CabinetPage() {
 
   return (
     <div>
-      <PageHeader title="Executive Council" subtitle="Current office bearers and executive leadership" breadcrumb={["Home", "Leadership", "Executive Council"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Leadership", "Executive Council"]} />
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "54px 24px 64px" }}>
-        <p style={{ color: "#66736b", fontSize: 15, lineHeight: 1.8, textAlign: "center", maxWidth: 900, margin: "0 auto 34px" }}>
-          This page is linked directly to the active Governance & Operations assignments. When an authorized administrator updates an office bearer, the public hierarchy follows the same record and does not maintain a second duplicate leadership list.
-        </p>
+        <p style={{ color: "#66736b", fontSize: 15, lineHeight: 1.8, textAlign: "center", maxWidth: 900, margin: "0 auto 34px" }} dir="auto">{t.intro}</p>
 
         {loading && <div style={{ textAlign: "center", color: "#7b867f", padding: 36 }}>Loading current Executive Council...</div>}
         {!loading && members.length === 0 && <div style={{ textAlign: "center", color: "#7b867f", padding: 36, background: "#fafbf9", border: "1px dashed #d8dfda", borderRadius: 12 }}>No active Executive Council assignments are currently published.</div>}

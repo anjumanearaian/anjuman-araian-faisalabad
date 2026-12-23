@@ -14,6 +14,7 @@ import { fetchAllBusinesses, updateBusinessStatus, updateBusiness, deleteBusines
 import { fetchAllMatrimonials, updateMatrimonialStatus, updateMatrimonial, deleteMatrimonial, matrimonialStatusColors, MatrimonialProfile, MatrimonialStatus } from "../lib/matrimonialStore";
 import { RichTextEditor } from "../components/ui/RichTextEditor";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
+import { mayLeave, OfficesPanel, SITE_CSS, WebsiteTextPanel } from "../components/admin/siteContent";
 import { ImageModal } from "../components/ui/ImageModal";
 import { getLeadershipProfiles, saveLeadershipProfiles, fetchLeadershipProfiles, fetchLeadershipMessages, createLeadershipProfile, updateLeadershipProfile, deleteLeadershipProfile, updateLeadershipMessage, LeadershipProfile } from "../lib/leadershipStore";
 import { fetchMediaAlbums, createMedia, updateMedia, deleteMedia, MediaAlbum } from "../lib/mediaStore";
@@ -138,6 +139,8 @@ function Dashboard() {
     const next = routeToTab(location.pathname) as any;
     if (tab !== next && ["/admin", "/admin/content", "/admin/forms", "/admin/media", "/admin/settings", "/admin/messages", "/admin/users"].includes(location.pathname.replace(/\/$/, ""))) setTab(next);
   }, [location.pathname]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  useEffect(() => { setMenuOpen(false); }, [location.pathname]);
   const [formDrafts, setFormDrafts] = useState<any[]>([]);
   const [formStatusFilter, setFormStatusFilter] = useState<"all" | "submitted" | "not_submitted">("all");
   const [formPage, setFormPage] = useState(1);
@@ -784,7 +787,7 @@ const stats = [
 return (
   <div className="admin-shell" style={{ display: "flex", backgroundColor: "#f8f5ef", minHeight: "100vh" }}>
     {/* Sidebar */}
-    <aside className="admin-sidebar" style={{ width: 260, backgroundColor: "white", borderRight: "1px solid #eee", display: "flex", flexDirection: "column", position: "fixed", height: "100vh", overflowY: "auto", zIndex: 10 }}>
+    <aside className={`admin-sidebar${menuOpen ? " is-open" : ""}`} style={{ width: 260, backgroundColor: "white", borderRight: "1px solid #eee", display: "flex", flexDirection: "column", position: "fixed", height: "100vh", overflowY: "auto", zIndex: 10 }}>
       {/* Sidebar Header */}
       <div style={{ padding: "24px", backgroundColor: GREEN, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
@@ -798,6 +801,7 @@ return (
             </p>
           </div>
         </div>
+        <button type="button" className="admin-menu-button" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>{menuOpen ? "Close" : "Menu"}</button>
       </div>
       
       {/* Navigation Links */}
@@ -848,6 +852,8 @@ return (
                   admins: "/admin/users",
                 };
                 const target = routeMap[String(t)];
+                if (!mayLeave()) return;
+                setMenuOpen(false);
                 if (target) navigate(target);
                 else setTab(t as any);
               }} 
@@ -880,7 +886,7 @@ return (
       </nav>
 
       {/* Sidebar Footer */}
-      <div style={{ padding: "20px 24px", borderTop: "1px solid #eee", display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="admin-sidebar-foot" style={{ padding: "20px 24px", borderTop: "1px solid #eee", display: "flex", flexDirection: "column", gap: 12 }}>
         {/* AEA-068-SEC-BK-CLOSURE / GOV-01/05/09/11: fixed local action; never a web export or audit certification. */}
         {role === "super_admin" && (
           <section aria-label="Data Recovery & Backup" style={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -2123,9 +2129,7 @@ return (
 
       {/* ── New Tabs ── */}
       {tab === "settings" && <SettingsTab />}
-      {tab === "overseas" && <OverseasTab />}
       {tab === "media" && <MediaTab />}
-      {tab === "leadership" && <LeadershipTab />}
       {tab === "analytics" && <AnalyticsTab />}
       {tab === "admins" && (role === "super_admin" ? <AdminsTab /> : <p role="alert">Super Admin access is required to manage admin accounts.</p>)}
 
@@ -2455,8 +2459,34 @@ function PDFUploadField({
   );
 }
 
+const SETTINGS_PARTS = [["general", "General"], ["offices", "Offices and addresses"], ["text", "Website text"], ["people", "Messages and people"], ["overseas", "Overseas chapters"], ["fees", "Fees"]] as const;
+
+// GOV-02/14: every part of the public website that the office changes, in one place.
 function SettingsTab() {
-  const {role}=useAdmin();
+  const { role } = useAdmin();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const wanted = new URLSearchParams(location.search).get("part");
+  // Older links such as /admin/settings#membership-fees still open the fees.
+  const part = SETTINGS_PARTS.find(([key]) => key === wanted)?.[0] || (["#membership-fees", "#matrimonial-rate-list"].includes(location.hash) ? "fees" : "general");
+  return <div>
+    <style>{SITE_CSS + `
+      .settings-parts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+      .settings-parts button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #b9c8be;background:#fff;color:#1a4d2e;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+      .settings-parts button[aria-current]{background:#1a4d2e;border-color:#1a4d2e;color:#fff}
+      @media(max-width:640px){.settings-parts{display:grid;grid-template-columns:1fr 1fr}.settings-parts button{padding:8px 10px}}
+    `}</style>
+    <nav className="settings-parts" aria-label="Site Settings">{SETTINGS_PARTS.map(([key, label]) => <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => { if (key !== part && mayLeave()) navigate(`/admin/settings?part=${key}`); }}>{label}</button>)}</nav>
+    {part === "general" && <GeneralSettings />}
+    {part === "offices" && <OfficesPanel />}
+    {part === "text" && <WebsiteTextPanel />}
+    {part === "people" && <LeadershipTab />}
+    {part === "overseas" && <OverseasTab />}
+    {part === "fees" && (["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit /> : <p>Fees are managed by the Admin and Finance.</p>)}
+  </div>;
+}
+
+function GeneralSettings() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -2472,7 +2502,7 @@ function SettingsTab() {
     setError("");
     setSaved(false);
     try {
-      await updateSiteSettings(settings);
+      await updateSiteSettings({ ...settings, address: undefined });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (e: any) {
@@ -2488,7 +2518,7 @@ function SettingsTab() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: 0 }}>
-          Site Settings
+          General settings
         </h2>
         <button onClick={handleSave} disabled={saving} style={{ ...actionBtn(GREEN), opacity: saving ? 0.7 : 1, cursor: saving ? "not-allowed" : "pointer" }}>
           <CheckCircle size={14} /> {saving ? "Saving..." : "Save Changes"}
@@ -2498,14 +2528,15 @@ function SettingsTab() {
       {error && <div style={{ backgroundColor: "#fee2e2", padding: "12px 16px", borderRadius: 8, marginBottom: 20 }}><p style={{ color: "#b91c1c", fontSize: 14, margin: 0, fontWeight: 700 }}>✗ {error}</p></div>}
       <div style={{ backgroundColor: "white", padding: 24, borderRadius: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Contact Information</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <p style={{ color: "#555", fontSize: 14, margin: "0 0 14px" }}>Addresses are in <Link to="/admin/settings?part=offices" style={{ color: GREEN, fontWeight: 700 }}>Offices and addresses</Link>.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 20 }}>
           <FormField label="Official WhatsApp Number (Format: 923001234567)" type="text" value={settings.whatsappNumber} onChange={(v) => setSettings({ ...settings, whatsappNumber: v })} />
           <FormField label="Contact Phone" type="text" value={settings.contactPhone} onChange={(v) => setSettings({ ...settings, contactPhone: v })} />
           <FormField label="Contact Email" type="email" value={settings.contactEmail} onChange={(v) => setSettings({ ...settings, contactEmail: v })} />
-          <FormField label="Head Office Address" type="text" value={settings.address} onChange={(v) => setSettings({ ...settings, address: v })} />
         </div>
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Social Media Links</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        <p style={{ color: "#555", fontSize: 14, margin: "0 0 14px" }}>Write the full link of the Anjuman's own page. An icon shows on the website only when its link opens a page of its own.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 20 }}>
           <FormField label="Facebook URL" type="url" value={settings.facebookUrl} onChange={(v) => setSettings({ ...settings, facebookUrl: v })} />
           <FormField label="Twitter URL" type="url" value={settings.twitterUrl} onChange={(v) => setSettings({ ...settings, twitterUrl: v })} />
           <FormField label="Instagram URL" type="url" value={settings.instagramUrl} onChange={(v) => setSettings({ ...settings, instagramUrl: v })} />
@@ -2513,10 +2544,10 @@ function SettingsTab() {
         </div>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Homepage Hero Slider</h3>
-        <p style={{ background: "#f0f7f3", borderRadius: 10, padding: 14, fontSize: 14, color: "#333", marginBottom: 32 }}>The homepage slider is now managed with all photos and videos in <strong>Media Gallery → Homepage Slider</strong>.</p>
+        <p style={{ background: "#f0f7f3", borderRadius: 10, padding: 14, fontSize: 14, color: "#333", marginBottom: 32 }}>The homepage slider is now managed with all photos and videos in <Link to="/admin/media" style={{ color: GREEN, fontWeight: 700 }}>Media Gallery, Homepage Slider</Link>.</p>
 
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Constitution and PDF Documents</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20, marginBottom: 32 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 20, marginBottom: 32 }}>
           <PDFUploadField
             label="Constitution PDF"
             pdfUrl={settings.constitutionPdfUrl}
@@ -2558,7 +2589,7 @@ function SettingsTab() {
               >
                 <Trash2 size={16} />
               </button>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 8 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 12, marginTop: 8 }}>
                 <FormField label="Bank/Wallet Name" type="text" value={method.bankName} onChange={(v) => {
                   const newMethods = [...(settings.paymentMethods || [])];
                   newMethods[idx].bankName = v;
@@ -2588,10 +2619,6 @@ function SettingsTab() {
           </button>
         </div>
 
-        <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 40, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10, display: "flex", alignItems: "center", gap: 8 }}>
-          <Crown size={18} /> Fees: Membership, Business and Matrimonial
-        </h3>
-        {["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit /> : <p>Fees are managed by the Super Admin and Finance.</p>}
       </div>
     </div>
   );
@@ -2601,6 +2628,7 @@ function SettingsTab() {
 function OverseasTab() {
   const [chapters, setChapters] = useState<OverseasChapter[]>([]);
   const [loading, setLoading] = useState(true);
+  const [formError, setFormError] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<OverseasChapter, "id">>({ country: "", flag: "", city: "", established: "", coordinator: "", phone: "", email: "", members: 0 });
@@ -2622,6 +2650,7 @@ function OverseasTab() {
   }, []);
 
   const submit = async () => {
+    setFormError("");
     try {
       if (editingId) {
         await updateOverseasChapter(editingId, form);
@@ -2631,8 +2660,8 @@ function OverseasTab() {
       setShowForm(false);
       setEditingId(null);
       loadChapters();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setFormError(e?.message || "This chapter could not be saved. Check every box.");
     }
   };
 
@@ -2703,7 +2732,7 @@ function OverseasTab() {
         </table>
       </div>
       {showForm && (
-        <FormModal title={editingId ? "Edit Chapter" : "Add Chapter"} onClose={() => setShowForm(false)} onSubmit={submit} err="">
+        <FormModal title={editingId ? "Edit Chapter" : "Add Chapter"} onClose={() => setShowForm(false)} onSubmit={submit} err={formError}>
           <FormField label="Country Name" type="text" value={form.country} onChange={(v) => setForm({ ...form, country: v })} />
           <FormField label="Flag Emoji (e.g. 🇬🇧)" type="text" value={form.flag} onChange={(v) => setForm({ ...form, flag: v })} />
           <FormField label="City / Region" type="text" value={form.city} onChange={(v) => setForm({ ...form, city: v })} />
@@ -3038,9 +3067,11 @@ function LeadershipTab() {
   const [presMsg, setPresMsg] = useState<any>({ name: "", body: "", photo: "", attributes: [] });
   const [secMsg, setSecMsg] = useState<any>({ name: "", body: "", photo: "", attributes: [] });
   const [saved, setSaved] = useState(false);
+  const [failed, setFailed] = useState("");
+  const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<Omit<LeadershipProfile, "id">>({ name: "", role: "", city: "", tier: 2, category: "cabinet", image: "", period: "", description: "" });
+  const [form, setForm] = useState<Omit<LeadershipProfile, "id">>({ name: "", role: "", city: "", tier: 2, category: "founder", image: "", period: "", description: "" });
   const [loading, setLoading] = useState(true);
 
   const loadData = async () => {
@@ -3050,7 +3081,8 @@ function LeadershipTab() {
         fetchLeadershipProfiles(),
         fetchLeadershipMessages()
       ]);
-      setProfiles(profs);
+      // Office bearers come from member records in Governance & Operations, so they are not edited twice here.
+      setProfiles(profs.filter((p: any) => !p.memberId && ["founder", "expresident", "advisory"].includes(p.category)));
       const parseAttrs = (m: any) => {
         if (!m) return m;
         return {
@@ -3062,8 +3094,8 @@ function LeadershipTab() {
       const sMsg = msgs.find((m: any) => m.type === "secretary");
       if (pMsg) setPresMsg(parseAttrs(pMsg));
       if (sMsg) setSecMsg(parseAttrs(sMsg));
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setFailed(e?.message || "The messages could not be loaded. Refresh the page before you change anything.");
     } finally {
       setLoading(false);
     }
@@ -3074,16 +3106,23 @@ function LeadershipTab() {
   }, []);
 
   const saveMessages = async () => {
+    if ([presMsg, secMsg].some((m) => !m.name.trim() || !m.body.replace(/<[^>]*>/g, "").trim())) return setFailed("Write the name and the message of both leaders.");
+    setFailed(""); setSaving(true);
     try {
-      await updateLeadershipMessage("president", presMsg);
-      await updateLeadershipMessage("secretary", secMsg);
-      setSaved(true); setTimeout(() => setSaved(false), 2000);
-    } catch (e) {
-      console.error(e);
+      await updateLeadershipMessage("president", { name: presMsg.name, body: presMsg.body, photo: presMsg.photo || null, attributes: presMsg.attributes || [] });
+      await updateLeadershipMessage("secretary", { name: secMsg.name, body: secMsg.body, photo: secMsg.photo || null, attributes: secMsg.attributes || [] });
+      setSaved(true); setTimeout(() => setSaved(false), 4000);
+    } catch (e: any) {
+      setFailed(e?.message || "The messages could not be saved.");
+    } finally {
+      setSaving(false);
     }
   };
 
+  const [formError, setFormError] = useState("");
   const submitProfile = async () => {
+    if (form.name.trim().length < 2 || !form.role.trim() || !form.city.trim()) return setFormError("Write the name, the post and the city.");
+    setFormError("");
     try {
       if (editingId) {
         await updateLeadershipProfile(editingId, form);
@@ -3093,8 +3132,8 @@ function LeadershipTab() {
       setShowForm(false);
       setEditingId(null);
       loadData();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setFormError(e?.message || "This person could not be saved.");
     }
   };
 
@@ -3102,14 +3141,17 @@ function LeadershipTab() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
         <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: 0 }}>
-          Leadership and Messages
+          Messages and people
         </h2>
+        <button type="button" onClick={saveMessages} disabled={saving || loading} style={{ ...actionBtn(GREEN), minHeight: 44, opacity: saving || loading ? 0.6 : 1 }}><CheckCircle size={14} /> {saving ? "Saving…" : "Save both messages"}</button>
         
       </div>
+      <p style={{ color: "#555", fontSize: 14, margin: "0 0 16px" }}>These show on <a href="/leadership-messages" target="_blank" rel="noreferrer" style={{ color: GREEN, fontWeight: 700 }}>Leadership Messages</a>.</p>
+      {failed && <div role="alert" style={{ backgroundColor: "#fee2e2", color: "#912018", padding: "12px 16px", borderRadius: 8, marginBottom: 20, fontWeight: 700, fontSize: 14 }}>{failed}</div>}
       {saved && <div style={{ backgroundColor: "#dcfce7", padding: "12px 16px", borderRadius: 8, marginBottom: 20 }}><p style={{ color: "#15803d", fontSize: 14, margin: 0, fontWeight: 700 }}>✓ Leadership messages saved.</p></div>}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 24, marginBottom: 40 }}>
-        <div style={{ flex: "1 1 400px", backgroundColor: "white", padding: 24, borderRadius: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: `1px solid rgba(26,77,46,0.08)` }}>
+        <div style={{ flex: "1 1 min(100%, 340px)", minWidth: 0, boxSizing: "border-box", backgroundColor: "white", padding: 24, borderRadius: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: `1px solid rgba(26,77,46,0.08)` }}>
           <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginBottom: 16 }}>President's Message</h3>
           <FormField label="President Name" type="text" value={presMsg.name} onChange={(v) => setPresMsg({ ...presMsg, name: v })} />
           <div style={{ marginTop: 16 }}>
@@ -3117,11 +3159,11 @@ function LeadershipTab() {
             <RichTextEditor value={presMsg.body} onChange={(v) => setPresMsg({ ...presMsg, body: v })} placeholder="Message..." />
           </div>
           <div style={{ marginTop: 16 }}>
-            <MultiImageUpload label="President Photo" images={presMsg.photo ? [presMsg.photo] : []} onChange={(imgs) => setPresMsg({ ...presMsg, photo: imgs[0] || "" })} />
+            <MultiImageUpload maxFiles={1} label="President Photo" images={presMsg.photo ? [presMsg.photo] : []} onChange={(imgs) => setPresMsg({ ...presMsg, photo: imgs[0] || "" })} />
           </div>
           <AttributesEditor attributes={presMsg.attributes || []} onChange={(attrs) => setPresMsg({ ...presMsg, attributes: attrs })} />
         </div>
-        <div style={{ flex: "1 1 400px", backgroundColor: "white", padding: 24, borderRadius: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: `1px solid rgba(26,77,46,0.08)` }}>
+        <div style={{ flex: "1 1 min(100%, 340px)", minWidth: 0, boxSizing: "border-box", backgroundColor: "white", padding: 24, borderRadius: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)", border: `1px solid rgba(26,77,46,0.08)` }}>
           <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginBottom: 16 }}>General Secretary's Message</h3>
           <FormField label="Secretary Name" type="text" value={secMsg.name} onChange={(v) => setSecMsg({ ...secMsg, name: v })} />
           <div style={{ marginTop: 16 }}>
@@ -3129,15 +3171,15 @@ function LeadershipTab() {
             <RichTextEditor value={secMsg.body} onChange={(v) => setSecMsg({ ...secMsg, body: v })} placeholder="Message..." />
           </div>
           <div style={{ marginTop: 16 }}>
-            <MultiImageUpload label="Secretary Photo" images={secMsg.photo ? [secMsg.photo] : []} onChange={(imgs) => setSecMsg({ ...secMsg, photo: imgs[0] || "" })} />
+            <MultiImageUpload maxFiles={1} label="Secretary Photo" images={secMsg.photo ? [secMsg.photo] : []} onChange={(imgs) => setSecMsg({ ...secMsg, photo: imgs[0] || "" })} />
           </div>
           <AttributesEditor attributes={secMsg.attributes || []} onChange={(attrs) => setSecMsg({ ...secMsg, attributes: attrs })} />
         </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
-        <h3 style={{ color: GREEN, fontSize: 20, fontWeight: 700, margin: 0 }}>Leadership Profiles</h3>
-        <button onClick={() => { setEditingId(null); setForm({ name: "", role: "", city: "", tier: 2, category: "cabinet", image: "", period: "", description: "" }); setShowForm(true); }} style={actionBtn(GREEN)}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+        <h3 style={{ color: GREEN, fontSize: 20, fontWeight: 700, margin: 0 }}>Founders, ex-presidents and advisors</h3>
+        <button onClick={() => { setEditingId(null); setForm({ name: "", role: "", city: "", tier: 2, category: "founder", image: "", period: "", description: "" }); setShowForm(true); }} style={actionBtn(GREEN)}>
           <Plus size={14} /> Add Profile
         </button>
       </div>
@@ -3157,7 +3199,7 @@ function LeadershipTab() {
               </tr>
             ) : profiles.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ padding: "40px 14px", textAlign: "center", color: "#888" }}>No profiles added yet.</td>
+                <td colSpan={5} style={{ padding: "40px 14px", textAlign: "center", color: "#888" }}>Nobody has been added yet. Use Add Profile.</td>
               </tr>
             ) : profiles.map((p, i) => (
               <tr key={p.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
@@ -3191,24 +3233,15 @@ function LeadershipTab() {
       </div>
 
       {showForm && (
-        <FormModal title={editingId ? "Edit Profile" : "Add Profile"} onClose={() => setShowForm(false)} onSubmit={submitProfile} err="">
+        <FormModal title={editingId ? "Edit Profile" : "Add Profile"} onClose={() => setShowForm(false)} onSubmit={submitProfile} err={formError}>
           <FormField label="Full Name" type="text" value={form.name} onChange={(v) => setForm({ ...form, name: v })} />
           <FormField label="Role / Title" type="text" value={form.role} onChange={(v) => setForm({ ...form, role: v })} />
           <FormField label="City" type="text" value={form.city} onChange={(v) => setForm({ ...form, city: v })} />
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 16, marginBottom: 16 }}>
             <div>
               <label style={{ display: "block", color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Category</label>
               <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as any })} style={selectStyle}>
-                {["cabinet", "executive", "advisory", "founder", "expresident"].map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div>
-              <label style={{ display: "block", color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Hierarchy Tier (Cabinet only)</label>
-              <select value={form.tier} onChange={(e) => setForm({ ...form, tier: parseInt(e.target.value) })} style={selectStyle}>
-                <option value="0">0 - President</option>
-                <option value="1">1 - SVP / Gen Sec</option>
-                <option value="2">2 - VP / Secretaries</option>
-                <option value="3">3 - Members</option>
+                {[["founder", "Founder or patron"], ["expresident", "Ex-President"], ["advisory", "Advisory Board"]].map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </div>
           </div>
