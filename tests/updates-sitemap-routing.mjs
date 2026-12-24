@@ -59,3 +59,15 @@ assert.equal((await call("/api/unrelated")).code,404);
 assert.equal(queries,6);
 assert.equal(fallback,2);
 console.log("PASS: original public rewrite, proxy and direct API paths, published-only XML, failure handling and unrelated routes.");
+
+// Short, business, coupon and matrimonial links work when the function receives the public address itself.
+const { sharedAddress } = exports;
+const phone = "Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile";
+assert.equal(sharedAddress("/p/6975011c", phone), "/api/go?code=6975011c");
+assert.equal(sharedAddress("/p/6975011c", "WhatsApp/2.24"), "/api/share-preview?target=%2Fp%2F6975011c");
+for (const path of ["/business/shop-12ab34cd", "/offer/AEA-ABC234", "/rishta/AAF-MAT-1"]) assert.equal(sharedAddress(path, "facebookexternalhit/1.1"), "/api/share-preview?target=" + encodeURIComponent(path));
+for (const path of ["/business", "/p", "/api/p/x", "/updates/x", "/p/a/b"]) assert.equal(sharedAddress(path, phone), null);
+const seen = { url: "/p/6975011c", method: "GET", query: {}, headers: { "user-agent": phone } };
+await handler(seen, { status() { return this; }, send() { return this; }, setHeader() {} });
+assert.equal(seen.url, "/api/go?code=6975011c");
+assert.equal(seen.query.code, "6975011c");

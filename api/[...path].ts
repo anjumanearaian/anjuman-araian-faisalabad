@@ -315,8 +315,23 @@ async function renderSocialUpdate(req: any, res: any) {
   return res.status(200).send(html);
 }
 
+// Vercel can hand over the public address instead of the rewritten one, so these are mapped here too.
+const PREVIEW_BOTS = /facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot/i;
+export function sharedAddress(pathname: string, userAgent: string) {
+  const match = pathname.match(/^\/(p|business|offer|rishta)\/([^/]+)\/?$/);
+  if (!match) return null;
+  if (match[1] === "p" && !PREVIEW_BOTS.test(userAgent)) return "/api/go?code=" + match[2];
+  return "/api/share-preview?target=" + encodeURIComponent(`/${match[1]}/${match[2]}`);
+}
+
 export default async function handler(req: any, res: any) {
   const originalPathname = String(req.url || "").split("?")[0];
+  const shared = ["GET", "HEAD"].includes(String(req.method || "").toUpperCase()) ? sharedAddress(originalPathname, String(req.headers?.["user-agent"] || "")) : null;
+  if (shared) {
+    req.url = shared;
+    req.query = Object.fromEntries(new URL(shared, "http://localhost").searchParams); // Express keeps a query that is already set
+    return app(req, res);
+  }
   const cardRoute = originalPathname.match(/^\/members\/verify\/([A-Za-z0-9_-]+)\/?$/);
   if (cardRoute && String(req.method || "").toUpperCase() === "GET") return handleMemberCard(req,res,cardRoute[1]);
   const updateRoute = originalPathname.match(/^\/updates\/([^/]+)(?:\/([^/]+))?\/?$/);
