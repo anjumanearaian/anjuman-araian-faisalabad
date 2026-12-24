@@ -252,7 +252,7 @@ export function AdminBusinessCenterPage() {
           <div>
             <div style={{ color: GOLD, fontWeight: 800, fontSize: 12, textTransform: "uppercase", letterSpacing: ".08em" }}>Admin Control Center</div>
             <h1 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", margin: "5px 0 5px", fontSize: 30 }}>Business Directory</h1>
-            <p style={{ color: "#666", margin: 0, maxWidth: 780, lineHeight: 1.6 }}>Review profiles, edit listing data, inspect payment proof and track every business change through an immutable audit history. Accounts/Finance remains responsible for final payment verification and ledger posting.</p>
+            <p style={{ color: "#666", margin: 0, maxWidth: 780, lineHeight: 1.6 }}>Approve, edit or archive a business. Finance checks the payments.</p>
           </div>
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
             <Link to="/admin" style={secondaryBtn}>← Admin Dashboard</Link>
@@ -267,8 +267,8 @@ export function AdminBusinessCenterPage() {
         <BusinessCategoriesPanel onSaved={() => void load()} />
         <ServiceListingsPanel />
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 18 }}>
-          {(["all", "pending", "approved", "rejected", "archived"] as const).map((s) => <button key={s} onClick={() => setStatusFilter(s)} style={{ background: statusFilter === s ? GREEN : "white", color: statusFilter === s ? "white" : GREEN, border: `1px solid ${statusFilter === s ? GREEN : "#e5e1d8"}`, borderRadius: 12, padding: 15, cursor: "pointer", textAlign: "left", boxShadow: "0 2px 10px rgba(0,0,0,.04)" }}><div style={{ fontSize: 12, textTransform: "capitalize", opacity: .8 }}>{s === "all" ? "All Businesses" : s === "archived" ? "Archive" : s}</div><strong style={{ fontSize: 25 }}>{counts[s]}</strong></button>)}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 12, marginBottom: 18 }}>
+          {(["all", "pending", "approved", "rejected", "archived"] as const).map((s) => <button key={s} onClick={() => setStatusFilter(s)} style={{ background: statusFilter === s ? GREEN : "white", color: statusFilter === s ? "white" : GREEN, border: `1px solid ${statusFilter === s ? GREEN : "#e5e1d8"}`, borderRadius: 12, padding: 15, cursor: "pointer", textAlign: "left", boxShadow: "0 2px 10px rgba(0,0,0,.04)" }}><div style={{ fontSize: 15, textTransform: "capitalize", opacity: .9 }}>{s === "all" ? "All Businesses" : s === "archived" ? "Archive" : s}</div><strong style={{ fontSize: 25 }}>{counts[s]}</strong></button>)}
         </div>
 
         <div style={{ background: "white", borderRadius: 14, boxShadow: "0 3px 16px rgba(0,0,0,.05)", overflow: "hidden" }}>
@@ -354,14 +354,14 @@ export function AdminBusinessCenterPage() {
 
 function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: React.ReactNode; wide?: boolean }) { return <div style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.55)", display: "grid", placeItems: "center", padding: 16 }}><div style={{ width: wide ? "min(900px,96vw)" : "min(680px,96vw)", maxHeight: "90vh", overflowY: "auto", background: "white", borderRadius: 14, boxShadow: "0 24px 70px rgba(0,0,0,.25)" }}><div style={{ padding: "15px 18px", borderBottom: `1px solid ${BORDER}`, display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", position: "sticky", top: 0, background: "white", zIndex: 2 }}><h3 style={{ margin: 0, color: GREEN, fontFamily: "'Playfair Display', serif" }}>{title}</h3><button onClick={onClose} style={{ border: 0, background: "transparent", cursor: "pointer", color: "#777" }}><X size={20}/></button></div><div style={{ padding: 18 }}>{children}</div></div></div>; }
 function Field({ title, children }: { title: string; children: React.ReactNode }) { return <div><label style={label}>{title}</label>{children}</div>; }
-function Info({ title, value }: { title: string; value: string }) { return <div><div style={{ color: "#888", fontSize: 10, fontWeight: 800, textTransform: "uppercase" }}>{title}</div><div style={{ color: "#333", fontSize: 13, marginTop: 3, whiteSpace: "pre-wrap" }}>{value}</div></div>; }
+function Info({ title, value }: { title: string; value: string }) { return <div><div style={{ color: "#666", fontSize: 13, fontWeight: 800 }}>{title}</div><div style={{ color: "#222", fontSize: 16, marginTop: 3, whiteSpace: "pre-wrap" }}>{value}</div></div>; }
 function UploadEdit({ title, value, loading, accept, onChange, image = false }: { title: string; value: string; loading: boolean; accept: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; image?: boolean }) { return <div><label style={label}>{title}</label><label style={{ minHeight: 92, border: `2px dashed ${value ? GOLD : "#ccd8cf"}`, borderRadius: 9, display: "grid", placeItems: "center", cursor: "pointer", padding: 8, textAlign: "center", background: value ? "#fff9ef" : "#fafbf9" }}>{loading ? "Uploading..." : value ? (image ? <img src={value} alt="" style={{ maxHeight: 75, maxWidth: "100%", objectFit: "contain" }}/> : <div style={{ color: GREEN, fontWeight: 800 }}><FileCheck2 size={18}/><div>Proof uploaded</div><small style={{ color: "#777", fontWeight: 400 }}>Click to replace</small></div>) : <div><Upload size={18} color="#999"/><div style={{ color: "#888", fontSize: 11 }}>Click to upload</div></div>}<input type="file" accept={accept} style={{ display: "none" }} onChange={onChange}/></label></div>; }
-const th: React.CSSProperties = { padding: "11px 10px", textAlign: "left", color: "#777", fontSize: 10, textTransform: "uppercase" };
-const td: React.CSSProperties = { padding: "12px 10px", color: "#444", fontSize: 12, verticalAlign: "middle" };
-const small: React.CSSProperties = { display: "block", color: "#888", fontSize: 10, marginTop: 3 };
-const pill = (bg: string, color: string): React.CSSProperties => ({ display: "inline-block", background: bg, color, borderRadius: 20, padding: "5px 8px", fontSize: 10, fontWeight: 800, whiteSpace: "nowrap" });
+const th: React.CSSProperties = { padding: "11px 10px", textAlign: "left", color: "#555", fontSize: 13, textTransform: "uppercase" };
+const td: React.CSSProperties = { padding: "12px 10px", color: "#333", fontSize: 15, verticalAlign: "middle" };
+const small: React.CSSProperties = { display: "block", color: "#555", fontSize: 14, marginTop: 3 };
+const pill = (bg: string, color: string): React.CSSProperties => ({ display: "inline-block", background: bg, color, borderRadius: 20, padding: "5px 10px", fontSize: 13, fontWeight: 800, whiteSpace: "nowrap" });
 const logoPlaceholder: React.CSSProperties = { width: 38, height: 38, display: "grid", placeItems: "center", borderRadius: 7, background: "#f3f5f4", color: GREEN };
-const miniButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid #d9dfdb", background: "white", color: GREEN, borderRadius: 7, padding: "6px 8px", fontSize: 10, fontWeight: 800, cursor: "pointer" };
+const miniButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 4, border: "1px solid #d9dfdb", background: "white", color: GREEN, borderRadius: 7, padding: "8px 11px", minHeight: 40, fontSize: 14, fontWeight: 700, cursor: "pointer" };
 const primaryButton: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "9px 13px", fontSize: 14, fontWeight: 800, cursor: "pointer" };
 const secondaryButton: React.CSSProperties = { ...primaryButton, background: "white", color: GREEN, border: "1px solid #d5ded8" };
 const primaryBtn: React.CSSProperties = { ...primaryButton, textDecoration: "none" };
