@@ -19,16 +19,16 @@ export function ShopItemPage() {
   useEffect(() => { let live = true; setFound(null); setPhoto(0); fetchItem(slug).then((r) => live && setFound(r)).catch(() => live && setFound("missing")); return () => { live = false; }; }, [slug]);
   useEffect(() => {
     if (!found) return;
-    if (found === "missing") return setPageMeta({ title: "Item not found", description: "This item is not on the website.", path: "/business", index: false });
+    if (found === "missing") return setPageMeta({ title: "Item not found", description: "This item is not on the website.", path: "/bazaar", index: false });
     const x = found.item, summary = (x.description || `${x.title}, ${priceText(x)}, sold by ${x.business.name}, ${x.business.city}.`).replace(/\s+/g, " ").slice(0, 158), service = sectionOf(x.section)?.service;
     return setPageMeta({ title: x.title, description: summary, path: `/item/${x.slug}`, image: x.photos[0], index: !x.sold, data: { "@type": service ? "Service" : "Product", name: x.title, description: summary, category: sectionName(x.section), ...(x.photos.length ? { image: x.photos.map((p) => new URL(p, "https://anjumanearaian.org").href) } : {}), ...(service ? { provider: { "@type": "LocalBusiness", name: x.business.name } } : {}), ...(x.price ? { offers: { "@type": "Offer", price: x.price, priceCurrency: "PKR", url: `https://anjumanearaian.org/item/${x.slug}`, availability: x.sold ? "https://schema.org/SoldOut" : "https://schema.org/InStock", seller: { "@type": "Organization", name: x.business.name } } } : {}) } });
   }, [found]);
   if (!found) return <p role="status" style={{ minHeight: 320, display: "grid", placeItems: "center" }}>Loading item...</p>;
-  if (found === "missing") return <section className="shop-page" style={{ textAlign: "center", minHeight: 260 }}><h1>This item is not on the website</h1><p>It may have been removed, or the link is not complete.</p><Link to="/business?show=shop" className="shop-btn">See what is for sale</Link></section>;
+  if (found === "missing") return <section className="shop-page" style={{ textAlign: "center", minHeight: 260 }}><h1>This item is not on the website</h1><p>It may have been removed, or the link is not complete.</p><Link to="/bazaar" className="shop-btn">Open the Araian Bazaar</Link></section>;
   const x = found.item, service = sectionOf(x.section)?.service, hello = `Assalam-o-Alaikum, I am interested in "${x.title}" (${priceText(x)}).\nhttps://anjumanearaian.org/item/${x.slug}`;
   const chat = whatsappLinkFor(x.business.whatsapp, hello), details = [...(x.condition ? [{ label: "Condition", value: x.condition === "new" ? "New" : "Used" }] : []), ...x.details];
   return <div className="shop-page">
-    <nav aria-label="Breadcrumb"><Link to="/business">Business Community</Link> › <Link to={`/business?show=shop&kind=${x.section}`}>{sectionName(x.section)}</Link></nav>
+    <nav aria-label="Breadcrumb"><Link to="/bazaar">Araian Bazaar</Link> › <Link to={`/bazaar?kind=${x.section}`}>{sectionName(x.section)}</Link></nav>
     <div className="shop-item">
       {x.photos.length > 0 && <div className="shop-item__photos"><a href={x.photos[photo]} target="_blank" rel="noreferrer" aria-label="Open the photo"><img src={x.photos[photo]} alt={`${x.title}, photo ${photo + 1}`} /></a>
         {x.photos.length > 1 && <div className="shop-item__thumbs">{x.photos.map((p, i) => <button type="button" key={p} aria-label={`Photo ${i + 1}`} aria-pressed={i === photo} onClick={() => setPhoto(i)}><img src={p} alt="" loading="lazy" /></button>)}</div>}</div>}

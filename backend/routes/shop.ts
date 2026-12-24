@@ -4,7 +4,8 @@ import { z } from "zod";
 import prisma from "../lib/prisma";
 import { requireMember, requireWelfareAdmin } from "../middleware/auth";
 import { currentBusinessRecord } from "../lib/membershipFeeSchedule";
-import { ItemSchema, itemById, ownedBusinesses, publicItem, publicItems, saveItem, shopAccounts, shopOwner, shopReady } from "../lib/businessShop";
+import { businessBySlug } from "../lib/businessExtras";
+import { countReach, ItemSchema, itemById, ownedBusinesses, publicItem, publicItems, saveItem, shopAccounts, shopOwner, shopReady } from "../lib/businessShop";
 import { karachiToday } from "../lib/matrimonialBaselinePolicy";
 import { daysLeft } from "../lib/shopTypes";
 import { isBot } from "../lib/visits";
@@ -39,6 +40,12 @@ router.get("/item/:slug", run(async (req, res) => {
 router.post("/item/:slug/contact", ready, run(async (req, res) => {
   const item = await publicItem(req.params.slug);
   if (item && !isBot(String(req.get("user-agent") || ""))) await prisma.$executeRaw`UPDATE "ShopItem" SET contacts = contacts + 1 WHERE id = ${item.id}`;
+  res.json({ ok: true });
+}));
+
+router.post("/contact/:slug", ready, run(async (req, res) => {
+  const kind = z.object({ kind: z.enum(["call", "whatsapp", "website"]) }).strict().parse(req.body).kind, row = await businessBySlug(req.params.slug);
+  if (row && !isBot(String(req.get("user-agent") || ""))) await countReach(row.id, kind);
   res.json({ ok: true });
 }));
 

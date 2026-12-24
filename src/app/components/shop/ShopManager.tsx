@@ -5,6 +5,7 @@ import { daysLeft, MAX_ITEM_PHOTOS, priceText, sectionName, sectionOf, SHOP_SECT
 import { quickItem, removeItem, saveItem, type ShopSide } from "../../lib/shopStore";
 import { MultiImageUpload } from "../ui/MultiImageUpload";
 import { offerDay } from "../Offers";
+import { ReachReport } from "./ReachReport";
 import "../../../styles/member-self-service.css";
 import "../../../styles/shop.css";
 
@@ -65,9 +66,10 @@ export function ShopManager({ a, side, reload }: { a: ShopAccount; side: ShopSid
       {a.counts.length > 0 && <ul className="shop-counts">{a.counts.map((c) => <li key={c.key}><strong>{c.done} of {c.allowed}</strong> {c.name}</li>)}</ul>}
       {a.promotions.length > 0 && <details><summary>Work done for this business ({a.promotions.length})</summary><ul>{a.promotions.map((p) => <li key={p.id}>{offerDay(p.doneOn)}: {a.counts.find((c) => c.key === p.kind)?.name || p.kind}{p.title ? `, ${p.title}` : ""}{p.link && <> (<a href={p.link} target="_blank" rel="noreferrer">open</a>)</>}</li>)}</ul></details>}
     </section>}
-    <div className="aea-self__head"><div><h4>Items and services</h4>{a.itemsAllowed > 0 && <p className="aea-self__muted" style={{ margin: "4px 0 0" }}>{a.itemsUsed} of {a.itemsAllowed} places used</p>}</div>
-      {!draft && a.itemsAllowed > 0 && <button type="button" className="aea-self__button" disabled={full} onClick={() => { setNote(""); setError(""); setDraft(blank); }}><Plus size={18} aria-hidden style={{ marginRight: 6 }} />Add item</button>}</div>
-    {a.itemsAllowed === 0 && <p>The {a.packageName} package has no online shop. {side === "mine" ? "Contact the office to change the package." : "Change the package of this business, or give the package a shop in Settings, Fees."}</p>}
+    {side === "mine" && <ReachReport a={a} />}
+    {(a.itemsAllowed > 0 || side === "admin") && <><div className="aea-self__head"><div><h4>Products in the Araian Bazaar</h4>{a.itemsAllowed > 0 && <p className="aea-self__muted" style={{ margin: "4px 0 0" }}>{a.itemsUsed} of {a.itemsAllowed} places used</p>}</div>
+      {!draft && a.itemsAllowed > 0 && <button type="button" className="aea-self__button" disabled={full} onClick={() => { setNote(""); setError(""); setDraft(blank); }}><Plus size={18} aria-hidden style={{ marginRight: 6 }} />Add item</button>}</div></>}
+    {a.itemsAllowed === 0 && side === "admin" && <p>The {a.packageName} package has no products in the bazaar. Change the package of this business, or set a number for the package in Settings, Fees.</p>}
     {full && a.itemsAllowed > 0 && !draft && <p>All places are used. Mark an item as sold or remove one to add another.</p>}
     {note && <p role="status" className="aea-self__notice">{note}</p>}{error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}
     {draft && <ItemForm key={draft.id || "new"} start={draft} side={side} businessId={a.id} onCancel={() => setDraft(null)} onDone={(text) => { setDraft(null); void reload().then(() => setNote(text)); }} />}

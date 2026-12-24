@@ -229,6 +229,10 @@
       "destination": "/seo-pages/business.html"
     },
     {
+      "source": "/bazaar",
+      "destination": "/seo-pages/bazaar.html"
+    },
+    {
       "source": "/services",
       "destination": "/seo-pages/services.html"
     },

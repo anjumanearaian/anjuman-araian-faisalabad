@@ -28,9 +28,11 @@ export type PublicItem = Pick<OwnItem, "id" | "slug" | "title" | "section" | "pr
 export type ItemPage = PublicItem & Pick<OwnItem, "description" | "details" | "sold"> & { business: PublicItem["business"] & { phone: string; whatsapp: string; address: string; ownerName: string } };
 export type Promotion = { id: string; kind: string; title: string; link: string; doneOn: string };
 export type PromoCount = { key: string; name: string; allowed: number; done: number };
+/** Openings and contacts, counted by day without any personal detail. */
+export type Reach = Record<"page" | "call" | "whatsapp" | "website", number>;
 /** What the owner and the office see of one business. */
 export type ShopAccount = {
-  id: string; name: string; slug: string; status: string; packageName: string; itemsAllowed: number; itemsUsed: number;
+  id: string; name: string; slug: string; status: string; packageName: string; whatsapp: string; reach: { month: Reach; year: Reach }; couponOpens: number; itemsAllowed: number; itemsUsed: number;
   startsOn: string | null; endsOn: string | null; items: OwnItem[]; promotions: Promotion[]; counts: PromoCount[];
 };
 

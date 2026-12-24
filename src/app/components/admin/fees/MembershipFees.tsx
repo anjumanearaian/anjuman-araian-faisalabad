@@ -42,7 +42,7 @@ function CategoryForm({ row, onSave, onCancel }: { row: Draft; onSave: (row: Dra
   </div>;
 }
 
-export function MembershipFees({ view, busy, act, canEdit }: { view: FeesView; busy: boolean; act: Act; canEdit: boolean }) {
+export function MembershipFees({ view, busy, act, canEdit, part }: { view: FeesView; busy: boolean; act: Act; canEdit: boolean; /** Which tab is open. The draft is one, so a change on one tab stays while another is open. */ part: "membership" | "business" | "promotion" }) {
   const { tiers, executiveFee, business, rates, version, pending } = view.membership;
   const [draft, setDraft] = useState<Draft[] | null>(null), [exec, setExec] = useState(""), [open, setOpen] = useState(""), [shops, setShops] = useState<ShopRow[] | null>(null), [work, setWork] = useState<RateRow[] | null>(null);
   const shopRows: ShopRow[] = shops || business, rateRows: RateRow[] = work || rates;
@@ -52,13 +52,14 @@ export function MembershipFees({ view, busy, act, canEdit }: { view: FeesView; b
   const put = (row: Draft) => { setDraft(rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]); setOpen(""); };
   async function submit(reason: string, assignedTo: string | null, applyNow: boolean) {
     const list = rows.map((r) => ({ type: r.type, name: r.name, description: r.description, eligibility: r.eligibility, amount: r.amount, currency: r.currency, frequency: r.frequency, months: r.months, onForm: r.onForm, active: r.active }));
-    if (await act({ action: "membership_fees_propose", tiers: list, executiveFee: execValue, business: shopRows.map((b) => ({ key: b.key, name: b.name, amount: b.amount, memberAmount: b.memberAmount, benefits: b.benefits, featured: b.featured, homepage: b.homepage, social: b.social, approvedMark: b.approvedMark, coupons: b.coupons, stars: b.stars, items: b.items, promo: b.promo, active: b.active })), rates: rateRows.map((r) => ({ key: r.key, name: r.name, amount: r.amount, memberAmount: r.memberAmount, active: r.active })), reason, baseVersion: version, assignedTo, applyNow }, "Sent for approval.")) reset();
+    if (await act({ action: "membership_fees_propose", tiers: list, executiveFee: execValue, business: shopRows.map((b) => ({ key: b.key, name: b.name, amount: b.amount, memberAmount: b.memberAmount, benefits: b.benefits, featured: b.featured, homepage: b.homepage, social: b.social, approvedMark: b.approvedMark, coupons: b.coupons, stars: b.stars, directory: b.directory, items: b.items, promo: b.promo, active: b.active })), rates: rateRows.map((r) => ({ key: r.key, name: r.name, amount: r.amount, memberAmount: r.memberAmount, active: r.active })), reason, baseVersion: version, assignedTo, applyNow }, "Sent for approval.")) reset();
   }
   const blocked = Number.isInteger(execValue) && execValue > 0 ? shopProblem(shopRows) || rateProblem(rateRows) : "Write the Executive Member contribution as a whole number above 0.";
   return <div className="fin-stack">
     {pending && <ProposalCard title="Membership and business fee proposal" view={view} proposal={pending} prefix="membership_fees" busy={busy} act={act} rows={membershipRows(tiers, pending.tiers, executiveFee, pending.executiveFee, business, pending.business, rates, pending.rates)}
       onEdit={canEdit ? () => { setDraft(pending.tiers.map((t) => (tiers.some((x) => x.type === t.type) ? t : { ...t, type: "", fresh: true }))); setExec(String(pending.executiveFee)); setShops(pending.business.map((b) => (business.some((x) => x.key === b.key) ? b : { ...b, key: "", fresh: b.key }))); setWork(pending.rates.map((r) => (rates.some((x) => x.key === r.key) ? r : { ...r, key: "", fresh: r.key }))); setOpen(""); } : undefined} />}
     <section className="fin-card fin-stack">
+      {part === "membership" && <>
       <div className="fin-between"><h3>Membership categories</h3>{canEdit && <button type="button" className="fin-btn" onClick={() => setOpen("new")}><Plus size={17} aria-hidden />Add category</button>}</div>
       {open === "new" && <CategoryForm row={blank()} onSave={put} onCancel={() => setOpen("")} />}
       <div className="fin-scroll fin-cards"><table className="fin-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Category</th><th role="columnheader" scope="col">Fee</th><th role="columnheader" scope="col">Applications</th>{canEdit && <th role="columnheader" scope="col">Change</th>}</tr></thead>
@@ -74,8 +75,9 @@ export function MembershipFees({ view, busy, act, canEdit }: { view: FeesView; b
         <div style={{ flex: "1 1 280px" }}><strong>Executive Member contribution</strong><p className="fin-muted">Paid every year from January to December, in addition to the member's own Annual or Lifetime fee.</p></div>
         {canEdit ? <label className="fin-field">Rupees per year<input type="number" min={1} step={1} style={{ maxWidth: 170 }} value={exec === "" ? String(executiveFee) : exec} onChange={(e) => setExec(e.target.value)} /></label> : <strong>{rs(executiveFee)} / year</strong>}
       </div>
-      <BusinessPackages rows={shopRows} rates={rateRows.filter((r) => r.key)} canEdit={canEdit} onChange={setShops} />
-      <PromoRates rows={rateRows} canEdit={canEdit} onChange={setWork} />
+      </>}
+      {part === "business" && <BusinessPackages rows={shopRows} rates={rateRows.filter((r) => r.key)} canEdit={canEdit} onChange={setShops} />}
+      {part === "promotion" && <PromoRates rows={rateRows} canEdit={canEdit} onChange={setWork} />}
       {canEdit && changes.length > 0 && <SubmitBox view={view} busy={busy} blocked={blocked || undefined} onSubmit={(r, a, now) => void submit(r, a, now)} note={pending ? "This replaces the proposal that is waiting now." : undefined}>
         <div><strong>Your changes</strong><ul style={{ margin: "6px 0 0", paddingLeft: 20, listStyle: "disc" }}>{changes.map(([k, a, b]) => <li key={k}>{k}: {a} → <strong>{b}</strong></li>)}</ul></div>
         <div><button type="button" className="fin-btn" onClick={reset}>Undo all changes</button></div>

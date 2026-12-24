@@ -10,7 +10,7 @@ import { ownMember } from "./ownMember";
 import { itemSlug, MAX_ITEM_PHOTOS, SHOP_SECTIONS, sectionOf, type ItemInput, type ItemPage, type OwnItem, type Promotion, type PublicItem, type ShopAccount } from "./shopTypes";
 
 /** The website keeps working if the new tables are not there yet. */
-export const shopReady = async (db: any = prisma): Promise<boolean> => (await db.$queryRaw`SELECT to_regclass('public."ShopItem"') IS NOT NULL AND to_regclass('public."BusinessAccount"') IS NOT NULL AND to_regclass('public."BusinessPromotion"') IS NOT NULL AS ready`)[0]?.ready === true;
+export const shopReady = async (db: any = prisma): Promise<boolean> => (await db.$queryRaw`SELECT to_regclass('public."ShopItem"') IS NOT NULL AND to_regclass('public."BusinessAccount"') IS NOT NULL AND to_regclass('public."BusinessPromotion"') IS NOT NULL AND to_regclass('public."BusinessReach"') IS NOT NULL AS ready`)[0]?.ready === true;
 
 // Only pictures that were uploaded to this website, so an item cannot show or track through another site.
 const Photo = z.string().regex(/^(\/api\/files\/[0-9a-f-]{36}|\/uploads\/[\w.-]+|https:\/\/[\w.-]+\.public\.blob\.vercel-storage\.com\/[^\s"'<>]+)$/i, "Upload the photo again.");
@@ -110,20 +110,31 @@ export async function startYear(tx: any, businessId: string) {
     ON CONFLICT ("businessId") DO UPDATE SET "startsOn" = EXCLUDED."startsOn", "endsOn" = EXCLUDED."endsOn", "updatedAt" = now() WHERE "BusinessAccount"."startsOn" IS NULL AND "BusinessAccount"."endsOn" IS NULL`;
 }
 
+export const REACH = ["page", "call", "whatsapp", "website"] as const;
+/** One more opening or contact today. A counter must never stop the page, so a problem is only logged. */
+export async function countReach(businessId: string, kind: (typeof REACH)[number]) {
+  try { if (await shopReady()) await prisma.$executeRaw`INSERT INTO "BusinessReach" ("businessId", day, kind, times) VALUES (${businessId}, ${karachiToday()}::date, ${kind}, 1) ON CONFLICT ("businessId", day, kind) DO UPDATE SET times = "BusinessReach".times + 1`; }
+  catch (error) { console.error("[BUSINESS_REACH_FAILED]", error instanceof Error ? error.message.slice(0, 200) : ""); }
+}
 export async function shopAccounts(ids: string[]): Promise<ShopAccount[]> {
   if (!ids.length) return [];
-  const [rows, items, promos, record] = await Promise.all([
-    prisma.$queryRaw<any[]>`SELECT b.id, b."businessName", b.status, b."sponsorshipPackage", to_char(a."startsOn",'YYYY-MM-DD') AS "startsOn", to_char(a."endsOn",'YYYY-MM-DD') AS "endsOn" FROM "Business" b LEFT JOIN "BusinessAccount" a ON a."businessId" = b.id WHERE b.id = ANY(${ids}::text[]) ORDER BY b."createdAt"`,
+  const month = new Date(Date.parse(karachiToday() + "T00:00:00Z") - 29 * 864e5).toISOString().slice(0, 10);
+  const [rows, items, promos, record, reach, coupons] = await Promise.all([
+    prisma.$queryRaw<any[]>`SELECT b.id, b."businessName", b.status, b.whatsapp, b."createdAt", b."sponsorshipPackage", to_char(a."startsOn",'YYYY-MM-DD') AS "startsOn", to_char(a."endsOn",'YYYY-MM-DD') AS "endsOn" FROM "Business" b LEFT JOIN "BusinessAccount" a ON a."businessId" = b.id WHERE b.id = ANY(${ids}::text[]) ORDER BY b."createdAt"`,
     prisma.$queryRaw<any[]>`SELECT * FROM "ShopItem" WHERE "businessId" = ANY(${ids}::text[]) AND status <> 'removed' ORDER BY "createdAt" DESC`,
     prisma.$queryRaw<any[]>`SELECT id, "businessId", kind, title, link, to_char("doneOn",'YYYY-MM-DD') AS "doneOn" FROM "BusinessPromotion" WHERE "businessId" = ANY(${ids}::text[]) AND NOT removed ORDER BY "doneOn" DESC, "createdAt" DESC`,
     currentBusinessRecord(prisma),
+    prisma.$queryRaw<any[]>`SELECT r."businessId", r.kind, sum(r.times)::int AS year, COALESCE(sum(r.times) FILTER (WHERE r.day >= ${month}::date), 0)::int AS month FROM "BusinessReach" r LEFT JOIN "BusinessAccount" a ON a."businessId" = r."businessId"
+      WHERE r."businessId" = ANY(${ids}::text[]) AND r.day >= COALESCE(a."startsOn", ${karachiToday()}::date - 365) GROUP BY r."businessId", r.kind`,
+    prisma.$queryRaw<any[]>`SELECT "businessId", sum(opens)::int AS opens FROM "BusinessCoupon" WHERE "businessId" = ANY(${ids}::text[]) GROUP BY "businessId"`.catch(() => []),
   ]);
   return rows.map((b) => {
     const p = record.packages.find((x) => x.key === b.sponsorshipPackage), mine = items.filter((i) => i.businessId === b.id).map(own);
     // Work is counted in the package year. Without dates, the last 12 months count.
     const from = b.startsOn || new Date(Date.parse(karachiToday() + "T00:00:00Z") - 365 * 864e5).toISOString().slice(0, 10), done: Promotion[] = promos.filter((x) => x.businessId === b.id).map(({ businessId: _b, ...x }) => x);
     const keys = record.rates.filter((r) => (p?.promo[r.key] || 0) > 0 || done.some((d) => d.kind === r.key));
-    return { id: b.id, name: b.businessName, slug: businessSlug(b), status: b.status, packageName: p?.name || b.sponsorshipPackage, itemsAllowed: p?.items || 0, itemsUsed: mine.filter((i) => !i.sold).length, startsOn: b.startsOn, endsOn: b.endsOn, items: mine, promotions: done,
+    return { id: b.id, name: b.businessName, slug: businessSlug(b), status: b.status, packageName: p?.name || b.sponsorshipPackage, whatsapp: b.whatsapp,
+      reach: Object.fromEntries((["month", "year"] as const).map((span) => [span, Object.fromEntries(REACH.map((k) => [k, reach.find((r) => r.businessId === b.id && r.kind === k)?.[span] || 0]))])) as ShopAccount["reach"], couponOpens: coupons.find((c) => c.businessId === b.id)?.opens || 0, itemsAllowed: p?.items || 0, itemsUsed: mine.filter((i) => !i.sold).length, startsOn: b.startsOn, endsOn: b.endsOn, items: mine, promotions: done,
       counts: keys.map((r) => ({ key: r.key, name: r.name, allowed: p?.promo[r.key] || 0, done: done.filter((d) => d.kind === r.key && d.doneOn >= from && (!b.endsOn || d.doneOn <= b.endsOn)).length })) };
   });
 }

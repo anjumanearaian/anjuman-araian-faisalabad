@@ -104,7 +104,7 @@ export function ProposalCard({ title, view, proposal, rows, prefix, busy, act, o
 const small = { fontSize: 16, overflowWrap: "anywhere" as const };
 
 export function FeeHistory({ rows }: { rows: FeesView["history"] }) {
-  return <details className="fin-card"><summary>Fee history</summary>{!rows.length ? <p className="fin-empty">No fee changes yet.</p> : <ul className="fin-audit" style={{ marginTop: 10 }}>{rows.map((r) => <li key={r.id}>
+  return <details className="fin-card" open><summary>Fee history</summary>{!rows.length ? <p className="fin-empty">No fee changes yet.</p> : <ul className="fin-audit" style={{ marginTop: 10 }}>{rows.map((r) => <li key={r.id}>
     <div className="fin-between"><strong>{r.kind}: {r.decision}</strong><time dateTime={r.at}>{timeText(r.at)}</time></div>
     {r.changes.map((c) => <div key={c}>{c}</div>)}<div className="fin-muted">By {r.by || "Officer"}</div>{r.reason && <div><b>Reason:</b> {r.reason}</div>}</li>)}</ul>}
     <p style={{ marginTop: 10 }}><a href="/admin/finance#finance-audit">Open the full Finance audit trail</a></p></details>;
@@ -125,7 +125,7 @@ export function membershipRows(before: MembershipFee[], after: MembershipFee[], 
     const prices = (x: BusinessFee) => `Member ${rs(x.memberAmount)}, non-member ${rs(x.amount)}${x.active ? "" : ", closed"}`;
     if (!old || prices(old) !== prices(b)) rows.push([name, old ? prices(old) : "Not in the list", prices(b)]);
     else if (old.name !== b.name) rows.push([`Business: ${old.name}`, "Name: " + old.name, "Name: " + b.name]);
-    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage || (b.social !== undefined && old.social !== b.social) || (b.approvedMark !== undefined && old.approvedMark !== b.approvedMark) || (b.coupons !== undefined && old.coupons !== b.coupons) || (b.stars !== undefined && old.stars !== b.stars) || old.items !== b.items || JSON.stringify(Object.entries(old.promo).sort()) !== JSON.stringify(Object.entries(b.promo).sort())) rows.push([name, "Benefits", "Benefits updated"]);
+    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage || (b.social !== undefined && old.social !== b.social) || (b.approvedMark !== undefined && old.approvedMark !== b.approvedMark) || (b.coupons !== undefined && old.coupons !== b.coupons) || (b.stars !== undefined && old.stars !== b.stars) || old.items !== b.items || old.directory !== b.directory || JSON.stringify(Object.entries(old.promo).sort()) !== JSON.stringify(Object.entries(b.promo).sort())) rows.push([name, "Benefits", "Benefits updated"]);
   }
   for (const r of ratesAfter) {
     const old = ratesBefore.find((x) => x.key === r.key), text = (x?: PromoRate) => (!x ? "Not in the list" : `${x.amount ? `Member ${rs(x.memberAmount)}, non-member ${rs(x.amount)}` : "No price"}${x.active ? "" : ", closed"}`);

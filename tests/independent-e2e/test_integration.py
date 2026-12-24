@@ -387,9 +387,9 @@ def test_fee_management(api,browser,tokens):
     try:
         open_route(page,"/admin/settings#matrimonial-rate-list")
         expect(page.get_by_role("heading",name="Matrimonial fee",exact=True)).to_be_visible(timeout=30000)
-        page.get_by_role("button",name="Add category").click()
+        page.get_by_role("button",name="Membership",exact=True).click(); page.get_by_role("button",name="Add category").click()
         page.get_by_label("Name",exact=True).fill("Honorary Member"); page.get_by_label("Fee",exact=True).fill("500"); page.get_by_role("button",name="Add to list").click()
-        page.get_by_label("Non-member (Rs.)").first.fill("1200")
+        page.get_by_role("button",name="Business packages").click(); page.get_by_label("Non-member (Rs.)").first.fill("1200")
         expect(page.get_by_text("Honorary Member: Not in the list")).to_be_visible()
         page.get_by_label("Reason",exact=True).first.fill("Synthetic admin change"); page.get_by_role("button",name="Submit for approval").first.click()
         expect(page.get_by_text("Sent for approval.")).to_be_visible(timeout=30000)
@@ -1062,6 +1062,11 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
     assert work(owner).status==403 and work(boss,kind="nothing").status==400 and work(boss,link="javascript:alert(1)").status==400 and work(boss,doneOn="2099-01-01").status==400
     response_ok(work(boss)); assert mine(owner)[0]["promotions"][0]["title"]=="Synthetic post" and [c["done"] for c in mine(owner)[0]["counts"]]==[1]
     actions=set(sql(f"""SELECT DISTINCT action FROM "BusinessAuditLog" WHERE "businessId" IN ('{shop}','{plain}')""").split()); assert {"shop_item_added","shop_item_changed","shop_item_price","shop_item_availability","shop_item_approved","shop_account_changed","promotion_added"}<=actions
+    # Companies are counted by day; a bazaar-only package stays out of the directory.
+    slug="synthetic-motor-house-"+shop.replace("-","")[:8]; before=mine(owner)[0]["reach"]["month"]
+    visitor={"User-Agent":"Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile"}; pace(); api.fetch(BASE+"/api/__proxy__businesses__profile__"+slug,headers=visitor); pace(); assert api.fetch(BASE+P+"contact__"+slug,method="POST",headers=visitor,data={"kind":"whatsapp"}).status==200
+    pace(); api.fetch(BASE+"/api/__proxy__businesses__profile__"+slug,headers={"User-Agent":"Googlebot/2.1"}); assert request(api,"POST",P+"contact__"+slug,data={"kind":"name"}).status==400
+    after=mine(owner)[0]["reach"]["month"]; assert (after["page"]-before["page"],after["whatsapp"]-before["whatsapp"])==(1,1),"people are counted, robots are not"
     errors=[]
     # The owner on a phone.
     context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(owner)+");")
@@ -1072,10 +1077,10 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
     # The office approves it.
     context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/businesses")
     page.locator("#shops li").filter(has_text="Synthetic Lawn Suit").get_by_role("button",name="Approve",exact=True).click(timeout=15000); expect(page.locator("#shops li").filter(has_text="Synthetic Lawn Suit")).to_have_count(0,timeout=15000)
-    page.locator("#shops summary").click(); page.locator("#shops").get_by_role("button",name="Synthetic Motor House").click(); expect(page.get_by_role("heading",name="Social media work")).to_be_visible(timeout=15000); context.close()
+    page.locator("#shops summary").click(); page.locator("#shops").get_by_role("button",name="Synthetic Motor House").click(); expect(page.get_by_role("link",name="Send this report on WhatsApp")).to_be_visible(timeout=15000); context.close()
     # A buyer.
     for width in (390,1366):
-        context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/business?show=shop")
+        context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/bazaar")
         page.get_by_role("link",name="Synthetic Lawn Suit").click(timeout=15000); expect(page.get_by_role("heading",name="Synthetic Lawn Suit")).to_be_visible(timeout=15000)
         assert "wa.me/923001234567" in page.get_by_role("link",name="Order on WhatsApp").get_attribute("href") and '"Product"' in page.locator("#record-jsonld").text_content() and page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
     assert not errors,errors
@@ -1083,7 +1088,7 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
 def test_promotion_rate_card_from_admin(api, tokens):
     """GOV-04/05: the rate card and the social media work of a package are saved with the fees and shown from that one record."""
     response_ok(request(api,"GET","/api/settings")); boss=tokens["super_admin"]; state=response_ok(request(api,"GET","/api/fees",boss))["membership"]
-    tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}; keep=("key","name","amount","memberAmount","benefits","featured","homepage","social","approvedMark","coupons","stars","items","promo","active")
+    tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}; keep=("key","name","amount","memberAmount","benefits","featured","homepage","social","approvedMark","coupons","stars","directory","items","promo","active")
     body=lambda **x:{"action":"membership_fees_propose","tiers":[tier(t) for t in state["tiers"]],"executiveFee":state["executiveFee"],"business":[{k:b[k] for k in keep} for b in state["business"]],"rates":state["rates"],"reason":"Synthetic rate card","baseVersion":state["version"],**x}
     rates=[{**r,"amount":3000,"memberAmount":1500} if r["key"]=="post" else r for r in state["rates"]]
     assert request(api,"POST","/api/fees",boss,body(rates=[{**r,"memberAmount":9000} if r["key"]=="post" else r for r in rates])).status==400
@@ -1094,4 +1099,7 @@ def test_promotion_rate_card_from_admin(api, tokens):
     sec=response_ok(request(api,"GET","/api/fees",tokens["finance_secretary"]))["membership"]["pending"]; assert sec["canApprove"]
     response_ok(request(api,"POST","/api/fees",tokens["finance_secretary"],{"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":state["version"]}))
     seen=response_ok(request(api,"GET","/api/settings")); vip=[b for b in seen["businessPackages"] if b["key"]=="vip"][0]; assert vip["promo"]=={"post":12} and vip["items"]==30 and [r["amount"] for r in seen["promoRates"] if r["key"]=="post"]==[3000]
+    only=response_ok(request(api,"GET","/api/fees",boss))["membership"]; shops=[{**{k:b[k] for k in keep},"directory":b["key"]!="premium"} for b in only["business"]]; sql("""INSERT INTO "Business"(id,"businessName","ownerName",category,city,address,phone,whatsapp,email,website,"socialLinks","productsServices","discountOffer",description,"sponsorshipPackage","updatedAt",status) VALUES('44444444-4444-4444-8444-444444444444','Synthetic Bazaar Seller','O','Other','Faisalabad','Road','03001234567','','','','','','','','premium',now(),'approved')""")
+    listed=lambda: "Synthetic Bazaar Seller" in [b["businessName"] for b in response_ok(request(api,"GET","/api/__proxy__businesses__published?limit=50"))["businesses"]]; assert listed()
+    sent=response_ok(request(api,"POST","/api/fees",boss,body(business=shops,rates=only["rates"],baseVersion=only["version"])))["membership"]["pending"]; response_ok(request(api,"POST","/api/fees",tokens["finance_secretary"],{"action":"membership_fees_approve","proposalId":sent["id"],"baseVersion":only["version"]})); assert not listed(),"a bazaar-only package is not among the companies"
     assert [r["name"] for r in response_ok(request(api,"GET","/api/__proxy__shop__front"))["rates"]]==["Post on all our social media pages"]

@@ -11,6 +11,9 @@ export const fetchShopFront = () => apiClient<{ items: PublicItem[]; rates: Prom
 export const fetchItem = (slug: string) => apiClient<{ item: ItemPage; more: PublicItem[] }>(`/shop/item/${encodeURIComponent(slug)}`, { cache: "no-store" });
 export const countContact = (slug: string) => void send(`/shop/item/${encodeURIComponent(slug)}/contact`, "POST", {}).catch(() => {});
 
+/** One press on Call, WhatsApp or Website of a company. Only a daily total is kept. */
+export const countPress = (slug: string | undefined, kind: "call" | "whatsapp" | "website") => { if (slug) void send(`/shop/contact/${encodeURIComponent(slug)}`, "POST", { kind }).catch(() => {}); };
+
 export const fetchMyShops = async () => (await apiClient<{ businesses: ShopAccount[] }>("/shop/mine", { cache: "no-store" })).businesses;
 export const saveItem = (side: ShopSide, businessId: string, v: ItemInput, id?: string) => send<OwnItem>(id ? `/shop/${side}/items/${id}` : side === "mine" ? `/shop/mine/${businessId}/items` : `/shop/admin/business/${businessId}/items`, id ? "PUT" : "POST", v);
 export const quickItem = (side: ShopSide, id: string, v: { price?: number | null; sold?: boolean }) => send<OwnItem>(`/shop/${side}/items/${id}`, "PATCH", v);

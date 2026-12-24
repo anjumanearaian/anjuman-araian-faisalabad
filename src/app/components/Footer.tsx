@@ -49,6 +49,7 @@ export default function Footer() {
               <Link to="/members" style={linkStyle}>Member Directory</Link>
               <Link to="/updates" style={linkStyle}>Recent Updates</Link>
               <Link to="/business" style={linkStyle}>Business Community</Link>
+              <Link to="/bazaar" style={linkStyle}>Araian Bazaar</Link>
               <Link to="/services" style={linkStyle}>Services Directory</Link>
               <Link to="/media" style={linkStyle}>Gallery</Link>
               {hasInterviews && <Link to="/interviews" style={linkStyle}>Interviews</Link>}

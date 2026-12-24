@@ -54,7 +54,7 @@ export function MemberServices({ member }: { member: Member }) {
       <div className="aea-self__actions"><Link className="aea-self__button" to="/business/submit">Add my business</Link><Link className="aea-self__button aea-self__button--plain" to="/business">Open Business Directory</Link></div>
     </section>
 
-    <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>My shop</h3><MyShops /></section>
+    <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>My business on the website</h3><MyShops /></section>
 
     <section className="aea-self__section">
       <div className="aea-self__head"><h4>Services Directory</h4><Link to="/services" style={{ color: "#1a4d2e", fontWeight: 700 }}>Open Services Directory</Link></div>

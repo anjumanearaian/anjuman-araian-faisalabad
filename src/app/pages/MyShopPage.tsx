@@ -21,7 +21,7 @@ export function MyShops({ onSignedOut }: { onSignedOut?: () => void }) {
 }
 export function MyShopPage() {
   const [signedIn, setSignedIn] = useState(() => Boolean(localStorage.getItem("araian_member_token"))), out = useCallback(() => setSignedIn(false), []);
-  useEffect(() => setPageMeta({ title: "My shop", description: "Look after the shop of your business.", path: "/business/my-shop", index: false }), []);
-  return <div><PageHeader title="My shop" subtitle="Add what you sell, change prices and see your promotion" breadcrumb={["Home", "Business Directory", "My shop"]} />
+  useEffect(() => setPageMeta({ title: "My business", description: "Results, promotion and products of your business.", path: "/business/my-shop", index: false }), []);
+  return <div><PageHeader title="My business" subtitle="See what the website brought you, your promotion and your products" breadcrumb={["Home", "Business Directory", "My business"]} />
     <section style={{ maxWidth: signedIn ? 1000 : 520, margin: "0 auto", padding: "36px 20px 70px" }}>{signedIn ? <MyShops onSignedOut={out} /> : <div className="aea-self aea-self__card"><h3>Sign in</h3><p style={{ marginBottom: 18 }}>Use the email that is connected to your business.</p><PasswordlessSignIn compact onAuthenticated={() => setSignedIn(true)} /></div>}</section></div>;
 }

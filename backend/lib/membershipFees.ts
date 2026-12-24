@@ -125,7 +125,8 @@ export type BusinessFee = {
   key: BusinessPackageKey; name: string; /** Yearly price for a business whose owner is not a member. */ amount: number; memberAmount: number;
   /** One benefit on each line. */ benefits: string; /** Shown first in the directory. */ featured: boolean; /** Logo with the sponsors on the home page and Interviews page. */ homepage: boolean;
   /** Social media links on the listing. */ social: boolean; /** "Approved Business" mark. */ approvedMark: boolean; /** Discount coupons. */ coupons: boolean; /** Package level, 0 to 5. Not a customer rating. */ stars: number;
-  /** Things this business can sell on its own page at one time; 0 means no online shop. */ items: number;
+  /** Shown as a company in the business directory. A bazaar-only package has false. */ directory: boolean;
+  /** Things this business can show in the bazaar at one time; 0 means none. */ items: number;
   /** Social media work given in one year: key of a promotion price, and how many. */ promo: Record<string, number>; active: boolean;
   price: string; memberPrice: string; incomeHead: string;
 };
@@ -147,12 +148,12 @@ export const MAX_ITEMS = 200;
 const readPromo = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).map(([k, n]) => [k, countOf(n, 365)] as [string, number]).filter(([k, n]) => /^[a-z0-9_]{2,60}$/.test(k) && n > 0).sort(([a], [b]) => a.localeCompare(b)));
 const levelOf = (n: unknown) => Math.min(5, Math.max(0, Math.round(Number(n) || 0)));
 /** What the website does by itself for a package. The cards, the form and the directory all read this one list. */
-export function packageFeatures(p: Pick<BusinessFee, "featured" | "approvedMark" | "social" | "homepage" | "coupons" | "stars" | "items">): Array<{ text: string; on: boolean }> {
+export function packageFeatures(p: Pick<BusinessFee, "featured" | "approvedMark" | "social" | "homepage" | "coupons" | "stars" | "items" | "directory">): Array<{ text: string; on: boolean }> {
   return [
-    { text: "Your own page in the business directory", on: true },
+    { text: "Your company in the business directory, with its own page", on: p.directory },
     { text: { basic: "Simple business card", premium: "Premium business card with scan code", vip: "Luxury gold business card with scan code" }[cardStyle(p)], on: true },
     { text: "Shown above Basic listings", on: p.featured }, { text: "Approved Business mark", on: p.approvedMark }, { text: "Your social media links on the listing", on: p.social },
-    { text: p.items ? `Your own online shop: up to ${p.items} products or services with photos and prices` : "Your own online shop", on: p.items > 0 },
+    { text: p.items ? `Up to ${p.items} products or services in the Araian Bazaar, with photos and prices` : "Products in the Araian Bazaar", on: p.items > 0 },
     { text: "Discount coupons with a scan code", on: p.coupons }, { text: "Logo with our sponsors on the home page and Interviews page", on: p.homepage },
   ];
 }
@@ -169,12 +170,12 @@ export function readBusinessFees(heads?: Array<{ name: string; defaultAmount: nu
   const base = PACKAGES.map((d) => {
     const head = heads?.find((h) => h.name === businessHead(d.key)), row = saved?.find((x) => x?.key === d.key);
     const amount = Number(row?.amount) > 0 ? Number(row!.amount) : head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : d.amount;
-    return finishPackage({ key: d.key, name: row?.name || d.name, amount, memberAmount: Number(row?.memberAmount) > 0 ? Number(row!.memberAmount) : amount, benefits: row?.benefits ?? head?.notes ?? d.benefits, featured: row?.featured ?? d.featured, homepage: row?.homepage ?? d.homepage, social: row?.social ?? d.social, approvedMark: row?.approvedMark ?? d.approvedMark, coupons: row?.coupons ?? d.coupons, stars: levelOf(row?.stars ?? d.stars), items: countOf(row?.items ?? d.items, MAX_ITEMS), promo: readPromo(row?.promo), active: row?.active !== false });
+    return finishPackage({ key: d.key, name: row?.name || d.name, amount, memberAmount: Number(row?.memberAmount) > 0 ? Number(row!.memberAmount) : amount, benefits: row?.benefits ?? head?.notes ?? d.benefits, featured: row?.featured ?? d.featured, homepage: row?.homepage ?? d.homepage, social: row?.social ?? d.social, approvedMark: row?.approvedMark ?? d.approvedMark, coupons: row?.coupons ?? d.coupons, stars: levelOf(row?.stars ?? d.stars), directory: row?.directory !== false, items: countOf(row?.items ?? d.items, MAX_ITEMS), promo: readPromo(row?.promo), active: row?.active !== false });
   });
-  const added = (Array.isArray(saved) ? saved : []).filter((x) => x && /^p_[a-z0-9_]{1,40}$/.test(x.key) && Number(x.amount) > 0).map((x) => finishPackage({ key: x.key, name: String(x.name || x.key), amount: Number(x.amount), memberAmount: Number(x.memberAmount) > 0 ? Number(x.memberAmount) : Number(x.amount), benefits: String(x.benefits || ""), featured: x.featured === true, homepage: x.homepage === true, social: x.social === true, approvedMark: x.approvedMark === true, coupons: x.coupons === true, stars: levelOf(x.stars), items: countOf(x.items, MAX_ITEMS), promo: readPromo(x.promo), active: x.active !== false }));
+  const added = (Array.isArray(saved) ? saved : []).filter((x) => x && /^p_[a-z0-9_]{1,40}$/.test(x.key) && Number(x.amount) > 0).map((x) => finishPackage({ key: x.key, name: String(x.name || x.key), amount: Number(x.amount), memberAmount: Number(x.memberAmount) > 0 ? Number(x.memberAmount) : Number(x.amount), benefits: String(x.benefits || ""), featured: x.featured === true, homepage: x.homepage === true, social: x.social === true, approvedMark: x.approvedMark === true, coupons: x.coupons === true, stars: levelOf(x.stars), directory: x.directory !== false, items: countOf(x.items, MAX_ITEMS), promo: readPromo(x.promo), active: x.active !== false }));
   return [...base, ...added];
 }
-export type BusinessFeeInput = Pick<BusinessFee, "key" | "name" | "amount" | "memberAmount" | "benefits" | "featured" | "homepage" | "active"> & Partial<Pick<BusinessFee, "social" | "approvedMark" | "coupons" | "stars" | "items" | "promo">>;
+export type BusinessFeeInput = Pick<BusinessFee, "key" | "name" | "amount" | "memberAmount" | "benefits" | "featured" | "homepage" | "active"> & Partial<Pick<BusinessFee, "social" | "approvedMark" | "coupons" | "stars" | "directory" | "items" | "promo">>;
 export function planBusinessFees(current: BusinessFee[], input: BusinessFeeInput[], rates?: PromoRate[]): { ok: true; packages: BusinessFee[] } | { ok: false; error: string } {
   const fail = (error: string) => ({ ok: false as const, error }), used = current.map((x) => x.key), out: BusinessFee[] = [];
   for (const row of input) {
@@ -190,7 +191,7 @@ export function planBusinessFees(current: BusinessFee[], input: BusinessFeeInput
     if (rates && Object.keys(promo).some((k) => !rates.some((r) => r.key === k))) return fail(`${name}: the social media work changed. Refresh the page and try again.`);
     if (out.some((x) => x.key === key)) return fail(`${name}: this package is in the list twice.`);
     if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) return fail(`${name}: a package with this name already exists.`);
-    out.push(finishPackage({ key, name, amount: row.amount, memberAmount: row.memberAmount, benefits: benefitLines(row.benefits).join("\n"), featured: row.featured, homepage: row.homepage, social: row.social ?? old?.social ?? false, approvedMark: row.approvedMark ?? old?.approvedMark ?? false, coupons: row.coupons ?? old?.coupons ?? false, stars: levelOf(row.stars ?? old?.stars), items: countOf(row.items ?? old?.items, MAX_ITEMS), promo, active: row.active }));
+    out.push(finishPackage({ key, name, amount: row.amount, memberAmount: row.memberAmount, benefits: benefitLines(row.benefits).join("\n"), featured: row.featured, homepage: row.homepage, social: row.social ?? old?.social ?? false, approvedMark: row.approvedMark ?? old?.approvedMark ?? false, coupons: row.coupons ?? old?.coupons ?? false, stars: levelOf(row.stars ?? old?.stars), directory: row.directory ?? old?.directory ?? true, items: countOf(row.items ?? old?.items, MAX_ITEMS), promo, active: row.active }));
   }
   if (current.some((x) => !out.some((y) => y.key === x.key))) return fail("A business package cannot be deleted because listings and receipts use it. Close it instead.");
   if (!out.some((x) => x.active)) return fail("Keep at least one business package open.");

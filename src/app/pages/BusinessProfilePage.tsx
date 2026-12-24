@@ -12,6 +12,7 @@ import { PackageMarks } from "../components/PackageCards";
 import { BusinessSocial } from "../components/SocialIcons";
 import { fetchBusinessProfile, useSponsorshipPackages, type Business } from "../lib/businessStore";
 import { readBusinessSocial } from "../lib/businessSocial";
+import { countPress } from "../lib/shopStore";
 import { setPageMeta } from "../lib/pageMeta";
 import { whatsappLinkFor } from "../lib/whatsapp";
 
@@ -41,8 +42,7 @@ export function BusinessProfilePage() {
         <div style={{ flex: "1 1 280px", minWidth: 0 }}><h1 dir="auto" style={{ fontFamily: "'Playfair Display', serif", fontSize: "clamp(28px,5vw,42px)", lineHeight: 1.2, margin: 0, overflowWrap: "anywhere" }}>{b.businessName}</h1><p style={{ margin: "8px 0 12px", color: "#e3eee7", fontSize: 16 }}>{[b.category, b.city, b.establishedYear && `since ${b.establishedYear}`].filter(Boolean).join(", ")}</p>{(p?.stars > 0 || p?.approvedMark) && <span style={{ display: "inline-block", background: "white", borderRadius: 8, padding: "6px 12px" }}><PackageMarks p={p} /></span>}</div>
       </div></div></section>
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 64px", display: "grid", gap: 40 }}>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}><a href={`tel:${b.phone}`} style={action}><Phone size={17} aria-hidden />{b.phone}</a>{chat && <a href={chat} target="_blank" rel="noreferrer" style={{ ...action, background: "#15803d" }}><MessageCircle size={17} aria-hidden />WhatsApp</a>}{web && <a href={web} target="_blank" rel="noreferrer nofollow" style={{ ...action, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}><Globe size={17} aria-hidden />Website</a>}<BusinessSocial text={b.socialLinks} name={b.businessName} /></div>
-      {found.items?.length > 0 && <section><h2 style={h2}>Shop</h2><ItemCards list={found.items} seller={false} /></section>}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}><a href={`tel:${b.phone}`} style={action} onClick={() => countPress(b.slug, "call")}><Phone size={17} aria-hidden />{b.phone}</a>{chat && <a href={chat} target="_blank" rel="noreferrer" onClick={() => countPress(b.slug, "whatsapp")} style={{ ...action, background: "#15803d" }}><MessageCircle size={17} aria-hidden />WhatsApp</a>}{web && <a href={web} target="_blank" rel="noreferrer nofollow" onClick={() => countPress(b.slug, "website")} style={{ ...action, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}><Globe size={17} aria-hidden />Website</a>}<BusinessSocial text={b.socialLinks} name={b.businessName} /></div>
       {found.offers.length > 0 && <section><h2 style={h2}>Offers and discounts</h2><OfferCards list={found.offers} shop={false} /></section>}
       {b.discountOffer && <section style={{ borderTop: `3px solid ${GOLD}`, background: "#fbf7ea", padding: 18, borderRadius: "0 0 10px 10px" }}><h2 style={{ ...h2, fontSize: 19 }}>For Anjuman members</h2><p style={text} dir="auto">{b.discountOffer}</p></section>}
       <div className="biz-cols" style={{ display: "grid", gridTemplateColumns: "minmax(0,1.15fr) minmax(0,1fr)", gap: 40, alignItems: "start" }}>
@@ -54,6 +54,7 @@ export function BusinessProfilePage() {
         </div>
         <section style={{ minWidth: 0 }}><h2 style={h2}>Business card</h2><BusinessCardPicture b={b} p={p} /></section>
       </div>
+      {found.items?.length > 0 && <section><h2 style={h2}>In the Araian Bazaar</h2><ItemCards list={found.items} seller={false} /></section>}
       {b.additionalPhotos && b.additionalPhotos.length > 0 && <section><h2 style={h2}>Photos</h2><div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,210px),1fr))" }}>{b.additionalPhotos.map((src, i) => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`${b.businessName}, photo ${i + 1}`} loading="lazy" style={{ display: "block", width: "100%", aspectRatio: "4 / 3", objectFit: "cover", borderRadius: 10 }} /></a>)}</div></section>}
     </div>
     <style>{`@media(max-width:820px){.biz-cols{grid-template-columns:minmax(0,1fr)!important}}`}</style>

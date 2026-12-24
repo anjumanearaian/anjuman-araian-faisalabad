@@ -1,5 +1,5 @@
 -- GOV-03/05/09: things a directory business sells, who manages the business online, and the social media work given to it.
--- Additive only: three new tables; no existing table or row changes. Rollback: DROP TABLE "BusinessPromotion", "ShopItem", "BusinessAccount"; the directory works without them.
+-- Additive only: four new tables; no existing table or row changes. Rollback: DROP TABLE "BusinessReach", "BusinessPromotion", "ShopItem", "BusinessAccount"; the directory works without them.
 CREATE TABLE IF NOT EXISTS "BusinessAccount" (
   "businessId" TEXT PRIMARY KEY REFERENCES "Business"("id") ON DELETE CASCADE,
   "memberId" TEXT REFERENCES "Member"("id") ON DELETE SET NULL,
@@ -46,11 +46,20 @@ CREATE TABLE IF NOT EXISTS "BusinessPromotion" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS "BusinessPromotion_businessId_idx" ON "BusinessPromotion"("businessId", "doneOn");
+-- Daily totals only: how often a business page was opened and how often people pressed Call, WhatsApp or Website. No person is recorded.
+CREATE TABLE IF NOT EXISTS "BusinessReach" (
+  "businessId" TEXT NOT NULL REFERENCES "Business"("id") ON DELETE CASCADE,
+  "day" DATE NOT NULL,
+  "kind" TEXT NOT NULL CHECK ("kind" IN ('page', 'call', 'whatsapp', 'website')),
+  "times" INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY ("businessId", "day", "kind")
+);
+ALTER TABLE "BusinessReach" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "BusinessAccount" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "ShopItem" ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "BusinessPromotion" ENABLE ROW LEVEL SECURITY;
 DO $$ DECLARE t TEXT; BEGIN
-  FOREACH t IN ARRAY ARRAY['BusinessAccount', 'ShopItem', 'BusinessPromotion'] LOOP
+  FOREACH t IN ARRAY ARRAY['BusinessAccount', 'ShopItem', 'BusinessPromotion', 'BusinessReach'] LOOP
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN EXECUTE format('REVOKE ALL ON %I FROM anon, authenticated', t); END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'aea_backup') THEN
       EXECUTE format('GRANT SELECT ON %I TO aea_backup', t);
