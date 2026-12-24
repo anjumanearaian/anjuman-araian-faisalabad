@@ -5,9 +5,11 @@ const pages=JSON.parse(fs.readFileSync("src/app/lib/publicPageSeo.json","utf8"))
 const config=JSON.parse(fs.readFileSync("vercel.json","utf8"));
 const sitemap=fs.readFileSync("dist/sitemap.xml","utf8");
 const robots=fs.readFileSync("dist/robots.txt","utf8");
+// The bazaar can be closed by the office, so its address comes from the dynamic sitemap (updates-sitemap-routing.mjs).
+const movable=["/bazaar"];
 const urls=[...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m=>m[1]);
 assert.equal(new Set(urls).size,urls.length,"Sitemap URLs unique");
-assert.deepEqual([...urls].sort(),Object.keys(pages).map(p=>origin+p).sort(),"Sitemap includes exactly public page allowlist");
+assert.deepEqual([...urls].sort(),Object.keys(pages).filter(p=>!movable.includes(p)).map(p=>origin+p).sort(),"Sitemap includes exactly public page allowlist");
 assert.ok(robots.includes(origin+"/sitemap-updates.xml"),"Dynamic sitemap advertised");
 assert.ok(config.rewrites.some(r=>r.source==="/sitemap-updates.xml"&&r.destination==="/api/__proxy__public-updates-sitemap"));
 const titles=new Set();

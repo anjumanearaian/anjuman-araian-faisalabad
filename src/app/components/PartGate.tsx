@@ -1,12 +1,16 @@
 // GOV-02/14: a closed part shows one friendly page. An officer still sees the real page, with a line that visitors do not.
+import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { EyeOff } from "lucide-react";
 import { partOfPage } from "../../../backend/lib/sitePartList";
 import { useAdmin } from "../context/AdminContext";
 import { partInfo, useParts } from "../lib/siteParts";
+import { setPageMeta } from "../lib/pageMeta";
 
 export function PartGate({ children }: { children: React.ReactNode }) {
-  const { pathname } = useLocation(), { isAdmin } = useAdmin(), { known, open } = useParts(), key = partOfPage(pathname);
+  const { pathname } = useLocation(), { isAdmin } = useAdmin(), { known, open } = useParts(), key = partOfPage(pathname), closed = Boolean(key && known && !open(key));
+  // Search engines do not list a closed part.
+  useEffect(() => { if (closed) return setPageMeta({ title: `${partInfo(key!).name} is not open now`, description: "This part of the website is closed for now.", path: pathname, index: false }); }, [closed, key, pathname]);
   if (!key || open(key)) return <>{children}</>;
   if (!known) return <p role="status" style={{ minHeight: 320, display: "grid", placeItems: "center", color: "#4a584f", fontSize: 17 }}>Loading...</p>;
   if (isAdmin) return <><p role="status" style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 10, margin: 0, padding: "12px 20px", background: "#fdeccd", color: "#5c3500", fontSize: 16, fontWeight: 700 }}><EyeOff size={20} aria-hidden />{partInfo(key).name} is closed. Only the office sees this page. <Link to="/admin/settings?part=parts" style={{ color: "#5c3500" }}>Open or close parts</Link></p>{children}</>;
