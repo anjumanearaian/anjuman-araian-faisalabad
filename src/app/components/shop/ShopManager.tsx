@@ -1,9 +1,10 @@
-// GOV-03/09/14: where a business adds what it sells. The owner uses it in "My shop"; the office uses the same screen in Admin.
+// GOV-03/09/14: where a business adds what it sells. The owner uses it in "My business" and the bazaar account; the office uses the same screen in Admin.
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { daysLeft, MAX_ITEM_PHOTOS, priceText, sectionName, sectionOf, SHOP_SECTIONS, type ItemInput, type OwnItem, type ShopAccount } from "../../../../backend/lib/shopTypes";
 import { quickItem, removeItem, saveItem, type ShopSide } from "../../lib/shopStore";
 import { MultiImageUpload } from "../ui/MultiImageUpload";
+import { whatsappLinkFor } from "../../lib/whatsapp";
 import { offerDay } from "../Offers";
 import { ReachReport } from "./ReachReport";
 import "../../../styles/member-self-service.css";
@@ -13,6 +14,8 @@ const STATUS: Record<string, { text: string; bg: string; color: string }> = {
   pending: { text: "Waiting for office review", bg: "#fef9c3", color: "#713f12" }, approved: { text: "On the website", bg: "#dcfce7", color: "#166534" },
   rejected: { text: "Not approved", bg: "#fee2e2", color: "#991b1b" }, sold: { text: "Sold or not available", bg: "#e8ebe9", color: "#33413a" },
 };
+// A finished free listing keeps its photos and text, so the member shows it again with one press.
+const ENDED = { text: "Time is over, not on the website", bg: "#fdeccd", color: "#6b3d00" };
 const todayPk = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 type Draft = ItemInput & { id?: string; priceBox: string };
 const blank: Draft = { title: "", section: "", price: null, priceBox: "", priceNote: "", condition: "", description: "", details: [], photos: [] };
@@ -60,26 +63,27 @@ export function ShopManager({ a, side, reload }: { a: ShopAccount; side: ShopSid
   const savePrice = (i: OwnItem) => { const n = Number((price?.value || "").replace(/[,\s]/g, "")) || null; void act(() => quickItem(side, i.id, { price: n }), "New price saved. It shows on the website now.").then(() => setPrice(null)); };
   const left = daysLeft(a.endsOn, todayPk()), full = a.itemsUsed >= a.itemsAllowed;
   return <div className="aea-self shop-manager">
-    {side === "mine" && <section className="aea-self__card"><h3 dir="auto">{a.name}</h3>
+    {side === "mine" && !a.seller && <section className="aea-self__card"><h3 dir="auto">{a.name}</h3>
       <p>{a.packageName} package{a.endsOn ? `, until ${offerDay(a.endsOn)}` : ""}.{left !== null && left <= 30 ? left < 0 ? " The package year has ended. Contact the office to renew it." : ` ${left} days left. Contact the office to renew it.` : ""}</p>
       {a.status !== "approved" && <p>This business is not on the website yet. What you add shows after the office approves the business.</p>}
       {a.counts.length > 0 && <ul className="shop-counts">{a.counts.map((c) => <li key={c.key}><strong>{c.done} of {c.allowed}</strong> {c.name}</li>)}</ul>}
       {a.promotions.length > 0 && <details><summary>Work done for this business ({a.promotions.length})</summary><ul>{a.promotions.map((p) => <li key={p.id}>{offerDay(p.doneOn)}: {a.counts.find((c) => c.key === p.kind)?.name || p.kind}{p.title ? `, ${p.title}` : ""}{p.link && <> (<a href={p.link} target="_blank" rel="noreferrer">open</a>)</>}</li>)}</ul></details>}
     </section>}
-    {side === "mine" && <ReachReport a={a} />}
+    {side === "mine" && !a.seller && <ReachReport a={a} />}
+    {a.messages.length > 0 && <section className="aea-self__card"><h4>Messages from buyers</h4><ul className="shop-messages">{a.messages.map((m) => { const chat = whatsappLinkFor(m.phone, `Assalam-o-Alaikum ${m.name}, about "${m.title}" in the Araian Bazaar.`); return <li key={m.id}><p><strong dir="auto">{m.name}</strong> about <span dir="auto">{m.title}</span>, {offerDay(String(m.createdAt).slice(0, 10))}</p><p dir="auto" style={{ whiteSpace: "pre-line" }}>{m.message}</p><p className="shop-own__actions"><a href={`tel:${m.phone.replace(/[^+\d]/g, "")}`}>Call {m.phone}</a>{chat && <a href={chat} target="_blank" rel="noreferrer">Reply on WhatsApp</a>}</p></li>; })}</ul></section>}
     {(a.itemsAllowed > 0 || side === "admin") && <><div className="aea-self__head"><div><h4>Products in the Araian Bazaar</h4>{a.itemsAllowed > 0 && <p className="aea-self__muted" style={{ margin: "4px 0 0" }}>{a.itemsUsed} of {a.itemsAllowed} places used</p>}</div>
       {!draft && a.itemsAllowed > 0 && <button type="button" className="aea-self__button" disabled={full} onClick={() => { setNote(""); setError(""); setDraft(blank); }}><Plus size={18} aria-hidden style={{ marginRight: 6 }} />Add item</button>}</div></>}
     {a.itemsAllowed === 0 && side === "admin" && <p>The {a.packageName} package has no products in the bazaar. Change the package of this business, or set a number for the package in Settings, Fees.</p>}
     {full && a.itemsAllowed > 0 && !draft && <p>All places are used. Mark an item as sold or remove one to add another.</p>}
     {note && <p role="status" className="aea-self__notice">{note}</p>}{error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}
     {draft && <ItemForm key={draft.id || "new"} start={draft} side={side} businessId={a.id} onCancel={() => setDraft(null)} onDone={(text) => { setDraft(null); void reload().then(() => setNote(text)); }} />}
-    {!draft && <ul className="shop-own">{a.items.map((i) => { const s = STATUS[i.sold ? "sold" : i.status]; return <li key={i.id} className="aea-self__card">
+    {!draft && <ul className="shop-own">{a.items.map((i) => { const live = i.status === "approved" && !i.sold, over = live && Boolean(a.seller && (a.seller.free ? (i.endsOn || "") < todayPk() : !a.seller.open)), s = over ? (a.seller!.free || a.seller!.paidUntil ? ENDED : { ...STATUS.pending, text: "Approved, waiting for the listing fee" }) : STATUS[i.sold ? "sold" : i.status]; return <li key={i.id} className="aea-self__card">
       {i.photos[0] ? <img src={i.photos[0]} alt="" loading="lazy" /> : <span className="shop-own__none" aria-hidden />}
       <div><span className="aea-self__status" style={{ background: s.bg, color: s.color }}>{s.text}</span><h4 dir="auto">{i.title}</h4><p>{priceText(i)}{i.price && i.priceNote ? ` ${i.priceNote}` : ""}, {sectionName(i.section)}</p>
         {i.status === "rejected" && i.reviewNote && <p><strong>Reason:</strong> {i.reviewNote}</p>}
-        <p className="aea-self__muted">Opened {i.opens} times, contacted {i.contacts} times</p>
+        <p className="aea-self__muted">Opened {i.opens} times, contacted {i.contacts} times{live && !over && a.seller?.free && i.endsOn ? `. On the website until ${offerDay(i.endsOn)}` : ""}</p>
         {price?.id === i.id ? <form className="shop-add" onSubmit={(e) => { e.preventDefault(); savePrice(i); }}><label>New price in rupees<input inputMode="numeric" autoFocus value={price.value} onChange={(e) => setPrice({ id: i.id, value: e.target.value.replace(/[^\d,\s]/g, "") })} /></label><button className="aea-self__button" disabled={busy}>Save</button><button type="button" className="aea-self__button aea-self__button--plain" onClick={() => setPrice(null)}>Cancel</button></form>
-          : <div className="shop-own__actions">{i.status === "approved" && !i.sold && a.status === "approved" && <a href={`/item/${i.slug}`} target="_blank" rel="noreferrer">Open page</a>}<button type="button" disabled={busy} onClick={() => edit(i)}>Edit</button><button type="button" disabled={busy} onClick={() => setPrice({ id: i.id, value: i.price ? String(i.price) : "" })}>Change price</button><button type="button" disabled={busy} onClick={() => void act(() => quickItem(side, i.id, { sold: !i.sold }), i.sold ? "It is for sale again." : "Marked as sold.")}>{i.sold ? "For sale again" : "Mark as sold"}</button><button type="button" disabled={busy} onClick={() => { if (window.confirm(`Remove "${i.title}"?`)) void act(() => removeItem(side, i.id), "Removed."); }}>Remove</button></div>}
+          : <div className="shop-own__actions">{over && a.seller?.free && <button type="button" disabled={busy} onClick={() => void act(() => quickItem(side, i.id, { again: true }), "It is on the website again.")}>Show again for {a.seller.days} days</button>}{live && !over && a.status === "approved" && <a href={`/item/${i.slug}`} target="_blank" rel="noreferrer">Open page</a>}<button type="button" disabled={busy} onClick={() => edit(i)}>Edit</button><button type="button" disabled={busy} onClick={() => setPrice({ id: i.id, value: i.price ? String(i.price) : "" })}>Change price</button><button type="button" disabled={busy} onClick={() => void act(() => quickItem(side, i.id, { sold: !i.sold }), i.sold ? "It is for sale again." : "Marked as sold.")}>{i.sold ? "For sale again" : "Mark as sold"}</button><button type="button" disabled={busy} onClick={() => { if (window.confirm(`Remove "${i.title}"?`)) void act(() => removeItem(side, i.id), "Removed."); }}>Remove</button></div>}
       </div></li>; })}</ul>}
     {!draft && !a.items.length && a.itemsAllowed > 0 && <p>Nothing added yet. Add a car, a dress, a machine or a service with its photos and price.</p>}
   </div>;

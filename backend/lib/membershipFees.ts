@@ -234,12 +234,29 @@ export const SUGGESTED_PACKAGES: BusinessFeeInput[] = [
   { key: "premium", name: "Premium Listing", memberAmount: 10000, amount: 20000, featured: true, homepage: true, social: true, approvedMark: true, coupons: true, stars: 3, items: 0, promo: { post: 4, story: 4 }, active: true, benefits: "" },
   { key: "vip", name: "VIP Sponsor", memberAmount: 15000, amount: 40000, featured: true, homepage: true, social: true, approvedMark: true, coupons: true, stars: 5, items: 20, promo: { post: 12, story: 12, video: 2, interview: 1 }, active: true, benefits: "First place in the directory\nLarge sponsor logo, before all others" },
 ];
+// Araian Bazaar: who may list a product, for how long and at what fee. One record, changed in Settings, Fees.
+export type BazaarTerms = {
+  /** Listing fee of a person who is not a member, for one period. */ amount: number; /** 0 means free for approved members. */ memberAmount: number;
+  /** Length of one paid period. */ months: number; /** Products at one time with a paid listing. */ items: number;
+  /** Products at one time for a member who lists free. */ memberItems: number; /** Days a free product stays before the member shows it again. */ memberDays: number;
+};
+export const BAZAAR_HEAD = "Araian Bazaar Listing";
+const BAZAAR: BazaarTerms = { amount: 5000, memberAmount: 0, months: 3, items: 5, memberItems: 5, memberDays: 60 }; // decided on 24 December 2026
+const BAZAAR_LIMITS: Array<[keyof BazaarTerms, number, number, string]> = [["amount", 1, 1e8, "Write the non-member fee as whole rupees above 0."], ["memberAmount", 0, 1e8, "Write the member fee as whole rupees, or 0 for free."], ["months", 1, 24, "The paid period must be 1 to 24 months."], ["items", 1, MAX_ITEMS, `Products of a paid listing must be 1 to ${MAX_ITEMS}.`], ["memberItems", 1, MAX_ITEMS, `Products of a member must be 1 to ${MAX_ITEMS}.`], ["memberDays", 1, 365, "Days of a free product must be 1 to 365."]];
+export const bazaarProblem = (t: BazaarTerms) => BAZAAR_LIMITS.find(([k, min, max]) => !Number.isSafeInteger(t[k]) || t[k] < min || t[k] > max)?.[3] || (t.memberAmount > t.amount ? "The member fee cannot be higher than the non-member fee." : "");
+export const readBazaarTerms = (saved?: any): BazaarTerms => { const t = Object.fromEntries(BAZAAR_LIMITS.map(([k]) => [k, Number(saved?.[k] ?? BAZAAR[k])])) as BazaarTerms; return bazaarProblem(t) ? { ...BAZAAR } : t; };
+const monthsText = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
+export const bazaarText = (t: BazaarTerms) => ({
+  member: t.memberAmount ? `Rs. ${t.memberAmount.toLocaleString("en-US")} for ${monthsText(t.months)}, ${t.items} products at one time` : `Free, ${t.memberItems} products at one time, ${t.memberDays} days each`,
+  other: `Rs. ${t.amount.toLocaleString("en-US")} for ${monthsText(t.months)}, ${t.items} products at one time`,
+});
 /** Plain "category: fee" pairs, so the finance audit trail lists exactly what changed. */
-export function feeSummary(tiers: MembershipFee[], executiveFee: number | null, business: BusinessFee[] = [], rates: PromoRate[] = []): Record<string, string> {
+export function feeSummary(tiers: MembershipFee[], executiveFee: number | null, business: BusinessFee[] = [], rates: PromoRate[] = [], bazaar?: BazaarTerms): Record<string, string> {
   const out: Record<string, string> = {};
   for (const t of tiers) out[t.name] = [t.fee, t.active ? "" : "archived", t.active && !t.onForm ? "office only" : ""].filter(Boolean).join(", ");
   if (executiveFee) out["Executive Member contribution"] = `Rs. ${executiveFee.toLocaleString("en-US")} / year`;
   for (const b of business) out[`Business: ${b.name}`] = `member ${b.memberPrice}, non-member ${b.price}${b.active ? "" : ", closed"}`;
   for (const r of rates) if (r.amount) out[`Promotion: ${r.name}`] = `member Rs. ${r.memberAmount.toLocaleString("en-US")}, non-member Rs. ${r.amount.toLocaleString("en-US")}${r.active ? "" : ", closed"}`;
+  if (bazaar) { const t = bazaarText(bazaar); out["Araian Bazaar: member"] = t.member; out["Araian Bazaar: non-member"] = t.other; }
   return out;
 }

@@ -5,8 +5,8 @@ import { MatrimonialFeePolicy } from "../MatrimonialFeePolicy";
 import { MembershipFees } from "./MembershipFees";
 import { FeeHistory, useFees } from "./shared";
 
-type Tab = "membership" | "business" | "promotion" | "matrimonial" | "history";
-const TABS: Array<[Tab, string, string]> = [["membership", "Membership", "#membership-fees"], ["business", "Business packages", "#business-packages"], ["promotion", "Promotion prices", "#promotion-prices"], ["matrimonial", "Matrimonial", "#matrimonial-rate-list"], ["history", "Fee history", "#fee-history"]];
+type Tab = "membership" | "business" | "promotion" | "bazaar" | "matrimonial" | "history";
+const TABS: Array<[Tab, string, string]> = [["membership", "Membership", "#membership-fees"], ["business", "Business packages", "#business-packages"], ["promotion", "Promotion prices", "#promotion-prices"], ["bazaar", "Araian Bazaar", "#bazaar-fees"], ["matrimonial", "Matrimonial", "#matrimonial-rate-list"], ["history", "Fee history", "#fee-history"]];
 
 export function FeesPanel({ canEdit, place }: { canEdit: boolean; place: "settings" | "finance" }) {
   const { view, error, message, busy, load, act } = useFees();
@@ -24,7 +24,7 @@ export function FeesPanel({ canEdit, place }: { canEdit: boolean; place: "settin
     {error && <Notice kind="error">{error} <button type="button" className="fin-btn" onClick={() => void load()}>Refresh</button></Notice>}
     {!view ? !error && <p className="fin-empty" role="status">Loading fees…</p> : <>
       <nav className="fin-tabs" aria-label="Kinds of fees">{TABS.map(([key, label]) => <button key={key} type="button" aria-current={tab === key ? "page" : undefined} onClick={() => setTab(key)}>{label}{mark(key)}</button>)}</nav>
-      <div id="membership-fees" hidden={["matrimonial", "history"].includes(tab)}><MembershipFees view={view} busy={busy} act={act} canEdit={canEdit} part={tab === "business" || tab === "promotion" ? tab : "membership"} /></div>
+      <div id="membership-fees" hidden={["matrimonial", "history"].includes(tab)}><MembershipFees view={view} busy={busy} act={act} canEdit={canEdit} part={tab === "business" || tab === "promotion" || tab === "bazaar" ? tab : "membership"} /></div>
       <div id="matrimonial-rate-list" hidden={tab !== "matrimonial"}><MatrimonialFeePolicy view={view} busy={busy} act={act} canEdit={canEdit} /></div>
       {tab === "history" && <FeeHistory rows={view.history} />}
     </>}

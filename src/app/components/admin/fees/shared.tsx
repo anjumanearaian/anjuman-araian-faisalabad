@@ -1,7 +1,7 @@
 // GOV-02/03/04/09: one fee screen model for Settings and Finance. All values come from /api/fees.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiClient } from "../../../lib/apiClient";
-import type { BusinessFee, MembershipFee, PromoRate } from "../../../../../backend/lib/membershipFees";
+import { bazaarText, type BazaarTerms, type BusinessFee, type MembershipFee, type PromoRate } from "../../../../../backend/lib/membershipFees";
 import { Notice, plain } from "../finance/shared";
 
 export type { BusinessFee, MembershipFee };
@@ -12,7 +12,7 @@ export type Proposal = { id: string; reason: string; baseVersion: string; submit
 export type FeesView = {
   me: { id: string | null; name: string; role: string; canApplyNow?: boolean };
   approvers: Array<{ id: string; name: string; role: string }>;
-  membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; rates: PromoRate[]; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; rates: PromoRate[] }) | null };
+  membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; rates: PromoRate[]; bazaar: BazaarTerms; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; rates: PromoRate[]; bazaar: BazaarTerms }) | null };
   matrimonial: { available: boolean; active: MatrimonialTerms & { version: string; freeNow: boolean }; pending: (Proposal & MatrimonialTerms) | null };
   history: Array<{ id: string; kind: string; decision: string; by: string | null; at: string; reason: string; changes: string[] }>;
   emailed?: boolean;
@@ -110,7 +110,7 @@ export function FeeHistory({ rows }: { rows: FeesView["history"] }) {
     <p style={{ marginTop: 10 }}><a href="/admin/finance#finance-audit">Open the full Finance audit trail</a></p></details>;
 }
 
-export function membershipRows(before: MembershipFee[], after: MembershipFee[], execBefore: number, execAfter: number, businessBefore: BusinessFee[], businessAfter: BusinessFee[], ratesBefore: PromoRate[] = [], ratesAfter: PromoRate[] = []): Array<[string, string, string]> {
+export function membershipRows(before: MembershipFee[], after: MembershipFee[], execBefore: number, execAfter: number, businessBefore: BusinessFee[], businessAfter: BusinessFee[], ratesBefore: PromoRate[] = [], ratesAfter: PromoRate[] = [], bazaarBefore?: BazaarTerms, bazaarAfter?: BazaarTerms): Array<[string, string, string]> {
   const text = (t?: MembershipFee) => (t ? `${t.fee}${t.active ? (t.onForm ? "" : ", office only") : ", archived"}` : "Not in the list");
   const rows: Array<[string, string, string]> = [];
   for (const t of after) {
@@ -132,6 +132,7 @@ export function membershipRows(before: MembershipFee[], after: MembershipFee[], 
     if (text(old) !== text(r)) rows.push([`Promotion: ${r.name}`, text(old), text(r)]);
     else if (old && old.name !== r.name) rows.push([`Promotion: ${old.name}`, "Name: " + old.name, "Name: " + r.name]);
   }
+  if (bazaarBefore && bazaarAfter) { const a = bazaarText(bazaarBefore), b = bazaarText(bazaarAfter); if (a.member !== b.member) rows.push(["Araian Bazaar: member", a.member, b.member]); if (a.other !== b.other) rows.push(["Araian Bazaar: non-member", a.other, b.other]); if (a.member === b.member && a.other === b.other && JSON.stringify(bazaarBefore) !== JSON.stringify(bazaarAfter)) rows.push(["Araian Bazaar", "Free listing", "Free listing changed"]); }
   return rows;
 }
 const WHO: Record<FreeScope, string> = { all: "everyone", members: "members only", non_members: "non-members only" };

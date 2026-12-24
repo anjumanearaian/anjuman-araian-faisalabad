@@ -1177,7 +1177,7 @@ export const CONTENT_PAGES: ContentPage[] = [
         "key": "bazaar_subtitle",
         "label": "Araian Bazaar, line",
         "type": "text",
-        "value": "Products, vehicles and services from businesses of our community"
+        "value": "Buy and sell with our community. Everyone can buy."
       },
       {
         "key": "bazaar_heading",
@@ -1189,7 +1189,7 @@ export const CONTENT_PAGES: ContentPage[] = [
         "key": "bazaar_text",
         "label": "Araian Bazaar, invitation text",
         "type": "long",
-        "value": "A business whose package includes the bazaar can add its products with photos and prices. Buyers call or message the seller directly."
+        "value": "Add photos, a price and a few lines about your product. The office checks it, then it shows here. Buyers message you directly."
       },
       {
         "key": "services_title",

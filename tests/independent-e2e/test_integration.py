@@ -1044,7 +1044,7 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
     sql(f"""UPDATE "PaymentSubmission" SET status='approved' WHERE "sourceRecordId"='{shop}'""") # Finance has seen the payment
     response_ok(request(api,"PATCH",f"/api/__proxy__businesses__{shop}__status",boss,{"status":"approved","paymentStatus":"received"})); assert front()==["Synthetic Corolla 2018"]
     year=mine(owner)[0]; assert year["startsOn"] and year["endsOn"]>year["startsOn"],"the package year starts with the approval"
-    one=lambda: request(api,"GET",P+"item__"+made["slug"]); seen=response_ok(one())["item"]; assert (seen["price"],seen["business"]["phone"],seen["sold"])==(4250000,"03001234567",False) and not {"reviewNote","opens","status"}&set(seen)
+    one=lambda: request(api,"GET",P+"item__"+made["slug"]); seen=response_ok(one())["item"]; assert (seen["price"],seen["sold"])==(4250000,False) and not {"phone","whatsapp","address","ownerName"}&set(seen["business"]) and not {"reviewNote","opens","status"}&set(seen)
     code=made["id"][:8]; assert request(api,"GET","/api/go?code="+code).headers["location"]=="/item/"+made["slug"]; assert "Synthetic Corolla 2018" in request(api,"GET","/api/share-preview?target=/item/"+made["slug"]).text()
     quick=lambda t,**v: request(api,"PATCH",f"{P}mine__items__{made['id']}",t,v)
     assert quick(other,price=1).status==404; response_ok(quick(owner,price=4100000)); assert response_ok(one())["item"]["price"]==4100000,"a new price shows at once"
@@ -1082,7 +1082,54 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
     for width in (390,1366):
         context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/bazaar")
         page.get_by_role("link",name="Synthetic Lawn Suit").click(timeout=15000); expect(page.get_by_role("heading",name="Synthetic Lawn Suit")).to_be_visible(timeout=15000)
-        assert "wa.me/923001234567" in page.get_by_role("link",name="Order on WhatsApp").get_attribute("href") and '"Product"' in page.locator("#record-jsonld").text_content() and page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+        expect(page.get_by_role("button",name="Message the seller")).to_be_visible(); assert "03001234567" not in page.content() and '"Product"' in page.locator("#record-jsonld").text_content() and page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+    assert not errors,errors
+
+def test_bazaar_members_free_others_pay_and_numbers_stay_private(browser, api, tokens):
+    """GOV-03/04/05/09/14: members list free for 60 days, others pay for 3 months through Finance, and only members see a number."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; P="/api/__proxy__shop__"; get=lambda t,p: response_ok(request(api,"GET",P+p,t)); front=lambda: [i["title"] for i in get(None,"front")["items"]]
+    terms=get(None,"front")["bazaar"]; assert terms=={"amount":5000,"memberAmount":0,"months":3,"items":5,"memberItems":5,"memberDays":60}
+    member=candidate_session(api,"synthetic.bazaar.member@example.invalid"); other=candidate_session(api,"synthetic.bazaar.other@example.invalid"); mail="synthetic.bazaar.member@example.invalid"
+    sql(f"""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"authUserId","createdAt","updatedAt")
+      SELECT gen_random_uuid(),'SYN-BAZAAR-1','Synthetic Bazaar Member','Father','99999-7654321-1','1980-01-01','male','O+','{mail}','03007654321','03007654321','Road 1','Faisalabad','Faisalabad','Punjab','Trader','BA','life','General','approved',id,now(),now() FROM "AuthUser" WHERE email='{mail}'""")
+    details=lambda phone:{"name":"Synthetic Seller","phone":phone,"whatsapp":"","city":"Faisalabad"}; join=lambda t,phone: request(api,"PUT",P+"seller",t,details(phone))
+    assert request(api,"GET",P+"seller").status==401 and get(member,"seller")["member"] is True and get(other,"seller")["fee"]==5000
+    assert join(other,"12").status==400; a=response_ok(join(member,"03007654321"))["account"]; b=response_ok(join(other,"03009876543"))["account"]; assert response_ok(join(other,"03009876543"))["account"]["id"]==b["id"],"one account for one person"
+    pic="/api/files/11111111-1111-4111-8111-111111111111"; item=lambda title:{"title":title,"section":"clothing","price":4500,"priceNote":"","condition":"new","description":"Lawn","details":[],"photos":[pic]}
+    add=lambda t,s,v: request(api,"POST",f"{P}mine__{s}__items",t,v); ok=lambda i: response_ok(request(api,"PATCH",f"{P}admin__items__{i}__status",boss,{"status":"approved","note":""}))
+    assert add(other,a["id"],item("Synthetic thief")).status==404 and add(member,a["id"],{**item("Synthetic number"),"description":"Call 0300-1234567"}).status==400
+    one=response_ok(add(member,a["id"],item("Synthetic free suit"))); two=response_ok(add(other,b["id"],item("Synthetic paid suit"))); assert "Synthetic free suit" in [w["title"] for w in get(boss,"admin")["waiting"]]
+    ok(one["id"]); ok(two["id"]); assert "Synthetic free suit" in front() and "Synthetic paid suit" not in front(),"a non-member pays first"
+    # Five at one time, and sixty days each.
+    for n in range(4): response_ok(add(member,a["id"],item(f"Synthetic suit {n}")))
+    assert add(member,a["id"],item("Synthetic sixth")).status==409; ends=[i for i in get(member,"seller")["account"]["items"] if i["id"]==one["id"]][0]["endsOn"]; today="(now() AT TIME ZONE 'Asia/Karachi')::date"; assert ends==sql(f"SELECT ({today}+59)::text")
+    sql(f"""UPDATE "ShopItem" SET "endsOn"={today}-1 WHERE id='{one["id"]}'"""); assert "Synthetic free suit" not in front(),"it leaves by itself"
+    again=lambda t,i: request(api,"PATCH",f"{P}mine__items__{i}",t,{"again":True}); extra=response_ok(add(member,a["id"],item("Synthetic extra"))); assert again(member,one["id"]).status==409; response_ok(request(api,"DELETE",f"{P}mine__items__{extra['id']}",member)); assert again(other,one["id"]).status==404
+    response_ok(again(member,one["id"])); assert "Synthetic free suit" in front()
+    # The payment goes through Finance and starts three months.
+    pay=lambda t: request(api,"POST",P+"seller__payment",t,{"proofUrl":pic,"method":"","sender":"Synthetic Seller","reference":""}); assert pay(member).status==409,"free for a member"
+    assert response_ok(pay(other))["payment"]["status"]=="pending" and pay(other).status==409; sub_id,amount,head=sql(f"""SELECT id,amount,category FROM "PaymentSubmission" WHERE "sourceType"='bazaar' AND "sourceRecordId"='{b["id"]}'""").split("|"); assert (float(amount),head)==(5000,"Araian Bazaar Listing")
+    response_ok(request(api,"PATCH",f"/api/__proxy__finance__payment-submissions__{sub_id}__review",boss,{"action":"approve","reviewNote":"Synthetic check"}))
+    assert "Synthetic paid suit" in front() and get(other,"seller")["account"]["seller"]["paidUntil"]==sql(f"SELECT ({today}+interval '3 months'-interval '1 day')::date::text")
+    sql(f"""UPDATE "BazaarSeller" SET "endsOn"={today}-1 WHERE id='{b["id"]}'"""); assert "Synthetic paid suit" not in front() and request(api,"GET",P+"item__"+two["slug"]).status==404; sql(f"""UPDATE "BazaarSeller" SET "endsOn"={today}+30 WHERE id='{b["id"]}'""")
+    # Numbers and messages.
+    slug=two["slug"]; shown=lambda t: get(t,"item__"+slug)["item"]["business"]; assert "phone" not in shown(None) and "phone" not in shown(other) and shown(member)["phone"]=="03009876543" and shown(None)["member"] is False
+    say=lambda **v: request(api,"POST",f"{P}item__{slug}__message",data={"name":"Synthetic Buyer","phone":"03001112223","message":"Is it available?",**v}); assert say(phone="x").status==400; response_ok(say()); got=get(other,"seller")["account"]["messages"]; assert [(g["name"],g["phone"]) for g in got]==[("Synthetic Buyer","03001112223")] and get(member,"seller")["account"]["messages"]==[]
+    assert say(extra="robot").status==400; assert len(get(other,"seller")["account"]["messages"])==1; assert say().status==409,"the same message twice"; codes=[say(message=f"Question {n}").status for n in range(10)]; assert codes[-1]==429 and codes.count(201)==9
+    close=lambda t,v: request(api,"PATCH",f"{P}admin__sellers__{b['id']}",t,{"blocked":v}); assert close(sec,True).status==403 and close(other,False).status==403; response_ok(close(boss,True)); assert "Synthetic paid suit" not in front() and add(other,b["id"],item("Synthetic closed")).status==409; response_ok(close(boss,False))
+    errors=[]
+    for width in (390,1366):
+        context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/bazaar"); page.get_by_role("link",name="Synthetic free suit").click(timeout=15000)
+        page.get_by_role("button",name="Message the seller").click(); page.get_by_role("textbox",name="Your name").fill("Synthetic Reader"); page.get_by_role("textbox",name="Your mobile number").fill(f"0300222{width:04d}"); page.get_by_role("button",name="Send to the seller").click(); expect(page.get_by_text("Your message was sent")).to_be_visible(timeout=15000)
+        assert "03007654321" not in page.content() and page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+        context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(member)+");"); open_route(page,"/bazaar/sell")
+        expect(page.get_by_text("Free for you as an Anjuman member")).to_be_visible(timeout=15000); expect(page.get_by_text("Synthetic Reader").first).to_be_visible(); assert page.evaluate("document.documentElement.scrollWidth")<=width
+        open_route(page,"/item/"+one["slug"]); expect(page.get_by_role("link",name="Message on WhatsApp")).to_have_attribute("href",re.compile("wa.me/923007654321"),timeout=15000); context.close()
+    # The rate list in Admin.
+    state=response_ok(request(api,"GET","/api/fees",boss))["membership"]; tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}
+    body=lambda **m:{"action":"membership_fees_propose","tiers":[tier(t) for t in state["tiers"]],"executiveFee":state["executiveFee"],"bazaar":{**state["bazaar"],**m},"reason":"Synthetic bazaar rate","baseVersion":state["version"]}
+    assert request(api,"POST","/api/fees",boss,body(months=0)).status==400 and request(api,"POST","/api/fees",boss,body(memberAmount=9000)).status==400
+    waiting=response_ok(request(api,"POST","/api/fees",boss,body(amount=6000)))["membership"]["pending"]; response_ok(request(api,"POST","/api/fees",sec,{"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":state["version"]})); assert get(None,"front")["bazaar"]["amount"]==6000 and get(other,"seller")["fee"]==6000
     assert not errors,errors
 
 def test_promotion_rate_card_from_admin(api, tokens):
