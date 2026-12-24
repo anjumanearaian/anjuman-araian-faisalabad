@@ -6,7 +6,7 @@ import mark from "../../imports/logo.png";
 
 export const SITE = "https://anjumanearaian.org";
 export type CardData = { name: string; owner: string; category: string; city: string; phone: string; website?: string; logoUrl?: string | null; iconUrl?: string | null; slug: string; packageName: string; stars: number; approved: boolean; establishedYear?: number | null; style: CardStyle };
-export type CouponData = { code: string; discount: string; title: string; endsOn: string; membersOnly: boolean; business: { name: string; logoUrl: string | null; iconUrl?: string | null; city: string; stars: number }; gold: boolean };
+export type CouponData = { code: string; discount: string; title: string; endsOn: string; membersOnly: boolean; business: { name: string; logoUrl: string | null; iconUrl?: string | null; city: string; stars: number }; gold: boolean; /** One customer's own number; without it the picture is the general offer. */ ticket?: { serial: string; name: string } };
 const SERIF = '"Playfair Display",Georgia,"Jameel Noori Nastaleeq","Noto Nastaliq Urdu",Amiri,"Noto Naskh Arabic",serif', SANS = 'Lato,"Segoe UI",Roboto,"Noto Naskh Arabic",Arial,sans-serif';
 const THEME = {
   basic: { bg: ["#fffdf8", "#f6f2e8"], ink: "#22302a", soft: "#55645b", accent: ["#1a4d2e", "#1a4d2e"], line: "#1a4d2e" },
@@ -104,9 +104,14 @@ export async function drawCoupon(canvas: HTMLCanvasElement, c: CouponData) {
   lines(c.title, W / 2, end + 222, 42, 900, 2, t.ink, { align: "center" });
   // Lower part of the coupon, torn off along the dotted line.
   g.setLineDash([14, 12]); g.lineWidth = 3; g.strokeStyle = gold; g.beginPath(); g.moveTo(60, 985); g.lineTo(W - 60, 985); g.stroke(); g.setLineDash([]);
-  const cell = 6, side = 45 * cell; box(66, 1014, side + 18, side + 18, 12); g.fillStyle = gold; g.fill(); code(`${SITE}/offer/${c.code}`, 75, 1023, cell);
-  line("COUPON CODE", 390, 1068, 24, 600, t.soft, { space: 4 }); line(c.code, 390, 1132, 60, 620, gold, { space: 2 });
-  line(`Open until ${nice(c.endsOn)}`, 390, 1190, 33, 620, t.ink); line(c.membersOnly ? "For Anjuman members. Show your member card." : "For everyone.", 390, 1236, 28, 620, t.ink, { bold: false }); line("Scan the code to check the offer.", 390, 1280, 26, 620, t.soft, { bold: false });
+  const cell = 6, side = 45 * cell; box(66, 1014, side + 18, side + 18, 12); g.fillStyle = gold; g.fill(); code(c.ticket ? `${SITE}/coupon/${c.ticket.serial}` : `${SITE}/offer/${c.code}`, 75, 1023, cell);
+  if (c.ticket) {
+    line("COUPON NUMBER", 390, 1068, 24, 600, t.soft, { space: 4 }); line(c.ticket.serial, 390, 1128, 60, 620, gold, { space: 1 });
+    line(c.ticket.name, 390, 1184, 34, 620, t.ink); line(`Works once, until ${nice(c.endsOn)}`, 390, 1234, 30, 620, t.ink, { bold: false }); line(c.membersOnly ? "Show it with your member card." : "The shop scans this code.", 390, 1280, 26, 620, t.soft, { bold: false });
+    return canvas;
+  }
+  line("OFFER CODE", 390, 1068, 24, 600, t.soft, { space: 4 }); line(c.code, 390, 1132, 60, 620, gold, { space: 2 });
+  line(`Open until ${nice(c.endsOn)}`, 390, 1190, 33, 620, t.ink); line(c.membersOnly ? "For Anjuman members. Show your member card." : "For everyone.", 390, 1236, 28, 620, t.ink, { bold: false }); line("Scan to get your own coupon number.", 390, 1280, 26, 620, t.soft, { bold: false });
   return canvas;
 }
 

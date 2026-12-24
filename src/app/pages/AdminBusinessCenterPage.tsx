@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
 import { BusinessCoupons } from "../components/admin/BusinessCoupons";
 import { BusinessShopAdmin, ShopOfficePanel } from "../components/admin/BusinessShops";
+import { PartSwitch } from "../components/admin/SitePartsPanel";
 import { BusinessCategoriesPanel } from "../components/admin/BusinessCategoriesPanel";
 import { ServiceListingsPanel } from "../components/admin/ServiceListingsPanel";
 import { Link, Navigate } from "react-router";
@@ -257,6 +258,7 @@ export function AdminBusinessCenterPage() {
           <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
             <Link to="/admin" style={secondaryBtn}>← Admin Dashboard</Link>
             <Link to="/admin/finance" style={secondaryBtn}>Finance Verification</Link>
+            <Link to="/admin/bazaar" style={secondaryBtn}>Araian Bazaar</Link>
             <Link to="/admin/businesses/add" style={primaryBtn}>+ Add Business Manually</Link>
           </div>
         </div>
@@ -264,6 +266,7 @@ export function AdminBusinessCenterPage() {
         {error && <div style={errorBox}>{error}</div>}
         {success && <div style={successBox}>{success}</div>}
         <ShopOfficePanel version={shopVersion} onOpen={setShopFor} />
+        <div className="aea-self" style={{ margin: "0 0 20px" }}><PartSwitch part="coupons" /></div>
         <BusinessCategoriesPanel onSaved={() => void load()} />
         <ServiceListingsPanel />
 

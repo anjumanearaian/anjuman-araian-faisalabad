@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { CircleCheck, CircleX } from "lucide-react";
 import type { PublicOffer } from "../../../backend/lib/businessExtras";
-import { CouponPicture } from "../components/BusinessPictures";
+import { GetCoupon } from "../components/coupons/GetCoupon";
 import { offerDay } from "../components/Offers";
 import { fetchOffer } from "../lib/businessStore";
 import { setPageMeta } from "../lib/pageMeta";
@@ -24,9 +24,9 @@ export function OfferPage() {
       <p dir="auto" style={{ fontSize: 21, lineHeight: 1.5, margin: "10px 0 4px", color: "#26332b" }}>{offer.title}</p>
       <p style={{ fontSize: 17, margin: "0 0 20px" }}><Link to={`/business/${offer.business.slug}`} style={{ color: GREEN, fontWeight: 700 }}>{offer.business.name}</Link>, {offer.business.city}</p>
       <dl style={{ display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "10px 18px", margin: 0, fontSize: 16, lineHeight: 1.6, color: "#26332b" }}>
-        <dt>Coupon code</dt><dd style={{ margin: 0, fontWeight: 700, letterSpacing: 1 }}>{offer.code}</dd><dt>Dates</dt><dd style={{ margin: 0 }}>{offerDay(offer.startsOn)} to {offerDay(offer.endsOn)}</dd>
-        <dt>Who can use it</dt><dd style={{ margin: 0 }}>{offer.membersOnly ? "Members of the Anjuman. Show your member card; the shop can scan its code to check it." : "Everyone. Show this coupon at the shop."}</dd>{offer.terms && <><dt>Conditions</dt><dd dir="auto" style={{ margin: 0, whiteSpace: "pre-line" }}>{offer.terms}</dd></>}</dl>
+        <dt>Offer code</dt><dd style={{ margin: 0, fontWeight: 700, letterSpacing: 1 }}>{offer.code}</dd><dt>Dates</dt><dd style={{ margin: 0 }}>{offerDay(offer.startsOn)} to {offerDay(offer.endsOn)}</dd>
+        <dt>Who can use it</dt><dd style={{ margin: 0 }}>{offer.membersOnly ? "Members of the Anjuman. Get your number, then show it with your member card." : "Everyone. Get your number, then show it at the shop."}</dd>{offer.terms && <><dt>Conditions</dt><dd dir="auto" style={{ margin: 0, whiteSpace: "pre-line" }}>{offer.terms}</dd></>}</dl>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 24 }}><Link to={`/business/${offer.business.slug}`} style={btn}>Open the business page</Link>{offer.membersOnly && <Link to="/member/register" style={{ ...btn, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}>Become a member</Link>}</div>
     </div>
-    {open && <CouponPicture c={offer} business={offer.business} />}</div></section>;
+    {open && <GetCoupon offer={offer} />}</div></section>;
 }

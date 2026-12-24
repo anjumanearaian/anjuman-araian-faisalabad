@@ -7,12 +7,13 @@ import type { BazaarTerms } from "../../../backend/lib/membershipFees";
 import { BazaarRates } from "../components/shop/SellerDesk";
 import { ItemCards, SECTION_ICONS } from "../components/shop/ShopItems";
 import { fetchShopFront } from "../lib/shopStore";
+import { useParts } from "../lib/siteParts";
 import { usePageText } from "../lib/siteContentStore";
 import { smartSearchMatch } from "../lib/smartSearch";
 import "../../styles/shop.css";
 
 export function BazaarPage() {
-  const t = usePageText("headings"), [params, setParams] = useSearchParams(), kind = params.get("kind") || "";
+  const { open } = useParts(), t = usePageText("headings"), [params, setParams] = useSearchParams(), kind = params.get("kind") || "";
   const [items, setItems] = useState<PublicItem[] | null>(null), [terms, setTerms] = useState<BazaarTerms | null>(null), [failed, setFailed] = useState(false), [q, setQ] = useState(""), [city, setCity] = useState(""), [sort, setSort] = useState("new");
   const load = () => { setFailed(false); fetchShopFront().then((r) => { setItems(r.items); setTerms(r.bazaar); }).catch(() => setFailed(true)); };
   useEffect(load, []);
@@ -35,7 +36,7 @@ export function BazaarPage() {
     </div>
     <section className="biz-packages" aria-labelledby="sell-here"><div className="biz-wrap"><h2 id="sell-here" dir="auto">{t.bazaar_heading}</h2><p className="biz-lead" dir="auto">{t.bazaar_text}</p>
       {terms && <BazaarRates terms={terms} />}
-      <div className="biz-actions"><Link to="/bazaar/sell" className="shop-btn">Add my products</Link><Link to="/member/register" className="shop-btn shop-btn--plain">Become a member</Link><Link to="/business#packages" className="shop-btn shop-btn--plain">Company packages</Link></div>
+      <div className="biz-actions"><Link to="/bazaar/sell" className="shop-btn">Add my products</Link><Link to="/member/register" className="shop-btn shop-btn--plain">Become a member</Link>{open("business") && <Link to="/business#packages" className="shop-btn shop-btn--plain">Company packages</Link>}</div>
       <p className="biz-lead" style={{ margin: "22px 0 0" }}>You deal directly with the seller. The Anjuman does not take the payment and does not guarantee the item.</p></div></section>
   </div>;
 }

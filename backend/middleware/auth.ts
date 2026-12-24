@@ -101,12 +101,19 @@ export const requireMember = async (req: Request, res: Response, next: NextFunct
   }
 };
 
+/** True for a signed-in officer on a public route, so the office can look at a closed part of the website. */
+export async function signedInOffice(req: Request): Promise<boolean> {
+  const header = req.headers.authorization;
+  if (!header?.startsWith("Bearer ")) return false;
+  try { const decoded = jwt.verify(header.slice(7).trim(), getJwtSecret()) as any; return (ADMIN_ROLE_OPTIONS as readonly string[]).includes(decoded?.role) && (await hasCurrentRole(decoded)); } catch { return false; }
+}
+
 /** The signed-in account on a public route, or null. A missing or expired session is not an error there. */
-export async function signedInMember(req: Request): Promise<{ id: string } | null> {
+export async function signedInMember(req: Request): Promise<{ id: string; role: string } | null> {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
   try {
     const decoded = jwt.verify(header.slice(7).trim(), getJwtSecret()) as any;
-    return decoded?.id && !(ADMIN_ROLE_OPTIONS as readonly string[]).includes(decoded.role) && (await hasCurrentRole(decoded)) ? { id: String(decoded.id) } : null;
+    return decoded?.id && !(ADMIN_ROLE_OPTIONS as readonly string[]).includes(decoded.role) && (await hasCurrentRole(decoded)) ? { id: String(decoded.id), role: String(decoded.role) } : null;
   } catch { return null; }
 }

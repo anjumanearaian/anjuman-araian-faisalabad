@@ -6,6 +6,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import prisma from "../lib/prisma";
 import { publicOffers } from "../lib/businessExtras";
+import { isOpen } from "../lib/siteParts";
 import { requireAdmin, requireFinanceAdmin, requireSuperAdmin } from "../middleware/auth";
 import { buildDuesRegister, duesCsv, EXECUTIVE_FEE_HEAD, DEFAULT_EXECUTIVE_FEE, type DuesMember, type DuesPayment, type DuesAttendance } from "../lib/executiveDues";
 import { currentMembershipFees } from "../lib/membershipFeeSchedule";
@@ -213,7 +214,7 @@ router.get("/public/announcements", async (_req: Request, res: Response, next: N
       date: now.toISOString().slice(0, 10),
       birthdays: birthdays.map(b => ({ name: b.fullName, memberNo: b.memberNo, post: b.post, photo: b.publicCard && b.photoUrl && /^(\/api\/files\/|\/uploads\/|https:\/\/)/.test(b.photoUrl) ? b.photoUrl : null, card: b.publicCard ? "/members/verify/" + encodeURIComponent(b.memberNo) : null })),
       notices,
-      offers: (await publicOffers({ popup: true })).slice(0, 3),
+      offers: (await isOpen("coupons")) ? (await publicOffers({ popup: true })).slice(0, 3) : [],
     });
   } catch (e) { next(e); }
 });

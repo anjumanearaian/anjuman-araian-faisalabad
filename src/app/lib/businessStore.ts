@@ -176,4 +176,5 @@ export const fetchBusinessProfile = (slug: string) => apiClient<{ business: Busi
 export const fetchOffers = () => apiClient<{ offers: PublicOffer[] }>("/businesses/offers");
 export const fetchOffer = (code: string) => apiClient<{ offer: PublicOffer }>(`/businesses/offer/${encodeURIComponent(code)}`, { cache: "no-store" });
 export const fetchCoupons = (id: string) => apiClient<{ ready: boolean; allowed: boolean; approved: boolean; coupons: Array<Coupon & { state: CouponState }> }>(`/businesses/${id}/coupons`, { cache: "no-store" });
+export const deleteCoupon = (id: string, couponId: string) => apiClient(`/businesses/${id}/coupons/${couponId}`, { method: "DELETE" });
 export const saveCoupon = (id: string, { id: couponId, ...body }: CouponInput & { id?: string }) => apiClient<Coupon>(`/businesses/${id}/coupons${couponId ? `/${couponId}` : ""}`, { method: couponId ? "PUT" : "POST", body: JSON.stringify(body) });

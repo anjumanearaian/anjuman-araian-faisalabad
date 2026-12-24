@@ -1,8 +1,10 @@
 import { currentBusinessFees } from "../lib/membershipFeeSchedule";
 import { packageOrder } from "../lib/membershipFees";
 import { businessBySlug, CouponSchema, couponsOf, couponState, extrasReady, newCouponCode, publicOffers, saveExtras, withExtras } from "../lib/businessExtras";
+import { deleteCoupon, usedNumbers } from "../lib/couponTickets";
 import { businessSlug } from "../lib/businessLinks";
 import { claimBusiness, countReach, publicItems, startYear } from "../lib/businessShop";
+import { openFor } from "../lib/siteParts";
 import { isBot } from "../lib/visits";
 import { CATEGORY_MODULE, planCategories, savedCategories } from "../lib/businessCategories";
 import { Router, Request, Response, NextFunction } from "express";
@@ -314,7 +316,7 @@ router.get("/profile/:slug", async (req: Request, res: Response, next: NextFunct
     if (!isBot(String(req.get("user-agent") || ""))) await countReach(row.id, "page");
     const [b] = await withExtras([row]), { paymentProofUrl, adminNote, paymentStatus, status, ...safe } = b;
     const social = (await currentBusinessFees(prisma)).find((p) => p.key === b.sponsorshipPackage)?.social;
-    res.json({ business: { ...safe, slug: businessSlug(b), socialLinks: social ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) }, offers: await publicOffers({ businessId: b.id }), items: await publicItems({ businessId: b.id }) });
+    res.json({ business: { ...safe, slug: businessSlug(b), socialLinks: social ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) }, offers: (await openFor(req, "coupons")) ? await publicOffers({ businessId: b.id }) : [], items: (await openFor(req, "bazaar")) ? await publicItems({ businessId: b.id }) : [] });
   } catch (err) { next(err); }
 });
 router.get("/offers", async (_req: Request, res: Response, next: NextFunction) => {
@@ -361,6 +363,14 @@ const saveCoupon = async (req: Request, res: Response, next: NextFunction) => {
 };
 router.post("/:id/coupons", requireWelfareAdmin, validate(CouponSchema), saveCoupon);
 router.put("/:id/coupons/:couponId", requireWelfareAdmin, validate(CouponSchema), saveCoupon);
+router.delete("/:id/coupons/:couponId", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const businessId = String(req.params.id);
+    if (!(await extrasReady())) return void res.status(404).json({ error: "Coupon not found" });
+    await prisma.$transaction(async (tx: any) => { const { coupon, numbers } = await deleteCoupon(tx, businessId, String(req.params.couponId)); await auditBusiness(tx, req, businessId, "coupon_deleted", { ...coupon, unusedNumbers: numbers }, null); });
+    res.json({ deleted: true });
+  } catch (err: any) { if ([404, 409].includes(err?.status)) return void res.status(err.status).json({ error: err.message }); next(err); }
+});
 
 // GOV-03/09: share only a limited profile summary.
 router.get("/:id/share-summary",requireWelfareAdmin,async(req,res,next)=>{
@@ -639,6 +649,8 @@ router.delete("/:id", requireWelfareAdmin, async (req: Request, res: Response, n
     if (paymentRows.length) {
       return void res.status(409).json({ error: "This business has a payment record and cannot be deleted. Use Archive instead, so the accounts stay complete." });
     }
+
+    if (await usedNumbers(id)) return void res.status(409).json({ error: "Customers have used coupons of this business, so its record must stay. Use Archive instead." });
 
     const removed = await prisma.$transaction(async (tx: any) => {
       await auditBusiness(tx, req, id, "business_deleted", existing, null);

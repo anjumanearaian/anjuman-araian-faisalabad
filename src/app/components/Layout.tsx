@@ -4,6 +4,7 @@ import { Navbar } from "./Navbar";
 import Footer from "./Footer";
 import { WhatsAppButton } from "./WhatsAppButton";
 import { AnnouncementPopup } from "./AnnouncementPopup";
+import { PartGate } from "./PartGate";
 import { fetchSiteSettings, getSiteSettings } from "../lib/settingsStore";
 import { countVisit } from "../lib/visitCounter";
 import { loadSiteContent, useContentReady, useFooterOffice, useSocialLinks } from "../lib/siteContentStore";
@@ -31,7 +32,7 @@ function applySeo(pathname: string) {
   pathname = pathname.replace(/\/+$/, "") || "/";
   // Update, business and coupon pages set their own post-specific metadata after loading.
   // Do not overwrite those tags with the site-wide defaults.
-  if (/^\/(updates|offer|item)\/[^/]+/.test(pathname) || (/^\/business\/[^/]+/.test(pathname) && pathname !== "/business/submit")) return;
+  if (/^\/(updates|offer|coupon|item)\/[^/]+/.test(pathname) || (/^\/business\/[^/]+/.test(pathname) && pathname !== "/business/submit")) return;
 
   const isBusinessDirectory = pathname === "/business";
   const isBusinessForm = pathname === "/business/submit";
@@ -128,7 +129,7 @@ export function Layout() {
   return (
     <div style={{ fontFamily: "'Lato', sans-serif", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <Navbar />
-      <main style={{ flex: 1, visibility: contentReady || !WRITTEN_PAGES.has(pathname.replace(/\/+$/, "")) ? "visible" : "hidden" }}><Outlet /></main>
+      <main style={{ flex: 1, visibility: contentReady || !WRITTEN_PAGES.has(pathname.replace(/\/+$/, "")) ? "visible" : "hidden" }}><PartGate><Outlet /></PartGate></main>
       <Footer />
       <WhatsAppButton />
       <AnnouncementPopup />

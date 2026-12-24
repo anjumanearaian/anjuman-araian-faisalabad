@@ -5,10 +5,11 @@ import { DirectBackupPanel } from "../components/admin/DirectBackupPanel";
 import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
 import { AdminAuthorityOverview } from "../components/admin/AdminAuthorityOverview";
 import { FeesPanel } from "../components/admin/fees/FeesPanel";
+import { SitePartsPanel } from "../components/admin/SitePartsPanel";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useAdmin } from "../context/AdminContext";
-import { Shield, Eye, EyeOff, LogOut, Newspaper, FileText, CalendarDays, CheckCircle, XCircle, Clock, Edit2, Trash2, Plus, X, ArrowRight, Users, UserCheck, UserX, AlertCircle, Briefcase, DollarSign, MessageCircle, Heart, Globe, Settings, Image as ImageIcon, Crown, Star, Upload, ChevronLeft, ChevronRight, Phone, Mail, PieChart, BarChart3, Settings2, LayoutDashboard, ShieldAlert } from "lucide-react";
+import { Shield, Eye, EyeOff, LogOut, Newspaper, FileText, CalendarDays, CheckCircle, XCircle, Clock, Edit2, Trash2, Plus, X, ArrowRight, Users, UserCheck, UserX, AlertCircle, Briefcase, Store, DollarSign, MessageCircle, Heart, Globe, Settings, Image as ImageIcon, Crown, Star, Upload, ChevronLeft, ChevronRight, Phone, Mail, PieChart, BarChart3, Settings2, LayoutDashboard, ShieldAlert } from "lucide-react";
 import { fetchAllContent, createContent, updateContent, deleteContent, NewsItem, EventItem, statusColors, ContentStatus, paginateData } from "../lib/contentStore";
 import { fetchAllMembers, updateMemberStatus, updateMember, deleteMember, statusColors as mStatusColors, Member, MemberStatus, MemberVisibility } from "../lib/memberStore";
 import { fetchAllBusinesses, updateBusinessStatus, updateBusiness, deleteBusiness, businessStatusColors, paymentStatusColors, Business, BusinessStatus, PaymentStatus, sponsorshipPackages } from "../lib/businessStore";
@@ -824,6 +825,7 @@ return (
             ["members", `Members ${members.filter((m) => m.status === "pending").length > 0 ? `(${members.filter((m) => m.status === "pending").length})` : ""}`, <Users size={18} />],
             ["forms", `Saved Forms ${formDrafts.filter((d) => d.status === "incomplete").length ? `(${formDrafts.filter((d) => d.status === "incomplete").length})` : ""}`, <FileText size={18} />],
             ["businesses", `Businesses ${businesses.filter((b) => b.status === "pending").length > 0 ? `(${businesses.filter((b) => b.status === "pending").length})` : ""}`, <Briefcase size={18} />],
+            ["bazaar", "Araian Bazaar", <Store size={18} />],
             ["matrimonial", `Matrimonial ${matrimonials.filter((m) => m.status === "pending").length > 0 ? `(${matrimonials.filter((m) => m.status === "pending").length})` : ""}`, <Heart size={18} />],
             ["media", "Media Gallery", <ImageIcon size={18} />],
             ["settings", "Site Settings", <Settings size={18} />],
@@ -834,7 +836,7 @@ return (
           const allowed = role === "content_manager"
             ? all.filter(([t]) => t === "dashboard" || t === "news" || t === "media")
             : role === "welfare_manager"
-              ? all.filter(([t]) => t === "dashboard" || t === "members" || t === "forms" || t === "businesses" || t === "matrimonial")
+              ? all.filter(([t]) => t === "dashboard" || t === "members" || t === "forms" || t === "businesses" || t === "bazaar" || t === "matrimonial")
               : role === "matrimonial_manager"
                 ? all.filter(([t]) => t === "dashboard" || t === "matrimonial")
                 : all;
@@ -849,6 +851,7 @@ return (
                   members: "/admin/members",
                   forms: "/admin/forms",
                   businesses: "/admin/businesses",
+                  bazaar: "/admin/bazaar",
                   matrimonial: "/admin/matrimonial",
                   media: "/admin/media",
                   settings: "/admin/settings",
@@ -2458,7 +2461,7 @@ function PDFUploadField({
   );
 }
 
-const SETTINGS_PARTS = [["general", "General"], ["offices", "Offices and addresses"], ["text", "Website text"], ["people", "Messages and people"], ["social", "Social media"], ["interviews", "Interviews"], ["overseas", "Overseas chapters"], ["fees", "Fees"]] as const;
+const SETTINGS_PARTS = [["general", "General"], ["offices", "Offices and addresses"], ["text", "Website text"], ["people", "Messages and people"], ["social", "Social media"], ["interviews", "Interviews"], ["overseas", "Overseas chapters"], ["fees", "Fees"], ["parts", "Open and close"]] as const;
 
 // GOV-02/14: every part of the public website that the office changes, in one place.
 function SettingsTab() {
@@ -2481,6 +2484,7 @@ function SettingsTab() {
     {part === "text" && <WebsiteTextPanel />}
     {part === "people" && <LeadershipTab />}
     {part === "social" && <SocialPanel />}
+    {part === "parts" && <SitePartsPanel />}
     {part === "interviews" && <InterviewsPanel />}
     {part === "overseas" && <OverseasTab />}
     {part === "fees" && (["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit /> : <p>Fees are managed by the Admin and Finance.</p>)}

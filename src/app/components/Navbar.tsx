@@ -5,6 +5,7 @@ import { useAdmin } from "../context/AdminContext";
 import { useMember } from "../context/MemberContext";
 import { getSiteSettings } from "../lib/settingsStore";
 import { SocialIcons } from "./SocialIcons";
+import { useParts } from "../lib/siteParts";
 import { useInterviews, usePageText } from "../lib/siteContentStore";
 import logoImg from "../../imports/logo.png";
 
@@ -67,7 +68,10 @@ export function Navbar() {
   const settings = getSiteSettings();
   // The Interviews page joins the menu once the first interview is published.
   const hasInterviews = useInterviews().length > 0;
-  const navLinks = hasInterviews ? NAV_LINKS.map((link) => (link.to === "/media" ? { ...link, children: [{ label: "Photos and Videos", to: "/media" }, { label: "Interviews", to: "/interviews" }] } : link)) : NAV_LINKS;
+  const { openPage } = useParts();
+  // A closed part leaves the menu. A heading then points to its first open page.
+  const openLinks = NAV_LINKS.map((link) => { if (!link.children) return link; const children = link.children.filter((c) => openPage(c.to)); return { ...link, children, to: openPage(link.to) ? link.to : children[0]?.to || "/" }; });
+  const navLinks = hasInterviews ? openLinks.map((link) => (link.to === "/media" ? { ...link, children: [{ label: "Photos and Videos", to: "/media" }, { label: "Interviews", to: "/interviews" }] } : link)) : openLinks;
 
   const pathOnly = (to: string) => to.split("?")[0].split("#")[0] || "/";
   const isActive = (to: string) => {

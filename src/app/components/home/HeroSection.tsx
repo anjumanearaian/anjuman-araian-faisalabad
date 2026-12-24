@@ -6,9 +6,10 @@ import image1 from "../../../imports/3.jpg";
 import image2 from "../../../imports/1.jpg";
 import image3 from "../../../imports/2.jpg";
 import { getSiteSettings } from "../../lib/settingsStore";
+import { useParts } from "../../lib/siteParts";
 
 export default function HeroSection() {
-  const t = usePageText("home");
+  const t = usePageText("home"), { open } = useParts();
   const settings = getSiteSettings();
   const slides = useMemo(() => settings.heroSlides?.length ? settings.heroSlides : [image1, image2, image3], [settings.heroSlides]);
   const [paused, setPaused] = useState(() => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -37,7 +38,7 @@ export default function HeroSection() {
   return <section className="home-hero" aria-roledescription="carousel" aria-label="Community highlights" style={{ position: "relative", backgroundImage: `linear-gradient(90deg,rgba(9,48,30,.94),rgba(9,48,30,.62),rgba(9,48,30,.28)),url(${slides[active]})`, transition: "background-image .65s ease" }}>
     <div className="home-shell home-hero__content" key={active} style={{ animation: "fadeSlideIn .55s ease" }}>
       <span className="home-eyebrow">{text.eyebrow}</span><h1>{text.title.split(" ").slice(0, 2).join(" ")}<br /><span>{text.title.split(" ").slice(2).join(" ")}</span></h1><p>{text.text}</p>
-      <div className="home-actions"><Link className="home-btn home-btn--gold" to="/member/register"><Users size={18} /> Become a Member</Link><Link className="home-btn home-btn--outline" to="/matrimonial">Matrimonial Services <ArrowRight size={18} /></Link></div>
+      <div className="home-actions"><Link className="home-btn home-btn--gold" to="/member/register"><Users size={18} /> Become a Member</Link>{open("matrimonial") && <Link className="home-btn home-btn--outline" to="/matrimonial">Matrimonial Services <ArrowRight size={18} /></Link>}</div>
     </div>
     {slides.length > 1 && <><button className="home-hero__arrow" aria-label="Previous slide" onClick={() => move(-1)} style={{ position: "absolute", left: 20, top: "50%", width: 42, height: 42, borderRadius: "50%", border: "1px solid rgba(255,255,255,.6)", background: "rgba(0,0,0,.28)", color: "white", display: "grid", placeItems: "center", cursor: "pointer", zIndex: 3 }}><ArrowLeft size={20} /></button><button className="home-hero__arrow" aria-label="Next slide" onClick={() => move(1)} style={{ position: "absolute", right: 20, top: "50%", width: 42, height: 42, borderRadius: "50%", border: "1px solid rgba(255,255,255,.6)", background: "rgba(0,0,0,.28)", color: "white", display: "grid", placeItems: "center", cursor: "pointer", zIndex: 3 }}><ArrowRight size={20} /></button><div style={{ position: "absolute", bottom: 22, left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "center", gap: 8, zIndex: 3 }}>
       <button style={{ background: "#09301e", border: "1px solid white", borderRadius: 16, padding: "4px 12px", color: "white" }}

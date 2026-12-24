@@ -19,6 +19,7 @@ import { apiClient } from "../lib/apiClient";
 import { uploadFile } from "../lib/upload";
 import { Edit2, LogOut, Upload, CheckCircle, Clock, Shield, Users, MessageCircle, FileText } from "lucide-react";
 import { MemberDirectory } from "../components/MemberDirectory";
+import { useParts } from "../lib/siteParts";
 import { MatrimonialPortalDirectory } from "../components/MatrimonialPortalDirectory";
 import { BirthdayOptIn } from "../components/BirthdayOptIn";
 import { FamilyEditor } from "../components/member/FamilyEditor";
@@ -50,7 +51,7 @@ const labelStyle: React.CSSProperties = {
 export function MemberPortalPage() {
   useCategoryNames();
   const { member, logout, refresh } = useMember();
-  const navigate = useNavigate();
+  const navigate = useNavigate(), { open } = useParts();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<"directory" | "matrimonial" | "profile" | "edit" | "password" | "documents" | "family" | "services">(() => (searchParams.get("tab") === "services" ? "services" : searchParams.get("tab") === "family" ? "family" : "profile"));
   const [familyEdit, setFamilyEdit] = useState(false);
@@ -222,7 +223,7 @@ export function MemberPortalPage() {
 
   const tabs: { key: typeof tab; label: string }[] = [
     { key: "directory", label: "Member Directory" },
-    { key: "matrimonial", label: "Matrimonial Directory" },
+    ...(open("matrimonial") ? [{ key: "matrimonial" as const, label: "Matrimonial Directory" }] : []),
     { key: "profile", label: "My Profile" },
     { key: "edit", label: isPending ? "Edit Application" : "Edit Details" },
     { key: "password", label: "Login Security" },
@@ -309,7 +310,7 @@ export function MemberPortalPage() {
 
         <div style={{ backgroundColor: "white", borderRadius: 12, padding: "28px 32px", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
           {tab === "directory" && <MemberDirectory currentMemberId={member.id} />}
-          {tab === "matrimonial" && <MatrimonialPortalDirectory currentMember={member} />}
+          {tab === "matrimonial" && open("matrimonial") && <MatrimonialPortalDirectory currentMember={member} />}
 
           {tab === "profile" && (
             <div>

@@ -5,6 +5,7 @@ import { ArrowRight, Globe, MapPin, MessageCircle, Phone, Search, Store } from "
 import { isTopPackage, type PromoRate } from "../../../backend/lib/membershipFees";
 import { BusinessLogo } from "../components/BusinessLogo";
 import { OffersBlock } from "../components/Offers";
+import { useParts } from "../lib/siteParts";
 import { MemberPriceNote, openPackages, PackageCards, PackageMarks } from "../components/PackageCards";
 import { LogoStrip } from "../components/SponsorLogos";
 import { BusinessSocial, SocialIcons } from "../components/SocialIcons";
@@ -50,7 +51,7 @@ function RateCard({ rates }: { rates: PromoRate[] }) {
 }
 
 export function BusinessPage() {
-  const categoryList = useBusinessCategories();
+  const categoryList = useBusinessCategories(), { open } = useParts();
   const packages = useSponsorshipPackages(), rates = usePromoRates().filter((r) => r.active && r.amount > 0), t = usePageText("headings"), social = useSocialLinks(), [params, setParams] = useSearchParams(), { hash } = useLocation(), kind = params.get("kind") || "";
   const [q, setQ] = useState(""), [city, setCity] = useState(""), [businesses, setBusinesses] = useState<Business[] | null>(null), [failed, setFailed] = useState(false);
   const load = () => { setFailed(false); fetchAllBusinesses(1, 50, false).then((r) => setBusinesses(r.data || [])).catch(() => setFailed(true)); };
@@ -70,11 +71,11 @@ export function BusinessPage() {
         <label className="biz-search__box"><Search size={21} aria-hidden /><input type="search" value={q} aria-label="Search companies" placeholder="Search a company or what it does" onChange={(e) => setQ(e.target.value)} /></label>
         <select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)}><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select>
         <button type="submit">Search</button></form>
-      <div className="biz-hero__links"><Link to="/business/submit" className="biz-gold">Register Business <ArrowRight size={17} aria-hidden /></Link><Link to="/business/my-shop">My business</Link><Link to="/bazaar"><Store size={18} aria-hidden />Araian Bazaar</Link></div>
+      <div className="biz-hero__links"><Link to="/business/submit" className="biz-gold">Register Business <ArrowRight size={17} aria-hidden /></Link><Link to="/business/my-shop">My business</Link>{open("bazaar") && <Link to="/bazaar"><Store size={18} aria-hidden />Araian Bazaar</Link>}</div>
     </div></header>
     {sponsors.length > 0 && <div className="biz-wrap" style={{ paddingTop: 14 }}><LogoStrip list={sponsors}>Supported by <strong>{sponsors.length} {sponsors.length === 1 ? "company" : "companies"}</strong> of our community</LogoStrip></div>}
 
-    <div className="biz-wrap"><section id="companies" aria-labelledby="companies-title" style={{ marginTop: 26, scrollMarginTop: 100 }}><div className="biz-head"><h2 id="companies-title">{kind || "Companies"}</h2><Link to="/services">Services by members</Link></div>
+    <div className="biz-wrap"><section id="companies" aria-labelledby="companies-title" style={{ marginTop: 26, scrollMarginTop: 100 }}><div className="biz-head"><h2 id="companies-title">{kind || "Companies"}</h2>{open("services") && <Link to="/services">Services by members</Link>}</div>
       {categories.length > 1 && <div className="biz-kinds" role="group" aria-label="Category" style={{ margin: "0 0 22px" }}>{categories.map((c) => <button type="button" key={c} className="biz-kind biz-kind--text" aria-pressed={kind === c} onClick={() => setParams(kind === c ? {} : { kind: c }, { preventScrollReset: true })}><span>{c}</span><small>{by.get(c)}</small></button>)}</div>}
       {failed ? <p className="biz-empty" role="alert">The directory could not be loaded. <button type="button" onClick={load}>Try again</button></p> : !businesses ? <p className="biz-empty" role="status">Loading companies...</p>
         : shown.length ? <div className="biz-grid">{shown.map((b) => <BusinessCard key={b.id} b={b} />)}</div> : <p className="biz-empty">No company matches your search. Try another word or city.</p>}</section>

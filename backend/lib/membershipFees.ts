@@ -148,13 +148,13 @@ export const MAX_ITEMS = 200;
 const readPromo = (v: unknown): Record<string, number> => Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).map(([k, n]) => [k, countOf(n, 365)] as [string, number]).filter(([k, n]) => /^[a-z0-9_]{2,60}$/.test(k) && n > 0).sort(([a], [b]) => a.localeCompare(b)));
 const levelOf = (n: unknown) => Math.min(5, Math.max(0, Math.round(Number(n) || 0)));
 /** What the website does by itself for a package. The cards, the form and the directory all read this one list. */
-export function packageFeatures(p: Pick<BusinessFee, "featured" | "approvedMark" | "social" | "homepage" | "coupons" | "stars" | "items" | "directory">): Array<{ text: string; on: boolean }> {
+export function packageFeatures(p: Pick<BusinessFee, "featured" | "approvedMark" | "social" | "homepage" | "coupons" | "stars" | "items" | "directory">): Array<{ text: string; on: boolean; /** Not shown to visitors while this part of the website is closed. */ part?: "bazaar" | "coupons" }> {
   return [
     { text: "Your company in the business directory, with its own page", on: p.directory },
     { text: { basic: "Simple business card", premium: "Premium business card with scan code", vip: "Luxury gold business card with scan code" }[cardStyle(p)], on: true },
     { text: "Shown above Basic listings", on: p.featured }, { text: "Approved Business mark", on: p.approvedMark }, { text: "Your social media links on the listing", on: p.social },
-    { text: p.items ? `Up to ${p.items} products or services in the Araian Bazaar, with photos and prices` : "Products in the Araian Bazaar", on: p.items > 0 },
-    { text: "Discount coupons with a scan code", on: p.coupons }, { text: "Logo with our sponsors on the home page and Interviews page", on: p.homepage },
+    { text: p.items ? `Up to ${p.items} products or services in the Araian Bazaar, with photos and prices` : "Products in the Araian Bazaar", on: p.items > 0, part: "bazaar" },
+    { text: "Discount coupons with a scan code", on: p.coupons, part: "coupons" }, { text: "Logo with our sponsors on the home page and Interviews page", on: p.homepage },
   ];
 }
 /** The three card designs. Stars choose the design, so one setting in Admin controls it. */

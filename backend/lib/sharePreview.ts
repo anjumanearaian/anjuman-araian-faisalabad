@@ -5,6 +5,8 @@
 import prisma from "./prisma";
 import { shortTarget } from "./shortLinks";
 import { businessBySlug, publicOffers } from "./businessExtras";
+import { partOfPage } from "./sitePartList";
+import { isOpen } from "./siteParts";
 import { publicItem } from "./businessShop";
 import { priceText } from "./shopTypes";
 import { basicCard, publicShareAllowed } from "./matrimonialCard";
@@ -43,6 +45,10 @@ function firstImage(images: unknown) {
 export async function buildPreview(target: string): Promise<Preview> {
   const path = ("/" + String(target || "").replace(/^\/+/, "")).split("?")[0].slice(0, 300);
   const fallback: Preview = { title: "Anjuman-e-Araian Faisalabad", description: "Official platform of Anjuman-e-Araian Faisalabad: membership, welfare, news, events, business directory and rishta service.", image: DEFAULT_IMAGE, url: ORIGIN + (path.startsWith("/") ? path : "/"), imageAlt: "Anjuman-e-Araian Faisalabad" };
+
+  // A closed part gives no name, picture or price to a shared link.
+  const part = partOfPage(path);
+  if (part && !(await isOpen(part))) return fallback;
 
   let m = /^\/rishta\/(AAF-MAT-[0-9A-F]{8})$/i.exec(path);
   if (m) {

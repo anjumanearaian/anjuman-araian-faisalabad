@@ -1,0 +1,21 @@
+/* Coupon numbers: the counter of the shop and the page of one number. GOV-14 */
+.coupon-desk p,.coupon-desk dd,.coupon-desk dt,.coupon-page p,.coupon-get p{font-size:16px;line-height:1.6}
+.coupon-line{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:14px 0}
+.coupon-line label,.coupon-filter{display:grid;gap:6px;flex:1 1 220px;min-width:0;font-weight:700;color:#1a4d2e;font-size:16px}
+.coupon-line input,.coupon-line select,.coupon-filter select{width:100%;box-sizing:border-box;min-height:50px;padding:10px 12px;border:1px solid #7e8f85;border-radius:9px;background:#fff;color:#1f2a24;font:inherit;font-weight:400;font-size:17px}
+.coupon-line button{min-height:50px}
+.coupon-filter{max-width:240px;margin:12px 0}
+.coupon-desk summary,.coupon-page summary{min-height:44px;display:list-item;padding:10px 0;color:#1a4d2e;font-weight:700;font-size:16px;cursor:pointer}
+.coupon-serial{font-family:ui-monospace,Consolas,Menlo,monospace;font-weight:700;letter-spacing:.02em;overflow-wrap:anywhere}
+.coupon-result{border:1px solid #cbd6ce;border-radius:12px;padding:16px;margin:14px 0;background:#fff;color:#1f2a24}
+.coupon-result__state{display:flex;gap:10px;align-items:center;margin:0;padding:14px;border-radius:9px;background:#fde8e6;color:#8f1d12;font-weight:700;font-size:18px!important}
+.coupon-result__state svg{flex:none}.coupon-result__state--good{background:#e2f3e7;color:#14532d}
+.coupon-result__offer{font-size:20px!important;font-weight:700;margin:14px 0 8px}
+.coupon-result dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:0 0 14px;font-size:16px}.coupon-result dd{margin:0;overflow-wrap:anywhere}.coupon-result dt{color:#4a584f}
+.coupon-counts,.coupon-list{list-style:none;margin:12px 0 0;padding:0}
+.coupon-counts li{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 0;border-top:1px solid #dfe6e1;font-size:16px}
+.coupon-list li{display:grid;grid-template-columns:minmax(220px,1.1fr) minmax(0,1fr) minmax(0,1.6fr);gap:4px 16px;padding:12px 0;border-top:1px solid #dfe6e1;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.coupon-page{max-width:620px;margin:0 auto;padding:36px 20px 70px;display:grid;gap:20px}
+.coupon-page h1,.coupon-get h2{font-family:"Playfair Display",Georgia,serif;color:#1a4d2e;margin:0}.coupon-page h1{font-size:34px}.coupon-get h2{font-size:26px}
+@media(max-width:640px){.coupon-list li{grid-template-columns:minmax(0,1fr)}.coupon-line button{width:100%}}
+.coupon-get>p{margin:8px 0 16px}.coupon-get .aea-self__button{margin-top:4px}

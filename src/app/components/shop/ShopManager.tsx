@@ -6,6 +6,7 @@ import { quickItem, removeItem, saveItem, type ShopSide } from "../../lib/shopSt
 import { MultiImageUpload } from "../ui/MultiImageUpload";
 import { whatsappLinkFor } from "../../lib/whatsapp";
 import { offerDay } from "../Offers";
+import { CouponDesk } from "../coupons/CouponDesk";
 import { ReachReport } from "./ReachReport";
 import "../../../styles/member-self-service.css";
 import "../../../styles/shop.css";
@@ -69,6 +70,7 @@ export function ShopManager({ a, side, reload }: { a: ShopAccount; side: ShopSid
       {a.counts.length > 0 && <ul className="shop-counts">{a.counts.map((c) => <li key={c.key}><strong>{c.done} of {c.allowed}</strong> {c.name}</li>)}</ul>}
       {a.promotions.length > 0 && <details><summary>Work done for this business ({a.promotions.length})</summary><ul>{a.promotions.map((p) => <li key={p.id}>{offerDay(p.doneOn)}: {a.counts.find((c) => c.key === p.kind)?.name || p.kind}{p.title ? `, ${p.title}` : ""}{p.link && <> (<a href={p.link} target="_blank" rel="noreferrer">open</a>)</>}</li>)}</ul></details>}
     </section>}
+    {side === "mine" && !a.seller && <CouponDesk businessId={a.id} side="desk" />}
     {side === "mine" && !a.seller && <ReachReport a={a} />}
     {a.messages.length > 0 && <section className="aea-self__card"><h4>Messages from buyers</h4><ul className="shop-messages">{a.messages.map((m) => { const chat = whatsappLinkFor(m.phone, `Assalam-o-Alaikum ${m.name}, about "${m.title}" in the Araian Bazaar.`); return <li key={m.id}><p><strong dir="auto">{m.name}</strong> about <span dir="auto">{m.title}</span>, {offerDay(String(m.createdAt).slice(0, 10))}</p><p dir="auto" style={{ whiteSpace: "pre-line" }}>{m.message}</p><p className="shop-own__actions"><a href={`tel:${m.phone.replace(/[^+\d]/g, "")}`}>Call {m.phone}</a>{chat && <a href={chat} target="_blank" rel="noreferrer">Reply on WhatsApp</a>}</p></li>; })}</ul></section>}
     {(a.itemsAllowed > 0 || side === "admin") && <><div className="aea-self__head"><div><h4>Products in the Araian Bazaar</h4>{a.itemsAllowed > 0 && <p className="aea-self__muted" style={{ margin: "4px 0 0" }}>{a.itemsUsed} of {a.itemsAllowed} places used</p>}</div>

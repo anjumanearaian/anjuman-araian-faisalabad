@@ -149,10 +149,14 @@ import eventsRouter from "./routes/events";
 import homepageRouter from "./routes/homepage";
 import servicesRouter from "./routes/services";
 import shopRouter from "./routes/shop";
+import couponsRouter from "./routes/coupons";
+import { partGate, savedParts, savePart } from "./lib/siteParts";
+import { SITE_PARTS } from "./lib/sitePartList";
 import serviceListingsRouter from "./routes/serviceListings";
 import memberChangesRouter from "./routes/memberChanges";
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
+app.use("/api", partGate); // GOV-02: a closed part answers here, before its own routes
 app.use("/api/auth", authRouter);
 app.use("/api/members", membersRouter);
 app.use("/api/online-backup", onlineBackupRouter);
@@ -177,6 +181,7 @@ app.use("/api/homepage", homepageRouter);
 app.use("/api/services", servicesRouter);
 app.use("/api/service-listings", serviceListingsRouter);
 app.use("/api/shop", shopRouter);
+app.use("/api/coupons", couponsRouter);
 app.use("/api/member-changes", memberChangesRouter);
 
 app.use("/api/forms", formDraftsRouter);
@@ -360,8 +365,17 @@ async function publicSettings(settings: any) {
   return { ...settings, contactEmail: settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: business.packages, promoRates: business.rates, matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: label(true), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
     { id: "mp2", name: "Non-Member Matrimonial Application", fee: label(false), description: "For a new applicant, including verification and office processing.", isFeatured: false },
-  ], matrimonialFee: { member: matrimonialQuote(feePolicy, true).fee, nonMember: matrimonialQuote(feePolicy, false).fee }, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
+  ], matrimonialFee: { member: matrimonialQuote(feePolicy, true).fee, nonMember: matrimonialQuote(feePolicy, false).fee }, parts: await savedParts(), matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
 }
+
+// GOV-02/05: open or close one part of the website. The change is kept in the governance history.
+app.put("/api/site-parts", requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { key, open } = req.body || {}, part = SITE_PARTS.find((p) => p.key === key);
+    if (!part || typeof open !== "boolean") return void res.status(400).json({ error: "Choose a part of the website." });
+    res.json({ parts: await savePart((req as any).user, part.key, open) });
+  } catch (err) { next(err); }
+});
 
 // ─── Settings Route (Public) ──────────────────────────────────────────────────
 app.get("/api/settings", async (req: Request, res: Response, next: NextFunction) => {

@@ -3,9 +3,11 @@ import { Link } from "react-router";
 import { ArrowRight, Building2 } from "lucide-react";
 import { OffersBlock } from "../Offers";
 import { LogoStrip, useSponsors } from "../SponsorLogos";
+import { useParts } from "../../lib/siteParts";
 
 export default function BusinessSpotlightSection() {
-  const t = usePageText("home"), { sponsors } = useSponsors();
+  const t = usePageText("home"), { sponsors } = useSponsors(), { open } = useParts();
+  if (!open("business")) return null;
   return <section className="home-section home-business-section home-business-slider-section">
     <div className="home-shell">
       <div className="home-heading">

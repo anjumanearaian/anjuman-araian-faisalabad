@@ -82,6 +82,8 @@ def tokens(api):
         body = response_ok(request(api, "POST", "/api/auth/admin/login", data={"username":role+"@example.invalid", "password":PASSWORD}))
         assert body["user"]["role"] == role
         result[role] = body["token"]
+    # Every part of the website is open for the other tests; the closed state has its own test.
+    for part in ("coupons", "bazaar"): response_ok(request(api, "PUT", "/api/site-parts", result["super_admin"], {"key": part, "open": True}))
     return result
 
 def new_page(browser, width, token=None, role=None):
@@ -1086,6 +1088,93 @@ def test_business_profile_card_and_coupons(browser, api, tokens):
     context.close(); assert not errors,errors
 
 
+def test_coupon_numbers_work_once_and_coupons_can_be_deleted(browser, api, tokens):
+    """GOV-03/05/07/09: one person gets one number, only the shop or the office closes it, a used number stays closed for ever."""
+    from concurrent.futures import ThreadPoolExecutor
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; P="/api/__proxy__coupons__"; B="/api/__proxy__businesses__"
+    owner,other,member,guest=[candidate_session(api,f"synthetic.coupon.{n}@example.invalid") for n in ("owner","rival","member","guest")]; mail="synthetic.coupon.member@example.invalid"
+    sql(f"""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"authUserId","createdAt","updatedAt")
+      SELECT gen_random_uuid(),'SYN-COUPON-1','Synthetic Coupon Member','Father','99999-7654399-1','1980-01-01','male','O+','{mail}','03007654399','03007654399','Road 1','Faisalabad','Faisalabad','Punjab','Trader','BA','life','General','approved',id,now(),now() FROM "AuthUser" WHERE email='{mail}'""")
+    form=lambda name:{"businessName":name,"ownerName":"Synthetic Owner","category":"Textiles and Clothing","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":"vip","paymentProofUrl":""}
+    shop,rival=[response_ok(request(api,"POST",B+"submit",t,{**form(n),"paymentProofUrl":"/uploads/synthetic-proof.png"}))["id"] for t,n in ((owner,"Synthetic Number House"),(other,"Synthetic Rival House"))]
+    sql(f"""UPDATE "Business" SET status='approved' WHERE id IN ('{shop}','{rival}')"""); day=lambda n: sql(f"SELECT to_char(now() AT TIME ZONE 'Asia/Karachi' + interval '{n} day','YYYY-MM-DD')").strip()
+    offer=lambda **x:{"discount":"15% off","title":"Synthetic number goods","terms":"","membersOnly":True,"popup":False,"startsOn":day(0),"endsOn":day(20),"active":True,**x}
+    make=lambda b,**x: response_ok(request(api,"POST",f"{B}{b}__coupons",boss,offer(**x))); a,free,wrong=make(shop),make(shop,membersOnly=False,title="Synthetic open goods"),make(shop,title="Synthetic mistake")
+    get=lambda t,c: request(api,"POST",f"{P}mine__{c['code']}",t); look=lambda t,n: request(api,"GET",f"{P}number__{n}",t); use=lambda t,n: request(api,"POST",f"{P}number__{n}__use",t,{})
+    assert get(None,a).status==401 and get(guest,a).status==403 and get(boss,a).status==403,"members only"
+    first=response_ok(get(member,a))["ticket"]; n=first["serial"]; assert re.fullmatch(r"AEA-[A-Z0-9]{6}-0001-[A-Z0-9]{4}",n) and first["holderName"]=="Synthetic Coupon Member"
+    assert response_ok(get(member,a))["ticket"]["serial"]==n and response_ok(request(api,"GET",f"{P}mine__{a['code']}",member))["ticket"]["serial"]==n,"one person, one number"
+    seen=response_ok(look(None,n.lower().replace("-","")))["ticket"]; assert seen["state"]=="open" and "holderName" not in seen and seen["canUse"] is False
+    assert response_ok(look(owner,n))["ticket"]["canUse"] is True and "holderName" not in response_ok(look(other,n))["ticket"]
+    assert use(None,n).status==401 and use(member,n).status==403 and use(other,n).status==403 and look(None,n[:-1]+("A" if n[-1]!="A" else "B")).status==404
+    # Two phones press at the same moment: only one closes it.
+    head={"Authorization":"Bearer "+owner,"Content-Type":"application/json"}
+    import urllib.request, urllib.error
+    def press(_):
+        try: return urllib.request.urlopen(urllib.request.Request(f"{BASE}{P}number__{n}__use",data=b"{}",headers=head,method="POST")).status
+        except urllib.error.HTTPError as e: return e.code
+    with ThreadPoolExecutor(6) as pool: codes=sorted(pool.map(press,range(6)))
+    assert codes==[200]+[409]*5,codes
+    again=response_ok(look(None,n))["ticket"]; assert again["state"]=="used" and again["usedAt"] and "Already used" in use(owner,n).json()["error"]
+    assert response_ok(get(member,a))["ticket"]["state"]=="used","a used number is not replaced by a new one"
+    # The counter: a member by number, a guest by mobile, and never two numbers for one person.
+    desk=lambda t,b,side="desk": request(api,"GET",f"{P}{side}__{b}",t); give=lambda t,b,c,who,side="desk": request(api,"POST",f"{P}{side}__{b}__give",t,{"code":c["code"],"who":who})
+    assert desk(None,shop).status==401 and desk(other,shop).status==404 and desk(sec,shop,"office").status==403 and desk(owner,shop,"office").status in (401,403)
+    assert response_ok(give(owner,shop,a,"syn-coupon-1"))["ticket"]["serial"]==n and give(owner,shop,a,"03001112233").status==400 and give(other,rival,a,"SYN-COUPON-1").status==404
+    one=response_ok(give(owner,shop,free,"0300 1112233"))["ticket"]; assert response_ok(give(boss,shop,free,"+923001112233","office"))["ticket"]["serial"]==one["serial"] and give(owner,shop,free,"12").status==400
+    two=response_ok(get(guest,free))["ticket"]; assert two["number"]==2 and "***@" in two["holderName"]
+    assert request(api,"GET",f"{P}desk__{rival}__number__{two['serial']}",other).status==409,"another shop cannot check it at its desk"
+    assert response_ok(request(api,"POST",f"{P}office__{shop}__number__{two['serial']}__use",boss,{}))["ticket"]["state"]=="used"
+    view=response_ok(desk(owner,shop)); count={c["code"]:(c["given"],c["used"]) for c in view["coupons"]}; assert count[a["code"]]==(1,1) and count[free["code"]]==(2,1) and len(view["tickets"])==3
+    # The database itself keeps a used number.
+    for bad in (f"""UPDATE "CouponTicket" SET "usedAt"=NULL,"usedAtDesk"=NULL WHERE serial='{n}'""",f"""DELETE FROM "CouponTicket" WHERE serial='{n}'"""):
+        with pytest.raises(Exception): sql(bad)
+    # Delete: a mistake goes away with its unused numbers; a used coupon can only be closed.
+    drop=lambda t,b,c: request(api,"DELETE",f"{B}{b}__coupons__{c['id']}",t); spare=response_ok(get(member,wrong))["ticket"]["serial"]
+    assert drop(None,shop,wrong).status==401 and drop(sec,shop,wrong).status==403 and drop(boss,rival,wrong).status==404 and drop(boss,shop,a).status==409
+    response_ok(drop(boss,shop,wrong)); assert look(None,spare).status==404 and request(api,"GET",f"{B}offer__{wrong['code']}").status==404 and int(sql(f"""SELECT count(*) FROM "BusinessAuditLog" WHERE "businessId"='{shop}' AND action='coupon_deleted'"""))==1
+    response_ok(request(api,"PUT",f"{B}{shop}__coupons__{free['id']}",boss,offer(membersOnly=False,title="Synthetic open goods",active=False))); assert response_ok(look(owner,one["serial"]))["ticket"]["state"]=="closed" and use(owner,one["serial"]).status==409 and response_ok(get(guest,make(shop,membersOnly=False,title="Synthetic second open")))["ticket"]["number"]==1
+    # On the screen: the customer gets the picture, the shop scans and closes, the office deletes.
+    errors=[]; shown=make(shop,title="Synthetic screen goods")
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script(f"localStorage.setItem('araian_member_token','{member}')")
+    open_route(page,"/offer/"+shown["code"]); page.get_by_role("button",name="Get my coupon").click(timeout=15000); pic=page.get_by_role("img",name="Coupon number AEA-"); expect(pic).to_be_visible(timeout=15000); number=pic.get_attribute("aria-label").split(":")[0].split()[-1]
+    assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script(f"localStorage.setItem('araian_member_token','{owner}')")
+    open_route(page,"/coupon/"+number); expect(page.get_by_text("This number is good")).to_be_visible(timeout=15000); expect(page.get_by_text("Synthetic Coupon Member, member SYN-COUPON-1")).to_be_visible(); page.get_by_role("button",name="Give the discount").click(); expect(page.get_by_text("Done. This number is closed now")).to_be_visible(timeout=15000)
+    page.reload(); expect(page.get_by_text("Already used on")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    open_route(page,"/business/my-shop"); page.get_by_label("Coupon number").fill(number.lower()); page.get_by_role("button",name="Check",exact=True).click(); expect(page.get_by_text("Do not accept it again")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+    extra=make(shop,title="Synthetic screen mistake"); context,page=new_page(browser,1280,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); page.on("dialog",lambda d:d.accept())
+    open_route(page,"/admin/businesses"); page.get_by_role("button",name="approved").first.click(timeout=15000); page.get_by_role("row",name="Synthetic Number House").get_by_role("button",name="Card and coupons").click()
+    page.get_by_role("button",name="Delete coupon "+extra["code"]).click(timeout=15000); expect(page.get_by_text(extra["code"])).to_have_count(0,timeout=15000); page.get_by_role("button",name="Delete coupon "+shown["code"]).click(); expect(page.get_by_text("already used this coupon")).to_be_visible(timeout=15000)
+    context.close(); assert not errors,errors
+
+
+def test_parts_of_the_website_close_and_open_again(browser, api, tokens):
+    """GOV-02/05/09/14: a closed part leaves the menu and answers nobody but the office; it comes back unchanged."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; put=lambda t,k,o: request(api,"PUT","/api/site-parts",t,{"key":k,"open":o}); parts=lambda: response_ok(request(api,"GET","/api/settings"))["parts"]
+    G=lambda p,t=None: request(api,"GET","/api/__proxy__"+p,t); person=candidate_session(api,"synthetic.parts@example.invalid")
+    assert put(None,"bazaar",False).status==401 and put(sec,"bazaar",False).status==403 and put(person,"bazaar",False).status in (401,403) and put(boss,"members",False).status==400 and put(boss,"bazaar","no").status==400
+    rows=lambda: [sql(f'SELECT count(*) FROM "{t}"') for t in ("Business","ShopItem","BusinessCoupon","CouponTicket","Matrimonial")]; before=rows(); errors=[]
+    try:
+        for k in ("matrimonial","business","coupons","bazaar","services"): assert response_ok(put(boss,k,False))["parts"][k] is False
+        assert set(parts().values())=={False}
+        assert response_ok(G("shop__front"))["items"]==[] and response_ok(G("businesses__published?page=1&limit=50"))["businesses"]==[] and response_ok(G("businesses__offers"))["offers"]==[] and response_ok(G("matrimonial__cards"))["cards"]==[] and response_ok(G("service-listings__published"))["listings"]==[]
+        for p in ("shop__item__synthetic-12345678","shop__seller","businesses__offer__AEA-ABCDEF","coupons__number__AEA-ABCDEF-0001-ABCD","matrimonial__mine","matrimonial__card__AAF-MAT-ABCDEF12"): r=G(p,person); assert r.status==403 and r.json()["closed"] is True,p
+        assert request(api,"POST","/api/__proxy__businesses__submit",data={}).status==403
+        assert G("matrimonial",boss).status==200 and G("businesses",boss).status==200 and G("shop__admin",boss).status==200,"the office keeps working"
+        context,page=new_page(browser,1280); page.on("pageerror",lambda e:errors.append(str(e)))
+        open_route(page,"/"); expect(page.get_by_role("contentinfo").get_by_role("link",name="Overseas Members")).to_be_visible(timeout=15000); page.wait_for_timeout(800)
+        for name in ("Araian Bazaar","Business Community","Services Directory","Matrimonial Service"): expect(page.get_by_role("contentinfo").get_by_role("link",name=name)).to_have_count(0)
+        for path,name in (("/bazaar","Araian Bazaar"),("/business","Business directory"),("/matrimonial","Matrimonial"),("/services","Services directory"),("/offer/AEA-ABCDEF","Discount coupons")): open_route(page,path); expect(page.get_by_role("heading",name=name+" is not open now")).to_be_visible(timeout=15000)
+        context.close(); context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
+        open_route(page,"/bazaar"); expect(page.get_by_text("Araian Bazaar is closed. Only the office sees this page")).to_be_visible(timeout=15000); expect(page.get_by_role("link",name="Sell something")).to_be_visible()
+        open_route(page,"/admin/settings?part=parts"); page.get_by_role("button",name="Open Araian Bazaar").click(timeout=15000); expect(page.get_by_role("button",name="Close Araian Bazaar")).to_be_visible(timeout=15000); assert parts()["bazaar"] is True and page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+    finally:
+        for k in ("matrimonial","business","coupons","bazaar","services"): response_ok(put(boss,k,True))
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/bazaar"); expect(page.get_by_role("link",name="Sell something")).to_be_visible(timeout=15000); context.close()
+    assert rows()==before and int(sql("""SELECT count(*) FROM "GovernanceAuditLog" WHERE module='website_parts'"""))>=10 and not errors,errors
+
+
 def test_every_post_has_a_code_and_share_tools(browser, api, tokens):
     """GOV-09/14: one short code opens the right public page of a post, album, interview or business; drafts stay closed."""
     boss=tokens["super_admin"]; ids={}
@@ -1185,8 +1274,9 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
     page.locator("form input[type=file]").set_input_files({"name":"suit.png","mimeType":"image/png","buffer":picture()}); expect(page.get_by_role("button",name="Remove file 1")).to_be_visible(timeout=15000)
     page.get_by_role("button",name="Send for review").click(); expect(page.get_by_text("Saved. The office will look at it")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
     # The office approves it.
-    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/businesses")
-    page.locator("#shops li").filter(has_text="Synthetic Lawn Suit").get_by_role("button",name="Approve",exact=True).click(timeout=15000); expect(page.locator("#shops li").filter(has_text="Synthetic Lawn Suit")).to_have_count(0,timeout=15000)
+    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/bazaar")
+    page.locator("#bazaar-office li").filter(has_text="Synthetic Lawn Suit").get_by_role("button",name="Approve",exact=True).click(timeout=15000); expect(page.locator("#bazaar-office li").filter(has_text="Synthetic Lawn Suit")).to_have_count(0,timeout=15000)
+    page.get_by_role("button",name="Products of Synthetic Motor House").click(); expect(page.locator("#shop-items").get_by_role("heading",name="Synthetic Lawn Suit")).to_be_visible(timeout=15000); open_route(page,"/admin/businesses")
     page.locator("#shops summary").click(); page.locator("#shops").get_by_role("button",name="Synthetic Motor House").click(); expect(page.get_by_role("link",name="Send this report on WhatsApp")).to_be_visible(timeout=15000); context.close()
     # A buyer.
     for width in (390,1366):

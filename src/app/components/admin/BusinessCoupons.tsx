@@ -1,8 +1,9 @@
 // GOV-03/05/07: the card and the discount coupons of one business, for the office.
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import type { Coupon, CouponState } from "../../../../backend/lib/businessExtras";
-import { fetchCoupons, saveCoupon, type Business, type CouponInput, useSponsorshipPackages } from "../../lib/businessStore";
+import { CouponDesk } from "../coupons/CouponDesk";
+import { deleteCoupon, fetchCoupons, saveCoupon, type Business, type CouponInput, useSponsorshipPackages } from "../../lib/businessStore";
 import { BusinessCardPicture, CouponPicture } from "../BusinessPictures";
 import { offerDay } from "../Offers";
 
@@ -15,14 +16,19 @@ type Row = Coupon & { state: CouponState };
 
 export function BusinessCoupons({ business }: { business: Business }) {
   const p = useSponsorshipPackages()[business.sponsorshipPackage];
-  const [view, setView] = useState<{ ready: boolean; allowed: boolean; approved: boolean; coupons: Row[] } | null>(null), [draft, setDraft] = useState<(CouponInput & { id?: string }) | null>(null), [shown, setShown] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false);
+  const [view, setView] = useState<{ ready: boolean; allowed: boolean; approved: boolean; coupons: Row[] } | null>(null), [draft, setDraft] = useState<(CouponInput & { id?: string }) | null>(null), [shown, setShown] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false), [changes, setChanges] = useState(0);
   const load = () => fetchCoupons(business.id).then(setView).catch((e) => setError(e?.message || "The coupons could not be loaded."));
   useEffect(() => { void load(); }, [business.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async (c: CouponInput & { id?: string }) => {
     if (c.title.trim().length < 3 || !c.discount.trim()) return setError("Write the discount and what it is for.");
     if (c.endsOn < c.startsOn) return setError("The last day cannot be before the first day.");
     setBusy(true); setError("");
-    try { const done = await saveCoupon(business.id, c); setDraft(null); setShown(done.code); await load(); } catch (e: any) { setError(e?.message || "The coupon could not be saved."); } finally { setBusy(false); }
+    try { const done = await saveCoupon(business.id, c); setDraft(null); setShown(done.code); setChanges((n) => n + 1); await load(); } catch (e: any) { setError(e?.message || "The coupon could not be saved."); } finally { setBusy(false); }
+  };
+  const remove = async (c: Row) => {
+    if (!window.confirm(`Delete the coupon "${c.discount}, ${c.title}" (${c.code})? Numbers that customers already have stop working. A coupon that was used at the shop cannot be deleted.`)) return;
+    setBusy(true); setError("");
+    try { await deleteCoupon(business.id, c.id); setShown(""); setChanges((n) => n + 1); await load(); } catch (e: any) { setError(e?.message || "The coupon could not be deleted."); } finally { setBusy(false); }
   };
   const input4 = (c: Row): CouponInput & { id: string } => ({ id: c.id, discount: c.discount, title: c.title, terms: c.terms, membersOnly: c.membersOnly, popup: c.popup, startsOn: c.startsOn, endsOn: c.endsOn, active: c.active });
   const set = (part: Partial<CouponInput>) => setDraft((d) => d && { ...d, ...part });
@@ -48,7 +54,8 @@ export function BusinessCoupons({ business }: { business: Business }) {
       {view?.ready && !view.coupons.length && !draft && view.allowed && <p>No coupon yet. The code and the picture with its scan code are made by themselves when you add one.</p>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>{view?.coupons.map((c) => <li key={c.id} style={{ border: "1px solid #d9dfd9", borderRadius: 10, padding: 14 }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10 }}><div style={{ minWidth: 0 }}><strong dir="auto">{c.discount}, {c.title}</strong><p style={{ margin: "4px 0 0", lineHeight: 1.6 }}>{c.code}. {LABEL[c.state]}, {offerDay(c.startsOn)} to {offerDay(c.endsOn)}. {c.membersOnly ? "Members only" : "For everyone"}.{c.popup ? " In the pop-up." : ""} Opened {c.opens} times.</p></div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><button type="button" style={btn} aria-expanded={shown === c.code} onClick={() => setShown(shown === c.code ? "" : c.code)}>{shown === c.code ? "Hide picture" : "Picture and share"}</button><button type="button" style={btn} onClick={() => { setError(""); setDraft(input4(c)); }}>Edit</button><button type="button" disabled={busy} style={btn} onClick={() => void save({ ...input4(c), active: !c.active })}>{c.active ? "Close" : "Open again"}</button></div></div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}><button type="button" style={btn} aria-expanded={shown === c.code} onClick={() => setShown(shown === c.code ? "" : c.code)}>{shown === c.code ? "Hide picture" : "Picture and share"}</button><button type="button" style={btn} onClick={() => { setError(""); setDraft(input4(c)); }}>Edit</button><button type="button" disabled={busy} style={btn} onClick={() => void save({ ...input4(c), active: !c.active })}>{c.active ? "Close" : "Open again"}</button><button type="button" disabled={busy} style={{ ...btn, borderColor: "#b42318", color: "#b42318" }} aria-label={`Delete coupon ${c.code}`} onClick={() => void remove(c)}><Trash2 size={16} aria-hidden />Delete</button></div></div>
         {shown === c.code && <div style={{ marginTop: 16 }}><CouponPicture c={c} business={{ name: business.businessName, logoUrl: business.logoUrl || null, iconUrl: business.iconUrl, city: business.city, stars: p?.stars || 0 }} /></div>}</li>)}</ul>
-    </section></div>;
+    </section>
+    {Boolean(view?.coupons.length) && <CouponDesk key={changes} businessId={business.id} side="office" />}</div>;
 }

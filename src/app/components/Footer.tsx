@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { getSiteSettings } from "../lib/settingsStore";
 import { SocialIcons } from "./SocialIcons";
+import { useParts } from "../lib/siteParts";
 import { useFooterOffice, useInterviews, usePageText } from "../lib/siteContentStore";
 import logoImg from "../../imports/logo.png";
 import { DEVELOPER } from "../lib/developer";
@@ -18,7 +19,7 @@ const linkStyle: React.CSSProperties = {
 
 export default function Footer() {
   const t = usePageText("footer");
-  const office = useFooterOffice();
+  const office = useFooterOffice(), { open } = useParts();
   const hasInterviews = useInterviews().length > 0;
   const settings = getSiteSettings();
   const year = new Date().getFullYear();
@@ -48,9 +49,9 @@ export default function Footer() {
               <Link to="/about" style={linkStyle}>About Us</Link>
               <Link to="/members" style={linkStyle}>Member Directory</Link>
               <Link to="/updates" style={linkStyle}>Recent Updates</Link>
-              <Link to="/business" style={linkStyle}>Business Community</Link>
-              <Link to="/bazaar" style={linkStyle}>Araian Bazaar</Link>
-              <Link to="/services" style={linkStyle}>Services Directory</Link>
+              {open("business") && <Link to="/business" style={linkStyle}>Business Community</Link>}
+              {open("bazaar") && <Link to="/bazaar" style={linkStyle}>Araian Bazaar</Link>}
+              {open("services") && <Link to="/services" style={linkStyle}>Services Directory</Link>}
               <Link to="/media" style={linkStyle}>Gallery</Link>
               {hasInterviews && <Link to="/interviews" style={linkStyle}>Interviews</Link>}
               <Link to="/contact" style={linkStyle}>Contact Us</Link>
@@ -62,7 +63,7 @@ export default function Footer() {
             <div className="site-footer__links">
               <Link to="/member/login" style={linkStyle}>Member Login</Link>
               <Link to="/member/register" style={linkStyle}>Membership Registration</Link>
-              <Link to="/matrimonial" style={linkStyle}>Matrimonial Service</Link>
+              {open("matrimonial") && <Link to="/matrimonial" style={linkStyle}>Matrimonial Service</Link>}
               <Link to="/overseas" style={linkStyle}>Overseas Members</Link>
               <Link to="/constitution" style={linkStyle}>Constitution & Memorandum</Link>
               <Link to="/leadership-messages" style={linkStyle}>Leadership Messages</Link>
