@@ -7,14 +7,14 @@ import mark from "../../imports/logo.png";
 export const SITE = "https://anjumanearaian.org";
 export type CardData = { name: string; owner: string; category: string; city: string; phone: string; website?: string; logoUrl?: string | null; iconUrl?: string | null; slug: string; packageName: string; stars: number; approved: boolean; establishedYear?: number | null; style: CardStyle };
 export type CouponData = { code: string; discount: string; title: string; endsOn: string; membersOnly: boolean; business: { name: string; logoUrl: string | null; iconUrl?: string | null; city: string; stars: number }; gold: boolean };
-const SERIF = '"Playfair Display",Georgia,"Noto Naskh Arabic",serif', SANS = 'Lato,"Segoe UI",Roboto,"Noto Naskh Arabic",Arial,sans-serif';
+const SERIF = '"Playfair Display",Georgia,"Jameel Noori Nastaleeq","Noto Nastaliq Urdu",Amiri,"Noto Naskh Arabic",serif', SANS = 'Lato,"Segoe UI",Roboto,"Noto Naskh Arabic",Arial,sans-serif';
 const THEME = {
   basic: { bg: ["#fffdf8", "#f6f2e8"], ink: "#22302a", soft: "#55645b", accent: ["#1a4d2e", "#1a4d2e"], line: "#1a4d2e" },
   premium: { bg: ["#1b5636", "#0c2f1e"], ink: "#ffffff", soft: "#cfe0d5", accent: ["#f3dd9c", "#cda44c"], line: "#cda44c" },
   vip: { bg: ["#1d1810", "#080706"], ink: "#fbf3df", soft: "#cdbf9f", accent: ["#fbe7ab", "#b8862f"], line: "#d9b25a" },
 } as const;
 
-const load = (src?: string | null) => new Promise<HTMLImageElement | null>((done) => {
+export const load = (src?: string | null) => new Promise<HTMLImageElement | null>((done) => {
   if (!src) return done(null);
   const img = new Image(); if (/^https?:/.test(src) && !src.startsWith(location.origin)) img.crossOrigin = "anonymous";
   img.onload = () => done(img); img.onerror = () => done(null); img.src = src;
@@ -22,26 +22,26 @@ const load = (src?: string | null) => new Promise<HTMLImageElement | null>((done
 type Mark = { img: HTMLImageElement; fit: LogoFit } | null;
 /** The small places use the round icon when there is one. */
 const brand = async (src?: string | null): Promise<Mark> => { const fit = src ? await fitLogo(src) : null, img = fit && (await load(fit.url)); return fit && img ? { img, fit } : null; };
-const fonts = async () => { try { await Promise.all([document.fonts.load(`700 40px "Playfair Display"`), document.fonts.load("700 30px Lato"), document.fonts.load("400 30px Lato")]); } catch { /* the fallback fonts are used */ } };
+export const fonts = async () => { try { await Promise.all([document.fonts.load(`700 40px "Playfair Display"`), document.fonts.load("700 30px Lato"), document.fonts.load("400 30px Lato")]); } catch { /* the fallback fonts are used */ } };
 
-function tools(canvas: HTMLCanvasElement, W: number, H: number) {
+export function tools(canvas: HTMLCanvasElement, W: number, H: number) {
   const g = canvas.getContext("2d"); if (!g) throw new Error("The picture could not be made on this device.");
   canvas.width = W; canvas.height = H;
   const metal = (colors: readonly string[], x: number, y: number, w: number, h: number) => { const f = g.createLinearGradient(x, y, x + w, y + h); f.addColorStop(0, colors[0]); f.addColorStop(0.5, colors[1]); f.addColorStop(1, colors[0]); return f; };
   const box = (x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
   /** Writes one line and makes it smaller until it fits. */
   const line = (text: string, x: number, y: number, size: number, max: number, color: string | CanvasGradient, o: { serif?: boolean; bold?: boolean; align?: CanvasTextAlign; space?: number } = {}) => {
-    let s = size; g.textAlign = o.align || "left"; g.fillStyle = color; g.direction = "ltr";
+    let s = size; g.textAlign = o.align || "left"; g.fillStyle = color; g.direction = /[\u0600-\u06ff]/.test(text) ? "rtl" : "ltr";
     (g as any).letterSpacing = `${o.space || 0}px`;
     do g.font = `${o.bold === false ? 400 : 700} ${s}px ${o.serif ? SERIF : SANS}`; while (g.measureText(text).width > max && --s > 14);
     g.fillText(text, x, y, max); (g as any).letterSpacing = "0px"; return s;
   };
   /** Up to `rows` lines; the last one ends with dots when the text is longer. */
-  const lines = (text: string, x: number, y: number, size: number, max: number, rows: number, color: string | CanvasGradient, o: { serif?: boolean; align?: CanvasTextAlign } = {}) => {
-    g.font = `700 ${size}px ${o.serif ? SERIF : SANS}`; const out: string[] = [];
+  const lines = (text: string, x: number, y: number, size: number, max: number, rows: number, color: string | CanvasGradient, o: { serif?: boolean; align?: CanvasTextAlign; /** Space between lines. */ tall?: number } = {}) => {
+    const step = size * (o.tall || 1.22); g.font = `700 ${size}px ${o.serif ? SERIF : SANS}`; const out: string[] = [];
     for (const word of text.split(/\s+/)) { const last = out[out.length - 1]; if (last !== undefined && g.measureText(`${last} ${word}`).width <= max) out[out.length - 1] = `${last} ${word}`; else out.push(word); }
     if (out.length > rows) { out.length = rows; out[rows - 1] += "…"; }
-    out.forEach((t, i) => line(t, x, y + i * size * 1.22, size, max, color, o)); return y + out.length * size * 1.22;
+    out.forEach((t, i) => line(t, x, y + i * step, size, max, color, o)); return y + out.length * step;
   };
   const picture = (img: HTMLImageElement, x: number, y: number, w: number, h: number) => { const k = Math.min(w / img.naturalWidth, h / img.naturalHeight), a = img.naturalWidth * k, b = img.naturalHeight * k; g.drawImage(img, x + (w - a) / 2, y + (h - b) / 2, a, b); };
   /** The code stays black on white with its full quiet border, so every phone camera reads it. */

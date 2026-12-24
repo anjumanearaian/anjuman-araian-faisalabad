@@ -284,7 +284,7 @@ async function renderSocialUpdate(req: any, res: any) {
   const title = String(item.title || "Official Update");
   const description = socialTruncate(socialPlainText(item.body) || `${title} - Anjuman-e-Araian Faisalabad`, 180);
   const firstImage = String(images[0] || "").trim();
-  const imageUrl = firstImage ? new URL(firstImage, origin).href : "";
+  const imageUrl = new URL(firstImage || "/og/anjuman-share.png", firstImage ? origin : "https://anjumanearaian.org").href;
   const slug = publicUpdateSlug(title);
   const canonical = `https://anjumanearaian.org/updates/${encodeURIComponent(id)}/${slug}`;
 

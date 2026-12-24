@@ -18,6 +18,7 @@ import { readMembershipFees } from "./lib/membershipFees";
 import { currentBusinessFees } from "./lib/membershipFeeSchedule";
 import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
+import { shortTarget } from "./lib/shortLinks";
 import visitsRouter from "./routes/visits";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
@@ -29,7 +30,7 @@ import matrimonialRouter from "./routes/matrimonial";
 
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
-import { loginLimiter, apiLimiter, uploadLimiter } from "./middleware/rateLimiter";
+import { loginLimiter, apiLimiter, publicReadLimiter, uploadLimiter } from "./middleware/rateLimiter";
 import { requireSuperAdmin, requireAdmin, requireMember, ADMIN_ROLE_OPTIONS, adminAuthorityOverview } from "./middleware/auth";
 
 
@@ -91,7 +92,7 @@ app.use("/api/auth", (_req, res, next) => {
 });
 
 // ─── Global Rate Limiter ─────────────────────────────────────────────────────
-app.use("/api/", apiLimiter);
+app.use("/api/", publicReadLimiter, apiLimiter);
 
 // ─── File Upload — Vercel-safe Config ─────────────────────────────────────────
 // Vercel Functions do not provide persistent local-disk storage.
@@ -551,6 +552,11 @@ app.get("/api/share-preview", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
   res.setHeader("X-Robots-Tag", "noindex");
   res.send(previewHtml(preview || { title: "Anjuman-e-Araian Faisalabad", description: "", image: "https://anjumanearaian.org/og/anjuman-share.png", url: "https://anjumanearaian.org/", imageAlt: "Anjuman-e-Araian Faisalabad" }));
+});
+
+// GOV-14: the short address behind every scan code. Unknown or unpublished codes go to the updates page.
+app.get("/api/go", async (req: Request, res: Response, next: NextFunction) => {
+  try { const found = await shortTarget(req.query.code); res.set("Cache-Control", "no-store").redirect(302, found?.path || "/updates"); } catch (error) { next(error); }
 });
 
 // Daily birthday automation. Vercel sends CRON_SECRET as a bearer token.

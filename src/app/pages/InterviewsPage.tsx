@@ -1,6 +1,9 @@
 // GOV-03/07: interviews with community personalities. Videos stay on YouTube; nothing loads from it until Play is pressed.
 import { useEffect } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { useLocation } from "react-router";
+import { ShareBox } from "../components/ShareBox";
+import { interviewCode } from "../../../backend/lib/shortCodes";
 import { SponsorLogos } from "../components/SponsorLogos";
 import { VideoEmbed } from "../components/VideoEmbed";
 import { useInterviews, usePageText, useSocialLinks } from "../lib/siteContentStore";
@@ -24,6 +27,9 @@ export function InterviewsPage() {
     document.head.appendChild(script);
     return () => script.remove();
   }, [data]);
+  // A shared code opens this page at the right interview.
+  const watch = new URLSearchParams(useLocation().search).get("watch");
+  useEffect(() => { if (watch && list.some((v) => v.id === watch)) document.getElementById(watch)?.scrollIntoView(); }, [watch, data]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div>
     <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Interviews"]} />
     <section style={{ maxWidth: 1140, margin: "0 auto", padding: "44px 20px 64px" }}>
@@ -37,6 +43,7 @@ export function InterviewsPage() {
           <p style={{ color: "#6d5417", fontWeight: 700, fontSize: 14, margin: 0 }}>{[v.post, day(v.date)].filter(Boolean).join(" · ")}</p>
           {v.title && <p style={{ color: "#333", fontWeight: 700, fontSize: 16, margin: "8px 0 0" }}>{v.title}</p>}
           {v.summary && <p style={{ color: "#444", fontSize: 15, lineHeight: 1.7, margin: "6px 0 0", whiteSpace: "pre-line" }}>{v.summary}</p>}
+          <ShareBox compact picture={{ title: v.title || `Interview with ${v.name}`, label: "Interview", date: day(v.date), place: [v.name, v.post].filter(Boolean).join(", "), image: youtubeThumb(youtubeId(v.url)), code: interviewCode(v.id), action: "Scan to watch the interview" }} />
         </article>)}
       </div>
       <SponsorLogos />

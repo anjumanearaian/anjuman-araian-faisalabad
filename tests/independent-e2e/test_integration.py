@@ -974,3 +974,28 @@ def test_business_profile_card_and_coupons(browser, api, tokens):
     open_route(page,"/offer/"+code); expect(page.get_by_text("This coupon is open today")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
     open_route(page,"/updates?section=offers"); expect(page.get_by_text("All synthetic goods")).to_be_visible(timeout=15000)
     context.close(); assert not errors,errors
+
+
+def test_every_post_has_a_code_and_share_tools(browser, api, tokens):
+    """GOV-09/14: one short code opens the right public page of a post, album, interview or business; drafts stay closed."""
+    boss=tokens["super_admin"]; ids={}
+    for n,(title,status) in enumerate([("Synthetic shared post","published"),("انجمن کی مصنوعی خبر","published"),("Synthetic hidden draft","draft")]):
+        ids[n]=response_ok(request(api,"POST","/api/content",boss,{"type":"news","title":title,"body":"<p>Synthetic body text for sharing</p>","date":"2026-12-2"+str(n),"category":"General","status":status,"images":["/og/anjuman-share.png"] if n==0 else []}))["id"]
+    for t in ("پہلا البم","دوسرا البم"): response_ok(request(api,"POST","/api/media",boss,{"type":"photo","title":t,"date":"2026-12-20","url":"/og/anjuman-share.png","caption":"Synthetic"}))
+    go=lambda code: api.get("/api/go?code="+code,max_redirects=0)
+    assert go(ids[0][:8]).headers["location"].startswith("/updates/"+ids[0]) and go(ids[0][:4].upper()+"-"+ids[0][4:8]).status==302
+    assert go(ids[2][:8]).headers["location"]=="/updates" and go("zzzzzzzz").headers["location"]=="/updates","a draft or a wrong code shows nothing"
+    assert "Synthetic shared post" in api.get("/api/share-preview?target=/p/"+ids[0][:8]).text() and "hidden" not in api.get("/api/share-preview?target=/p/"+ids[2][:8]).text()
+    errors=[]; context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/updates"); expect(page.get_by_role("button",name="Share Synthetic shared post")).to_be_visible(timeout=15000)
+    for n,want in ((0,"Save photo"),(1,None)):
+        open_route(page,"/p/"+ids[n][:8]); expect(page).to_have_url(re.compile("/updates/"+ids[n]),timeout=15000); box=page.get_by_role("region",name="Share this"); expect(box.get_by_role("img",name="Scan code")).to_be_visible(timeout=15000)
+        assert ids[n][:8] in box.get_by_role("link",name="WhatsApp").get_attribute("href") and page.evaluate("document.documentElement.scrollWidth")<=390
+        with page.expect_download() as saved: box.get_by_role("button",name="Save picture").click()
+        assert saved.value.suggested_filename=="anjuman-"+ids[n][:8]+".png"; expect(box.get_by_role("button",name="Save photo")).to_have_count(1 if want else 0)
+    seen=set()
+    for t in ("پہلا البم","دوسرا البم"):
+        open_route(page,"/media"); page.get_by_role("button",name=t).click(timeout=15000); code=page.get_by_role("img",name="Scan code").get_attribute("aria-label").split()[-1]; seen.add(code)
+        page.goto("http://127.0.0.1:43168"+go(code).headers["location"]); expect(page.get_by_role("heading",name=t)).to_be_visible(timeout=15000)
+    assert len(seen)==2,"two albums of one day stay apart"
+    context.close(); assert not errors,errors

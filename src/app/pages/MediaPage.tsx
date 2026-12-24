@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
-import { X, Play, ChevronLeft, ChevronRight, Images } from "lucide-react";
+import { savePhotos } from "../lib/postImage";
+import { Download, X, Play, ChevronLeft, ChevronRight, Images } from "lucide-react";
 import { fetchMediaAlbums, MediaAlbum } from "../lib/mediaStore";
+import { ShareBox } from "../components/ShareBox";
+import { albumCode } from "../../../backend/lib/shortCodes";
 import { VideoEmbed } from "../components/VideoEmbed";
 
 const GREEN = "#1a4d2e";
@@ -49,9 +52,9 @@ export function MediaPage() {
         setAlbums(data);
         const requestedAlbum = searchParams.get("album");
         if (requestedAlbum) {
-          const index = data.findIndex((album) => album.key === requestedAlbum);
+          const index = data.findIndex((album) => album.key === requestedAlbum || `untitled__${album.date.slice(0, 10)}` === requestedAlbum);
           if (index >= 0) {
-            setSelectedKey(requestedAlbum);
+            setSelectedKey(data[index].key);
             setPage(Math.floor(index / PAGE_SIZE) + 1);
           }
         }
@@ -155,6 +158,8 @@ export function MediaPage() {
               </div>
             )}
 
+            <div style={{ padding: "0 28px 26px" }}><ShareBox photos={selected.photos.map((x) => x.url)} picture={{ title: selected.title, label: "Photo album", date: new Date(selected.date).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), image: selected.photos[0]?.url, code: albumCode(selected.key), action: "Scan to see all photos" }} /></div>
+
             {selected.videos.map((video) => {
               return (
                 <div key={video.id} style={{ padding: "0 28px 30px" }}>
@@ -170,6 +175,7 @@ export function MediaPage() {
       {lightbox && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.94)", zIndex: 700, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setLightbox(null)}>
           <button aria-label="Close image" style={{ position: "absolute", top: 18, right: 18, background: "none", border: "none", color: "white", cursor: "pointer" }}><X size={32}/></button>
+          <button type="button" aria-label="Save photo" onClick={(e) => { e.stopPropagation(); savePhotos([lightbox], "anjuman-photo").catch(() => window.open(lightbox, "_blank", "noopener")); }} style={{ position: "absolute", top: 14, right: 66, width: 44, height: 44, display: "grid", placeItems: "center", background: "none", border: "none", color: "white", cursor: "pointer" }}><Download size={26} aria-hidden /></button>
           <img src={lightbox} alt="Event photo" style={{ maxWidth: "96vw", maxHeight: "90vh", objectFit: "contain", borderRadius: 8 }} />
         </div>
       )}

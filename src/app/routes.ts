@@ -124,6 +124,8 @@ export const router = createBrowserRouter([
       { path: "rishta/:code", lazy: lazyPage(() => import("./pages/RishtaCardPage"), "RishtaCardPage") },
       { path: "services", lazy: lazyPage(() => import("./pages/ServicesDirectoryPage"), "ServicesDirectoryPage") },
       { path: "business", lazy: lazyPage(() => import("./pages/BusinessPage"), "BusinessPage") },
+      // The website server answers this address first; this line is for a visit that starts inside the website.
+      { path: "p/:code", loader: ({ params }) => { window.location.replace("/api/go?code=" + encodeURIComponent(params.code || "")); return new Promise<null>(() => {}); } },
       { path: "offer/:code", lazy: lazyPage(() => import("./pages/OfferPage"), "OfferPage") },
       { path: "business/submit", lazy: lazyPage(() => import("./pages/BusinessSubmitVerifiedPage"), "BusinessSubmitVerifiedPage") },
       { path: "business/:slug", lazy: lazyPage(() => import("./pages/BusinessProfilePage"), "BusinessProfilePage") },

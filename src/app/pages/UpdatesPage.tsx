@@ -5,6 +5,8 @@ import { EventItem, NewsItem, fetchPublishedContentHub, paginateData } from "../
 import { contentDetailPath, excerptFromHtml } from "../lib/contentSeo";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
 import { OfferCards, useOffers } from "../components/Offers";
+import { ShareButton } from "../components/ShareBox";
+import { shortCode } from "../../../backend/lib/shortCodes";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
 import { smartSearchMatch } from "../lib/smartSearch";
@@ -198,7 +200,7 @@ export function UpdatesPage() {
                     <h2 dir="auto" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 21, lineHeight: 1.3, margin: "0 0 10px" }}>{item.title}</h2>
                     {event?.location && <p style={{ display: "flex", gap: 6, alignItems: "flex-start", color: "#7b837d", fontSize: 12, margin: "0 0 10px" }}><MapPin size={14} color={GOLD} style={{ flexShrink: 0, marginTop: 2 }} /> {event.location}</p>}
                     <p dir="auto" style={{ color: "#5f685f", lineHeight: 1.65, fontSize: 13, margin: "0 0 16px" }}>{excerptFromHtml(body, 155)}</p>
-                    <Link to={contentDetailPath(item)} style={{ marginTop: "auto", display: "inline-flex", alignItems: "center", gap: 6, color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Open full post <ArrowUpRight size={15} /></Link>
+                    <div style={{ marginTop: "auto", display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 }}><Link to={contentDetailPath(item)} style={{ minHeight: 44, display: "inline-flex", alignItems: "center", gap: 6, color: GREEN, textDecoration: "none", fontWeight: 800, fontSize: 13 }}>Open full post <ArrowUpRight size={15} /></Link><ShareButton title={item.title} code={shortCode(item.id)} /></div>
                   </div>
                 </article>
               );

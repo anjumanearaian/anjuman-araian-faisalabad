@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { savePhotos } from "../../lib/postImage";
+import { Download, X, ChevronLeft, ChevronRight } from "lucide-react";
 
 interface LightboxGalleryProps {
   images: string[];
@@ -49,6 +50,7 @@ export function LightboxGallery({ images, initialIndex = 0, onClose }: LightboxG
       onClick={onClose}
     >
       <button
+        aria-label="Close"
         onClick={onClose}
         style={{
           position: "absolute",
@@ -72,6 +74,7 @@ export function LightboxGallery({ images, initialIndex = 0, onClose }: LightboxG
       >
         <X size={28} />
       </button>
+      <button type="button" aria-label="Save photo" onClick={(e) => { e.stopPropagation(); savePhotos([images[currentIndex]], `anjuman-photo-${currentIndex + 1}`).catch(() => window.open(images[currentIndex], "_blank", "noopener")); }} style={{ position: "absolute", top: 24, right: 84, width: 48, height: 48, borderRadius: "50%", border: 0, background: "rgba(255,255,255,.1)", color: "white", display: "grid", placeItems: "center", cursor: "pointer", zIndex: 10000 }}><Download size={24} aria-hidden /></button>
 
       {images.length > 1 && (
         <button

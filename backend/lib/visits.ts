@@ -4,6 +4,7 @@ const PAGES = ["about", "history", "vision-mission", "constitution", "leadership
 export function visitPage(path: unknown): string | null {
   const parts = String(path || "").split(/[?#]/)[0].split("/").filter(Boolean);
   if (!parts.length) return "/";
+  if (parts[0] === "p") return null;
   if (!PAGES.includes(parts[0])) return null;
   if (parts[0] === "member") return parts[1] === "register" || parts[1] === "login" ? `/member/${parts[1]}` : null;
   if (parts[0] === "business" && parts[1] === "submit") return "/business/submit";
