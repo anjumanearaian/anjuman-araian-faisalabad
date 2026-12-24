@@ -47,6 +47,7 @@ const BusinessSchema = z.object({
   history: z.string().trim().max(4000).optional(),
   sponsorshipPackage: z.string().trim().regex(/^[a-z0-9_]{1,60}$/).optional().default("basic"),
   logoUrl: optionalStoredFileUrl,
+  iconUrl: optionalStoredFileUrl,
   paymentProofUrl: optionalStoredFileUrl,
   additionalPhotos: z.array(storedFileUrl).optional().default([]),
   paymentSenderName: z.string().trim().max(180).optional(),
@@ -324,7 +325,7 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
     const missing=businessOtherMissing(req.body);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const {
       paymentSenderName, paymentMethod, paymentReference,
-      additionalPhotos = [], paymentProofUrl, establishedYear, history, ...businessFields
+      additionalPhotos = [], paymentProofUrl, establishedYear, history, iconUrl, ...businessFields
     } = req.body;
 
     if (!paymentProofUrl) return void res.status(400).json({ error: "Payment slip / receipt is required." });
@@ -344,7 +345,7 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
         },
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
-      const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history });
+      const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history, iconUrl });
       await auditBusiness(tx, req, newBusiness.id, "public_submitted", null, { ...newBusiness, ...extras, memberNo });
       return newBusiness;
     });
@@ -377,7 +378,7 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
     const missing=businessOtherMissing(req.body);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const {
       paymentSenderName, paymentMethod, paymentReference,
-      additionalPhotos = [], paymentProofUrl, status = "pending", paymentStatus = "pending", adminNote, memberNo: typedMemberNo, establishedYear, history,
+      additionalPhotos = [], paymentProofUrl, status = "pending", paymentStatus = "pending", adminNote, memberNo: typedMemberNo, establishedYear, history, iconUrl,
       ...businessFields
     } = req.body;
     if (!(await currentBusinessFees(prisma)).some((f) => f.key === businessFields.sponsorshipPackage)) return void res.status(400).json({ error: "Choose a listing package." });
@@ -404,7 +405,7 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
         },
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
-      const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history });
+      const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history, iconUrl });
       await auditBusiness(tx, req, newBusiness.id, "admin_created", null, { ...newBusiness, ...extras, memberNo });
       return newBusiness;
     });
@@ -507,8 +508,9 @@ router.put("/:id", requireWelfareAdmin, validate(BusinessUpdateSchema), async (r
     if (!previous) return void res.status(404).json({ error: "Business not found" });
     if (req.body.sponsorshipPackage && req.body.sponsorshipPackage !== previous.sponsorshipPackage && !(await currentBusinessFees(prisma)).some((f) => f.key === req.body.sponsorshipPackage)) return void res.status(400).json({ error: "Choose a listing package." });
     const missing=businessOtherMissing(req.body,previous);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
-    const beforeFiles = [previous.logoUrl, previous.paymentProofUrl, ...parsePhotos(previous.additionalPhotos)];
-    const { paymentSenderName, paymentMethod, paymentReference, establishedYear, history, ...editable } = req.body as any;
+    const [{ iconUrl: previousIcon }] = await withExtras([previous]);
+    const beforeFiles = [previousIcon, previous.logoUrl, previous.paymentProofUrl, ...parsePhotos(previous.additionalPhotos)];
+    const { paymentSenderName, paymentMethod, paymentReference, establishedYear, history, iconUrl, ...editable } = req.body as any;
     const data = { ...editable } as any;
     if (Array.isArray(data.additionalPhotos)) data.additionalPhotos = JSON.stringify(data.additionalPhotos);
 
@@ -533,12 +535,12 @@ router.put("/:id", requireWelfareAdmin, validate(BusinessUpdateSchema), async (r
         supportingDocuments: parsePhotos(row.additionalPhotos),
         resubmitRejected: Boolean(proofChanged || paymentSenderName || paymentMethod || paymentReference),
       });
-      const extras = await saveExtras(tx, id, { establishedYear, history });
+      const extras = await saveExtras(tx, id, { establishedYear, history, iconUrl });
       await auditBusiness(tx, req, id, "profile_updated", previous, { ...row, ...extras });
       return row;
     });
 
-    const afterFiles = [updated.logoUrl, updated.paymentProofUrl, ...parsePhotos(updated.additionalPhotos)];
+    const afterFiles = [iconUrl === undefined ? previousIcon : iconUrl, updated.logoUrl, updated.paymentProofUrl, ...parsePhotos(updated.additionalPhotos)];
     await cleanupRemovedFiles(beforeFiles, afterFiles);
     res.json({ ...updated, additionalPhotos: parsePhotos(updated.additionalPhotos) });
   } catch (err: any) {
@@ -555,6 +557,7 @@ router.delete("/:id", requireWelfareAdmin, async (req: Request, res: Response, n
     const existing = await prisma.business.findUnique({ where: { id } });
     if (!existing) return void res.status(404).json({ error: "Business not found" });
 
+    const [{ iconUrl }] = await withExtras([existing]);
     const paymentRows = await prisma.$queryRaw<Array<{ status: string }>>`
       SELECT "status" FROM "PaymentSubmission"
       WHERE "sourceType" = 'business' AND "sourceRecordId" = ${id}
@@ -571,7 +574,7 @@ router.delete("/:id", requireWelfareAdmin, async (req: Request, res: Response, n
       `;
       return tx.business.delete({ where: { id } });
     });
-    await cleanupRemovedFiles([removed.logoUrl, removed.paymentProofUrl, ...parsePhotos(removed.additionalPhotos)], []);
+    await cleanupRemovedFiles([iconUrl, removed.logoUrl, removed.paymentProofUrl, ...parsePhotos(removed.additionalPhotos)], []);
     res.json({ success: true });
   } catch (err: any) {
     if (err.code === "P2025") return void res.status(404).json({ error: "Business not found" });

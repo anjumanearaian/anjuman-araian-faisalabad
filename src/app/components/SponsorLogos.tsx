@@ -1,6 +1,7 @@
 // GOV-03/04: logos of businesses whose package includes a place with the sponsors.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { BusinessLogo } from "./BusinessLogo";
 import { isTopPackage, type BusinessFee } from "../../../backend/lib/membershipFees";
 import { fetchAllBusinesses, useSponsorshipPackages, type Business } from "../lib/businessStore";
 
@@ -11,7 +12,7 @@ export function useSponsors(): { packages: Record<string, BusinessFee>; sponsors
   return { packages, sponsors: all.filter((b) => packages[b.sponsorshipPackage]?.homepage) };
 }
 export function LogoRow({ list, big }: { list: Business[]; big?: (b: Business) => boolean }) {
-  return <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 12 }}>{list.map((b) => { const large = big?.(b); return <li key={b.id}><Link to={`/business/${b.slug}`} aria-label={b.businessName} title={b.businessName} style={{ display: "grid", placeItems: "center", width: large ? 156 : 116, height: large ? 104 : 76, boxSizing: "border-box", padding: 10, borderRadius: 10, background: "white", border: `1px solid ${large ? "#c8a04a" : "#dfe6e1"}`, color: "#1a4d2e", fontWeight: 700, fontSize: 13, lineHeight: 1.3, textAlign: "center", textDecoration: "none", overflow: "hidden" }}>{b.logoUrl ? <img src={b.logoUrl} alt="" loading="lazy" style={{ maxWidth: "100%", maxHeight: large ? 82 : 54, objectFit: "contain" }} /> : b.businessName}</Link></li>; })}</ul>;
+  return <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 12 }}>{list.map((b) => { const large = big?.(b); return <li key={b.id}><Link to={`/business/${b.slug}`} aria-label={b.businessName} title={b.businessName} style={{ display: "grid", placeItems: "center", width: large ? 156 : 116, height: large ? 104 : 76, boxSizing: "border-box", padding: 6, borderRadius: 10, background: "white", border: `1px solid ${large ? "#c8a04a" : "#dfe6e1"}`, color: "#1a4d2e", fontWeight: 700, fontSize: 13, lineHeight: 1.3, textAlign: "center", textDecoration: "none", overflow: "hidden" }}>{b.logoUrl || b.iconUrl ? <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} use="strip" size={large ? 88 : 62} max={large ? 142 : 102} border="0" label={false} /> : b.businessName}</Link></li>; })}</ul>;
 }
 export function SponsorLogos() {
   const { packages, sponsors } = useSponsors();

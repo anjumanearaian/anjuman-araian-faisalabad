@@ -5,6 +5,7 @@ import { Briefcase, CheckCircle, ChevronDown, FileCheck2, Save, Upload } from "l
 import { useAdmin } from "../context/AdminContext";
 import { businessCategories, createBusinessAdmin, useSponsorshipPackages, BusinessStatus } from "../lib/businessStore";
 import { uploadFile } from "../lib/upload";
+import { LogoCheck } from "../components/BusinessLogo";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 
 const GREEN = "#1a4d2e";
@@ -16,7 +17,7 @@ const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 1
 const blankForm = () => ({
   businessName: "", ownerName: "", category: "", city: "", address: "", phone: "", whatsapp: "", email: "", website: "", socialLinks: "",
   description: "", establishedYear: "", history: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic", memberNo: "",
-  logoUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[], status: "pending" as BusinessStatus,
+  logoUrl: "", iconUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[], status: "pending" as BusinessStatus,
   adminNote: "Created manually by admin.", paymentSenderName: "", paymentMethod: "", paymentReference: "",
 });
 
@@ -72,11 +73,11 @@ export function AdminBusinessCreatePage() {
     setError("");
   };
 
-  const upload = (key: "logoUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const upload = (key: "logoUrl" | "iconUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true); setError("");
-    try { set(key, await uploadFile(file, key === "logoUrl" ? "business-logo" : "business-payment-proof")); }
+    try { set(key, await uploadFile(file, key === "paymentProofUrl" ? "business-payment-proof" : "business-logo")); }
     catch (e: any) { setError(apiErrorText(e, "Upload failed.")); }
     finally { setUploading(false); e.target.value = ""; }
   };
@@ -174,6 +175,8 @@ export function AdminBusinessCreatePage() {
               <div style={{ gridColumn: "span 2" }}><Field title="Member Discount / Offer"><input style={input} value={form.discountOffer} onChange={(e) => set("discountOffer", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={input} value={form.socialLinks} onChange={(e) => set("socialLinks", e.target.value)}/></Field></div>
               <UploadBox title="Business Logo" value={form.logoUrl} loading={uploading} accept="image/*" onChange={upload("logoUrl")} previewImage/>
+              <UploadBox title="Round icon (optional)" value={form.iconUrl} loading={uploading} accept="image/*" onChange={upload("iconUrl")} previewImage/>
+              <LogoCheck name={form.businessName} logo={form.logoUrl} icon={form.iconUrl}/>
             </div>
             <MultiImageUpload label="Business Photos / Supporting Documents" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/>
           </details>

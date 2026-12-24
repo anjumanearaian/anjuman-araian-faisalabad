@@ -1,11 +1,12 @@
 // GOV-03/09/14: business cards in three designs, and coupon pictures for social media. Drawn on the phone or computer, so no outside service sees the data.
 import { qrMatrix } from "../../../backend/serverless/memberCardQr";
+import { fitLogo, logoPadding, type LogoFit } from "./logoFit";
 import type { CardStyle } from "../../../backend/lib/membershipFees";
 import mark from "../../imports/logo.png";
 
 export const SITE = "https://anjumanearaian.org";
-export type CardData = { name: string; owner: string; category: string; city: string; phone: string; website?: string; logoUrl?: string | null; slug: string; packageName: string; stars: number; approved: boolean; establishedYear?: number | null; style: CardStyle };
-export type CouponData = { code: string; discount: string; title: string; endsOn: string; membersOnly: boolean; business: { name: string; logoUrl: string | null; city: string; stars: number }; gold: boolean };
+export type CardData = { name: string; owner: string; category: string; city: string; phone: string; website?: string; logoUrl?: string | null; iconUrl?: string | null; slug: string; packageName: string; stars: number; approved: boolean; establishedYear?: number | null; style: CardStyle };
+export type CouponData = { code: string; discount: string; title: string; endsOn: string; membersOnly: boolean; business: { name: string; logoUrl: string | null; iconUrl?: string | null; city: string; stars: number }; gold: boolean };
 const SERIF = '"Playfair Display",Georgia,"Noto Naskh Arabic",serif', SANS = 'Lato,"Segoe UI",Roboto,"Noto Naskh Arabic",Arial,sans-serif';
 const THEME = {
   basic: { bg: ["#fffdf8", "#f6f2e8"], ink: "#22302a", soft: "#55645b", accent: ["#1a4d2e", "#1a4d2e"], line: "#1a4d2e" },
@@ -18,6 +19,9 @@ const load = (src?: string | null) => new Promise<HTMLImageElement | null>((done
   const img = new Image(); if (/^https?:/.test(src) && !src.startsWith(location.origin)) img.crossOrigin = "anonymous";
   img.onload = () => done(img); img.onerror = () => done(null); img.src = src;
 });
+type Mark = { img: HTMLImageElement; fit: LogoFit } | null;
+/** The small places use the round icon when there is one. */
+const brand = async (src?: string | null): Promise<Mark> => { const fit = src ? await fitLogo(src) : null, img = fit && (await load(fit.url)); return fit && img ? { img, fit } : null; };
 const fonts = async () => { try { await Promise.all([document.fonts.load(`700 40px "Playfair Display"`), document.fonts.load("700 30px Lato"), document.fonts.load("400 30px Lato")]); } catch { /* the fallback fonts are used */ } };
 
 function tools(canvas: HTMLCanvasElement, W: number, H: number) {
@@ -45,16 +49,19 @@ function tools(canvas: HTMLCanvasElement, W: number, H: number) {
   const stars = (n: number, x: number, y: number, r: number, fill: string | CanvasGradient) => { g.fillStyle = fill; for (let i = 0; i < n; i++) { g.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, q = k % 2 ? r * 0.42 : r; g.lineTo(x + r + i * r * 2.35 + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); } };
   /** Fine engraved waves, as on a certificate. */
   const waves = (color: string, W2: number, H2: number, from: number) => { g.save(); g.strokeStyle = color; g.lineWidth = 1; for (let i = 0; i < 34; i++) { g.beginPath(); for (let x = from; x <= W2; x += 6) { const y = H2 * 0.5 + Math.sin(x / 95 + i * 0.13) * (60 + i * 8) * Math.sin(((x - from) / (W2 - from)) * Math.PI); if (x === from) g.moveTo(x, y); else g.lineTo(x, y); } g.stroke(); } g.restore(); };
-  const logo = (img: HTMLImageElement | null, name: string, x: number, y: number, side: number, r: number, ring: string | CanvasGradient) => {
-    box(x, y, side, side, r); g.fillStyle = "#fff"; g.fill(); g.lineWidth = 4; g.strokeStyle = ring; g.stroke();
-    if (img) picture(img, x + 14, y + 14, side - 28, side - 28);
-    else line(name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase(), x + side / 2, y + side * 0.64, side * 0.42, side - 30, "#1a4d2e", { serif: true, align: "center" });
+  /** The logo in the frame of its own shape: `side` high, or a wide frame up to `max`. Returns the width that was used. */
+  const logo = (l: Mark, name: string, x: number, y: number, side: number, max: number, ring: string | CanvasGradient, centre = false) => {
+    const shape = l?.fit.shape || "square", w = shape === "wide" ? max : side, h = shape === "wide" ? Math.min(side, w / 1.7) : side, px = centre ? x - w / 2 : x, py = y + (side - h) / 2, r = shape === "round" ? side / 2 : 20;
+    box(px, py, w, h, r); g.fillStyle = l?.fit.plate || "#fff"; g.fill();
+    if (l) { const pad = h * logoPadding(shape); g.save(); box(px, py, w, h, r); g.clip(); picture(l.img, px + pad, py + pad, w - pad * 2, h - pad * 2); g.restore(); }
+    else line(name.split(/\s+/).slice(0, 2).map((v) => v[0]).join("").toUpperCase(), px + w / 2, py + h * 0.64, side * 0.42, w - 30, "#1a4d2e", { serif: true, align: "center" });
+    box(px, py, w, h, r); g.lineWidth = 4; g.strokeStyle = ring; g.stroke(); return w;
   };
   return { g, metal, box, line, lines, picture, code, stars, waves, logo };
 }
 
 export async function drawBusinessCard(canvas: HTMLCanvasElement, c: CardData) {
-  const [shop, aea] = await Promise.all([load(c.logoUrl), load(mark), fonts()]);
+  const [shop, aea] = await Promise.all([brand(c.iconUrl || c.logoUrl), load(mark), fonts()]);
   const W = 1050, H = 600, t = THEME[c.style], { g, metal, box, line, lines, picture, code, stars, waves, logo } = tools(canvas, W, H);
   const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, t.bg[0]); bg.addColorStop(1, t.bg[1]); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   const gold = metal(t.accent, 0, 0, W, H), rich = c.style !== "basic", vip = c.style === "vip";
@@ -68,7 +75,7 @@ export async function drawBusinessCard(canvas: HTMLCanvasElement, c: CardData) {
   line("BUSINESS DIRECTORY", 140, 108, 16, 460, t.soft, { space: 3 });
   if (rich) line(c.packageName.toUpperCase(), W - 62, 95, 24, 330, gold, { align: "right", space: 3 });
   // Business.
-  logo(shop, c.name, 60, 160, 170, vip ? 85 : 18, rich ? gold : "#cfd8d0"); const left = 262, room = W - left - 62;
+  const left = 60 + logo(shop, c.name, 60, 160, 170, 264, rich ? gold : "#cfd8d0") + 32, room = W - left - 62;
   const nameSize = c.name.length > 42 ? 38 : c.name.length > 24 ? 46 : 56, end = lines(c.name, left, 205, nameSize, room, 2, vip ? gold : t.ink, { serif: true });
   line([c.category, c.establishedYear && `since ${c.establishedYear}`].filter(Boolean).join(", "), left, end + 4, 25, room, t.soft, { bold: false });
   if (rich) { stars(c.stars, left, end + 42, 13, gold); if (c.approved) line("✓ Approved Business", left + c.stars * 31 + 16, end + 51, 23, 330, t.ink); }
@@ -83,14 +90,14 @@ export async function drawBusinessCard(canvas: HTMLCanvasElement, c: CardData) {
 const nice = (day: string) => new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 /** 1080 x 1350: the tallest size that Facebook and Instagram show in full; it also suits WhatsApp. */
 export async function drawCoupon(canvas: HTMLCanvasElement, c: CouponData) {
-  const [shop, aea] = await Promise.all([load(c.business.logoUrl), load(mark), fonts()]);
+  const [shop, aea] = await Promise.all([brand(c.business.logoUrl || c.business.iconUrl), load(mark), fonts()]);
   const W = 1080, H = 1350, t = THEME[c.gold ? "vip" : "premium"], { g, metal, box, line, lines, picture, code, stars, waves, logo } = tools(canvas, W, H);
   const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, t.bg[0]); bg.addColorStop(1, t.bg[1]); g.fillStyle = bg; g.fillRect(0, 0, W, H);
   const gold = metal(t.accent, 0, 0, W, H); g.save(); g.translate(0, -120); waves(c.gold ? "rgba(217,178,90,.13)" : "rgba(243,221,156,.09)", W, H, 0); g.restore();
   g.strokeStyle = gold; g.lineWidth = 4; box(30, 30, W - 60, H - 60, 18); g.stroke();
   if (aea) { g.fillStyle = "#fff"; g.beginPath(); g.arc(110, 118, 44, 0, 7); g.fill(); picture(aea, 72, 80, 76, 76); }
   line("Anjuman-e-Araian Faisalabad", 176, 112, 38, 830, gold, { serif: true }); line("BUSINESS OFFER", 176, 150, 22, 700, t.soft, { space: 4 });
-  logo(shop, c.business.name, W / 2 - 115, 210, 230, c.gold ? 115 : 24, gold);
+  logo(shop, c.business.name, W / 2, 210, 230, 390, gold, true);
   const end = lines(c.business.name, W / 2, 512, c.business.name.length > 26 ? 48 : 58, 900, 2, t.ink, { serif: true, align: "center" });
   stars(c.business.stars, W / 2 - (c.business.stars * 2.35 * 14) / 2, end - 16, 14, gold);
   line(c.discount, W / 2, end + 150, c.discount.length > 12 ? 110 : 158, 940, gold, { serif: true, align: "center" });

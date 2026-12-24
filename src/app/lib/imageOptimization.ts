@@ -8,7 +8,7 @@ function isOptimizable(file: File) {
 
 export async function optimizeImageFile(
   file: File,
-  options: { maxWidth?: number; maxHeight?: number; quality?: number; cropToAspect?: boolean } = {},
+  options: { maxWidth?: number; maxHeight?: number; quality?: number; cropToAspect?: boolean; /** Logos: a clear background stays clear. */ keepClear?: boolean } = {},
 ): Promise<File> {
   if (!isOptimizable(file) || typeof document === "undefined" || typeof createImageBitmap !== "function") return file;
 
@@ -20,7 +20,7 @@ export async function optimizeImageFile(
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { alpha: false });
+    const ctx = canvas.getContext("2d", { alpha: Boolean(options.keepClear) });
     if (!ctx) return file;
 
     let width: number;

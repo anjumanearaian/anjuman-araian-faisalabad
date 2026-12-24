@@ -53,6 +53,7 @@ Issue #68 owner clarification, 20 December 2026. Implement with GOV-03/04/09/11/
 - Wording is plain text. Only Admin and Super Admin save it, and a save from an outdated screen is refused.
 - Social media links and interviews are lists in the same record, with their own screens.
 - Visit counting keeps anonymous daily totals only (`SiteVisitDaily`): no name, internet address, private page address or personal history.
+- Every business logo is shown by `BusinessLogo`: margins are cut and the logo's own shape chooses a wide, round or square frame. The optional round icon is for small places. No page draws a logo in its own way.
 - Links, form labels, search-engine titles and the developer credit stay in code.
 
 ## Acceptance

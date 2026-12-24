@@ -3,6 +3,7 @@
 CREATE TABLE IF NOT EXISTS "BusinessExtra" (
   "businessId" TEXT PRIMARY KEY REFERENCES "Business"("id") ON DELETE CASCADE,
   "establishedYear" INTEGER CHECK ("establishedYear" BETWEEN 1700 AND 2200),
+  "iconUrl" TEXT CHECK (char_length("iconUrl") <= 500),
   "history" TEXT NOT NULL DEFAULT '' CHECK (char_length("history") <= 4000),
   "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

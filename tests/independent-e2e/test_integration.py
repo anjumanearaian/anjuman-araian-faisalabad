@@ -935,11 +935,14 @@ def test_business_profile_card_and_coupons(browser, api, tokens):
     def shop(name,package,**x):
         b=response_ok(request(api,"POST","/api/__proxy__businesses__submit",data={"businessName":name,"ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":package,"paymentProofUrl":"/uploads/synthetic-proof.png",**x}))
         return b["id"]
-    best=shop("Synthetic Coupon House","vip",establishedYear=1998,history="Synthetic history of the house"); plain=shop("Synthetic Plain Stall","basic")
+    best=shop("Synthetic Coupon House","vip",establishedYear=1998,history="Synthetic history of the house",logoUrl="/uploads/synthetic-logo.png",iconUrl="/uploads/synthetic-icon.png"); plain=shop("Synthetic Plain Stall","basic")
     slug=lambda name,i: name.lower().replace(" ","-")+"-"+i.replace("-","")[:8]; page_of=lambda s: request(api,"GET","/api/__proxy__businesses__profile__"+s)
     assert page_of(slug("Synthetic Coupon House",best)).status==404,"a waiting business has no public page"
     sql(f"""UPDATE "Business" SET status='approved' WHERE id IN ('{best}','{plain}')""")
     seen=response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]; assert (seen["establishedYear"],seen["history"])==(1998,"Synthetic history of the house") and not {"paymentProofUrl","adminNote","paymentStatus"}&set(seen)
+    assert seen["iconUrl"]=="/uploads/synthetic-icon.png"; change=lambda **x: response_ok(request(api,"PUT","/api/__proxy__businesses__"+best,boss,x))
+    change(city="Faisalabad"); assert response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]["iconUrl"]=="/uploads/synthetic-icon.png","an edit keeps the icon"
+    change(iconUrl=None); after=response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]; assert after["iconUrl"] is None and after["history"]=="Synthetic history of the house"
     today=sql("SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD')").strip(); year=int(today[:4])
     coupon={"discount":"10% off","title":"All synthetic goods","terms":"One for each family","membersOnly":True,"popup":True,"startsOn":today,"endsOn":f"{year+1}-01-31","active":True}
     put=lambda t,b,c,i="": request(api,"PUT" if i else "POST",f"/api/__proxy__businesses__{b}__coupons"+(f"__{i}" if i else ""),t,c)

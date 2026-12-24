@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router";
 import { OffersBlock } from "../components/Offers";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
+import { BusinessLogo } from "../components/BusinessLogo";
 import { isTopPackage } from "../../../backend/lib/membershipFees";
 import { BusinessSocial } from "../components/SocialIcons";
 import { MemberPriceNote, PackageCards, PackageMarks } from "../components/PackageCards";
@@ -219,7 +220,6 @@ export function BusinessPage() {
             className="directory-grid"
           >
             {sorted.map((b) => {
-              const hasLogo = !!b.logoUrl;
               const isVip = isTopPackage(packages[b.sponsorshipPackage]);
               const isPremium = Boolean(packages[b.sponsorshipPackage]?.featured);
 
@@ -255,26 +255,7 @@ export function BusinessPage() {
 
                     {/* Logo and Name */}
                     <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 14 }}>
-                      <div 
-                        style={{ 
-                          width: 60, 
-                          height: 60, 
-                          borderRadius: 8, 
-                          backgroundColor: "#f5f5f5", 
-                          display: "flex", 
-                          alignItems: "center", 
-                          justifyContent: "center",
-                          border: `1px solid #eee`,
-                          flexShrink: 0,
-                          overflow: "hidden"
-                        }}
-                      >
-                        {hasLogo ? (
-                          <img src={b.logoUrl} alt={b.businessName} style={{ width: "100%", height: "100%", objectFit: "contain", padding: 4, boxSizing: "border-box" }} />
-                        ) : (
-                          <Briefcase size={24} color="#aaa" />
-                        )}
-                      </div>
+                      <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={64} max={112} />
                       <div>
                         <h4 style={{ color: "#1a1a1a", fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 700, margin: "0 0 4px 0", lineHeight: 1.3 }}>
                           <Link to={`/business/${b.slug}`} onClick={(e) => e.stopPropagation()} style={{ color: "inherit", textDecoration: "none" }}>{b.businessName}</Link>

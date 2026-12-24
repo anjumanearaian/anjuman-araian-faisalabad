@@ -1,3 +1,4 @@
+import { BusinessLogo } from "../components/BusinessLogo";
 import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { OnlineBackupPanel } from "../components/admin/OnlineBackupPanel";
 import { DirectBackupPanel } from "../components/admin/DirectBackupPanel";
@@ -1385,13 +1386,7 @@ return (
                     <tr key={b.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
                       <td style={{ padding: "12px 14px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                          <div style={{ width: 36, height: 36, borderRadius: 6, backgroundColor: "#f0f7f3", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                            {b.logoUrl ? (
-                              <img src={b.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 6 }} />
-                            ) : (
-                              <Briefcase size={16} color={GREEN} />
-                            )}
-                          </div>
+                          <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={40} max={72} label={false} />
                           <div>
                             <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, margin: 0 }}>{b.businessName}</p>
                             <p style={{ color: "#aaa", fontSize: 11, margin: "2px 0 0" }}>Category: {b.category}</p>
@@ -1751,7 +1746,7 @@ return (
                 <div style={{ width: 52, height: 52, borderRadius: 8, backgroundColor: GOLD, display: "flex", alignItems: "center", justifyContent: "center" }}>
                   {viewingBusiness.logoUrl ? (
                     <div onClick={() => setZoomImage(viewingBusiness.logoUrl || null)} style={{ cursor: "pointer", width: "100%", height: "100%" }}>
-                      <img src={viewingBusiness.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: 8 }} />
+                      <BusinessLogo name={viewingBusiness.businessName} logo={viewingBusiness.logoUrl} icon={viewingBusiness.iconUrl} size={52} max={52} label={false} />
                     </div>
                   ) : (
                     <Briefcase size={24} color={GREEN} />

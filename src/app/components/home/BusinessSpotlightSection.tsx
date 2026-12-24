@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ArrowRight, Building2 } from "lucide-react";
 import { isTopPackage } from "../../../../backend/lib/membershipFees";
 import { OffersBlock } from "../Offers";
+import { BusinessLogo } from "../BusinessLogo";
 import { PackageMarks } from "../PackageCards";
 import { LogoRow, useSponsors } from "../SponsorLogos";
 
@@ -33,7 +34,7 @@ export default function BusinessSpotlightSection() {
             const percent = discountPercent(business.discountOffer);
             return <Link to={`/business/${business.slug}`} className="home-partner-card" key={`${business.id}-${index}`} aria-label={`${business.businessName} business listing`}>
               <div className="home-partner-logo">
-                {business.logoUrl ? <img src={business.logoUrl} alt={`${business.businessName} logo`} /> : <Building2 size={32} />}
+                <BusinessLogo name={business.businessName} logo={business.logoUrl} icon={business.iconUrl} use="strip" size={104} max={126} border="0" />
                 {percent && <span className="home-partner-discount" aria-label={`${percent}% discount for Anjuman members`}>
                   <b>{percent}%</b>
                   <small>OFF</small>

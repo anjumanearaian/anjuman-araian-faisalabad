@@ -23,11 +23,11 @@ function Picture({ data, draw, label, file, link, message, width }: { data: any;
 }
 export function BusinessCardPicture({ b, p }: { b: Business; p?: BusinessFee }) {
   const slug = businessSlug(b), style = cardStyle(p);
-  const data: CardData = { name: b.businessName, owner: b.ownerName, category: b.category, city: b.city, phone: b.phone, website: b.website, logoUrl: b.logoUrl, slug, packageName: p?.name || "", stars: p?.stars || 0, approved: Boolean(p?.approvedMark), establishedYear: b.establishedYear, style };
+  const data: CardData = { name: b.businessName, owner: b.ownerName, category: b.category, city: b.city, phone: b.phone, website: b.website, logoUrl: b.logoUrl, iconUrl: b.iconUrl, slug, packageName: p?.name || "", stars: p?.stars || 0, approved: Boolean(p?.approvedMark), establishedYear: b.establishedYear, style };
   return <Picture data={data} draw={drawBusinessCard} width={560} label={`Business card of ${b.businessName}, ${b.phone}, ${b.city}`} file={`${slug}-card.png`} link={`${SITE}/business/${slug}`} message={`${b.businessName}, ${b.category}, ${b.city}`} />;
 }
 export type CouponLike = Pick<PublicOffer, "code" | "discount" | "title" | "endsOn" | "membersOnly">;
-export function CouponPicture({ c, business }: { c: CouponLike; business: { name: string; logoUrl: string | null; city: string; stars: number } }) {
-  const data: CouponData = { code: c.code, discount: c.discount, title: c.title, endsOn: c.endsOn, membersOnly: c.membersOnly, business: { name: business.name, logoUrl: business.logoUrl, city: business.city, stars: business.stars }, gold: isTopPackage(business) };
+export function CouponPicture({ c, business }: { c: CouponLike; business: { name: string; logoUrl: string | null; iconUrl?: string | null; city: string; stars: number } }) {
+  const data: CouponData = { code: c.code, discount: c.discount, title: c.title, endsOn: c.endsOn, membersOnly: c.membersOnly, business: { name: business.name, logoUrl: business.logoUrl, iconUrl: business.iconUrl, city: business.city, stars: business.stars }, gold: isTopPackage(business) };
   return <Picture data={data} draw={drawCoupon} width={420} label={`Coupon ${c.code}: ${c.discount}, ${c.title}, at ${business.name}`} file={`${c.code}.png`} link={`${SITE}/offer/${c.code}`} message={`${c.discount} at ${business.name}. ${c.title}. Coupon ${c.code}.`} />;
 }

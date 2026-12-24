@@ -19,6 +19,7 @@ export interface Business {
   website: string;
   socialLinks: string;
   logoUrl: string;
+  /** Small round mark without the long name; optional. */ iconUrl?: string | null;
   description: string;
   productsServices: string;
   discountOffer: string;
@@ -92,7 +93,7 @@ export const paymentStatusColors: Record<PaymentStatus, { bg: string; text: stri
 
 function cleanOptionalFields<T extends Record<string, any>>(data: T): T {
   const copy: Record<string, any> = { ...data };
-  for (const key of ["logoUrl", "paymentProofUrl", "paymentSenderName", "paymentMethod", "paymentReference", "website", "email", "whatsapp", "socialLinks"]) {
+  for (const key of ["logoUrl", "iconUrl", "paymentProofUrl", "paymentSenderName", "paymentMethod", "paymentReference", "website", "email", "whatsapp", "socialLinks"]) {
     if (typeof copy[key] === "string" && !copy[key].trim()) {
       if (key === "website" || key === "email" || key === "whatsapp" || key === "socialLinks") copy[key] = "";
       else delete copy[key];

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, Briefcase, CheckCircle, ChevronDown, DollarSign, FileCheck2, Save, Upload } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
+import { LogoCheck } from "../components/BusinessLogo";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { businessCategories, createBusiness, useSponsorshipPackages } from "../lib/businessStore";
 import { fetchSiteSettings } from "../lib/settingsStore";
@@ -30,7 +31,7 @@ const blankForm = () => ({
   email: "",
   website: "",
   socialLinks: "",
-  logoUrl: "",
+  logoUrl: "", iconUrl: "",
   description: "",
   establishedYear: "",
   history: "",
@@ -146,12 +147,12 @@ export function BusinessSubmitVerifiedPage() {
     setErrors((old) => ({ ...old, [key]: "" }));
   };
 
-  const upload = (key: "logoUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const upload = (key: "logoUrl" | "iconUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true); setErrors((old) => ({ ...old, [key]: "" }));
     try {
-      set(key, await uploadFile(file, key === "logoUrl" ? "business-logo" : "business-payment-proof"));
+      set(key, await uploadFile(file, key === "paymentProofUrl" ? "business-payment-proof" : "business-logo"));
     } catch (error: any) {
       setErrors((old) => ({ ...old, [key]: apiErrorText(error, "Upload failed.") }));
     } finally {
@@ -300,6 +301,8 @@ export function BusinessSubmitVerifiedPage() {
               <div style={{ gridColumn: "span 2" }}><Field title="Discount / Offer for Anjuman Members"><input style={input} value={form.discountOffer} onChange={(e) => set("discountOffer", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input placeholder="Facebook, Instagram, LinkedIn or other profile links" style={input} value={form.socialLinks} onChange={(e) => set("socialLinks", e.target.value)}/></Field></div>
               <UploadBox title="Business Logo" value={form.logoUrl} loading={uploading} accept="image/*" onChange={upload("logoUrl")} previewImage/>
+              <UploadBox title="Round icon (optional)" value={form.iconUrl} loading={uploading} accept="image/*" onChange={upload("iconUrl")} previewImage/>
+              <LogoCheck name={form.businessName} logo={form.logoUrl} icon={form.iconUrl}/>
             </div>
             <div style={{ marginBottom: 16 }}><MultiImageUpload label="Business Photos / Supporting Documents" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
           </details>

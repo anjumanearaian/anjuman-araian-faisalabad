@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Globe, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import type { PublicOffer } from "../../../backend/lib/businessExtras";
+import { BusinessLogo } from "../components/BusinessLogo";
 import { BusinessCardPicture } from "../components/BusinessPictures";
 import { OfferCards } from "../components/Offers";
 import { PackageMarks } from "../components/PackageCards";
@@ -34,7 +35,7 @@ export function BusinessProfilePage() {
     <section style={{ background: GREEN, color: "white" }}><div style={{ maxWidth: 1100, margin: "0 auto", padding: "26px 20px 36px" }}>
       <nav aria-label="Breadcrumb" style={{ fontSize: 14, marginBottom: 20 }}><Link to="/" style={{ color: "#dce9e0" }}>Home</Link> › <Link to="/business" style={{ color: "#dce9e0" }}>Business Directory</Link></nav>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 22, alignItems: "center" }}>
-        <div style={{ width: 120, height: 120, boxSizing: "border-box", padding: 10, borderRadius: 16, background: "white", border: `3px solid ${GOLD}`, display: "grid", placeItems: "center", overflow: "hidden", flex: "none" }}>{b.logoUrl ? <img src={b.logoUrl} alt={`${b.businessName} logo`} style={{ maxWidth: "100%", maxHeight: 94, objectFit: "contain" }} /> : <span aria-hidden style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 46, fontWeight: 700 }}>{b.businessName[0]}</span>}</div>
+        <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} use="strip" size={124} max={230} border={`3px solid ${GOLD}`} />
         <div style={{ flex: "1 1 280px", minWidth: 0 }}><h1 dir="auto" style={{ fontFamily: "'Playfair Display', serif", fontSize: "clamp(28px,5vw,42px)", lineHeight: 1.2, margin: 0, overflowWrap: "anywhere" }}>{b.businessName}</h1><p style={{ margin: "8px 0 12px", color: "#e3eee7", fontSize: 16 }}>{[b.category, b.city, b.establishedYear && `since ${b.establishedYear}`].filter(Boolean).join(", ")}</p>{(p?.stars > 0 || p?.approvedMark) && <span style={{ display: "inline-block", background: "white", borderRadius: 8, padding: "6px 12px" }}><PackageMarks p={p} /></span>}</div>
       </div></div></section>
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 64px", display: "grid", gap: 40 }}>
