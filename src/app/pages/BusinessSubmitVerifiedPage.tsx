@@ -32,6 +32,8 @@ const blankForm = () => ({
   socialLinks: "",
   logoUrl: "",
   description: "",
+  establishedYear: "",
+  history: "",
   productsServices: "",
   discountOffer: "",
   sponsorshipPackage: "basic",
@@ -191,6 +193,7 @@ export function BusinessSubmitVerifiedPage() {
     try {
       const created = await createBusiness({
         ...form,
+        establishedYear: Number(form.establishedYear) || null,
         paymentSenderName: form.ownerName.trim(),
         paymentReference: "",
       } as any);
@@ -293,7 +296,7 @@ export function BusinessSubmitVerifiedPage() {
             <div className="form-grid" style={grid}>
               <Field title="WhatsApp"><input inputMode="tel" style={input} value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)}/></Field>
               <Field title="Website"><input type="url" placeholder="https://example.com" style={input} value={form.website} onChange={(e) => set("website", e.target.value)}/></Field>
-              <div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.productsServices} onChange={(e) => set("productsServices", e.target.value)}/></Field></div>
+<Field title="Established (year)"><input inputMode="numeric" maxLength={4} style={input} value={form.establishedYear} onChange={(e) => set("establishedYear", e.target.value.replace(/\D/g, ""))}/></Field><div style={{ gridColumn: "span 2" }}><Field title="History of the business"><textarea rows={4} maxLength={4000} style={{ ...input, resize: "vertical" }} placeholder="How it started and how it grew" value={form.history} onChange={(e) => set("history", e.target.value)}/></Field></div>              <div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.productsServices} onChange={(e) => set("productsServices", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Discount / Offer for Anjuman Members"><input style={input} value={form.discountOffer} onChange={(e) => set("discountOffer", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input placeholder="Facebook, Instagram, LinkedIn or other profile links" style={input} value={form.socialLinks} onChange={(e) => set("socialLinks", e.target.value)}/></Field></div>
               <UploadBox title="Business Logo" value={form.logoUrl} loading={uploading} accept="image/*" onChange={upload("logoUrl")} previewImage/>

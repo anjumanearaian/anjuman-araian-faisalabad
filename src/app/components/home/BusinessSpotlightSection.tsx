@@ -2,6 +2,7 @@ import { usePageText } from "../../lib/siteContentStore";
 import { Link } from "react-router";
 import { ArrowRight, Building2 } from "lucide-react";
 import { isTopPackage } from "../../../../backend/lib/membershipFees";
+import { OffersBlock } from "../Offers";
 import { PackageMarks } from "../PackageCards";
 import { LogoRow, useSponsors } from "../SponsorLogos";
 
@@ -30,7 +31,7 @@ export default function BusinessSpotlightSection() {
         <div className={`home-partner-track ${shouldScroll ? "home-partner-track--moving" : "home-partner-track--static"}`}>
           {sliderItems.map((business, index) => {
             const percent = discountPercent(business.discountOffer);
-            return <Link to="/business" className="home-partner-card" key={`${business.id}-${index}`} aria-label={`${business.businessName} business listing`}>
+            return <Link to={`/business/${business.slug}`} className="home-partner-card" key={`${business.id}-${index}`} aria-label={`${business.businessName} business listing`}>
               <div className="home-partner-logo">
                 {business.logoUrl ? <img src={business.logoUrl} alt={`${business.businessName} logo`} /> : <Building2 size={32} />}
                 {percent && <span className="home-partner-discount" aria-label={`${percent}% discount for Anjuman members`}>
@@ -45,6 +46,7 @@ export default function BusinessSpotlightSection() {
         </div>
       </div> : <div className="home-partner-empty"><Building2 size={28}/><div><strong>Our sponsors</strong><p>Approved businesses with a sponsor package appear here by themselves with their logo.</p></div></div>}
       {others.length > 0 && <div style={{ marginTop: 18 }}><LogoRow list={others} /></div>}
+      <OffersBlock limit={6} style={{ marginTop: 44 }} />
     </div>
   </section>;
 }

@@ -1,5 +1,5 @@
 // GOV-09: visit counts for the office. Only daily totals are kept. No name, internet address, cookie or personal history.
-const PAGES = ["about", "history", "vision-mission", "constitution", "leadership-messages", "founders", "ex-presidents", "members", "cabinet", "advisory-board", "updates", "media", "interviews", "overseas", "contact", "business", "services", "matrimonial", "rishtas", "rishta", "member", "developer", "privacy-policy", "terms", "cookie-policy", "payment-refund-policy", "disclaimer"];
+const PAGES = ["about", "history", "vision-mission", "constitution", "leadership-messages", "founders", "ex-presidents", "members", "cabinet", "advisory-board", "updates", "media", "interviews", "overseas", "contact", "business", "offer", "services", "matrimonial", "rishtas", "rishta", "member", "developer", "privacy-policy", "terms", "cookie-policy", "payment-refund-policy", "disclaimer"];
 /** Known public pages only, with ids and names removed, so private addresses are never written and the table stays small. */
 export function visitPage(path: unknown): string | null {
   const parts = String(path || "").split(/[?#]/)[0].split("/").filter(Boolean);
@@ -7,6 +7,8 @@ export function visitPage(path: unknown): string | null {
   if (!PAGES.includes(parts[0])) return null;
   if (parts[0] === "member") return parts[1] === "register" || parts[1] === "login" ? `/member/${parts[1]}` : null;
   if (parts[0] === "business" && parts[1] === "submit") return "/business/submit";
+  if (parts[0] === "business" && parts[1]) return "/business (one business)";
+  if (parts[0] === "offer") return "/offer (one coupon)";
   if (parts[0] === "updates" && parts[1]) return "/updates (one post)";
   if (parts[0] === "rishta") return "/rishta (one profile)";
   return "/" + parts[0];

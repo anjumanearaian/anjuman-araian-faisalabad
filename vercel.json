@@ -49,6 +49,28 @@
       "destination": "/api/share-preview?target=/updates/:id"
     },
     {
+      "source": "/business/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/business/:code"
+    },
+    {
+      "source": "/offer/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/offer/:code"
+    },
+    {
       "source": "/members/verify/:code",
       "destination": "/api/__proxy__member-card?code=:code"
     },

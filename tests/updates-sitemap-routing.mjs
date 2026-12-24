@@ -20,6 +20,7 @@ const exports={};
 const context={exports,URL,URLSearchParams,console:{error(){}},require(name){
   if(name==="../backend/dist/index.js")return {default:(_req,res)=>{fallback++;return res.status(404).send("unhandled");}};
   if(name==="../backend/dist/lib/prisma.js")return {default:prisma};
+  if(name==="../backend/dist/lib/businessExtras.js")return {businessSitemap:async()=>[{path:"/business/synthetic-shop-12ab34cd",updatedAt:new Date("2026-01-02T00:00:00Z")}]};
   if(name.startsWith("../backend/dist/serverless/")||["jsonwebtoken","../backend/dist/lib/membershipFeeSchedule.js","../backend/dist/lib/membershipReceiptReconciliation.js"].includes(name))return {};
   throw Error("Unexpected require: "+name);
 }};
@@ -43,6 +44,7 @@ for(const [url,query] of [
  assert.match(res.headers["Content-Type"],/^application\/xml/);
  assert.match(res.body,/<urlset/);
  assert.ok(res.body.includes("https://anjumanearaian.org/updates/sample-id/synthetic-public-news"));
+ assert.ok(res.body.includes("https://anjumanearaian.org/business/synthetic-shop-12ab34cd"));
  assert.ok(res.body.includes("2026-01-01T00:00:00.000Z"));
 }
 assert.equal(queries,5);

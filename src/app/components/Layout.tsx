@@ -29,9 +29,9 @@ const PUBLIC_PAGE_SEO: Record<string, string[]> = publicPageSeo;
 
 function applySeo(pathname: string) {
   pathname = pathname.replace(/\/+$/, "") || "/";
-  // Update detail pages set their own post-specific metadata after loading.
+  // Update, business and coupon pages set their own post-specific metadata after loading.
   // Do not overwrite those tags with the site-wide defaults.
-  if (/^\/updates\/[^/]+/.test(pathname)) return;
+  if (/^\/(updates|offer)\/[^/]+/.test(pathname) || (/^\/business\/[^/]+/.test(pathname) && pathname !== "/business/submit")) return;
 
   const isBusinessDirectory = pathname === "/business";
   const isBusinessForm = pathname === "/business/submit";

@@ -877,7 +877,7 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
     boss,sec=tokens["super_admin"],tokens["finance_secretary"]; fees=lambda t=boss: response_ok(request(api,"GET","/api/fees",t)); send=lambda t,b: request(api,"POST","/api/fees",t,b)
     response_ok(request(api,"GET","/api/settings")); view=fees(); state=view["membership"]; tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}
     shop=lambda b:{k:b[k] for k in ("key","name","amount","memberAmount","benefits","featured","homepage","active")}
-    gold={"key":"","name":"Synthetic Gold","amount":30000,"memberAmount":10000,"benefits":"Interview on our channel\nLogo on the home page","featured":True,"homepage":True,"social":True,"approvedMark":True,"stars":5,"active":True}
+    gold={"key":"","name":"Synthetic Gold","amount":30000,"memberAmount":10000,"benefits":"Interview on our channel\nLogo on the home page","featured":True,"homepage":True,"social":True,"approvedMark":True,"coupons":True,"stars":5,"active":True}
     body={"action":"membership_fees_propose","tiers":[tier(t) for t in state["tiers"]],"executiveFee":state["executiveFee"],"business":[shop(b) for b in state["business"]]+[gold],"reason":"Synthetic new package","baseVersion":state["version"]}
     if view["me"]["canApplyNow"]:
         assert response_ok(send(boss,{**body,"applyNow":True}))["membership"]["pending"] is None
@@ -927,3 +927,47 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
     after=response_ok(request(api,"GET","/api/visits?days=7",boss)); assert (after["all"]["views"]-before["all"]["views"],after["all"]["visitors"]-before["all"]["visitors"])==(2,1)
     assert {"Google"}<={x["name"] for x in after["sources"]} and {"PK"}<={x["name"] for x in after["countries"]} and "PRIVATE" not in json.dumps(after)
     assert request(api,"GET","/api/visits").status==401
+
+
+def test_business_profile_card_and_coupons(browser, api, tokens):
+    """GOV-03/04/05/07/14: history, card, coupons and their public pages; the package and the dates decide what is open."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; response_ok(request(api,"GET","/api/settings"))
+    def shop(name,package,**x):
+        b=response_ok(request(api,"POST","/api/__proxy__businesses__submit",data={"businessName":name,"ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":package,"paymentProofUrl":"/uploads/synthetic-proof.png",**x}))
+        return b["id"]
+    best=shop("Synthetic Coupon House","vip",establishedYear=1998,history="Synthetic history of the house"); plain=shop("Synthetic Plain Stall","basic")
+    slug=lambda name,i: name.lower().replace(" ","-")+"-"+i.replace("-","")[:8]; page_of=lambda s: request(api,"GET","/api/__proxy__businesses__profile__"+s)
+    assert page_of(slug("Synthetic Coupon House",best)).status==404,"a waiting business has no public page"
+    sql(f"""UPDATE "Business" SET status='approved' WHERE id IN ('{best}','{plain}')""")
+    seen=response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]; assert (seen["establishedYear"],seen["history"])==(1998,"Synthetic history of the house") and not {"paymentProofUrl","adminNote","paymentStatus"}&set(seen)
+    today=sql("SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD')").strip(); year=int(today[:4])
+    coupon={"discount":"10% off","title":"All synthetic goods","terms":"One for each family","membersOnly":True,"popup":True,"startsOn":today,"endsOn":f"{year+1}-01-31","active":True}
+    put=lambda t,b,c,i="": request(api,"PUT" if i else "POST",f"/api/__proxy__businesses__{b}__coupons"+(f"__{i}" if i else ""),t,c)
+    assert put(None,best,coupon).status==401 and put(sec,best,coupon).status==403; assert put(boss,plain,coupon).status==409,"Basic has no coupons"
+    assert put(boss,best,{**coupon,"endsOn":"2020-01-01"}).status==400 and put(boss,best,{**coupon,"endsOn":f"{year+1}-02-31"}).status==400
+    made=response_ok(put(boss,best,coupon)); code=made["code"]; offers=lambda: [o["code"] for o in response_ok(request(api,"GET","/api/__proxy__businesses__offers"))["offers"]]; one=lambda: response_ok(request(api,"GET","/api/__proxy__businesses__offer__"+code.lower()))["offer"]
+    assert code in offers() and one()["state"]=="open" and "id" not in one()
+    # The fixture has no "customFields" column, which the pop-up feed reads, so it is there only for this check.
+    sql('ALTER TABLE "Member" ADD COLUMN "customFields" jsonb')
+    try:
+        context,page=new_page(browser,390); open_route(page,"/about"); expect(page.get_by_role("dialog").get_by_role("link",name="All synthetic goods")).to_be_visible(timeout=15000); context.close()
+    finally: sql('ALTER TABLE "Member" DROP COLUMN "customFields"')
+    coupon["popup"]=False
+    assert request(api,"GET","/api/__proxy__businesses__offer__AEA-ZZZZZZ").status==404
+    preview=request(api,"GET","/api/share-preview?target=/offer/"+code).text(); assert "10% off at Synthetic Coupon House" in preview
+    later={**coupon,"startsOn":f"{year+1}-01-01"}; response_ok(put(boss,best,later,made["id"])); assert one()["state"]=="not_started" and code not in offers()
+    response_ok(put(boss,best,{**coupon,"active":False},made["id"])); assert one()["state"]=="closed" and code not in offers()
+    response_ok(put(boss,best,coupon,made["id"])); sql(f"""UPDATE "Business" SET "sponsorshipPackage"='basic' WHERE id='{best}'"""); assert one()["state"]=="closed" and code not in offers(),"the package decides"
+    sql(f"""UPDATE "Business" SET "sponsorshipPackage"='vip' WHERE id='{best}'"""); assert int(sql(f"""SELECT count(*) FROM "BusinessAuditLog" WHERE "businessId"='{best}' AND action IN ('coupon_created','coupon_changed')"""))==4
+    errors=[]; context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/admin/businesses"); page.get_by_role("button",name="approved").first.click(timeout=15000); page.get_by_role("row",name="Synthetic Coupon House").get_by_role("button",name="Card and coupons").click()
+    page.get_by_role("button",name="Add coupon").click(); page.get_by_role("textbox",name="Discount").fill("Rs. 500 off"); page.get_by_role("textbox",name="On what").fill("Synthetic second coupon"); page.get_by_role("button",name="Save coupon").click()
+    expect(page.get_by_role("img",name="Synthetic second coupon")).to_be_visible(timeout=10000)
+    with page.expect_download() as saved: page.locator("li").filter(has_text="Synthetic second coupon").get_by_role("button",name="Save picture").click()
+    assert saved.value.suggested_filename.startswith("AEA-"); context.close()
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/business"); page.get_by_role("link",name="Synthetic Coupon House",exact=True).click(timeout=15000); expect(page.get_by_role("heading",name="History")).to_be_visible(timeout=15000); expect(page.get_by_role("img",name="Business card of Synthetic Coupon House")).to_be_visible()
+    assert page.locator('meta[name="robots"]').get_attribute("content")=="index, follow" and "LocalBusiness" in page.locator("#record-jsonld").text_content() and page.evaluate("document.documentElement.scrollWidth")<=390
+    open_route(page,"/offer/"+code); expect(page.get_by_text("This coupon is open today")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    open_route(page,"/updates?section=offers"); expect(page.get_by_text("All synthetic goods")).to_be_visible(timeout=15000)
+    context.close(); assert not errors,errors

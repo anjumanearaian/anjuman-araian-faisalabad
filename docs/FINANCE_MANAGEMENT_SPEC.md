@@ -41,6 +41,8 @@ The preview and all files are drawn from one report object (`backend/lib/finance
 - Admin and Super Admin can propose in Settings, without a code change. A proposal needs a different Finance Secretary or Super Admin. The existing `AEA_FINANCE_SINGLE_SUPER_ADMIN` exception is unchanged and off unless configured.
 - With `AEA_FINANCE_SINGLE_SUPER_ADMIN=true` (one person runs the office) the Super Admin's own fee change is proposed and approved in one step. Both entries, the name and the reason stay in the audit trail, marked `single_super_admin`. Every other role still needs a different approver.
 - Each package decides, from Admin, its place in the directory, stars (package level, not reviews), the Approved Business mark, social media links and the sponsor logo. Basic is a directory window only.
+- Stars also choose the business card design: none is simple, 1 to 4 is premium with a scan code, 5 is the luxury gold card.
+- Coupons need an approved business, a package that allows them and open dates; the server checks all three. Coupons do not touch fees, receipts or the ledger. Every change is written to the business audit history.
 - Business packages have a member price and a non-member price. The server gives the member price only to a signed-in approved member, or to a member number the office enters. The price quoted for a listing stays until its package is changed.
 - Proposals, decisions and earlier fees stay in the append-only audit tables. No table, column or migration is added.
 - A free matrimonial period is kept beside the normal fee, never over it, so the normal fee returns by itself (Asia/Karachi dates). Existing case fees do not change.

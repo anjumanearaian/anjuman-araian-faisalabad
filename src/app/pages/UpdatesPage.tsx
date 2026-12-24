@@ -4,6 +4,7 @@ import { CalendarDays, Clock3, MapPin, Search, ArrowUpRight } from "lucide-react
 import { EventItem, NewsItem, fetchPublishedContentHub, paginateData } from "../lib/contentStore";
 import { contentDetailPath, excerptFromHtml } from "../lib/contentSeo";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
+import { OfferCards, useOffers } from "../components/Offers";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
 import { smartSearchMatch } from "../lib/smartSearch";
@@ -12,7 +13,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 type HubItem = NewsItem | EventItem;
-type SectionKey = "all" | "announcements" | "news" | "activities" | "events" | "minutes" | "reports";
+type SectionKey = "all" | "announcements" | "news" | "activities" | "events" | "minutes" | "reports" | "offers";
 
 const filters: { key: SectionKey; label: string }[] = [
   { key: "all", label: "All" },
@@ -22,6 +23,7 @@ const filters: { key: SectionKey; label: string }[] = [
   { key: "events", label: "Meetings & Events" },
   { key: "minutes", label: "Minutes" },
   { key: "reports", label: "Reports" },
+  { key: "offers", label: "Business Offers" },
 ];
 
 function itemBody(item: HubItem) {
@@ -59,6 +61,7 @@ export function UpdatesPage() {
   const [section, setSection] = useState<SectionKey>(filters.some((f) => f.key === initial) ? initial : "all");
   const [items, setItems] = useState<HubItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const offers = useOffers();
   const [loadError, setLoadError] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -160,7 +163,8 @@ export function UpdatesPage() {
         {loadError && <div style={{ background: "#fff1f2", border: "1px solid #fecdd3", color: "#9f1239", borderRadius: 9, padding: "12px 14px", marginBottom: 24 }}>{loadError}</div>}
         {loading && <div style={{ padding: 48, textAlign: "center", color: "#7a837c" }}>Loading updates…</div>}
 
-        {!loading && !paginated.data.length && (
+        {section === "offers" && (offers === null ? <p role="status">Loading offers...</p> : offers.length ? <OfferCards list={offers} /> : <p style={{ border: "1px dashed #bdc8bf", background: "#f8faf8", borderRadius: 12, padding: 44, textAlign: "center", color: "#55605a" }}>No business offer is open now.</p>)}
+        {!loading && section !== "offers" && !paginated.data.length && (
           <div style={{ border: "1px dashed #bdc8bf", background: "#f8faf8", borderRadius: 12, padding: 44, textAlign: "center", color: "#6f786f" }}>No published items found for this section.</div>
         )}
 

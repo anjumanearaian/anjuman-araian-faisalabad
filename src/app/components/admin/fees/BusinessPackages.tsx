@@ -4,7 +4,7 @@ import { benefitLines, isBasePackage, packageFeatures, SUGGESTED_PACKAGES, type 
 import { rs } from "./shared";
 
 export type ShopRow = BusinessFee & { fresh?: string };
-const fresh = (part: Partial<ShopRow> = {}): ShopRow => ({ key: "", name: "", amount: 0, memberAmount: 0, benefits: "", featured: false, homepage: false, social: false, approvedMark: false, stars: 0, active: true, price: "", memberPrice: "", incomeHead: "", fresh: `n${Date.now()}${Math.random()}`, ...part });
+const fresh = (part: Partial<ShopRow> = {}): ShopRow => ({ key: "", name: "", amount: 0, memberAmount: 0, benefits: "", featured: false, homepage: false, social: false, approvedMark: false, coupons: false, stars: 0, active: true, price: "", memberPrice: "", incomeHead: "", fresh: `n${Date.now()}${Math.random()}`, ...part });
 export const shopProblem = (rows: ShopRow[]) => {
   for (const r of rows) {
     const name = r.name.trim() || "New package";
@@ -21,7 +21,7 @@ export function BusinessPackages({ rows, canEdit, onChange }: { rows: ShopRow[];
     onChange(rows.map((r) => { const s = SUGGESTED_PACKAGES.find((x) => x.key === r.key); return s ? { ...r, ...s } : r; }));
   };
   const money = (i: number, key: "amount" | "memberAmount", label: string) => <label className="fin-field">{label}<input type="number" min={1} step={1} inputMode="numeric" value={rows[i][key] || ""} onChange={(e) => set(i, { [key]: Number(e.target.value) })} /></label>;
-  const tick = (i: number, key: "featured" | "approvedMark" | "social" | "homepage", label: string) => <label className="fin-row"><input type="checkbox" checked={Boolean(rows[i][key])} onChange={(e) => set(i, { [key]: e.target.checked })} /><span>{label}</span></label>;
+  const tick = (i: number, key: "featured" | "approvedMark" | "social" | "coupons" | "homepage", label: string) => <label className="fin-row"><input type="checkbox" checked={Boolean(rows[i][key])} onChange={(e) => set(i, { [key]: e.target.checked })} /><span>{label}</span></label>;
   return <div className="fin-stack">
     <div className="fin-between"><div><h3 id="business-packages" style={{ scrollMarginTop: 90 }}>Business listing packages</h3><p className="fin-muted">Prices are for one year. A business whose owner is an approved member pays the member price.</p></div>
       {canEdit && <span className="fin-row"><button type="button" className="fin-btn" onClick={suggest}>Use suggested packages</button><button type="button" className="fin-btn" onClick={() => onChange([...rows, fresh()])}><Plus size={17} aria-hidden />Add package</button></span>}</div>
@@ -32,8 +32,8 @@ export function BusinessPackages({ rows, canEdit, onChange }: { rows: ShopRow[];
           <div style={{ display: "grid", gap: 10, gridTemplateColumns: "1fr 1fr" }}>{money(i, "memberAmount", "Member (Rs.)")}{money(i, "amount", "Non-member (Rs.)")}</div>
           {r.amount > r.memberAmount && r.memberAmount > 0 && <p className="fin-muted">A member saves {rs(r.amount - r.memberAmount)} every year.</p>}
           <fieldset className="fin-stack" style={{ border: 0, margin: 0, padding: 0, gap: 8 }}><legend style={{ fontWeight: 700, padding: 0, marginBottom: 6 }}>The website does this by itself</legend>
-            {tick(i, "featured", "Shown above Basic listings")}{tick(i, "approvedMark", "Approved Business mark")}{tick(i, "social", "Social media links on the listing")}{tick(i, "homepage", "Logo with our sponsors")}
-            <label className="fin-field">Stars<select value={r.stars} onChange={(e) => set(i, { stars: Number(e.target.value) })}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n ? `${n} star${n > 1 ? "s" : ""}` : "No stars"}{n === 5 ? ", gold frame" : ""}</option>)}</select></label></fieldset>
+            {tick(i, "featured", "Shown above Basic listings")}{tick(i, "approvedMark", "Approved Business mark")}{tick(i, "social", "Social media links on the listing")}{tick(i, "coupons", "Discount coupons with a scan code")}{tick(i, "homepage", "Logo with our sponsors")}
+            <label className="fin-field">Stars and card design<select value={r.stars} onChange={(e) => set(i, { stars: Number(e.target.value) })}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n ? `${n} star${n > 1 ? "s" : ""}` : "No stars"}{n === 5 ? ", luxury gold card" : n ? ", premium card" : ", simple card"}</option>)}</select></label></fieldset>
           <label className="fin-field">Extra benefits the office gives, one on each line<textarea rows={4} maxLength={1500} value={r.benefits} onChange={(e) => set(i, { benefits: e.target.value })} style={{ font: "inherit", fontWeight: 400, border: "1px solid #7E8F85", borderRadius: 8, padding: "10px 12px", width: "100%", boxSizing: "border-box", resize: "vertical" }} /></label>
           <div className="fin-row">{r.key ? <button type="button" className="fin-btn" onClick={() => set(i, { active: !r.active })}>{r.active ? "Close package" : "Open package"}</button> : <button type="button" className="fin-btn" onClick={() => onChange(rows.filter((_, n) => n !== i))}>Remove</button>}{!r.active && <span className="fin-muted">New businesses cannot choose it.</span>}</div>
         </> : <><strong>{r.name}{r.active ? "" : " (closed)"}</strong><p>Member {r.memberPrice}<br />Non-member {r.price}</p><ul style={{ margin: 0, paddingLeft: 20, listStyle: "disc" }}>{[...packageFeatures(r).filter((x) => x.on).map((x) => x.text), ...benefitLines(r.benefits)].map((x) => <li key={x}>{x}</li>)}</ul></>}

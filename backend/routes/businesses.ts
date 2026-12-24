@@ -1,5 +1,8 @@
 import { currentBusinessFees } from "../lib/membershipFeeSchedule";
 import { packageOrder } from "../lib/membershipFees";
+import { businessBySlug, CouponSchema, couponsOf, couponState, extrasReady, newCouponCode, publicOffers, saveExtras, withExtras } from "../lib/businessExtras";
+import { businessSlug } from "../lib/businessLinks";
+import { isBot } from "../lib/visits";
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
@@ -40,6 +43,8 @@ const BusinessSchema = z.object({
   productsServices: z.string().trim().max(1000).optional().default(""),
   discountOffer: z.string().trim().max(500).optional().default(""),
   description: z.string().trim().max(2000).optional().default(""),
+  establishedYear: z.number().int().min(1700).refine((y) => y <= new Date().getFullYear(), "This year has not come yet.").nullable().optional(),
+  history: z.string().trim().max(4000).optional(),
   sponsorshipPackage: z.string().trim().regex(/^[a-z0-9_]{1,60}$/).optional().default("basic"),
   logoUrl: optionalStoredFileUrl,
   paymentProofUrl: optionalStoredFileUrl,
@@ -200,7 +205,7 @@ router.get("/", requireWelfareAdmin, async (req: Request, res: Response, next: N
       prisma.business.findMany({ skip: (page - 1) * limit, take: limit, orderBy: { createdAt: "desc" } }),
       prisma.business.count(),
     ]);
-    res.json({ businesses: businesses.map(b => ({ ...b, additionalPhotos: parsePhotos(b.additionalPhotos) })), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
+    res.json({ businesses: (await withExtras(businesses)).map(b => ({ ...b, additionalPhotos: parsePhotos(b.additionalPhotos) })), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
   } catch (err) { next(err); }
 });
 
@@ -215,10 +220,10 @@ router.get("/published", async (req: Request, res: Response, next: NextFunction)
     const ids = keys.sort((a, b) => rank(b.sponsorshipPackage) - rank(a.sponsorshipPackage)).slice((page - 1) * limit, page * limit).map((x) => x.id);
     const rows = await prisma.business.findMany({ where: { id: { in: ids } } });
     const businesses = ids.map((id) => rows.find((row) => row.id === id)!).filter(Boolean);
-    const formatted = businesses.map(b => {
+    const formatted = (await withExtras(businesses)).map(b => {
       const { paymentProofUrl, adminNote, paymentStatus, ...safe } = b;
       // Social links are part of the package, so they are not sent for a package without them.
-      return { ...safe, socialLinks: social.has(b.sponsorshipPackage) ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) };
+      return { ...safe, slug: businessSlug(b), socialLinks: social.has(b.sponsorshipPackage) ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) };
     });
     res.json({ businesses: formatted, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
   } catch (err) { next(err); }
@@ -231,6 +236,61 @@ router.get("/price-group", async (req: Request, res: Response, next: NextFunctio
     res.set("Cache-Control", "private, no-store").json({ member: Boolean(user && (await approvedMember({ user }))) });
   } catch (err) { next(err); }
 });
+
+// GOV-03/14: the public page of one business, its open offers, and one coupon by its code.
+router.get("/profile/:slug", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const row = await businessBySlug(req.params.slug);
+    if (!row) return void res.status(404).json({ error: "This business is not in the directory." });
+    const [b] = await withExtras([row]), { paymentProofUrl, adminNote, paymentStatus, status, ...safe } = b;
+    const social = (await currentBusinessFees(prisma)).find((p) => p.key === b.sponsorshipPackage)?.social;
+    res.json({ business: { ...safe, slug: businessSlug(b), socialLinks: social ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) }, offers: await publicOffers({ businessId: b.id }) });
+  } catch (err) { next(err); }
+});
+router.get("/offers", async (_req: Request, res: Response, next: NextFunction) => {
+  try { res.json({ offers: await publicOffers() }); } catch (err) { next(err); }
+});
+router.get("/offer/:code", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const code = String(req.params.code).toUpperCase(), [offer] = await publicOffers({ code });
+    if (!offer) return void res.status(404).json({ error: "No coupon has this code." });
+    // How often a coupon was opened, for the office. No personal detail is kept.
+    if (offer.state === "open" && !isBot(String(req.get("user-agent") || ""))) await prisma.$executeRaw`UPDATE "BusinessCoupon" SET opens = opens + 1 WHERE code = ${code}`;
+    res.set("Cache-Control", "no-store").json({ offer });
+  } catch (err) { next(err); }
+});
+// GOV-05/07: the office makes, changes and closes coupons. Every change goes to the audit history of the business.
+router.get("/:id/coupons", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const row = await prisma.business.findUnique({ where: { id: String(req.params.id) }, select: { sponsorshipPackage: true, status: true } });
+    if (!row) return void res.status(404).json({ error: "Business not found" });
+    const ready = await extrasReady(), allowed = Boolean((await currentBusinessFees(prisma)).find((p) => p.key === row.sponsorshipPackage)?.coupons);
+    res.json({ ready, allowed, approved: row.status === "approved", coupons: ready ? (await couponsOf(String(req.params.id))).map((c) => ({ ...c, state: couponState(c, allowed && row.status === "approved") })) : [] });
+  } catch (err) { next(err); }
+});
+const saveCoupon = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const businessId = String(req.params.id), couponId = req.params.couponId ? String(req.params.couponId) : null, c = req.body;
+    const row = await prisma.business.findUnique({ where: { id: businessId } });
+    if (!row) return void res.status(404).json({ error: "Business not found" });
+    if (!(await extrasReady())) return void res.status(503).json({ error: "Coupons are not switched on yet." });
+    if (!couponId && !(await currentBusinessFees(prisma)).find((p) => p.key === row.sponsorshipPackage)?.coupons) return void res.status(409).json({ error: "The package of this business has no coupons. Change the package, or allow coupons for it in Settings, Fees." });
+    const saved = await prisma.$transaction(async (tx: any) => {
+      const before = couponId ? (await couponsOf(businessId, tx)).find((x) => x.id === couponId) : null;
+      if (couponId && !before) return null;
+      const code = before?.code || newCouponCode();
+      if (before) await tx.$executeRaw`UPDATE "BusinessCoupon" SET discount = ${c.discount}, title = ${c.title}, terms = ${c.terms}, "membersOnly" = ${c.membersOnly}, popup = ${c.popup}, "startsOn" = ${c.startsOn}::date, "endsOn" = ${c.endsOn}::date, active = ${c.active}, "updatedAt" = CURRENT_TIMESTAMP WHERE id = ${couponId}`;
+      else await tx.$executeRaw`INSERT INTO "BusinessCoupon" ("businessId", code, discount, title, terms, "membersOnly", popup, "startsOn", "endsOn", active) VALUES (${businessId}, ${code}, ${c.discount}, ${c.title}, ${c.terms}, ${c.membersOnly}, ${c.popup}, ${c.startsOn}::date, ${c.endsOn}::date, ${c.active})`;
+      const after = (await couponsOf(businessId, tx)).find((x) => x.code === code);
+      await auditBusiness(tx, req, businessId, before ? "coupon_changed" : "coupon_created", before, after);
+      return after;
+    });
+    if (!saved) return void res.status(404).json({ error: "Coupon not found" });
+    res.status(couponId ? 200 : 201).json(saved);
+  } catch (err) { next(err); }
+};
+router.post("/:id/coupons", requireWelfareAdmin, validate(CouponSchema), saveCoupon);
+router.put("/:id/coupons/:couponId", requireWelfareAdmin, validate(CouponSchema), saveCoupon);
 
 // GOV-03/09: share only a limited profile summary.
 router.get("/:id/share-summary",requireWelfareAdmin,async(req,res,next)=>{
@@ -264,7 +324,7 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
     const missing=businessOtherMissing(req.body);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const {
       paymentSenderName, paymentMethod, paymentReference,
-      additionalPhotos = [], paymentProofUrl, ...businessFields
+      additionalPhotos = [], paymentProofUrl, establishedYear, history, ...businessFields
     } = req.body;
 
     if (!paymentProofUrl) return void res.status(400).json({ error: "Payment slip / receipt is required." });
@@ -284,7 +344,8 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
         },
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
-      await auditBusiness(tx, req, newBusiness.id, "public_submitted", null, { ...newBusiness, memberNo });
+      const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history });
+      await auditBusiness(tx, req, newBusiness.id, "public_submitted", null, { ...newBusiness, ...extras, memberNo });
       return newBusiness;
     });
 
@@ -316,7 +377,7 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
     const missing=businessOtherMissing(req.body);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const {
       paymentSenderName, paymentMethod, paymentReference,
-      additionalPhotos = [], paymentProofUrl, status = "pending", paymentStatus = "pending", adminNote, memberNo: typedMemberNo,
+      additionalPhotos = [], paymentProofUrl, status = "pending", paymentStatus = "pending", adminNote, memberNo: typedMemberNo, establishedYear, history,
       ...businessFields
     } = req.body;
     if (!(await currentBusinessFees(prisma)).some((f) => f.key === businessFields.sponsorshipPackage)) return void res.status(400).json({ error: "Choose a listing package." });
@@ -343,7 +404,8 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
         },
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
-      await auditBusiness(tx, req, newBusiness.id, "admin_created", null, { ...newBusiness, memberNo });
+      const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history });
+      await auditBusiness(tx, req, newBusiness.id, "admin_created", null, { ...newBusiness, ...extras, memberNo });
       return newBusiness;
     });
 
@@ -446,7 +508,7 @@ router.put("/:id", requireWelfareAdmin, validate(BusinessUpdateSchema), async (r
     if (req.body.sponsorshipPackage && req.body.sponsorshipPackage !== previous.sponsorshipPackage && !(await currentBusinessFees(prisma)).some((f) => f.key === req.body.sponsorshipPackage)) return void res.status(400).json({ error: "Choose a listing package." });
     const missing=businessOtherMissing(req.body,previous);if(missing)return void res.status(400).json({error:"Specify Other for "+missing+"."});
     const beforeFiles = [previous.logoUrl, previous.paymentProofUrl, ...parsePhotos(previous.additionalPhotos)];
-    const { paymentSenderName, paymentMethod, paymentReference, ...editable } = req.body as any;
+    const { paymentSenderName, paymentMethod, paymentReference, establishedYear, history, ...editable } = req.body as any;
     const data = { ...editable } as any;
     if (Array.isArray(data.additionalPhotos)) data.additionalPhotos = JSON.stringify(data.additionalPhotos);
 
@@ -471,7 +533,8 @@ router.put("/:id", requireWelfareAdmin, validate(BusinessUpdateSchema), async (r
         supportingDocuments: parsePhotos(row.additionalPhotos),
         resubmitRejected: Boolean(proofChanged || paymentSenderName || paymentMethod || paymentReference),
       });
-      await auditBusiness(tx, req, id, "profile_updated", previous, row);
+      const extras = await saveExtras(tx, id, { establishedYear, history });
+      await auditBusiness(tx, req, id, "profile_updated", previous, { ...row, ...extras });
       return row;
     });
 

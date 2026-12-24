@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const backendModule = require("../backend/dist/index.js");
 const app = backendModule.default ?? backendModule;
+const { businessSitemap } = require("../backend/dist/lib/businessExtras.js");
 const prismaModule = require("../backend/dist/lib/prisma.js");
 const prisma = prismaModule.default ?? prismaModule.prisma;
 const manualFlowModule = require("../backend/dist/serverless/manualMatrimonialFlow.js");
@@ -241,9 +242,10 @@ async function renderPublicUpdatesSitemap(res: any) {
     const lastmod = new Date(item.updatedAt).toISOString();
     return "<url><loc>" + socialEscapeHtml(loc) + "</loc><lastmod>" + lastmod + "</lastmod></url>";
   }).join("\n");
+  const shops = (await businessSitemap()).map((b: { path: string; updatedAt: Date }) => "<url><loc>" + socialEscapeHtml("https://anjumanearaian.org" + b.path) + "</loc><lastmod>" + new Date(b.updatedAt).toISOString() + "</lastmod></url>").join("\n");
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
-  return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "\n</urlset>");
+  return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "\n" + shops + "\n</urlset>");
 }
 
 async function renderSocialUpdate(req: any, res: any) {

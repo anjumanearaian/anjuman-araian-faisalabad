@@ -15,7 +15,7 @@ const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 1
 
 const blankForm = () => ({
   businessName: "", ownerName: "", category: "", city: "", address: "", phone: "", whatsapp: "", email: "", website: "", socialLinks: "",
-  description: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic", memberNo: "",
+  description: "", establishedYear: "", history: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic", memberNo: "",
   logoUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[], status: "pending" as BusinessStatus,
   adminNote: "Created manually by admin.", paymentSenderName: "", paymentMethod: "", paymentReference: "",
 });
@@ -106,6 +106,7 @@ export function AdminBusinessCreatePage() {
     try {
       await createBusinessAdmin({
         ...form,
+        establishedYear: Number(form.establishedYear) || null,
         paymentStatus,
         memberNo: form.memberNo.trim() || undefined,
         paymentSenderName: form.paymentSenderName.trim() || form.ownerName.trim(),
@@ -169,7 +170,7 @@ export function AdminBusinessCreatePage() {
             <div className="admin-business-grid" style={grid}>
               <Field title="WhatsApp"><input style={input} value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)}/></Field>
               <Field title="Website"><input type="url" placeholder="https://example.com" style={input} value={form.website} onChange={(e) => set("website", e.target.value)}/></Field>
-              <div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.productsServices} onChange={(e) => set("productsServices", e.target.value)}/></Field></div>
+<Field title="Established (year)"><input inputMode="numeric" maxLength={4} style={input} value={form.establishedYear} onChange={(e) => set("establishedYear", e.target.value.replace(/\D/g, ""))}/></Field><div style={{ gridColumn: "span 2" }}><Field title="History of the business"><textarea rows={4} maxLength={4000} style={{ ...input, resize: "vertical" }} placeholder="How it started and how it grew" value={form.history} onChange={(e) => set("history", e.target.value)}/></Field></div>              <div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.productsServices} onChange={(e) => set("productsServices", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Member Discount / Offer"><input style={input} value={form.discountOffer} onChange={(e) => set("discountOffer", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={input} value={form.socialLinks} onChange={(e) => set("socialLinks", e.target.value)}/></Field></div>
               <UploadBox title="Business Logo" value={form.logoUrl} loading={uploading} accept="image/*" onChange={upload("logoUrl")} previewImage/>

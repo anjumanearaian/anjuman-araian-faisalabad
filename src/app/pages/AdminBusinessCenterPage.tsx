@@ -2,9 +2,10 @@ import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { openDocument } from "../lib/openDocument";
 import { useEffect, useMemo, useState } from "react";
 import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
+import { BusinessCoupons } from "../components/admin/BusinessCoupons";
 import { ServiceListingsPanel } from "../components/admin/ServiceListingsPanel";
 import { Link, Navigate } from "react-router";
-import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
+import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Ticket, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 import {
   Business,
@@ -61,7 +62,7 @@ function changedKeys(row: BusinessAuditRow) {
 
 type EditForm = {
   businessName: string; ownerName: string; category: string; city: string; address: string; phone: string; whatsapp: string; email: string;
-  website: string; socialLinks: string; description: string; productsServices: string; discountOffer: string;
+  website: string; socialLinks: string; description: string; establishedYear: string; history: string; productsServices: string; discountOffer: string;
   sponsorshipPackage: Business["sponsorshipPackage"]; logoUrl: string; paymentProofUrl: string; additionalPhotos: string[];
   paymentSenderName: string; paymentMethod: string; paymentReference: string;
 };
@@ -69,7 +70,7 @@ type EditForm = {
 function editFormFromBusiness(b: Business): EditForm {
   return {
     businessName: b.businessName || "", ownerName: b.ownerName || "", category: b.category || "", city: b.city || "", address: b.address || "", phone: b.phone || "",
-    whatsapp: b.whatsapp || "", email: b.email || "", website: b.website || "", socialLinks: b.socialLinks || "", description: b.description || "",
+    whatsapp: b.whatsapp || "", email: b.email || "", website: b.website || "", socialLinks: b.socialLinks || "", description: b.description || "", establishedYear: b.establishedYear ? String(b.establishedYear) : "", history: b.history || "",
     productsServices: b.productsServices || "", discountOffer: b.discountOffer || "", sponsorshipPackage: b.sponsorshipPackage || "basic", logoUrl: b.logoUrl || "",
     paymentProofUrl: b.paymentProofUrl || "", additionalPhotos: b.additionalPhotos || [], paymentSenderName: "", paymentMethod: "", paymentReference: "",
   };
@@ -92,6 +93,7 @@ export function AdminBusinessCenterPage() {
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [rejecting, setRejecting] = useState<Business | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [cardFor, setCardFor] = useState<Business | null>(null);
   const [auditFor, setAuditFor] = useState<Business | null>(null);
   const [auditRows, setAuditRows] = useState<BusinessAuditRow[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -160,7 +162,7 @@ export function AdminBusinessCenterPage() {
       await updateBusiness(editing.id, {
         ...editForm,
         businessName: editForm.businessName.trim(), ownerName: editForm.ownerName.trim(), city: editForm.city.trim(), address: editForm.address.trim(), phone: editForm.phone.trim(),
-        whatsapp: editForm.whatsapp.trim(), email: editForm.email.trim(), website: editForm.website.trim(), socialLinks: editForm.socialLinks.trim(), description: editForm.description.trim(),
+        whatsapp: editForm.whatsapp.trim(), email: editForm.email.trim(), website: editForm.website.trim(), socialLinks: editForm.socialLinks.trim(), description: editForm.description.trim(), establishedYear: Number(editForm.establishedYear) || null, history: editForm.history.trim(),
         productsServices: editForm.productsServices.trim(), discountOffer: editForm.discountOffer.trim(),
         paymentSenderName: editForm.paymentSenderName.trim() || undefined, paymentMethod: editForm.paymentMethod || undefined, paymentReference: editForm.paymentReference.trim() || undefined,
       });
@@ -267,7 +269,7 @@ export function AdminBusinessCenterPage() {
                     <td style={td}>{packages[b.sponsorshipPackage]?.name || b.sponsorshipPackage}</td>
                     <td style={td}><span style={pill(sc.bg, sc.text)}>{sc.label}</span></td>
                     <td style={td}><span style={pill(pc.bg, pc.text)}>{pc.label}</span></td>
-                    <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}</div></td>
+                    <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => setCardFor(b)}><Ticket size={12}/>Card and coupons</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}</div></td>
                   </tr>;
                 })}
                 {!loading && !filtered.length && <tr><td colSpan={7} style={{ padding: 34, textAlign: "center", color: "#888" }}>No businesses in this view.</td></tr>}
@@ -300,10 +302,12 @@ export function AdminBusinessCenterPage() {
           <Field title="Listing Package"><select style={field} value={editForm.sponsorshipPackage} onChange={(e) => setEdit("sponsorshipPackage", e.target.value)}>{Object.values(packages).filter((p) => p.active || p.key === editForm.sponsorshipPackage).map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</select></Field>
           <UploadEdit title="Payment Slip / Receipt" value={editForm.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={uploadEdit("paymentProofUrl")}/>
         </div>
-        <details style={detailsBox}><summary style={summaryStyle}>More profile details</summary><div className="edit-grid" style={editGrid}><Field title="WhatsApp"><input style={field} value={editForm.whatsapp} onChange={(e) => setEdit("whatsapp", e.target.value)}/></Field><Field title="Website"><input style={field} value={editForm.website} onChange={(e) => setEdit("website", e.target.value)}/></Field><div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={field} value={editForm.productsServices} onChange={(e) => setEdit("productsServices", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Member Offer"><input style={field} value={editForm.discountOffer} onChange={(e) => setEdit("discountOffer", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={field} value={editForm.socialLinks} onChange={(e) => setEdit("socialLinks", e.target.value)}/></Field></div><UploadEdit title="Business Logo" value={editForm.logoUrl} loading={uploading} accept="image/*" onChange={uploadEdit("logoUrl")} image/></div><MultiImageUpload label="Business Photos / Supporting Documents" images={editForm.additionalPhotos} onChange={(images) => setEdit("additionalPhotos", images)}/></details>
+        <details style={detailsBox}><summary style={summaryStyle}>More profile details</summary><div className="edit-grid" style={editGrid}><Field title="WhatsApp"><input style={field} value={editForm.whatsapp} onChange={(e) => setEdit("whatsapp", e.target.value)}/></Field><Field title="Website"><input style={field} value={editForm.website} onChange={(e) => setEdit("website", e.target.value)}/></Field><Field title="Established (year)"><input inputMode="numeric" maxLength={4} style={field} value={editForm.establishedYear} onChange={(e) => setEdit("establishedYear", e.target.value.replace(/\D/g, ""))}/></Field><div style={{ gridColumn: "span 2" }}><Field title="History of the business"><textarea rows={4} maxLength={4000} style={{ ...field, resize: "vertical" }} placeholder="How it started and how it grew" value={editForm.history} onChange={(e) => setEdit("history", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={field} value={editForm.productsServices} onChange={(e) => setEdit("productsServices", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Member Offer"><input style={field} value={editForm.discountOffer} onChange={(e) => setEdit("discountOffer", e.target.value)}/></Field></div><div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={field} value={editForm.socialLinks} onChange={(e) => setEdit("socialLinks", e.target.value)}/></Field></div><UploadEdit title="Business Logo" value={editForm.logoUrl} loading={uploading} accept="image/*" onChange={uploadEdit("logoUrl")} image/></div><MultiImageUpload label="Business Photos / Supporting Documents" images={editForm.additionalPhotos} onChange={(images) => setEdit("additionalPhotos", images)}/></details>
         <details style={{ ...detailsBox, marginTop: 10 }}><summary style={summaryStyle}>Accounts reconciliation details (optional)</summary><div className="edit-grid" style={editGrid}><Field title="Payment Method"><OtherChoice label="Payment method" value={editForm.paymentMethod} options={["Bank Transfer","JazzCash","Easypaisa","Cheque","Cash","Other"]} onChange={v=>setEdit("paymentMethod",v)} maxLength={80}/></Field><Field title="Sender / Account Name"><input style={field} value={editForm.paymentSenderName} onChange={(e) => setEdit("paymentSenderName", e.target.value)}/></Field><Field title="Reference ID"><input style={field} value={editForm.paymentReference} onChange={(e) => setEdit("paymentReference", e.target.value)}/></Field></div></details>
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 18 }}><button style={secondaryButton} onClick={() => { setEditing(null); setEditForm(null); }}>Cancel</button><button disabled={busyId === editing.id || uploading} style={primaryButton} onClick={() => void saveEdit()}>{busyId === editing.id ? "Saving..." : "Save Changes"}</button></div>
       </Modal>}
+
+      {cardFor && <Modal title={cardFor.businessName} onClose={() => setCardFor(null)} wide><BusinessCoupons business={cardFor} /></Modal>}
 
       {auditFor && <Modal title={`Audit History: ${auditFor.businessName}`} onClose={() => { setAuditFor(null); setAuditRows([]); }} wide>
         <div style={{ background: "#f0f7f3", color: "#526159", borderRadius: 9, padding: 11, fontSize: 11, lineHeight: 1.6, marginBottom: 14 }}>This history is append-only. It records database snapshots plus application actions, the admin role where available, time and a masked source IP. It is retained even if a non-finance-approved business record is later deleted.</div>
