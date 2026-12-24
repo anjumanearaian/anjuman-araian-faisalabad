@@ -1,0 +1,27 @@
+// GOV-03/09/14: the owner of a directory business signs in here and looks after the shop. No membership is needed.
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router";
+import type { ShopAccount } from "../../../backend/lib/shopTypes";
+import { PageHeader } from "../components/PageHeader";
+import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
+import { ShopManager } from "../components/shop/ShopManager";
+import { fetchMyShops } from "../lib/shopStore";
+import { setPageMeta } from "../lib/pageMeta";
+import "../../styles/member-self-service.css";
+
+/** The shops of the signed-in person; also shown inside the member portal. */
+export function MyShops({ onSignedOut }: { onSignedOut?: () => void }) {
+  const [list, setList] = useState<ShopAccount[] | null>(null), [error, setError] = useState("");
+  const load = useCallback(() => fetchMyShops().then((x) => { setList(x); setError(""); }).catch((e) => { if (e?.status === 401 && onSignedOut) return onSignedOut(); setList((old) => old || []); setError(e?.message || "Your shop could not be loaded."); }), [onSignedOut]);
+  useEffect(() => { void load(); }, [load]);
+  if (!list) return <p role="status">Loading your business...</p>;
+  return <div className="aea-self" style={{ display: "grid", gap: 36 }}>{error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}
+    {list.map((a) => <ShopManager key={a.id} a={a} side="mine" reload={load} />)}
+    {!list.length && !error && <section className="aea-self__card"><h3>No business is connected to this account</h3><p>If your business is already listed, ask the office to connect it to your email or member number. If it is new, register it first.</p><div className="aea-self__actions"><Link className="aea-self__button" to="/business/submit">Register your business</Link><Link className="aea-self__button aea-self__button--plain" to="/contact">Contact the office</Link></div></section>}</div>;
+}
+export function MyShopPage() {
+  const [signedIn, setSignedIn] = useState(() => Boolean(localStorage.getItem("araian_member_token"))), out = useCallback(() => setSignedIn(false), []);
+  useEffect(() => setPageMeta({ title: "My shop", description: "Look after the shop of your business.", path: "/business/my-shop", index: false }), []);
+  return <div><PageHeader title="My shop" subtitle="Add what you sell, change prices and see your promotion" breadcrumb={["Home", "Business Directory", "My shop"]} />
+    <section style={{ maxWidth: signedIn ? 1000 : 520, margin: "0 auto", padding: "36px 20px 70px" }}>{signedIn ? <MyShops onSignedOut={out} /> : <div className="aea-self aea-self__card"><h3>Sign in</h3><p style={{ marginBottom: 18 }}>Use the email that is connected to your business.</p><PasswordlessSignIn compact onAuthenticated={() => setSignedIn(true)} /></div>}</section></div>;
+}

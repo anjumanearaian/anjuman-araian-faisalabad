@@ -71,6 +71,17 @@
       "destination": "/api/share-preview?target=/offer/:code"
     },
     {
+      "source": "/item/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/item/:code"
+    },
+    {
       "source": "/p/:code",
       "has": [
         {

@@ -44,5 +44,42 @@ export function fitLogo(src: string): Promise<LogoFit | null> {
   })();
   seen.set(src, job); return job;
 }
+/**
+ * One-colour version of a logo on a clear background, so logos of many businesses look like one set.
+ * Dark parts stay solid and light parts become clear.
+ */
+export function inkLogo({ data, width: W, height: H }: Pixels, plate: number[] | null, ink: [number, number, number] = [18, 63, 41]): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(W * H * 4), light = new Float32Array(W * H), solid = new Float32Array(W * H), marks: number[] = [];
+  for (let n = 0; n < W * H; n++) {
+    const i = n * 4, far = plate ? Math.abs(data[i] - plate[0]) + Math.abs(data[i + 1] - plate[1]) + Math.abs(data[i + 2] - plate[2]) : 765;
+    // Close to the background colour means background; a short slope keeps edges smooth.
+    solid[n] = (data[i + 3] / 255) * Math.min(1, Math.max(0, (far - 24) / 60)); light[n] = 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+    if (solid[n] > 0.6) marks.push(light[n]);
+  }
+  marks.sort((a, b) => a - b);
+  const at = (share: number) => marks[Math.floor((marks.length - 1) * share)] ?? 0, low = at(0.05), high = at(0.97), flat = high - low < 70;
+  const pale = !flat && at(0.5) > 215; // light artwork with shades, made for a dark background
+  for (let n = 0; n < W * H; n++) {
+    // Measured against white, so a bright colour such as orange stays strong and only near-white parts open up.
+    const t = Math.min(1, Math.max(0, (light[n] - low) / Math.max(1, 245 - low))), s = Math.min(1, Math.max(0, (t - 0.42) / 0.48)), open = s * s * (3 - 2 * s);
+    const strength = flat ? 1 : pale ? 0.35 + 0.65 * open : 1 - open;
+    out.set([ink[0], ink[1], ink[2], Math.round(255 * solid[n] * strength)], n * 4);
+  }
+  return out;
+}
+const inked = new Map<string, Promise<string | null>>();
+export function inkUrl(src: string): Promise<string | null> {
+  const known = inked.get(src); if (known) return known;
+  const job = (async () => {
+    try {
+      const fit = await fitLogo(src); if (!fit || fit.empty) return null;
+      const img = await load(fit.url), c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext("2d")!; g.drawImage(img, 0, 0); const px = g.getImageData(0, 0, c.width, c.height), rgb = fit.plate.match(/\d+/g);
+      px.data.set(inkLogo(px, fit.plate.startsWith("rgb") && rgb ? rgb.map(Number) : null)); g.putImageData(px, 0, 0);
+      return c.toDataURL("image/png");
+    } catch { return null; }
+  })();
+  inked.set(src, job); return job;
+}
 /** Share of the frame that stays empty around the logo. A full round logo has none. */
 export const logoPadding = (shape: LogoShape) => (shape === "round" ? 0 : shape === "wide" ? 0.07 : 0.11);

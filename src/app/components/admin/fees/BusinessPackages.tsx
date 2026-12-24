@@ -1,10 +1,10 @@
 // GOV-03/04: business listing packages with a member price and a non-member price. Edits stay here until they are saved.
 import { Plus } from "lucide-react";
-import { benefitLines, isBasePackage, packageFeatures, SUGGESTED_PACKAGES, type BusinessFee } from "../../../../../backend/lib/membershipFees";
+import { benefitLines, isBasePackage, MAX_ITEMS, packageFeatures, promoLines, promoWorth, SUGGESTED_PACKAGES, type BusinessFee, type PromoRate } from "../../../../../backend/lib/membershipFees";
 import { rs } from "./shared";
 
 export type ShopRow = BusinessFee & { fresh?: string };
-const fresh = (part: Partial<ShopRow> = {}): ShopRow => ({ key: "", name: "", amount: 0, memberAmount: 0, benefits: "", featured: false, homepage: false, social: false, approvedMark: false, coupons: false, stars: 0, active: true, price: "", memberPrice: "", incomeHead: "", fresh: `n${Date.now()}${Math.random()}`, ...part });
+const fresh = (part: Partial<ShopRow> = {}): ShopRow => ({ key: "", name: "", amount: 0, memberAmount: 0, benefits: "", featured: false, homepage: false, social: false, approvedMark: false, coupons: false, stars: 0, items: 0, promo: {}, active: true, price: "", memberPrice: "", incomeHead: "", fresh: `n${Date.now()}${Math.random()}`, ...part });
 export const shopProblem = (rows: ShopRow[]) => {
   for (const r of rows) {
     const name = r.name.trim() || "New package";
@@ -14,7 +14,7 @@ export const shopProblem = (rows: ShopRow[]) => {
   }
   return "";
 };
-export function BusinessPackages({ rows, canEdit, onChange }: { rows: ShopRow[]; canEdit: boolean; onChange: (rows: ShopRow[]) => void }) {
+export function BusinessPackages({ rows, rates, canEdit, onChange }: { rows: ShopRow[]; rates: PromoRate[]; canEdit: boolean; onChange: (rows: ShopRow[]) => void }) {
   const set = (i: number, part: Partial<ShopRow>) => onChange(rows.map((r, n) => (n === i ? { ...r, ...part } : r)));
   const suggest = () => {
     if (!confirm("Fill the three standard packages with the suggested names, prices and benefits? You can change them before you save.")) return;
@@ -33,10 +33,14 @@ export function BusinessPackages({ rows, canEdit, onChange }: { rows: ShopRow[];
           {r.amount > r.memberAmount && r.memberAmount > 0 && <p className="fin-muted">A member saves {rs(r.amount - r.memberAmount)} every year.</p>}
           <fieldset className="fin-stack" style={{ border: 0, margin: 0, padding: 0, gap: 8 }}><legend style={{ fontWeight: 700, padding: 0, marginBottom: 6 }}>The website does this by itself</legend>
             {tick(i, "featured", "Shown above Basic listings")}{tick(i, "approvedMark", "Approved Business mark")}{tick(i, "social", "Social media links on the listing")}{tick(i, "coupons", "Discount coupons with a scan code")}{tick(i, "homepage", "Logo with our sponsors")}
-            <label className="fin-field">Stars and card design<select value={r.stars} onChange={(e) => set(i, { stars: Number(e.target.value) })}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n ? `${n} star${n > 1 ? "s" : ""}` : "No stars"}{n === 5 ? ", luxury gold card" : n ? ", premium card" : ", simple card"}</option>)}</select></label></fieldset>
+            <label className="fin-field">Stars and card design<select value={r.stars} onChange={(e) => set(i, { stars: Number(e.target.value) })}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n ? `${n} star${n > 1 ? "s" : ""}` : "No stars"}{n === 5 ? ", luxury gold card" : n ? ", premium card" : ", simple card"}</option>)}</select></label>
+            <label className="fin-field">Online shop: items at one time<input type="number" min={0} max={MAX_ITEMS} step={1} inputMode="numeric" value={r.items || ""} placeholder="0, no shop" onChange={(e) => set(i, { items: Math.min(MAX_ITEMS, Math.max(0, Math.round(Number(e.target.value) || 0))) })} /></label></fieldset>
+          <fieldset className="fin-stack" style={{ border: 0, margin: 0, padding: 0, gap: 8 }}><legend style={{ fontWeight: 700, padding: 0, marginBottom: 6 }}>The office does this, times in one year</legend>
+            {rates.filter((x) => x.active || r.promo[x.key]).map((x) => <label key={x.key} className="fin-between" style={{ flexWrap: "nowrap", gap: 10 }}><span>{x.name}</span><input type="number" min={0} max={365} step={1} inputMode="numeric" style={{ width: 84, flex: "none", minHeight: 44, border: "1px solid #7E8F85", borderRadius: 8, padding: "0 10px", font: "inherit", boxSizing: "border-box" }} value={r.promo[x.key] || ""} placeholder="0" onChange={(e) => { const promo = { ...r.promo, [x.key]: Math.min(365, Math.max(0, Math.round(Number(e.target.value) || 0))) }; if (!promo[x.key]) delete promo[x.key]; set(i, { promo }); }} /></label>)}
+            {promoWorth(r, rates) > 0 && <p className="fin-muted">This work costs {rs(promoWorth(r, rates))} at the non-member prices below.</p>}</fieldset>
           <label className="fin-field">Extra benefits the office gives, one on each line<textarea rows={4} maxLength={1500} value={r.benefits} onChange={(e) => set(i, { benefits: e.target.value })} style={{ font: "inherit", fontWeight: 400, border: "1px solid #7E8F85", borderRadius: 8, padding: "10px 12px", width: "100%", boxSizing: "border-box", resize: "vertical" }} /></label>
           <div className="fin-row">{r.key ? <button type="button" className="fin-btn" onClick={() => set(i, { active: !r.active })}>{r.active ? "Close package" : "Open package"}</button> : <button type="button" className="fin-btn" onClick={() => onChange(rows.filter((_, n) => n !== i))}>Remove</button>}{!r.active && <span className="fin-muted">New businesses cannot choose it.</span>}</div>
-        </> : <><strong>{r.name}{r.active ? "" : " (closed)"}</strong><p>Member {r.memberPrice}<br />Non-member {r.price}</p><ul style={{ margin: 0, paddingLeft: 20, listStyle: "disc" }}>{[...packageFeatures(r).filter((x) => x.on).map((x) => x.text), ...benefitLines(r.benefits)].map((x) => <li key={x}>{x}</li>)}</ul></>}
+        </> : <><strong>{r.name}{r.active ? "" : " (closed)"}</strong><p>Member {r.memberPrice}<br />Non-member {r.price}</p><ul style={{ margin: 0, paddingLeft: 20, listStyle: "disc" }}>{[...packageFeatures(r).filter((x) => x.on).map((x) => x.text), ...promoLines(r, rates), ...benefitLines(r.benefits)].map((x) => <li key={x}>{x}</li>)}</ul></>}
       </div>)}
     </div>
   </div>;

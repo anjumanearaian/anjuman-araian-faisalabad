@@ -1,7 +1,7 @@
 // GOV-02/03/04/09: one fee screen model for Settings and Finance. All values come from /api/fees.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiClient } from "../../../lib/apiClient";
-import type { BusinessFee, MembershipFee } from "../../../../../backend/lib/membershipFees";
+import type { BusinessFee, MembershipFee, PromoRate } from "../../../../../backend/lib/membershipFees";
 import { Notice, plain } from "../finance/shared";
 
 export type { BusinessFee, MembershipFee };
@@ -12,7 +12,7 @@ export type Proposal = { id: string; reason: string; baseVersion: string; submit
 export type FeesView = {
   me: { id: string | null; name: string; role: string; canApplyNow?: boolean };
   approvers: Array<{ id: string; name: string; role: string }>;
-  membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[] }) | null };
+  membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; rates: PromoRate[]; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; rates: PromoRate[] }) | null };
   matrimonial: { available: boolean; active: MatrimonialTerms & { version: string; freeNow: boolean }; pending: (Proposal & MatrimonialTerms) | null };
   history: Array<{ id: string; kind: string; decision: string; by: string | null; at: string; reason: string; changes: string[] }>;
   emailed?: boolean;
@@ -110,7 +110,7 @@ export function FeeHistory({ rows }: { rows: FeesView["history"] }) {
     <p style={{ marginTop: 10 }}><a href="/admin/finance#finance-audit">Open the full Finance audit trail</a></p></details>;
 }
 
-export function membershipRows(before: MembershipFee[], after: MembershipFee[], execBefore: number, execAfter: number, businessBefore: BusinessFee[], businessAfter: BusinessFee[]): Array<[string, string, string]> {
+export function membershipRows(before: MembershipFee[], after: MembershipFee[], execBefore: number, execAfter: number, businessBefore: BusinessFee[], businessAfter: BusinessFee[], ratesBefore: PromoRate[] = [], ratesAfter: PromoRate[] = []): Array<[string, string, string]> {
   const text = (t?: MembershipFee) => (t ? `${t.fee}${t.active ? (t.onForm ? "" : ", office only") : ", archived"}` : "Not in the list");
   const rows: Array<[string, string, string]> = [];
   for (const t of after) {
@@ -125,7 +125,12 @@ export function membershipRows(before: MembershipFee[], after: MembershipFee[], 
     const prices = (x: BusinessFee) => `Member ${rs(x.memberAmount)}, non-member ${rs(x.amount)}${x.active ? "" : ", closed"}`;
     if (!old || prices(old) !== prices(b)) rows.push([name, old ? prices(old) : "Not in the list", prices(b)]);
     else if (old.name !== b.name) rows.push([`Business: ${old.name}`, "Name: " + old.name, "Name: " + b.name]);
-    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage || (b.social !== undefined && old.social !== b.social) || (b.approvedMark !== undefined && old.approvedMark !== b.approvedMark) || (b.coupons !== undefined && old.coupons !== b.coupons) || (b.stars !== undefined && old.stars !== b.stars)) rows.push([name, "Benefits", "Benefits updated"]);
+    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage || (b.social !== undefined && old.social !== b.social) || (b.approvedMark !== undefined && old.approvedMark !== b.approvedMark) || (b.coupons !== undefined && old.coupons !== b.coupons) || (b.stars !== undefined && old.stars !== b.stars) || old.items !== b.items || JSON.stringify(Object.entries(old.promo).sort()) !== JSON.stringify(Object.entries(b.promo).sort())) rows.push([name, "Benefits", "Benefits updated"]);
+  }
+  for (const r of ratesAfter) {
+    const old = ratesBefore.find((x) => x.key === r.key), text = (x?: PromoRate) => (!x ? "Not in the list" : `${x.amount ? `Member ${rs(x.memberAmount)}, non-member ${rs(x.amount)}` : "No price"}${x.active ? "" : ", closed"}`);
+    if (text(old) !== text(r)) rows.push([`Promotion: ${r.name}`, text(old), text(r)]);
+    else if (old && old.name !== r.name) rows.push([`Promotion: ${old.name}`, "Name: " + old.name, "Name: " + r.name]);
   }
   return rows;
 }

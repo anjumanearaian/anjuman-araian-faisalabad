@@ -3,9 +3,10 @@ import { openDocument } from "../lib/openDocument";
 import { useEffect, useMemo, useState } from "react";
 import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
 import { BusinessCoupons } from "../components/admin/BusinessCoupons";
+import { BusinessShopAdmin, ShopOfficePanel } from "../components/admin/BusinessShops";
 import { ServiceListingsPanel } from "../components/admin/ServiceListingsPanel";
 import { Link, Navigate } from "react-router";
-import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Ticket, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
+import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Store, Ticket, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 import {
   Business,
@@ -95,6 +96,7 @@ export function AdminBusinessCenterPage() {
   const [rejecting, setRejecting] = useState<Business | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [cardFor, setCardFor] = useState<Business | null>(null);
+  const [shopFor, setShopFor] = useState<string | null>(null), [shopVersion, setShopVersion] = useState(0);
   const [auditFor, setAuditFor] = useState<Business | null>(null);
   const [auditRows, setAuditRows] = useState<BusinessAuditRow[]>([]);
   const [auditLoading, setAuditLoading] = useState(false);
@@ -246,6 +248,7 @@ export function AdminBusinessCenterPage() {
 
         {error && <div style={errorBox}>{error}</div>}
         {success && <div style={successBox}>{success}</div>}
+        <ShopOfficePanel version={shopVersion} onOpen={setShopFor} />
         <ServiceListingsPanel />
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 18 }}>
@@ -271,7 +274,7 @@ export function AdminBusinessCenterPage() {
                     <td style={td}>{packages[b.sponsorshipPackage]?.name || b.sponsorshipPackage}</td>
                     <td style={td}><span style={pill(sc.bg, sc.text)}>{sc.label}</span></td>
                     <td style={td}><span style={pill(pc.bg, pc.text)}>{pc.label}</span></td>
-                    <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => setCardFor(b)}><Ticket size={12}/>Card and coupons</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}</div></td>
+                    <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => setCardFor(b)}><Ticket size={12}/>Card and coupons</button><button style={miniButton} onClick={() => setShopFor(b.id)}><Store size={12}/>Shop and promotion</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}</div></td>
                   </tr>;
                 })}
                 {!loading && !filtered.length && <tr><td colSpan={7} style={{ padding: 34, textAlign: "center", color: "#888" }}>No businesses in this view.</td></tr>}
@@ -310,6 +313,8 @@ export function AdminBusinessCenterPage() {
       </Modal>}
 
       {cardFor && <Modal title={cardFor.businessName} onClose={() => setCardFor(null)} wide><BusinessCoupons business={cardFor} /></Modal>}
+
+      {shopFor && <Modal title={businesses.find((b) => b.id === shopFor)?.businessName || "Shop"} onClose={() => setShopFor(null)} wide><BusinessShopAdmin businessId={shopFor} onChange={() => setShopVersion((n) => n + 1)} /></Modal>}
 
       {auditFor && <Modal title={`Audit History: ${auditFor.businessName}`} onClose={() => { setAuditFor(null); setAuditRows([]); }} wide>
         <div style={{ background: "#f0f7f3", color: "#526159", borderRadius: 9, padding: 11, fontSize: 11, lineHeight: 1.6, marginBottom: 14 }}>This history is append-only. It records database snapshots plus application actions, the admin role where available, time and a masked source IP. It is retained even if a non-finance-approved business record is later deleted.</div>

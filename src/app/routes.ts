@@ -128,6 +128,8 @@ export const router = createBrowserRouter([
       { path: "p/:code", loader: ({ params }) => { window.location.replace("/api/go?code=" + encodeURIComponent(params.code || "")); return new Promise<null>(() => {}); } },
       { path: "offer/:code", lazy: lazyPage(() => import("./pages/OfferPage"), "OfferPage") },
       { path: "business/submit", lazy: lazyPage(() => import("./pages/BusinessSubmitVerifiedPage"), "BusinessSubmitVerifiedPage") },
+      { path: "business/my-shop", lazy: lazyPage(() => import("./pages/MyShopPage"), "MyShopPage") },
+      { path: "item/:slug", lazy: lazyPage(() => import("./pages/ShopItemPage"), "ShopItemPage") },
       { path: "business/:slug", lazy: lazyPage(() => import("./pages/BusinessProfilePage"), "BusinessProfilePage") },
       { path: "member/register", lazy: lazyPage(() => import("./pages/MemberRegisterPage"), "MemberRegisterPage") },
       { path: "member/login", lazy: lazyPage(() => import("./pages/MemberLoginPage"), "MemberLoginPage") },

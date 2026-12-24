@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Globe, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import type { PublicOffer } from "../../../backend/lib/businessExtras";
+import type { PublicItem } from "../../../backend/lib/shopTypes";
+import { ItemCards } from "../components/shop/ShopItems";
 import { BusinessLogo } from "../components/BusinessLogo";
 import { BusinessCardPicture } from "../components/BusinessPictures";
 import { OfferCards } from "../components/Offers";
@@ -20,7 +22,7 @@ const siteUrl = (v: string) => (v ? (/^https?:\/\//i.test(v) ? v : `https://${v}
 
 export function BusinessProfilePage() {
   const { slug = "" } = useParams(), packages = useSponsorshipPackages();
-  const [found, setFound] = useState<{ business: Business; offers: PublicOffer[] } | null | "missing">(null);
+  const [found, setFound] = useState<{ business: Business; offers: PublicOffer[]; items: PublicItem[] } | null | "missing">(null);
   useEffect(() => { let live = true; setFound(null); fetchBusinessProfile(slug).then((r) => live && setFound(r)).catch(() => live && setFound("missing")); return () => { live = false; }; }, [slug]);
   useEffect(() => {
     if (!found) return;
@@ -40,6 +42,7 @@ export function BusinessProfilePage() {
       </div></div></section>
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "28px 20px 64px", display: "grid", gap: 40 }}>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}><a href={`tel:${b.phone}`} style={action}><Phone size={17} aria-hidden />{b.phone}</a>{chat && <a href={chat} target="_blank" rel="noreferrer" style={{ ...action, background: "#15803d" }}><MessageCircle size={17} aria-hidden />WhatsApp</a>}{web && <a href={web} target="_blank" rel="noreferrer nofollow" style={{ ...action, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}><Globe size={17} aria-hidden />Website</a>}<BusinessSocial text={b.socialLinks} name={b.businessName} /></div>
+      {found.items?.length > 0 && <section><h2 style={h2}>Shop</h2><ItemCards list={found.items} seller={false} /></section>}
       {found.offers.length > 0 && <section><h2 style={h2}>Offers and discounts</h2><OfferCards list={found.offers} shop={false} /></section>}
       {b.discountOffer && <section style={{ borderTop: `3px solid ${GOLD}`, background: "#fbf7ea", padding: 18, borderRadius: "0 0 10px 10px" }}><h2 style={{ ...h2, fontSize: 19 }}>For Anjuman members</h2><p style={text} dir="auto">{b.discountOffer}</p></section>}
       <div className="biz-cols" style={{ display: "grid", gridTemplateColumns: "minmax(0,1.15fr) minmax(0,1fr)", gap: 40, alignItems: "start" }}>
