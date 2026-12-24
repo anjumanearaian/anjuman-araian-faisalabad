@@ -916,7 +916,7 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
     open_route(page,"/interviews"); expect(page.get_by_role("heading",name="Synthetic Personality")).to_be_visible(timeout=15000); expect(page.locator('a[href="https://www.youtube.com/@synthetic-anjuman"]').first).to_be_attached()
     assert "VideoObject" in page.locator("#interviews-jsonld").text_content()
     expect(page.get_by_role("heading",name="Our sponsors")).to_be_visible(); open_route(page,"/business")
-    expect(page.locator('a[href="https://facebook.com/synthetic-shop"]')).to_have_count(1,timeout=15000); expect(page.locator('a[href*="evil.invalid"]')).to_have_count(0); expect(page.locator(".hover-lift").get_by_text("Approved Business",exact=True)).to_have_count(1)
+    expect(page.locator('a[href="https://facebook.com/synthetic-shop"]')).to_have_count(1,timeout=15000); expect(page.locator('a[href*="evil.invalid"]')).to_have_count(0); expect(page.locator(".biz-card").get_by_text("Approved Business",exact=True)).to_have_count(1)
     expect(page.locator("#packages")).to_contain_text("Members save Rs. 20,000 every year",timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
     open_route(page,"/business/submit"); page.get_by_role("radio",name="Synthetic Gold").click(timeout=15000); expect(page.get_by_text("Please pay Rs. 30,000 for Synthetic Gold, non-member price.")).to_be_visible()
     open_route(page,"/members"); expect(page.get_by_role("heading",name="What a member saves")).to_be_visible(timeout=15000)
@@ -969,7 +969,7 @@ def test_business_profile_card_and_coupons(browser, api, tokens):
     with page.expect_download() as saved: page.locator("li").filter(has_text="Synthetic second coupon").get_by_role("button",name="Save picture").click()
     assert saved.value.suggested_filename.startswith("AEA-"); context.close()
     context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
-    open_route(page,"/business"); page.get_by_role("link",name="Synthetic Coupon House",exact=True).click(timeout=15000); expect(page.get_by_role("heading",name="History")).to_be_visible(timeout=15000); expect(page.get_by_role("img",name="Business card of Synthetic Coupon House")).to_be_visible()
+    open_route(page,"/business"); page.locator(".biz-card").get_by_role("link",name="Synthetic Coupon House",exact=True).click(timeout=15000); expect(page.get_by_role("heading",name="History")).to_be_visible(timeout=15000); expect(page.get_by_role("img",name="Business card of Synthetic Coupon House")).to_be_visible()
     assert page.locator('meta[name="robots"]').get_attribute("content")=="index, follow" and "LocalBusiness" in page.locator("#record-jsonld").text_content() and page.evaluate("document.documentElement.scrollWidth")<=390
     open_route(page,"/offer/"+code); expect(page.get_by_text("This coupon is open today")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
     open_route(page,"/updates?section=offers"); expect(page.get_by_text("All synthetic goods")).to_be_visible(timeout=15000)
