@@ -1,351 +1,95 @@
-import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router";
-import { OffersBlock } from "../components/Offers";
-import { PageHeader } from "../components/PageHeader";
-import { usePageText } from "../lib/siteContentStore";
+// GOV-03/04/14: companies of the community as brands, what a listing brings them, and the packages. Products are in the bazaar.
+import { useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router";
+import { ArrowRight, Globe, MapPin, MessageCircle, Phone, Search, Store } from "lucide-react";
+import { isTopPackage, type PromoRate } from "../../../backend/lib/membershipFees";
 import { BusinessLogo } from "../components/BusinessLogo";
-import { isTopPackage } from "../../../backend/lib/membershipFees";
-import { BusinessSocial } from "../components/SocialIcons";
-import { MemberPriceNote, PackageCards, PackageMarks } from "../components/PackageCards";
-import { fetchAllBusinesses, businessCategories, useSponsorshipPackages, Business } from "../lib/businessStore";
-import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight } from "lucide-react";
+import { OffersBlock } from "../components/Offers";
+import { MemberPriceNote, openPackages, PackageCards, PackageMarks } from "../components/PackageCards";
+import { LogoStrip } from "../components/SponsorLogos";
+import { BusinessSocial, SocialIcons } from "../components/SocialIcons";
+import { businessCategories, fetchAllBusinesses, usePromoRates, useSponsorshipPackages, type Business } from "../lib/businessStore";
+import { countPress } from "../lib/shopStore";
+import { usePageText, useSocialLinks } from "../lib/siteContentStore";
 import { smartSearchMatch } from "../lib/smartSearch";
+import { whatsappLinkFor } from "../lib/whatsapp";
+import "../../styles/shop.css";
 
-const GREEN = "#1a4d2e";
-const GOLD = "#c8a04a";
+const rs = (n: number) => `Rs. ${n.toLocaleString("en-US")}`;
+const webUrl = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`);
+
+function BusinessCard({ b }: { b: Business }) {
+  const p = useSponsorshipPackages()[b.sponsorshipPackage], top = isTopPackage(p), chat = whatsappLinkFor(b.whatsapp), cover = b.additionalPhotos?.[0];
+  return <article className={`biz-card${top ? " biz-card--top" : ""}`}>
+    <Link to={`/business/${b.slug}`} tabIndex={-1} aria-hidden className={`biz-card__cover${cover ? "" : " biz-card__cover--plain"}`}>{cover && <img src={cover} alt="" loading="lazy" />}{p?.featured && <span>{p.name}</span>}</Link>
+    <div className="biz-card__logo"><BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={76} max={132} border="3px solid white" /></div>
+    <div className="biz-card__text"><h3 dir="auto"><Link to={`/business/${b.slug}`}>{b.businessName}</Link></h3>
+      <p className="biz-card__muted">{b.category}<br /><MapPin size={15} aria-hidden /> {b.city}</p><PackageMarks p={p} small />
+      {b.description && <p className="biz-card__about" dir="auto">{b.description}</p>}
+      {b.discountOffer && <p className="biz-card__offer"><strong>Offer for Anjuman members</strong><span dir="auto">{b.discountOffer}</span></p>}</div>
+    <div className="biz-card__foot"><a href={`tel:${b.phone}`} aria-label={`Call ${b.businessName}`} onClick={() => countPress(b.slug, "call")}><Phone size={18} aria-hidden />Call</a>{chat && <a href={chat} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${b.businessName}`} onClick={() => countPress(b.slug, "whatsapp")}><MessageCircle size={18} aria-hidden />WhatsApp</a>}{b.website && <a href={webUrl(b.website)} target="_blank" rel="noreferrer nofollow" aria-label={`Website of ${b.businessName}`} onClick={() => countPress(b.slug, "website")}><Globe size={18} aria-hidden /></a>}<BusinessSocial text={b.socialLinks} name={b.businessName} /></div>
+  </article>;
+}
+/** Plain arithmetic with the owner's own number: how many new customers pay back the fee. No sales are promised. */
+function FeeCalculator() {
+  const list = openPackages(useSponsorshipPackages()), [key, setKey] = useState(""), [member, setMember] = useState(true), [box, setBox] = useState("1000");
+  const p = list.find((x) => x.key === key) || list[0], profit = Number(box.replace(/[,\s]/g, "")) || 0;
+  if (!p) return null;
+  const fee = member ? p.memberAmount : p.amount, need = profit > 0 ? Math.ceil(fee / profit) : 0;
+  return <section className="biz-calc" aria-labelledby="calc-title"><h3 id="calc-title" className="biz-h3">How many customers pay back the fee?</h3>
+    <div className="biz-calc__form"><label>Your profit on one sale, in rupees<input inputMode="numeric" maxLength={12} value={box} onChange={(e) => setBox(e.target.value.replace(/[^\d,\s]/g, ""))} /></label>
+      <label>Package<select value={p.key} onChange={(e) => setKey(e.target.value)}>{list.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</select></label>
+      <label>You are<select value={member ? "yes" : "no"} onChange={(e) => setMember(e.target.value === "yes")}><option value="yes">An Anjuman member</option><option value="no">Not a member</option></select></label></div>
+    <p role="status" className="biz-calc__answer">{need ? <><strong>{need.toLocaleString("en-US")} new {need === 1 ? "customer" : "customers"}</strong> in the whole year {need === 1 ? "pays" : "pay"} back the fee of {rs(fee)}. Every customer after that is your gain.</> : "Write your profit on one sale."}</p>
+    <p className="biz-calc__note">This is only arithmetic with your own number. The Anjuman brings your name in front of people and does not promise a number of sales.</p></section>;
+}
+function RateCard({ rates }: { rates: PromoRate[] }) {
+  if (!rates.length) return null;
+  return <div id="promotion" style={{ marginTop: 40, scrollMarginTop: 100 }}><h3 className="biz-h3">Single promotion prices</h3><p className="biz-lead">For a company that wants one post or one video without a yearly package. Money paid to Facebook or YouTube for advertising is separate.</p>
+    <table className="biz-rates"><thead><tr><th scope="col">Work</th><th scope="col">Member</th><th scope="col">Non-member</th></tr></thead><tbody>{rates.map((r) => <tr key={r.key}><th scope="row">{r.name}</th><td>{rs(r.memberAmount)}</td><td>{rs(r.amount)}</td></tr>)}</tbody></table></div>;
+}
 
 export function BusinessPage() {
-  const t = usePageText("headings");
-  const packages = useSponsorshipPackages();
-  const [search, setSearch] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [selectedCity, setSelectedCity] = useState("");
-  const navigate = useNavigate();
+  const packages = useSponsorshipPackages(), rates = usePromoRates().filter((r) => r.active && r.amount > 0), t = usePageText("headings"), social = useSocialLinks(), [params, setParams] = useSearchParams(), { hash } = useLocation(), kind = params.get("kind") || "";
+  const [q, setQ] = useState(""), [city, setCity] = useState(""), [businesses, setBusinesses] = useState<Business[] | null>(null), [failed, setFailed] = useState(false);
+  const load = () => { setFailed(false); fetchAllBusinesses(1, 50, false).then((r) => setBusinesses(r.data || [])).catch(() => setFailed(true)); };
+  useEffect(load, []);
+  // "See the packages" from the bazaar opens this page at the packages, once the companies above have their height.
+  useEffect(() => { if (hash === "#packages" && businesses) document.getElementById("packages")?.scrollIntoView(); }, [hash, businesses]);
+  const list = businesses || [], sponsors = list.filter((b) => packages[b.sponsorshipPackage]?.homepage), words = q.trim(), cities = [...new Set(list.map((b) => b.city).filter(Boolean))].sort();
+  const found = useMemo(() => list.filter((b) => (!city || b.city === city) && (!words || smartSearchMatch([b.businessName, b.ownerName, b.category, b.city, b.description, b.productsServices], words))), [businesses, city, words]);
+  const by = new Map<string, number>(); found.forEach((b) => by.set(b.category, (by.get(b.category) || 0) + 1));
+  const categories = [...businessCategories.filter((c) => by.has(c)), ...[...by.keys()].filter((c) => !businessCategories.includes(c))], shown = kind ? found.filter((b) => b.category === kind) : found;
+  const steps = [[t.business_step1_title, t.business_step1_text], [t.business_step2_title, t.business_step2_text], [t.business_step3_title, t.business_step3_text], [t.business_step4_title, t.business_step4_text]];
+  return <div className="biz">
+    <header className="biz-hero"><div className="biz-wrap">
+      <p className="biz-hero__crumb"><Link to="/">Home</Link> › Business Directory</p>
+      <h1 dir="auto">{t.business_title}</h1><p dir="auto">{t.business_subtitle}</p>
+      <form role="search" className="biz-search" onSubmit={(e) => { e.preventDefault(); document.getElementById("companies")?.scrollIntoView({ block: "start" }); }}>
+        <label className="biz-search__box"><Search size={21} aria-hidden /><input type="search" value={q} aria-label="Search companies" placeholder="Search a company or what it does" onChange={(e) => setQ(e.target.value)} /></label>
+        <select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)}><option value="">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select>
+        <button type="submit">Search</button></form>
+      <div className="biz-hero__links"><Link to="/business/submit" className="biz-gold">Register Business <ArrowRight size={17} aria-hidden /></Link><Link to="/business/my-shop">My business</Link><Link to="/bazaar"><Store size={18} aria-hidden />Araian Bazaar</Link></div>
+    </div></header>
+    {sponsors.length > 0 && <div className="biz-wrap" style={{ paddingTop: 14 }}><LogoStrip list={sponsors}>Supported by <strong>{sponsors.length} {sponsors.length === 1 ? "company" : "companies"}</strong> of our community</LogoStrip></div>}
 
-  const [businesses, setBusinesses] = useState<Business[]>([]);
-  const [loading, setLoading] = useState(true);
+    <div className="biz-wrap"><section id="companies" aria-labelledby="companies-title" style={{ marginTop: 26, scrollMarginTop: 100 }}><div className="biz-head"><h2 id="companies-title">{kind || "Companies"}</h2><Link to="/services">Services by members</Link></div>
+      {categories.length > 1 && <div className="biz-kinds" role="group" aria-label="Category" style={{ margin: "0 0 22px" }}>{categories.map((c) => <button type="button" key={c} className="biz-kind biz-kind--text" aria-pressed={kind === c} onClick={() => setParams(kind === c ? {} : { kind: c }, { preventScrollReset: true })}><span>{c}</span><small>{by.get(c)}</small></button>)}</div>}
+      {failed ? <p className="biz-empty" role="alert">The directory could not be loaded. <button type="button" onClick={load}>Try again</button></p> : !businesses ? <p className="biz-empty" role="status">Loading companies...</p>
+        : shown.length ? <div className="biz-grid">{shown.map((b) => <BusinessCard key={b.id} b={b} />)}</div> : <p className="biz-empty">No company matches your search. Try another word or city.</p>}</section>
+      <OffersBlock limit={6} style={{ marginTop: 44 }} /></div>
 
-  useEffect(() => {
-    fetchAllBusinesses(1, 100, false).then(res => {
-      setBusinesses(res.data);
-      setLoading(false);
-    });
-  }, []);
+    <section className="biz-value" aria-labelledby="value-title"><div className="biz-wrap"><h2 id="value-title" dir="auto">{t.business_value_heading}</h2><p dir="auto">{t.business_value_text}</p>
+      <ol>{steps.map(([title, text]) => <li key={title}><h3 dir="auto">{title}</h3><p dir="auto">{text}</p></li>)}</ol><FeeCalculator /></div></section>
 
-  // Get list of unique cities for filters
-  const cities = Array.from(new Set(businesses.map((b) => b.city))).filter(Boolean);
-  const availableCategories=Array.from(new Set([...businessCategories,...businesses.map(b=>b.category).filter(Boolean)]));
-
-  const filtered = businesses.filter((b) => {
-    const matchesSearch = !search.trim() ||
-      smartSearchMatch([b.businessName, b.ownerName, b.category, (b as any).city, b.description, b.productsServices], search);
-
-    const matchesCategory = selectedCategory ? b.category === selectedCategory : true;
-    const matchesCity = selectedCity ? b.city === selectedCity : true;
-
-    return matchesSearch && matchesCategory && matchesCity;
-  });
-
-  // The server sends them in package order: raised packages first, then by stars.
-  const sorted = filtered;
-
-  const cardStyle = (pkg: string): React.CSSProperties => {
-    const isVip = isTopPackage(packages[pkg]);
-    const isPremium = Boolean(packages[pkg]?.featured);
-
-    return {
-      backgroundColor: "white",
-      borderRadius: 12,
-      padding: 24,
-      boxShadow: isVip 
-        ? `0 10px 30px rgba(200,160,74,0.15)` 
-        : `0 4px 20px rgba(0,0,0,0.05)`,
-      border: isVip 
-        ? `2px solid ${GOLD}` 
-        : isPremium 
-        ? `1px solid rgba(26,77,46,0.3)` 
-        : `1px solid #e5e7eb`,
-      position: "relative",
-      transition: "transform 0.3s ease, box-shadow 0.3s ease",
-      display: "flex",
-      flexDirection: "column",
-      justifyContent: "space-between",
-      height: "100%",
-      boxSizing: "border-box",
-      cursor: "pointer"
-    };
-  };
-
-  return (
-    <div>
-      <PageHeader
-        title={t.business_title}
-        subtitle={t.business_subtitle}
-        breadcrumb={["Home", "Business Directory"]}
-      />
-
-      <section style={{ maxWidth: 1140, margin: "0 auto", padding: "48px 24px" }}>
-        {/* Intro Banner */}
-        <div 
-          style={{ 
-            backgroundColor: "#f8f5ef", 
-            borderRadius: 12, 
-            padding: "32px 40px", 
-            marginBottom: 40,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: 24,
-            border: `1px solid rgba(200,160,74,0.2)`
-          }}
-        >
-          <div style={{ maxWidth: 640 }}>
-            <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: "0 0 8px 0" }} dir="auto">{t.business_heading}</h3>
-            <p style={{ color: "#555", fontFamily: "'Poppins', sans-serif", fontSize: 14, lineHeight: 1.6, margin: 0 }} dir="auto">{t.business_text}</p>
-          </div>
-          <Link
-            to="/business/submit"
-            style={{
-              backgroundColor: GREEN,
-              color: "white",
-              fontFamily: "'Poppins', sans-serif",
-              fontSize: 13,
-              fontWeight: 700,
-              letterSpacing: "0.05em",
-              textTransform: "uppercase",
-              padding: "12px 28px",
-              borderRadius: 8,
-              textDecoration: "none",
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              boxShadow: "0 4px 12px rgba(26,77,46,0.2)"
-            }}
-          >
-            Register Business <ArrowRight size={16} />
-          </Link>
-        </div>
-
-        {/* Filters */}
-        <div 
-          style={{ 
-            display: "grid", 
-            gridTemplateColumns: "2fr 1fr 1fr", 
-            gap: 16, 
-            marginBottom: 36 
-          }} 
-          className="filters-grid"
-        >
-          <div style={{ position: "relative" }}>
-            <Search 
-              size={18} 
-              color="#888" 
-              style={{ position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)" }} 
-            />
-            <input
-              type="text"
-              placeholder="Search by business name, keywords, owner..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "12px 14px 12px 42px",
-                border: "1px solid #e5e7eb",
-                borderRadius: 8,
-                fontSize: 14,
-                fontFamily: "'Poppins', sans-serif",
-                boxSizing: "border-box"
-              }}
-            />
-          </div>
-
-          <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
-            style={{
-              width: "100%",
-              padding: "12px 14px",
-              border: "1px solid #e5e7eb",
-              borderRadius: 8,
-              fontSize: 14,
-              fontFamily: "'Poppins', sans-serif"
-            }}
-          >
-            <option value="">All Categories</option>
-            {availableCategories.map((cat) => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
-
-          <select
-            value={selectedCity}
-            onChange={(e) => setSelectedCity(e.target.value)}
-            style={{
-              width: "100%",
-              padding: "12px 14px",
-              border: "1px solid #e5e7eb",
-              borderRadius: 8,
-              fontSize: 14,
-              fontFamily: "'Poppins', sans-serif"
-            }}
-          >
-            <option value="">All Cities</option>
-            {cities.map((city) => (
-              <option key={city} value={city}>{city}</option>
-            ))}
-          </select>
-        </div>
-
-        <OffersBlock limit={6} style={{ marginBottom: 40 }} />
-
-        {/* Directory Listings */}
-        {loading ? (
-          <div style={{ textAlign: "center", padding: "64px 24px", color: "#888" }}>Loading businesses...</div>
-        ) : sorted.length === 0 ? (
-          <div style={{ textAlign: "center", padding: "64px 24px", backgroundColor: "#fafafa", borderRadius: 12 }}>
-            <Briefcase size={48} color="#ccc" style={{ marginBottom: 16 }} />
-            <h4 style={{ color: "#333", fontSize: 18, fontWeight: 600, margin: "0 0 8px 0" }}>No Businesses Found</h4>
-            <p style={{ color: "#666", fontSize: 14, margin: 0 }}>
-              Try adjusting your search keywords or selection filters.
-            </p>
-          </div>
-        ) : (
-          <div 
-            style={{ 
-              display: "grid", 
-              gridTemplateColumns: "repeat(3, 1fr)", 
-              gap: 24 
-            }} 
-            className="directory-grid"
-          >
-            {sorted.map((b) => {
-              const isVip = isTopPackage(packages[b.sponsorshipPackage]);
-              const isPremium = Boolean(packages[b.sponsorshipPackage]?.featured);
-
-              return (
-                <div key={b.id} style={cardStyle(b.sponsorshipPackage)} onClick={() => navigate(`/business/${b.slug}`)} className="hover-lift">
-                  <div>
-                    {/* Badge */}
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
-                      <span 
-                        style={{ 
-                          fontSize: 11, 
-                          fontWeight: 700, 
-                          color: GREEN, 
-                          backgroundColor: "rgba(26,77,46,0.08)", 
-                          padding: "4px 10px", 
-                          borderRadius: 6,
-                          textTransform: "uppercase"
-                        }}
-                      >
-                        {b.category}
-                      </span>
-                      {isVip && (
-                        <span style={{ fontSize: 10, fontWeight: 700, color: "white", backgroundColor: GOLD, padding: "3px 8px", borderRadius: 4, display: "flex", alignItems: "center", gap: 3 }}>
-                          <Award size={12} /> {packages[b.sponsorshipPackage]?.name.toUpperCase()}
-                        </span>
-                      )}
-                      {!isVip && isPremium && (
-                        <span style={{ fontSize: 10, fontWeight: 700, color: "white", backgroundColor: GREEN, padding: "3px 8px", borderRadius: 4 }}>
-                          {packages[b.sponsorshipPackage]?.name.toUpperCase()}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Logo and Name */}
-                    <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 14 }}>
-                      <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={64} max={112} />
-                      <div>
-                        <h4 style={{ color: "#1a1a1a", fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 700, margin: "0 0 4px 0", lineHeight: 1.3 }}>
-                          <Link to={`/business/${b.slug}`} onClick={(e) => e.stopPropagation()} style={{ color: "inherit", textDecoration: "none" }}>{b.businessName}</Link>
-                        </h4>
-                        <p style={{ color: "#777", fontSize: 12, margin: 0 }}>
-                          By: {b.ownerName}
-                        </p>
-                        <PackageMarks p={packages[b.sponsorshipPackage]} small />
-                      </div>
-                    </div>
-
-                    {/* Description */}
-                    <p style={{ color: "#555", fontSize: 13, lineHeight: 1.6, margin: "0 0 16px 0" }}>
-                      {b.description.slice(0, 100)}{b.description.length > 100 ? "..." : ""}
-                    </p>
-
-                    {/* Offer */}
-                    {b.discountOffer && (
-                      <div 
-                        style={{ 
-                          backgroundColor: "#fff9ef", 
-                          border: `1px dashed ${GOLD}`, 
-                          borderRadius: 8, 
-                          padding: "10px 14px", 
-                          marginBottom: 16 
-                        }}
-                      >
-                        <p style={{ color: "#854d0e", fontSize: 12, fontWeight: 700, margin: "0 0 2px 0", textTransform: "uppercase" }}>
-                          Offer for Anjuman Members
-                        </p>
-                        <p style={{ color: "#1a1a1a", fontSize: 13, fontWeight: 600, margin: 0 }}>
-                          {b.discountOffer}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {b.socialLinks && <div onClick={(e) => e.stopPropagation()}><BusinessSocial text={b.socialLinks} name={b.businessName} /></div>}
-
-                  {/* Contact Footer */}
-                  <div style={{ borderTop: "1px solid #f0f0f0", paddingTop: 16, marginTop: 12 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
-                      <span style={{ color: "#555", display: "flex", alignItems: "center", gap: 4 }}>
-                        <MapPin size={14} color="#888" /> {b.city}
-                      </span>
-                      <div style={{ display: "flex", gap: 10 }} onClick={(e) => e.stopPropagation()}>
-                        {b.website && (
-                          <a href={`https://${b.website.replace(/^(https?:\/\/)?(www\.)?/, "")}`} target="_blank" rel="noreferrer" style={{ color: GREEN, display: "flex" }} title="Website">
-                            <Globe size={16} />
-                          </a>
-                        )}
-                        <a href={`tel:${b.phone}`} style={{ color: GREEN, display: "flex" }} title="Call">
-                          <Phone size={16} />
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section id="packages" aria-labelledby="packages-title" style={{ background: "#f8f5ef", scrollMarginTop: 100 }}><div style={{ maxWidth: 1140, margin: "0 auto", padding: "48px 24px" }}>
-        <h2 id="packages-title" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 28, margin: "0 0 6px" }}>Listing packages</h2>
-        <p style={{ color: "#444", fontSize: 16, lineHeight: 1.7, margin: "0 0 20px" }}>Every business is welcome. Approved members of the Anjuman pay the member price. Stars show the listing package, not customer reviews.</p>
-        <PackageCards /><MemberPriceNote />
-        <Link to="/business/submit" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 46, marginTop: 20, padding: "0 22px", borderRadius: 8, background: GREEN, color: "white", fontWeight: 700, textDecoration: "none" }}>Register your business <ArrowRight size={16} /></Link>
-      </div></section>
-
-      <style>{`
-        @media (max-width: 900px) {
-          .filters-grid {
-            grid-template-columns: 1fr !important;
-          }
-          .directory-grid {
-            grid-template-columns: repeat(2, 1fr) !important;
-          }
-        }
-        @media (max-width: 600px) {
-          .directory-grid {
-            grid-template-columns: 1fr !important;
-          }
-        }
-        .hover-lift:hover {
-          transform: translateY(-4px);
-          box-shadow: 0 12px 30px rgba(0,0,0,0.1) !important;
-        }
-      `}</style>
-    </div>
-  );
+    <section id="packages" aria-labelledby="packages-title" className="biz-packages" style={{ marginTop: 0 }}><div className="biz-wrap">
+      <h2 id="packages-title">Listing packages</h2>
+      <h3 className="biz-h3" style={{ marginTop: 10 }} dir="auto">{t.business_heading}</h3><p className="biz-lead" dir="auto">{t.business_text}</p>
+      <PackageCards /><MemberPriceNote />
+      <p className="biz-lead" style={{ margin: "14px 0 0" }}>Stars show the listing package, not customer reviews.</p>
+      <RateCard rates={rates} />
+      {social.length > 0 && <div className="biz-channels"><h3 className="biz-h3">Our pages that carry your promotion</h3><SocialIcons size={24} style={{ display: "inline-grid", placeItems: "center", width: 48, height: 48, borderRadius: 10, background: "white", border: "1px solid #dfe6e1", color: "#1a4d2e" }} /></div>}
+      <Link to="/business/submit" className="shop-btn" style={{ marginTop: 28 }}>Register your business <ArrowRight size={17} aria-hidden /></Link>
+    </div></section>
+  </div>;
 }

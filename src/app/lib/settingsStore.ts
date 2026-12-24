@@ -1,4 +1,4 @@
-import { applicantFees, readMembershipFees, type BusinessFee, type MembershipFee } from "../../../backend/lib/membershipFees";
+import { applicantFees, readMembershipFees, type BusinessFee, type PromoRate, type MembershipFee } from "../../../backend/lib/membershipFees";
 import { registerMembershipLabels } from "./membershipCategory";
 
 export interface PaymentMethod {
@@ -32,6 +32,7 @@ export interface SiteSettings {
   membershipTiers?: MembershipTier[];
   matrimonialPackages?: MatrimonialPackage[];
   businessPackages?: BusinessFee[];
+  promoRates?: PromoRate[];
   constitutionPdfUrl?: string;
   constitutionPdfName?: string;
   memorandumPdfUrl?: string;
@@ -133,7 +134,7 @@ export async function updateSiteSettings(settings: Partial<SiteSettings>): Promi
   const data = await apiClient("/settings", {
     method: "PUT",
     // Fees are left out: they change only through an approved proposal.
-    body: JSON.stringify({ ...settings, membershipTiers: undefined, businessPackages: undefined, matrimonialPackages: undefined }),
+    body: JSON.stringify({ ...settings, membershipTiers: undefined, businessPackages: undefined, promoRates: undefined, matrimonialPackages: undefined }),
   }) as SiteSettings;
   settingsRevision++;
   return publishSettings({ ...cachedSettings, ...data, membershipTiers: data.membershipTiers ? normaliseTiers(data.membershipTiers) : cachedSettings.membershipTiers, paymentMethods: publicSafePaymentMethods(data.paymentMethods ?? settings.paymentMethods ?? cachedSettings.paymentMethods) });

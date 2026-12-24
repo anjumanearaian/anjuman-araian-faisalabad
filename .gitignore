@@ -44,3 +44,7 @@ backend/.env
 backend/dev.db
 backend/generated/
 backend/dist/
+
+__pycache__/
+audit-results/
+registration-guide-test.pdf

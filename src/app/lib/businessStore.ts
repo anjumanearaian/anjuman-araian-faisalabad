@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { readBusinessFees, type BusinessFee } from "../../../backend/lib/membershipFees";
+import { readBusinessFees, readPromoRates, type BusinessFee, type PromoRate } from "../../../backend/lib/membershipFees";
 import type { Coupon, CouponState, PublicOffer } from "../../../backend/lib/businessExtras";
+import type { PublicItem } from "../../../backend/lib/shopTypes";
 import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings } from "./settingsStore";
 export type BusinessStatus = "pending" | "approved" | "rejected";
 export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected";
@@ -75,6 +76,12 @@ export function useSponsorshipPackages() {
   const settings = useSyncExternalStore(subscribeSiteSettings, getSiteSettings, getSiteSettings);
   useEffect(() => { void fetchSiteSettings(); }, []);
   return packageView(settings.businessPackages || readBusinessFees());
+}
+
+/** The promotion rate card, from the same approved record. */
+export function usePromoRates(): PromoRate[] {
+  const settings = useSyncExternalStore(subscribeSiteSettings, getSiteSettings, getSiteSettings);
+  return settings.promoRates || readPromoRates();
 }
 
 export const businessStatusColors: Record<BusinessStatus, { bg: string; text: string; label: string }> = {
@@ -159,7 +166,7 @@ export async function deleteBusiness(id: string) {
 }
 
 export type CouponInput = Omit<Coupon, "id" | "code" | "opens">;
-export const fetchBusinessProfile = (slug: string) => apiClient<{ business: Business; offers: PublicOffer[] }>(`/businesses/profile/${encodeURIComponent(slug)}`);
+export const fetchBusinessProfile = (slug: string) => apiClient<{ business: Business; offers: PublicOffer[]; items: PublicItem[] }>(`/businesses/profile/${encodeURIComponent(slug)}`);
 export const fetchOffers = () => apiClient<{ offers: PublicOffer[] }>("/businesses/offers");
 export const fetchOffer = (code: string) => apiClient<{ offer: PublicOffer }>(`/businesses/offer/${encodeURIComponent(code)}`, { cache: "no-store" });
 export const fetchCoupons = (id: string) => apiClient<{ ready: boolean; allowed: boolean; approved: boolean; coupons: Array<Coupon & { state: CouponState }> }>(`/businesses/${id}/coupons`, { cache: "no-store" });

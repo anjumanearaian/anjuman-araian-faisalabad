@@ -1,3 +1,4 @@
+import { startPaidListing } from "../lib/bazaarSellers";
 import { Prisma } from "@prisma/client";
 import { Router, Request, Response, NextFunction } from "express";
 import { randomUUID } from "node:crypto";
@@ -192,6 +193,11 @@ async function resolvePaymentRecipient(submission: PaymentSubmissionRow) {
       select: { email: true, ownerName: true, businessName: true },
     }).catch(() => null);
     if (business?.email) return { email: business.email.trim(), name: business.ownerName || business.businessName || submission.payerName, memberNo: null };
+  }
+
+  if (submission.sourceType === "bazaar" && submission.sourceRecordId) {
+    const [seller] = await prisma.$queryRaw<Array<{ email: string | null; name: string }>>`SELECT email, name FROM "BazaarSeller" WHERE id = ${submission.sourceRecordId}`.catch(() => []);
+    if (seller?.email) return { email: seller.email, name: seller.name, memberNo: null };
   }
 
   if (submission.sourceType === "matrimonial" && submission.sourceRecordId) {
@@ -1064,6 +1070,8 @@ router.patch("/payment-submissions/:id/review", requireFinanceAdmin, async (req:
         const profile=await tx.matrimonial.update({where:{id:submission.sourceRecordId},data:{paymentStatus:finalPayment?"verified":"partial"},select:{authUserId:true}});
         if(profile.authUserId)await tx.formDraft.updateMany({where:{authUserId:profile.authUserId,formType:`matrimonial:${submission.sourceRecordId}`},data:{paymentStatus:finalPayment?"verified":"partial"}});
       }
+      // The paid months of a bazaar seller start with this approval, in the same step.
+      if(submission.sourceType==="bazaar"&&submission.sourceRecordId)await startPaidListing(tx,submission.sourceRecordId);
       return row;
     });
 

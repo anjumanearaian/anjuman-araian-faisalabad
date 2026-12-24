@@ -4,6 +4,7 @@ const require = createRequire(import.meta.url);
 const backendModule = require("../backend/dist/index.js");
 const app = backendModule.default ?? backendModule;
 const { submissionGuard } = require("../backend/dist/middleware/submissionGuard.js");
+const { itemSitemap } = require("../backend/dist/lib/businessShop.js");
 const { businessSitemap } = require("../backend/dist/lib/businessExtras.js");
 const prismaModule = require("../backend/dist/lib/prisma.js");
 const prisma = prismaModule.default ?? prismaModule.prisma;
@@ -243,7 +244,7 @@ async function renderPublicUpdatesSitemap(res: any) {
     const lastmod = new Date(item.updatedAt).toISOString();
     return "<url><loc>" + socialEscapeHtml(loc) + "</loc><lastmod>" + lastmod + "</lastmod></url>";
   }).join("\n");
-  const shops = (await businessSitemap()).map((b: { path: string; updatedAt: Date }) => "<url><loc>" + socialEscapeHtml("https://anjumanearaian.org" + b.path) + "</loc><lastmod>" + new Date(b.updatedAt).toISOString() + "</lastmod></url>").join("\n");
+  const shops = [...await businessSitemap(), ...await itemSitemap()].map((b: { path: string; updatedAt: Date }) => "<url><loc>" + socialEscapeHtml("https://anjumanearaian.org" + b.path) + "</loc><lastmod>" + new Date(b.updatedAt).toISOString() + "</lastmod></url>").join("\n");
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
   return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "\n" + shops + "\n</urlset>");
@@ -318,7 +319,7 @@ async function renderSocialUpdate(req: any, res: any) {
 // Vercel can hand over the public address instead of the rewritten one, so these are mapped here too.
 const PREVIEW_BOTS = /facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot/i;
 export function sharedAddress(pathname: string, userAgent: string) {
-  const match = pathname.match(/^\/(p|business|offer|rishta)\/([^/]+)\/?$/);
+  const match = pathname.match(/^\/(p|business|offer|item|rishta)\/([^/]+)\/?$/);
   if (!match) return null;
   if (match[1] === "p" && !PREVIEW_BOTS.test(userAgent)) return "/api/go?code=" + match[2];
   return "/api/share-preview?target=" + encodeURIComponent(`/${match[1]}/${match[2]}`);

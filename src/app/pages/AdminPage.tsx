@@ -2467,7 +2467,7 @@ function SettingsTab() {
   const navigate = useNavigate();
   const wanted = new URLSearchParams(location.search).get("part");
   // Older links such as /admin/settings#membership-fees still open the fees.
-  const part = SETTINGS_PARTS.find(([key]) => key === wanted)?.[0] || (["#membership-fees", "#matrimonial-rate-list"].includes(location.hash) ? "fees" : "general");
+  const part = SETTINGS_PARTS.find(([key]) => key === wanted)?.[0] || (["#membership-fees", "#business-packages", "#promotion-prices", "#matrimonial-rate-list", "#fee-history"].includes(location.hash) ? "fees" : "general");
   return <div>
     <style>{SITE_CSS + `
       .settings-parts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}

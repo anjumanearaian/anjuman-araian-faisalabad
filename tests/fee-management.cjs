@@ -34,7 +34,7 @@ const more = shopPlan((l) => [...l, gold]); assert.ok(more.ok, more.error);
 assert.deepEqual([more.packages[3].key, more.packages[3].incomeHead, more.packages[3].benefits], ["p_gold_partner", "Business Directory Gold Partner Listing", "Interview\nBanner"]);
 assert.deepEqual(F.readBusinessFees(null, more.packages), more.packages, "the saved record reads back the same");
 const best = F.planBusinessFees(shops, F.SUGGESTED_PACKAGES); assert.ok(best.ok);
-assert.deepEqual(best.packages.map((p) => F.packageFeatures(p).map((x) => Number(x.on)).join("")), ["1100000", "1111111", "1111111"], "Basic is a page and a simple card only");
+assert.deepEqual(best.packages.map((p) => F.packageFeatures(p).map((x) => Number(x.on)).join("")), ["11000000", "11111011", "11111111"], "Basic is a page and a simple card only");
 assert.deepEqual([...best.packages].sort((a, b) => F.packageOrder(b) - F.packageOrder(a)).map((p) => p.key), ["vip", "premium", "basic"]);
 assert.deepEqual(best.packages.map(F.cardStyle), ["basic", "premium", "vip"], "three card designs");
 assert.deepEqual(best.packages.map(F.isTopPackage), [false, false, true]);

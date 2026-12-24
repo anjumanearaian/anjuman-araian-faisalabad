@@ -15,7 +15,7 @@ import { emailFrame, emailConfigured, sendEmail } from "./lib/email";
 import prisma from "./lib/prisma";
 import { matrimonialQuote } from "./lib/matrimonialBaselinePolicy";
 import { readMembershipFees } from "./lib/membershipFees";
-import { currentBusinessFees } from "./lib/membershipFeeSchedule";
+import { currentBusinessRecord } from "./lib/membershipFeeSchedule";
 import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
 import { shortTarget } from "./lib/shortLinks";
@@ -148,6 +148,7 @@ import activitiesRouter from "./routes/activities";
 import eventsRouter from "./routes/events";
 import homepageRouter from "./routes/homepage";
 import servicesRouter from "./routes/services";
+import shopRouter from "./routes/shop";
 import serviceListingsRouter from "./routes/serviceListings";
 import memberChangesRouter from "./routes/memberChanges";
 
@@ -175,6 +176,7 @@ app.use("/api/events", eventsRouter);
 app.use("/api/homepage", homepageRouter);
 app.use("/api/services", servicesRouter);
 app.use("/api/service-listings", serviceListingsRouter);
+app.use("/api/shop", shopRouter);
 app.use("/api/member-changes", memberChangesRouter);
 
 app.use("/api/forms", formDraftsRouter);
@@ -354,7 +356,8 @@ async function publicSettings(settings: any) {
     if (q.basis === "free_period") return q.freeUntil ? `Free until ${new Date(q.freeUntil + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : "Free until further orders";
     return q.fee === 0 ? "Free" : `Rs. ${q.fee.toLocaleString("en-PK")} once`;
   };
-  return { ...settings, contactEmail: settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: await currentBusinessFees(prisma), matrimonialPackages: [
+  const business = await currentBusinessRecord(prisma);
+  return { ...settings, contactEmail: settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: business.packages, promoRates: business.rates, matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: label(true), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
     { id: "mp2", name: "Non-Member Matrimonial Application", fee: label(false), description: "For a new applicant, including verification and office processing.", isFeatured: false },
   ], matrimonialFee: { member: matrimonialQuote(feePolicy, true).fee, nonMember: matrimonialQuote(feePolicy, false).fee }, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };

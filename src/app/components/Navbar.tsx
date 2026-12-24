@@ -46,6 +46,7 @@ const NAV_LINKS = [
       { label: "Matrimonial", to: "/matrimonial" },
       { label: "Rishta Profiles", to: "/rishtas" },
       { label: "Business Community", to: "/business" },
+      { label: "Araian Bazaar", to: "/bazaar" },
       { label: "Services Directory", to: "/services" },
       { label: "Overseas Members", to: "/overseas" },
       { label: "Events & Meetings", to: "/updates?section=events" },

@@ -1,9 +1,11 @@
 // GOV-03/04: logos of businesses whose package includes a place with the sponsors.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Pause, Play } from "lucide-react";
 import { Link } from "react-router";
-import { BusinessLogo } from "./BusinessLogo";
-import { isTopPackage, type BusinessFee } from "../../../backend/lib/membershipFees";
+import { inkUrl } from "../lib/logoFit";
+import type { BusinessFee } from "../../../backend/lib/membershipFees";
 import { fetchAllBusinesses, useSponsorshipPackages, type Business } from "../lib/businessStore";
+import "../../styles/logo-strip.css";
 
 /** Sponsors in directory order, so the top package always comes first. */
 export function useSponsors(): { packages: Record<string, BusinessFee>; sponsors: Business[] } {
@@ -11,11 +13,27 @@ export function useSponsors(): { packages: Record<string, BusinessFee>; sponsors
   useEffect(() => { let live = true; fetchAllBusinesses(1, 50, false).then((r) => { if (live) setAll(r.data || []); }).catch(() => {}); return () => { live = false; }; }, []);
   return { packages, sponsors: all.filter((b) => packages[b.sponsorshipPackage]?.homepage) };
 }
-export function LogoRow({ list, big }: { list: Business[]; big?: (b: Business) => boolean }) {
-  return <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 12 }}>{list.map((b) => { const large = big?.(b); return <li key={b.id}><Link to={`/business/${b.slug}`} aria-label={b.businessName} title={b.businessName} style={{ display: "grid", placeItems: "center", width: large ? 156 : 116, height: large ? 104 : 76, boxSizing: "border-box", padding: 6, borderRadius: 10, background: "white", border: `1px solid ${large ? "#c8a04a" : "#dfe6e1"}`, color: "#1a4d2e", fontWeight: 700, fontSize: 13, lineHeight: 1.3, textAlign: "center", textDecoration: "none", overflow: "hidden" }}>{b.logoUrl || b.iconUrl ? <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} use="strip" size={large ? 88 : 62} max={large ? 142 : 102} border="0" label={false} /> : b.businessName}</Link></li>; })}</ul>;
+/** One logo in the strip: one colour, clear background, and about the same weight for the eye whatever its shape. */
+function StripLogo({ b }: { b: Business }) {
+  const src = b.logoUrl || b.iconUrl || "", [ink, setInk] = useState<string | null | undefined>(undefined), [ratio, setRatio] = useState(1);
+  useEffect(() => { let live = true; if (src) void inkUrl(src).then((x) => { if (live) setInk(x); }); return () => { live = false; }; }, [src]);
+  if (!src || ink === null) return <span className="logo-strip__name">{b.businessName}</span>;
+  const height = Math.round(Math.min(92, Math.max(34, Math.sqrt(8000 / ratio))));
+  return ink ? <img src={ink} alt="" onLoad={(e) => setRatio(e.currentTarget.naturalWidth / Math.max(1, e.currentTarget.naturalHeight))} style={{ height, width: Math.round(height * ratio) }} /> : <span style={{ width: 90, height: 60 }} />;
+}
+/** Logos of the sponsors moving slowly in one line, all in one style. The top package comes first. */
+export function LogoStrip({ list, children }: { list: Business[]; children?: ReactNode }) {
+  const [still, setStill] = useState(false);
+  if (!list.length) return null;
+  // Each half is long enough to fill a wide screen, so the line never shows a gap.
+  const half = Array.from({ length: Math.max(1, Math.ceil(9 / list.length)) }, () => list).flat();
+  const items = (copy: number) => half.map((b, i) => { const first = copy === 0 && i < list.length; return <li key={`${copy}-${i}`} aria-hidden={first ? undefined : true}><Link to={`/business/${b.slug}`} tabIndex={first ? undefined : -1} aria-label={b.businessName} title={b.businessName}><StripLogo b={b} /></Link></li>; });
+  return <div className="logo-strip">{children && <p className="logo-strip__text">{children}</p>}
+    <div className="logo-strip__view"><ul className={still ? "is-still" : undefined} style={{ animationDuration: `${half.length * 5}s` }}>{items(0)}{items(1)}</ul></div>
+    <button type="button" className="logo-strip__stop" aria-label={still ? "Move the logos" : "Stop the logos"} onClick={() => setStill(!still)}>{still ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}</button></div>;
 }
 export function SponsorLogos() {
-  const { packages, sponsors } = useSponsors();
+  const { sponsors } = useSponsors();
   if (!sponsors.length) return null;
-  return <section aria-labelledby="our-sponsors" style={{ marginTop: 48, background: "#f8f5ef", borderRadius: 14, padding: "24px 16px" }}><h2 id="our-sponsors" style={{ color: "#1a4d2e", fontFamily: "'Playfair Display', serif", fontSize: 22, textAlign: "center", margin: "0 0 16px" }}>Our sponsors</h2><LogoRow list={sponsors} big={(b) => isTopPackage(packages[b.sponsorshipPackage])} /></section>;
+  return <section aria-labelledby="our-sponsors" style={{ marginTop: 48 }}><h2 id="our-sponsors" style={{ color: "#1a4d2e", fontFamily: "'Playfair Display', serif", fontSize: 24, margin: "0 0 6px" }}>Our sponsors</h2><LogoStrip list={sponsors} /></section>;
 }

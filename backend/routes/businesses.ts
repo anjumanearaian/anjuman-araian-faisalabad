@@ -2,6 +2,7 @@ import { currentBusinessFees } from "../lib/membershipFeeSchedule";
 import { packageOrder } from "../lib/membershipFees";
 import { businessBySlug, CouponSchema, couponsOf, couponState, extrasReady, newCouponCode, publicOffers, saveExtras, withExtras } from "../lib/businessExtras";
 import { businessSlug } from "../lib/businessLinks";
+import { claimBusiness, countReach, publicItems, startYear } from "../lib/businessShop";
 import { isBot } from "../lib/visits";
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
@@ -107,7 +108,7 @@ function clientIp(req: Request) {
   return req.ip || null;
 }
 
-async function auditBusiness(
+export async function auditBusiness(
   tx: any,
   req: Request,
   businessId: string,
@@ -118,7 +119,7 @@ async function auditBusiness(
   const user = (req as any).user || null;
   const actorId = user?.id ? String(user.id) : null;
   const actorRole = user?.role ? String(user.role) : "public";
-  const actorName = user ? `Admin (${actorRole})` : "Public submitter";
+  const actorName = !user ? "Public submitter" : ["member", "applicant"].includes(actorRole) ? "Business owner" : `Admin (${actorRole})`;
   const beforeJson = beforeData ? JSON.stringify(beforeData) : null;
   const afterJson = afterData ? JSON.stringify(afterData) : null;
   await tx.$executeRaw`
@@ -214,10 +215,12 @@ router.get("/published", async (req: Request, res: Response, next: NextFunction)
   try {
     const page = Math.max(1, parseInt(String(req.query.page || "1")) || 1);
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || "20")) || 20));
-    const [keys, fees] = await Promise.all([
+    const [all, fees] = await Promise.all([
       prisma.business.findMany({ where: { status: "approved" }, orderBy: { createdAt: "desc" }, select: { id: true, sponsorshipPackage: true } }), currentBusinessFees(prisma),
     ]);
-    const rank = packageRank(fees), social = new Set(fees.filter((f) => f.social).map((f) => f.key)), total = keys.length;
+    const rank = packageRank(fees), social = new Set(fees.filter((f) => f.social).map((f) => f.key)), hidden = new Set(fees.filter((f) => !f.directory).map((f) => f.key));
+    // A bazaar-only package sells in the bazaar and is not shown among the companies.
+    const keys = all.filter((b) => !hidden.has(b.sponsorshipPackage)), total = keys.length;
     const ids = keys.sort((a, b) => rank(b.sponsorshipPackage) - rank(a.sponsorshipPackage)).slice((page - 1) * limit, page * limit).map((x) => x.id);
     const rows = await prisma.business.findMany({ where: { id: { in: ids } } });
     const businesses = ids.map((id) => rows.find((row) => row.id === id)!).filter(Boolean);
@@ -243,9 +246,10 @@ router.get("/profile/:slug", async (req: Request, res: Response, next: NextFunct
   try {
     const row = await businessBySlug(req.params.slug);
     if (!row) return void res.status(404).json({ error: "This business is not in the directory." });
+    if (!isBot(String(req.get("user-agent") || ""))) await countReach(row.id, "page");
     const [b] = await withExtras([row]), { paymentProofUrl, adminNote, paymentStatus, status, ...safe } = b;
     const social = (await currentBusinessFees(prisma)).find((p) => p.key === b.sponsorshipPackage)?.social;
-    res.json({ business: { ...safe, slug: businessSlug(b), socialLinks: social ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) }, offers: await publicOffers({ businessId: b.id }) });
+    res.json({ business: { ...safe, slug: businessSlug(b), socialLinks: social ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) }, offers: await publicOffers({ businessId: b.id }), items: await publicItems({ businessId: b.id }) });
   } catch (err) { next(err); }
 });
 router.get("/offers", async (_req: Request, res: Response, next: NextFunction) => {
@@ -346,6 +350,7 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
       const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history, iconUrl });
+      if (user) await claimBusiness(tx, newBusiness.id, user.id);
       await auditBusiness(tx, req, newBusiness.id, "public_submitted", null, { ...newBusiness, ...extras, memberNo });
       return newBusiness;
     });
@@ -406,6 +411,7 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
       const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history, iconUrl });
+      if (status === "approved") await startYear(tx, newBusiness.id);
       await auditBusiness(tx, req, newBusiness.id, "admin_created", null, { ...newBusiness, ...extras, memberNo });
       return newBusiness;
     });
@@ -453,6 +459,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
           adminNote,
         },
       });
+      if (status === "approved" && current.status !== "approved") await startYear(tx, id);
       await auditBusiness(tx, req, id, "status_changed", current, row);
       return row;
     });

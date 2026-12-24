@@ -25,7 +25,7 @@ export const registerLimiter = rateLimit({
 
 // Public pages: many phones of one mobile company share one internet address, and one page needs about ten reads.
 // Only reading of already public information gets the higher number; everything else keeps the old one.
-const PUBLIC_READ = /^(files\/[0-9a-f-]{36}|settings|site-content|homepage(\/[\w-]+)?|media|content\/published|businesses\/(published|offers|price-group|profile\/[\w-]+)|data-hub\/public\/announcements|leadership(\/messages)?|activities|overseas)$/;
+const PUBLIC_READ = /^(files\/[0-9a-f-]{36}|settings|site-content|homepage(\/[\w-]+)?|media|content\/published|businesses\/(published|offers|price-group|profile\/[\w-]+)|shop\/(front|item\/[\w-]+)|data-hub\/public\/announcements|leadership(\/messages)?|activities|overseas)$/;
 export const isPublicRead = (method: string, path: string) => method === "GET" && PUBLIC_READ.test(path.replace(/^\/+|\/+$/g, "").replace(/^__proxy__/, "").replace(/__/g, "/"));
 export const publicReadLimiter = rateLimit({
   windowMs: 60 * 1000, max: 900, skip: (req) => !isPublicRead(req.method, req.path),

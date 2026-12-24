@@ -22,6 +22,7 @@ const context={exports,URL,URLSearchParams,console:{error(){}},require(name){
   if(name==="../backend/dist/lib/prisma.js")return {default:prisma};
   if(name==="../backend/dist/middleware/submissionGuard.js")return {submissionGuard:(_q,_s,next)=>next()};
   if(name==="../backend/dist/lib/businessExtras.js")return {businessSitemap:async()=>[{path:"/business/synthetic-shop-12ab34cd",updatedAt:new Date("2026-01-02T00:00:00Z")}]};
+  if(name==="../backend/dist/lib/businessShop.js")return {itemSitemap:async()=>[]};
   if(name.startsWith("../backend/dist/serverless/")||["jsonwebtoken","../backend/dist/lib/membershipFeeSchedule.js","../backend/dist/lib/membershipReceiptReconciliation.js"].includes(name))return {};
   throw Error("Unexpected require: "+name);
 }};

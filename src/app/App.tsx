@@ -31,6 +31,7 @@ const SEO: Record<string, { title: string; description: string }> = {
   "/media": { title: `Media Gallery | ${SITE_NAME}`, description: "Official photos and media from Anjuman-e-Araian Faisalabad activities and events." },
   "/overseas": { title: `Overseas Chapters | ${SITE_NAME}`, description: "International and overseas community chapters of Anjuman-e-Araian Faisalabad." },
   "/business": { title: `Business Directory | ${SITE_NAME}`, description: "Discover businesses and professional services connected with the Anjuman-e-Araian Faisalabad community." },
+  "/bazaar": { title: `Araian Bazaar | ${SITE_NAME}`, description: "Products, vehicles and services offered by businesses of the Araian community." },
   "/services": { title: `Services Directory | ${SITE_NAME}`, description: "Services offered by approved members of Anjuman-e-Araian Faisalabad." },
   "/matrimonial": { title: `Matrimonial Help Desk | ${SITE_NAME}`, description: "A privacy-first matrimonial service for approved members and verified applicants." },
   "/contact": { title: `Contact Us | ${SITE_NAME}`, description: "Contact Anjuman-e-Araian Faisalabad for membership, welfare, business and community services." },

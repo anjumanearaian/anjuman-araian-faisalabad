@@ -1108,6 +1108,90 @@ export const CONTENT_PAGES: ContentPage[] = [
         "value": "Are you an Araian business owner? List your business in our official directory, offer exclusive discounts to our registered members, and reach thousands of families nationwide."
       },
       {
+        "key": "business_value_heading",
+        "label": "Business Community, benefits heading",
+        "type": "text",
+        "value": "How your company gets customers here"
+      },
+      {
+        "key": "business_value_text",
+        "label": "Business Community, benefits text",
+        "type": "long",
+        "value": "People buy from a name they know and trust. We put your company in front of our families, and we count how many of them open your page and contact you."
+      },
+      {
+        "key": "business_step1_title",
+        "label": "Benefit 1, heading",
+        "type": "text",
+        "value": "People see you"
+      },
+      {
+        "key": "business_step1_text",
+        "label": "Benefit 1, text",
+        "type": "long",
+        "value": "Your page, logo and posts are shown to Anjuman families on this website, in our WhatsApp groups and on our social media pages."
+      },
+      {
+        "key": "business_step2_title",
+        "label": "Benefit 2, heading",
+        "type": "text",
+        "value": "People trust you"
+      },
+      {
+        "key": "business_step2_text",
+        "label": "Benefit 2, text",
+        "type": "long",
+        "value": "The office checks your details before your company appears here with the name of the Anjuman."
+      },
+      {
+        "key": "business_step3_title",
+        "label": "Benefit 3, heading",
+        "type": "text",
+        "value": "People contact you"
+      },
+      {
+        "key": "business_step3_text",
+        "label": "Benefit 3, text",
+        "type": "long",
+        "value": "Call, WhatsApp and your scan code bring the customer straight to you. A member discount gives a reason to come to you first."
+      },
+      {
+        "key": "business_step4_title",
+        "label": "Benefit 4, heading",
+        "type": "text",
+        "value": "You see the result"
+      },
+      {
+        "key": "business_step4_text",
+        "label": "Benefit 4, text",
+        "type": "long",
+        "value": "You can see how many times your page was opened and how many people pressed Call or WhatsApp."
+      },
+      {
+        "key": "bazaar_title",
+        "label": "Araian Bazaar, title",
+        "type": "text",
+        "value": "Araian Bazaar"
+      },
+      {
+        "key": "bazaar_subtitle",
+        "label": "Araian Bazaar, line",
+        "type": "text",
+        "value": "Buy and sell with our community. Everyone can buy."
+      },
+      {
+        "key": "bazaar_heading",
+        "label": "Araian Bazaar, invitation heading",
+        "type": "text",
+        "value": "Do you want to sell here?"
+      },
+      {
+        "key": "bazaar_text",
+        "label": "Araian Bazaar, invitation text",
+        "type": "long",
+        "value": "Add photos, a price and a few lines about your product. The office checks it, then it shows here. Buyers message you directly."
+      },
+      {
         "key": "services_title",
         "label": "Services Directory, title",
         "type": "text",

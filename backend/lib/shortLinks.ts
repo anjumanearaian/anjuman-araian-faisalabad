@@ -1,6 +1,8 @@
 // GOV-09/14: finds the public page behind a short code. Only published records are looked at.
 import prisma from "./prisma";
 import { businessSlug } from "./businessLinks";
+import { publicItem } from "./businessShop";
+import { priceText } from "./shopTypes";
 import { albumCode, albumKey, cleanCode, interviewCode, postSlug, SHORT_CODE } from "./shortCodes";
 import { youtubeId, type Interview } from "./siteContent";
 
@@ -13,6 +15,8 @@ export async function shortTarget(value: unknown): Promise<ShortTarget | null> {
   if (posts.length === 1) return { path: `/updates/${posts[0].id}/${postSlug(posts[0].title)}`, title: posts[0].title, text: posts[0].body, image: first(posts[0].images) };
   const shops: any[] = await prisma.$queryRaw`SELECT id, "businessName", description, city, "logoUrl" FROM "Business" WHERE status = 'approved' AND lower(substring(id from 1 for 8)) = ${code} LIMIT 2`;
   if (shops.length === 1) return { path: "/business/" + businessSlug(shops[0]), title: `${shops[0].businessName}, ${shops[0].city}`, text: shops[0].description, image: shops[0].logoUrl };
+  const item = await publicItem(code);
+  if (item) return { path: "/item/" + item.slug, title: `${item.title}, ${priceText(item)}`, text: item.description || `Sold by ${item.business.name}, ${item.business.city}`, image: item.photos[0] || item.business.logoUrl };
   const albums: any[] = await prisma.$queryRaw`SELECT title, date, max(caption) AS caption, (array_agg(url ORDER BY "createdAt") FILTER (WHERE type = 'photo'))[1] AS image FROM "Media" GROUP BY title, date`;
   const album = albums.find((a) => albumCode(albumKey(a)) === code);
   if (album) return { path: "/media?album=" + encodeURIComponent(albumKey(album)), title: album.title, text: album.caption || "Photos of Anjuman-e-Araian Faisalabad", image: album.image };

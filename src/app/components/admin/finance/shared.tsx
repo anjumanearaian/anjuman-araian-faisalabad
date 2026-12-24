@@ -100,6 +100,10 @@ export function Notice({ kind, children }: { kind: "error" | "info"; children: R
 }
 
 export const FINANCE_CSS = `
+.fin .fin-tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid ${C.line}}
+.fin .fin-tabs button{min-height:48px;padding:0 16px;border:0;border-bottom:4px solid transparent;background:none;font:inherit;font-size:16px;font-weight:700;color:#46554c;cursor:pointer}
+.fin .fin-tabs button[aria-current]{color:${C.green};border-color:#c8a04a}
+.fin .fin-tabs button:focus-visible{outline:3px solid #c8a04a;outline-offset:-3px}
 .fin{color:${C.text};font-size:15px;line-height:1.5}
 .fin *{box-sizing:border-box}
 .fin h3{margin:0;font-weight:700;color:${C.green};font-size:18px;line-height:1.3}

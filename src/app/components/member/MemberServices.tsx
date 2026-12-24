@@ -4,6 +4,8 @@ import { Link } from "react-router";
 import type { Member } from "../../lib/memberStore";
 import { OtherChoice, unresolvedOther } from "../ui/OtherChoice";
 import { fetchMyServices, removeService, saveService, serviceCategories, serviceStatusLabel, type OwnService, type ServiceForm } from "../../lib/serviceListingStore";
+import { SellerDesk } from "../shop/SellerDesk";
+import { MyShops } from "../../pages/MyShopPage";
 import "../../../styles/member-self-service.css";
 
 export function MemberServices({ member }: { member: Member }) {
@@ -52,6 +54,10 @@ export function MemberServices({ member }: { member: Member }) {
       <p>List your shop, company or factory with its logo, products and an offer for members.</p>
       <div className="aea-self__actions"><Link className="aea-self__button" to="/business/submit">Add my business</Link><Link className="aea-self__button aea-self__button--plain" to="/business">Open Business Directory</Link></div>
     </section>
+
+    <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>Sell in the Araian Bazaar</h3><SellerDesk /></section>
+
+    <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>My business on the website</h3><MyShops /></section>
 
     <section className="aea-self__section">
       <div className="aea-self__head"><h4>Services Directory</h4><Link to="/services" style={{ color: "#1a4d2e", fontWeight: 700 }}>Open Services Directory</Link></div>
