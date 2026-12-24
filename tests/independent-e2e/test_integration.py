@@ -884,7 +884,7 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
         assert send(sec,{**body,"applyNow":True}).status==403
     else:
         assert send(boss,{**body,"applyNow":True}).status==403,"one-person mode is off unless it is configured"
-        waiting=response_ok(send(boss,body))["membership"]["pending"]; assert send(boss,body).status==400,"the same change is not queued twice"
+        waiting=response_ok(send(boss,body))["membership"]["pending"]; assert send(boss,body).status in (400,409),"the same change is not queued twice"
         response_ok(send(sec,{"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":waiting["baseVersion"]}))
     package=[b for b in response_ok(request(api,"GET","/api/settings"))["businessPackages"] if b["name"]=="Synthetic Gold"][0]; assert (package["memberAmount"],package["amount"])==(10000,30000)
     listing=lambda n,**x:{"businessName":"Synthetic Shop "+n,"ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":package["key"],"paymentProofUrl":"/uploads/synthetic-proof.png",**x}
@@ -999,3 +999,27 @@ def test_every_post_has_a_code_and_share_tools(browser, api, tokens):
         page.goto("http://127.0.0.1:43168"+go(code).headers["location"]); expect(page.get_by_role("heading",name=t)).to_be_visible(timeout=15000)
     assert len(seen)==2,"two albums of one day stay apart"
     context.close(); assert not errors,errors
+
+
+def test_forms_are_saved_once_and_old_fee_proposals_close(browser, api, tokens):
+    """GOV-04/05/09: a second press never makes a second record; a refused form can be sent again; older proposals stay as history only."""
+    from concurrent.futures import ThreadPoolExecutor
+    import urllib.request, urllib.error
+    boss=tokens["super_admin"]; shop={"businessName":"Synthetic Double Press","ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":"basic","paymentProofUrl":"/uploads/synthetic-proof.png"}
+    def post(path,body,token=None):
+        r=urllib.request.Request("http://127.0.0.1:43168"+path,data=json.dumps(body).encode(),headers={"Content-Type":"application/json",**({"Authorization":"Bearer "+token} if token else {})},method="POST")
+        try: return urllib.request.urlopen(r).status
+        except urllib.error.HTTPError as e: return e.code
+    with ThreadPoolExecutor(4) as pool: got=sorted(pool.map(lambda _:post("/api/__proxy__businesses__submit",shop),range(4)))
+    assert got==[201,409,409,409] and sql("""SELECT count(*) FROM "Business" WHERE "businessName"='Synthetic Double Press'""")=="1"
+    assert post("/api/__proxy__businesses__submit",{**shop,"phone":"03001234568"})==201,"a different form is a new form"
+    assert [post("/api/__proxy__businesses__submit",{**shop,"phone":"x"}) for _ in range(2)]==[400,400],"a refused form can be corrected and sent again"
+    post_news={"type":"news","title":"Synthetic single news","body":"<p>Synthetic body text</p>","date":"2026-12-24","category":"General","status":"draft"}
+    assert [post("/api/content",post_news,boss) for _ in range(2)]==[201,409] and post("/api/content",post_news,tokens["admin"])==201,"another person is another sender"
+    view=lambda: response_ok(request(api,"GET","/api/fees",boss)); state=view()["matrimonial"]; base=state["active"]["version"]
+    propose=lambda n: response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_propose","member":n,"nonMember":15000,"freeFrom":None,"freeUntil":None,"reason":"Synthetic proposal %d"%n,"baseVersion":base}))
+    before=sql("""SELECT count(*) FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1'"""); first=propose(101)["matrimonial"]["pending"]["id"]; last=propose(102)["matrimonial"]["pending"]["id"]
+    assert int(sql("""SELECT count(*) FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1'"""))==int(before)+2,"nothing is removed from the history"
+    assert sql(f"""SELECT count(*) FROM "MatrimonialAuditLog" WHERE action='fee_policy_superseded_v1' AND details->>'proposalId'='{first}'""")=="1"
+    assert request(api,"POST","/api/fees",tokens["finance_secretary"],{"action":"matrimonial_fee_approve","proposalId":first,"baseVersion":base}).status==409 and view()["matrimonial"]["active"]["version"]==base
+    response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_withdraw","proposalId":last,"baseVersion":base,"reason":"Synthetic end"})); assert view()["matrimonial"]["pending"] is None

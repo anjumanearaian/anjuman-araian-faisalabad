@@ -32,7 +32,7 @@ export async function feePolicyState(tx:Prisma.TransactionClient,who?:Officer){
   if(!enabled)return {available:false,active,pending:null};
   // The newest proposal waits for a decision until it is approved, returned or withdrawn.
   const [row]=await tx.$queryRaw<Row[]>`SELECT p.id,p."actorId",p."actorName",p."actorRole",p."createdAt",p.details FROM "MatrimonialAuditLog" p WHERE p.action='fee_policy_proposed_v1'
-    AND NOT EXISTS(SELECT 1 FROM "MatrimonialAuditLog" x WHERE x.action IN ('fee_policy_withdrawn_v1','fee_policy_rejected_v1') AND x.details->>'proposalId'=p.id)
+    AND NOT EXISTS(SELECT 1 FROM "MatrimonialAuditLog" x WHERE x.action IN ('fee_policy_withdrawn_v1','fee_policy_rejected_v1','fee_policy_superseded_v1') AND x.details->>'proposalId'=p.id)
     AND p.id=(SELECT id FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1' ORDER BY "createdAt" DESC,id DESC LIMIT 1)`;
   const d=row?.details;
   const singleOfficer=Boolean(singleSuperAdminMode()&&who?.id&&who.role==="super_admin"&&who.id===row?.actorId);
@@ -54,6 +54,13 @@ export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,inp
   if(state.active.version!==input.baseVersion)throw conflict("Fee policy changed. Refresh before acting.");
   const log=(action:string,details:unknown)=>tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" (action,"actorId","actorName","actorRole",details,"createdAt") VALUES (${action},${who.id},${who.name},${who.role},${JSON.stringify(details)}::jsonb,clock_timestamp())`;
   const audit=(action:string,after:unknown)=>writeFinanceAudit(tx,who,action,terms(state.active),after);
+  // Older proposals stay in the history, marked as replaced, so none of them can be approved by mistake.
+  const replaceOlder=async(keep:string|null,why:string)=>{
+    const count=await tx.$executeRaw`INSERT INTO "MatrimonialAuditLog" (action,"actorId","actorName","actorRole",details,"createdAt")
+      SELECT 'fee_policy_superseded_v1',${who.id},${who.name},${who.role},jsonb_build_object('proposalId',p.id,'reason',${why}::text),clock_timestamp() FROM "MatrimonialAuditLog" p
+      WHERE p.action='fee_policy_proposed_v1' AND p.id IS DISTINCT FROM ${keep} AND NOT EXISTS(SELECT 1 FROM "MatrimonialAuditLog" x WHERE x.action LIKE 'fee_policy_%' AND x.details->>'proposalId'=p.id)`;
+    if(count)await audit("matrimonial_fee_superseded",{...terms(state.active),reason:`${count} older ${count===1?"proposal":"proposals"} closed. ${why}`});
+  };
   if(input.action==="matrimonial_fee_propose"){
     if(!validMatrimonialRates(input.member,input.nonMember)||input.reason.trim().length<5)throw conflict("Enter whole-rupee rates (0 = free) and an official reason.");
     const freeOpen=input.freeOpen===true,freeUntil=freeOpen?null:input.freeUntil??null,freeFrom=freeOpen||freeUntil?input.freeFrom??null:null;
@@ -65,6 +72,7 @@ export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,inp
     if(state.pending&&!input.applyNow&&JSON.stringify(terms(details))===JSON.stringify(terms(state.pending)))throw conflict("This same change is already waiting for approval.");
     await log("fee_policy_proposed_v1",details);
     await audit("matrimonial_fee_proposed",{...terms(details),reason:details.reason});
+    await replaceOlder((await feePolicyState(tx,who)).pending?.id||null,"Replaced by a newer proposal.");
   }else{
     if(!state.pending||state.pending.id!==input.proposalId)throw conflict("Proposal changed or has already been reviewed.");
     const p=state.pending,rows=await tx.$queryRaw<Row[]>`SELECT id,"actorId",details FROM "MatrimonialAuditLog" WHERE id=${input.proposalId} AND action='fee_policy_proposed_v1'`,proposal=rows[0];

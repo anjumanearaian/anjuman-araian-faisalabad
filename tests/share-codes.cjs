@@ -16,3 +16,14 @@ const lim = { exports: {} }; new Function("module", "exports", "require", esbuil
 for (const p of ["/settings", "/__proxy__businesses__published", "/files/60900af9-57dc-4490-a6aa-b31f95202bc1", "/__proxy__content__published"]) assert.ok(lim.exports.isPublicRead("GET", p), p);
 for (const [m, p] of [["POST", "/settings"], ["GET", "/businesses"], ["GET", "/__proxy__businesses__offer__AEA-AAAAAA"], ["GET", "/fees"], ["GET", "/__proxy__matrimonial__card__AAF-MAT-1"], ["GET", "/__proxy__auth__admin"], ["GET", "/members"], ["GET", "/content"]]) assert.ok(!lim.exports.isPublicRead(m, p), m + p);
 console.log("PASS: public reading limit.");
+
+// Every form that sends data is protected; sign-in, files and counters are not.
+process.env.DATABASE_URL ||= "postgresql://unused:unused@127.0.0.1:1/unused"; // never opened here
+const g = { exports: {} }; new Function("module", "exports", "require", esbuild.buildSync({ entryPoints: ["backend/middleware/submissionGuard.ts"], bundle: true, write: false, format: "cjs", platform: "node", external: ["@prisma/client"] }).outputFiles[0].text)(g, g.exports, require);
+const wait = (p, m = "POST", t = "application/json") => g.exports.guardSeconds(m, p, t);
+for (const p of ["/api/finance/transactions", "/api/members/register", "/api/content", "/api/governance/meetings", "/api/some-future-form"]) assert.equal(wait(p), 60, p);
+for (const p of ["/api/businesses/submit", "/api/messages", "/api/matrimonial/submit"]) assert.equal(wait(p), 600, p);
+for (const p of ["/api/auth/admin/login", "/api/members/login", "/api/visits", "/api/upload", "/api/matrimonial/private-upload", "/api/fees"]) assert.equal(wait(p), 0, p);
+assert.deepEqual([wait("/api/content", "GET"), wait("/api/content", "POST", "multipart/form-data; boundary=x")], [0, 0]);
+assert.notEqual(g.exports.submissionKey("a", "/api/x", { n: 1 }), g.exports.submissionKey("b", "/api/x", { n: 1 }), "another person is another sender");
+console.log("PASS: duplicate submission rules.");

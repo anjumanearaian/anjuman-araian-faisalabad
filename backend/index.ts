@@ -19,6 +19,7 @@ import { currentBusinessFees } from "./lib/membershipFeeSchedule";
 import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
 import { shortTarget } from "./lib/shortLinks";
+import { submissionGuard } from "./middleware/submissionGuard";
 import visitsRouter from "./routes/visits";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
@@ -93,6 +94,7 @@ app.use("/api/auth", (_req, res, next) => {
 
 // ─── Global Rate Limiter ─────────────────────────────────────────────────────
 app.use("/api/", publicReadLimiter, apiLimiter);
+app.use("/api/", submissionGuard);
 
 // ─── File Upload — Vercel-safe Config ─────────────────────────────────────────
 // Vercel Functions do not provide persistent local-disk storage.

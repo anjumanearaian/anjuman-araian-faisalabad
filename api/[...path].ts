@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const backendModule = require("../backend/dist/index.js");
 const app = backendModule.default ?? backendModule;
+const { submissionGuard } = require("../backend/dist/middleware/submissionGuard.js");
 const { businessSitemap } = require("../backend/dist/lib/businessExtras.js");
 const prismaModule = require("../backend/dist/lib/prisma.js");
 const prisma = prismaModule.default ?? prismaModule.prisma;
@@ -372,6 +373,9 @@ export default async function handler(req: any, res: any) {
   }
 
   if (pathname === "/api/matrimonial/manual-flow" && (method === "GET" || method === "POST")) {
+    let proceed = false;
+    await submissionGuard(req, res, () => { proceed = true; });
+    if (!proceed) return;
     return manualMatrimonialFlow(req, res);
   }
 

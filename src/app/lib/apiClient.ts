@@ -76,7 +76,17 @@ function friendlyStatusMessage(status: number, requestUrl: string) {
   return `Request failed (HTTP ${status}).`;
 }
 
-export async function apiClient<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+// The same form pressed twice while it is still being sent shares one request and one answer.
+const sending = new Map<string, Promise<unknown>>();
+export function apiClient<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const method = String(options.method || "GET").toUpperCase();
+  if (method === "GET" || (options.body && typeof options.body !== "string")) return request<T>(endpoint, options);
+  const key = `${method} ${endpoint} ${options.body || ""}`, busy = sending.get(key) as Promise<T> | undefined;
+  if (busy) return busy;
+  const job = request<T>(endpoint, options).finally(() => sending.delete(key));
+  sending.set(key, job); return job;
+}
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const adminToken = typeof window !== "undefined" ? sessionStorage.getItem("araian_admin_token") : null;
   const token = getAuthToken(endpoint);
   const headers: Record<string, string> = { ...(options.headers as Record<string, string> || {}) };

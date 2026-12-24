@@ -55,6 +55,7 @@ Issue #68 owner clarification, 20 December 2026. Implement with GOV-03/04/09/11/
 - Visit counting keeps anonymous daily totals only (`SiteVisitDaily`): no name, internet address, private page address or personal history.
 - Every business logo is shown by `BusinessLogo`: margins are cut and the logo's own shape chooses a wide, round or square frame. The optional round icon is for small places. No page draws a logo in its own way.
 - Posts, events, albums, interviews and businesses share one short address, `/p/<code>`. The code is worked out from the record (`backend/lib/shortCodes.ts`) and must never change, because it is printed. Only published records open.
+- Every JSON form sent with POST passes `submissionGuard`: the same data from the same sender is saved once within a minute (ten minutes for public forms). A refused form can be sent again at once. New forms are covered without extra code.
 - Links, form labels, search-engine titles and the developer credit stay in code.
 
 ## Acceptance
