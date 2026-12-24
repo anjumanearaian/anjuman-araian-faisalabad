@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { apiClient } from "../../lib/apiClient";
-import { MatrimonialProfile, updateMatrimonial, updateMatrimonialStatus } from "../../lib/matrimonialStore";
+import { MatrimonialProfile, paymentLabel, updateMatrimonial, updateMatrimonialStatus } from "../../lib/matrimonialStore";
 import { galleryOf } from "../matrimonial/CandidatePhotos";
 import { SecureMatrimonialImage } from "../SecureMatrimonialImage";
 import { Stars } from "../matrimonial/OutcomeForm";
@@ -46,7 +46,7 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
   };
   return <section aria-label="Office steps" style={{ background: "white", border: "1px solid #c9d8ce", borderRadius: 12, padding: 18, marginBottom: 14 }}>
     <h2 style={{ fontSize: 21, color: GREEN, margin: 0 }}>What to do with this file · اس فائل پر کیا کرنا ہے</h2>
-    <p lang="ur" dir="rtl" style={ur}>انجمن کا کام خاندانوں کو جوڑنا ہے۔ صرف شناختی کارڈ کو فارم سے ملائیں، پھر منظور کریں۔ حوالہ جات یا امیدوار کو فون کرنا لازمی نہیں۔</p>
+    <p lang="ur" dir="rtl" style={ur}>انجمن کا کام خاندانوں کو جوڑنا ہے۔ صرف شناختی کارڈ کو فارم سے ملائیں، پھر منظور کریں۔ دو حوالہ جات درج ہوں، مگر ان کو فون کرنا لازمی نہیں۔ دوسری فیملی خود تسلی کرے گی۔</p>
     {error && <p role="alert" style={{ ...text, background: "#fee2e2", color: "#8f1d12", padding: 12, borderRadius: 8 }}>{error}</p>}
     {data.outcomeReport && profile.isActive !== false && <div role="status" style={{ ...text, background: "#fff8e6", border: "1px solid #e0c476", padding: 12, borderRadius: 8 }}><strong>The family sent an update:</strong> {REPORTS[data.outcomeReport.result]}{data.outcomeReport.rating ? <> <Stars value={data.outcomeReport.rating}/></> : null}{data.outcomeReport.comment ? <><br/>“{String(data.outcomeReport.comment)}”</> : null}<br/>Please check it and close the file in step 4.</div>}
 
@@ -71,7 +71,7 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
     </Step>
 
     <Step n={3} done={paid} title="Fee (separate) · فیس الگ معاملہ ہے">
-      <p style={text}>{profile.feeAmount === 0 ? "This file is free." : <>PKR {Number(profile.feeAmount || 0).toLocaleString("en-PK")} · {profile.paymentStatus || "pending"} · family chose: {data.declaration?.timing === "later" ? "pay later" : data.declaration?.timing === "now" ? "pay now" : "not recorded"}.</>} Finance looks after the fee. It does not stop approval unless the fee policy asks for payment first.</p>
+      <p style={text}>{profile.feeAmount === 0 ? "This file is free. No payment is required and nothing waits for Finance." : <>PKR {Number(profile.feeAmount || 0).toLocaleString("en-PK")} · {paymentLabel(profile)} · family chose: {data.declaration?.timing === "later" ? "pay later" : data.declaration?.timing === "now" ? "pay now" : "not recorded"}.</>} Finance looks after the fee. It does not stop approval unless the fee policy asks for payment first.</p>
     </Step>
 
     <Step n={4} done={profile.isActive === false} title="Close the file · فائل بند کریں">

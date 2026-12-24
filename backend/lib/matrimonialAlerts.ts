@@ -34,6 +34,7 @@ export async function writeAlertRecipients(list: Array<{ name: string; email?: s
   return readAlertRecipients();
 }
 
+const PHOTO_NOTE = { none: { en: "Photo: not added yet", ur: "تصویر: ابھی نہیں لگائی گئی" }, after_agreement: { en: "Photo: shown when both families agree", ur: "تصویر: دونوں خاندان راضی ہوں تو دکھائی جائے گی" }, hidden: { en: "Photo: the family does not want to show it", ur: "تصویر: خاندان دکھانا نہیں چاہتا" } } as const;
 /** Same lines as the staff share panel (src/app/lib/rishtaShare.ts cardText), built on the server. */
 export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "ur") {
   const ur = lang === "ur";
@@ -45,6 +46,7 @@ export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "
     (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
     ...(c.verified ? [] : [ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
     ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
+    ...(c.photo ? ["🖼️ " + PHOTO_NOTE[c.photo][lang]] : []),
     ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both families agree.",
     (ur ? "دلچسپی کے لیے: " : "To show interest: ") + c.url,
   ].join("\n");

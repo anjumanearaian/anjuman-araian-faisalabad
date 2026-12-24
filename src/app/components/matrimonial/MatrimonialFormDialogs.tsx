@@ -34,7 +34,7 @@ export function SharingDialog({ onAnswer, onClose }: { onAnswer: (yes: boolean) 
     <p style={text}>Sharing helps you find a match faster. If you say yes, a short introduction opens as soon as you submit: on the Anjuman website, in Anjuman WhatsApp groups and with trusted partner organisations. It says “not verified yet” until the office checks your file.</p>
     <p lang="ur" dir="rtl" style={urdu}>آپ کی اجازت سے مختصر تعارف فارم جمع ہوتے ہی انجمن کی ویب سائٹ، واٹس ایپ گروپس اور قابلِ اعتماد اداروں میں دکھایا جائے گا۔ دفتر کی جانچ تک اس پر “ابھی تصدیق نہیں ہوئی” لکھا ہوگا۔</p>
     <div style={{ ...panelBox, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ ...text, color: GREEN }}>✓ We will share · یہ بتایا جائے گا</strong>
-      <ul style={list}><li>File number, boy or girl, age, height and weight</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education, work and city you want in a partner</li></ul></div>
+      <ul style={list}><li>File number, boy or girl, age, height and weight</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education, work and city you want in a partner</li><li>Whether you allow the photo to be shown when both families agree</li></ul></div>
     <div style={{ ...panelBox, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ ...text, color: "#8f1d12" }}>✕ We will never share here · یہ کبھی نہیں بتایا جائے گا</strong>
       <ul style={list}><li>Name, photo or phone number</li><li>Home address or CNIC</li><li>Income, papers or references</li></ul></div>
     <p style={text}>You can say no and still use the service. You can change your answer later. Messages already sent to a group cannot be taken back.</p>
@@ -99,7 +99,7 @@ export function FeeSummary({ quote, failed, onRetry }: { quote: FeeQuote | null;
     {quote.paid > 0 && <p style={text}>Paid: {money(quote.paid)} · Remaining: <strong>PKR {quote.due.toLocaleString("en-PK")}</strong></p>}
     {quote.fee > 0 && <p style={text}>You can submit now and pay later. Nothing has to be paid today. The fee must be paid before the case is closed.</p>}
     {quote.fee > 0 && <p lang="ur" dir="rtl" style={urdu}>آپ فارم ابھی جمع کر کے فیس بعد میں دے سکتے ہیں۔ آج کوئی رقم دینا ضروری نہیں۔ فیس کیس مکمل ہونے سے پہلے دینی ہوگی۔</p>}
-    {member === false && s && s.member !== s.nonMember && <p style={text}>Already a member? Your member record must have the same email you signed in with. Ask the office to correct it before you submit.</p>}
+    {member === false && s && s.member !== s.nonMember && <p style={text}>Already a member? Your member record must have the same email you signed in with. Ask the office to correct it before you submit. Not a member yet? <a href="/member/portal" target="_blank" rel="noreferrer" style={{ color: GREEN, fontWeight: 700 }}>Become a member (optional) · رکن بنیں</a></p>}
     <p style={text}>This fee is saved in this candidate's file. You can see it on your Matrimonial page.</p>
   </section>;
 }

@@ -743,6 +743,8 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     assert "Add the front and back of the CNIC first." in case()["approvalBlockers"]
     response_ok(request(api,"PUT","/api/matrimonial/"+pid,office,{"photoUrl":paper("matrimonial-photo"),"cnicFrontUrl":paper("matrimonial-cnic"),"cnicBackUrl":paper("matrimonial-cnic"),"expectedUpdatedAt":case()["updatedAt"]}))
     assert case()["candidateConsent"] is True and code in listed()
+    assert case()["approvalBlockers"]==["Complete official identity verification first.","Add two references (name and mobile number) first."]
+    sql(f"""UPDATE "Matrimonial" SET "profileData"="profileData"||'{{"references":[{{"name":"Ref A","phone":"03000000061"}},{{"name":"Ref B","phone":"03000000062"}}]}}'::jsonb WHERE id='{pid}'""")
     # The office does every step from one screen on a phone.
     ctx,page=new_page(browser,390,office,"admin")
     page.on("dialog",lambda d:d.accept("Synthetic check") if d.type=="prompt" else d.accept())
@@ -836,6 +838,11 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     assert (sees(a2),sees(a3))==(200,403)
     peer=lambda:response_ok(request(api,"GET","/api/matrimonial/match-requests/mine",groom))["requests"][0]["counterpart"]
     assert peer()["photoUrl"]==a1 and peer()["gallery"]==[a2]
+    # References reach the other family only after both agree, and only when this family was told so on the form.
+    assert "references" not in peer()
+    sql(f"""UPDATE "Matrimonial" SET "profileData"="profileData"||'{{"references":[{{"name":"Ref A","phone":"03000000061","address":"Private street"}}]}}'::jsonb,"privacyData"="privacyData"||'{{"shareReferences":true}}'::jsonb WHERE id='{her['id']}'""")
+    assert peer()["references"]==[{"name":"Ref A","phone":"03000000061","profession":"","city":""}]
+    public=json.dumps(response_ok(request(api,"GET","/api/matrimonial/cards")));assert "Ref A" not in public and "private-file" not in public
     timing=lambda main,show,token=sister:request(api,"POST",f"/api/matrimonial/mine/{her['id']}/photos",token,{"main":main,"gallery":[{"url":a2,"show":show}]})
     assert timing("both","hold",groom).status==404
     response_ok(timing("both","hold"));assert (sees(a1),sees(a2))==(200,403)
@@ -867,12 +874,14 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
             with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
                 page.locator("form.admin-mat-form label",has_text="Click to upload").locator("input[type=file][accept^='image/*']").first.set_input_files({"name":"s.png","mimeType":"image/png","buffer":picture()}) if i==0 else page.get_by_text("CNIC front" if i==1 else "CNIC back").locator("xpath=..").locator("input[type=file]").set_input_files({"name":"s.png","mimeType":"image/png","buffer":picture()})
             assert up.value.status in (200,201)
+        for i in range(2):
+            ref=page.locator("#admin-matrimonial-email-references fieldset").nth(i).locator("input");ref.nth(0).fill(f"Synthetic Office Ref {i}");ref.nth(1).fill(f"0300000008{i}")
         page.get_by_role("button",name="Save Candidate Profile").click()
         page.wait_for_url(re.compile("/admin/matrimonial/edit/"),timeout=30000);pid=page.url.split("/edit/")[1].split("#")[0]
         expect(page.get_by_text("Its small profile is open now")).to_be_visible(timeout=30000)
         code="AAF-MAT-"+pid.replace("-","")[:8].upper()
         assert code in [c["profileCode"] for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]]
-        steps=page.get_by_role("region",name="Office steps")
+        steps=page.get_by_role("region",name="Office steps");expect(steps.get_by_text("References given: 2")).to_be_visible(timeout=30000)
         steps.get_by_label(re.compile("^The CNIC matches")).check();steps.get_by_role("button",name=re.compile("^Approve")).click()
         expect(steps.get_by_text("CNIC matched and the file is approved.")).to_be_attached(timeout=30000)
         # The verification list on the other tab also saves with one press, without a typed remark.
@@ -893,6 +902,33 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
     say=lambda **c:request(api,"POST",f"/api/matrimonial/{made['id']}/candidate-consent",office,{"answer":"agreed","method":"in_person","spokeToCandidate":False,"shareIntroduction":False,"note":"The family said yes","expectedUpdatedAt":made["updatedAt"],**c})
     assert say(answer="refused").status==400
     done=response_ok(say());assert done["showOnPortal"] is True and done["profileData"]["officeConsent"]["told"]=="family"
+
+def test_free_file_never_reaches_finance(api,tokens):
+    """GOV-04/09: members free and others pay. A free file asks for no receipt and leaves no finance task."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"];fees=lambda:response_ok(request(api,"GET","/api/fees",boss))["matrimonial"]
+    def policy(non):
+        now=fees()["active"]
+        p=response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_propose","member":0,"nonMember":non,"mandatoryAdvance":True,"advanceStage":"contact_closure","reason":"Synthetic rate","baseVersion":now["version"]}))["matrimonial"]["pending"]
+        response_ok(request(api,"POST","/api/fees",sec,{"action":"matrimonial_fee_approve","proposalId":p["id"],"baseVersion":p["baseVersion"]}))
+    token=candidate_session(api,"synthetic-free@example.invalid")
+    def send(fee,name):
+        body={"name":name,"gender":"male","age":"28","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000090","relationToCandidate":"Self","candidateConsent":True,"applicationSource":"self_service",
+          "paymentProofUrl":"/api/matrimonial/private-file/00000000-0000-4000-8000-000000000009","profileData":{"declaration":{"timing":"now","fee":fee,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}}}
+        return response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
+    try:
+        policy(0);free=send(0,"Synthetic Free File")
+        tasks=lambda i:sql(f"SELECT count(*) FROM \"PaymentSubmission\" WHERE \"sourceRecordId\"='{i}'")
+        assert free["feeAmount"]==0 and free["paymentStatus"]=="pending" and free["showOnPortal"] is True and not free["paymentProofUrl"] and tasks(free["id"])=="0"
+        assert free["id"] not in json.dumps(response_ok(request(api,"GET","/api/finance/matrimonial-balances",sec)))
+        assert sql(f"SELECT details->>'recipient' FROM \"MatrimonialAuditLog\" WHERE \"profileId\"='{free['id']}' AND action='application_notification'")=="admin"
+        assert response_ok(request(api,"GET","/api/matrimonial?id="+free["id"],boss))["profiles"][0]["feeAmount"]==0
+        # With a fee the file also opens at once; the payment goes to Finance and contacts wait for it.
+        policy(2000);paid=send(2000,"Synthetic Paying File")
+        assert paid["feeAmount"]==2000 and paid["paymentStatus"]=="submitted" and paid["showOnPortal"] is True and paid["paymentProofUrl"]
+        assert sql(f"SELECT \"feeAmount\" FROM \"Matrimonial\" WHERE id='{free['id']}'")=="0","an old quote does not change"
+    finally:
+        now=fees()["active"];p=response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_propose","member":5000,"nonMember":15000,"mandatoryAdvance":False,"reason":"Synthetic restore","baseVersion":now["version"]}))["matrimonial"]["pending"]
+        response_ok(request(api,"POST","/api/fees",sec,{"action":"matrimonial_fee_approve","proposalId":p["id"],"baseVersion":p["baseVersion"]}))
 
 def test_candidate_who_refuses_is_never_listed(api,tokens):
     token=candidate_session(api,"synthetic-father@example.invalid");office=tokens["super_admin"]

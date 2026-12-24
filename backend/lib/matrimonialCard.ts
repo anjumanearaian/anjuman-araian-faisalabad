@@ -35,6 +35,8 @@ export function basicCard(p:any){
     education:safeWord(p.education,80),profession:safeWord(p.profession,80),maritalStatus:safeWord(p.maritalStatus||profile.maritalStatus),
     heightCm:privacy.showHeight===false?undefined:(Number.isInteger(p.heightCm)?p.heightCm:undefined),
     weightKg:privacy.showHeight!==false&&namedInNotice(privacy)&&Number.isInteger(profile.weightKg)&&profile.weightKg>=30&&profile.weightKg<=250?profile.weightKg:undefined,
+    // Only the family's answer about the photo. The photo itself and its address never leave the private part.
+    photo:(!p.photoUrl?"none":privacy.photoVisibility==="mutual_interest"?"after_agreement":"hidden") as "none"|"after_agreement"|"hidden",
     familySetup:safeWord(profile.familySetup),
     preferredCity:privacy.sharePreferences===true&&namedInNotice(privacy)?list(pref.city):undefined,
     verified:checked,

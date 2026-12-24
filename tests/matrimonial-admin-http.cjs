@@ -12,7 +12,7 @@ let record, audits=[], sent=[], failAudit=false, feeAckPending=false, sequence=0
 let mandatoryFee=false,evidence=[];
 const copy=value=>structuredClone(value);
 const reset=(patch={})=>{
-  record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",photoUrl:"/api/matrimonial/private-file/00000000-0000-4000-8000-0000000000f1",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{cnicFrontUrl:"x",cnicBackUrl:"y"},preferenceData:{},privacyData:{},...patch};
+  record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",photoUrl:"/api/matrimonial/private-file/00000000-0000-4000-8000-0000000000f1",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{cnicFrontUrl:"x",cnicBackUrl:"y",references:[{name:"A",phone:"03000000001"},{name:"B",phone:"03000000002"}]},preferenceData:{},privacyData:{},...patch};
   audits=[];sent=[];failAudit=false;feeAckPending=false;sequence=0;
 };
 reset();
@@ -30,6 +30,7 @@ const db={
     const sql=strings.join("?");
     if(sql.includes('SELECT * FROM "Matrimonial" WHERE "id"='))return args[0]===id?[copy(record)]:[];
     if(sql.includes('FROM "MatrimonialOfficeEvidence"'))return evidence.map(kind=>({kind}));
+    if(sql.includes('SELECT "feeAmount" FROM "Matrimonial"'))return [{feeAmount:record.feeAmount}];
     if(sql.includes("finance_secretary"))return [{email:"finance@example.invalid"}];
     if(sql.includes("action='notice_retry'"))return audits.filter(a=>a[2]==="notice_retry");
     if(sql.includes('SELECT id,details,"createdAt"')&&sql.includes("action=?")){
@@ -145,9 +146,10 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     // The photo and the CNIC are asked for at approval; a CNIC scan in the office file counts too.
     reset({photoUrl:null});eq((await decide()).status,409);
     reset({profileData:{}});eq((await decide()).status,409);
-    evidence=["cnic-front","cnic-back"];reset({profileData:{}});eq((await decide()).status,200);evidence=[];
+    reset({profileData:{cnicFrontUrl:"x",cnicBackUrl:"y"}});eq((await decide()).status,409,"references are needed");
+    evidence=["cnic-front","cnic-back"];reset({profileData:{references:[{name:"A",phone:"03000000001"},{name:"B",phone:"03000000002"}]}});eq((await decide()).status,200);evidence=[];
     // An office file can be approved once the officer recorded who told the office that the candidate agrees.
-    const cnic={cnicFrontUrl:"x",cnicBackUrl:"y"};
+    const cnic={cnicFrontUrl:"x",cnicBackUrl:"y",references:[{name:"A",phone:"03000000001"},{name:"B",phone:"03000000002"}]};
     reset({applicationSource:"admin_manual",authUserId:null,profileData:{...cnic,officeConsent:{agreed:true,by:"officer-fixture",at:"2026-12-24T00:00:00Z"}}});eq((await decide()).status,200);
     reset({paymentStatus:"pending"});eq((await decide()).status,409);
     eq((await request("GET","?id="+id)).data.profiles[0].approvalBlockers,["Admin review required for an outstanding fee."]);

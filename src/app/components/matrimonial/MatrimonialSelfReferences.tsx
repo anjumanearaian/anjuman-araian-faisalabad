@@ -20,7 +20,8 @@ export function ReferencesFields({ email, refs, error, onChange }: { email: stri
   const update = (i: number, k: keyof MatrimonialReference, v: string) => onChange(refs.map((r, n) => n === i ? { ...r, [k]: v } : r));
   return <section id="reference-step" data-error={error ? "true" : undefined} style={{ marginTop: 18, border: `1px solid ${error ? "#dc2626" : "#b9cfc1"}`, borderRadius: 12, background: "#fbfdfb", padding: 16 }}>
     <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Two references * · دو حوالہ جات</h3>
-    <p lang="ur" dir="rtl" style={ur}>دو ایسے افراد لکھیں جو امیدوار یا خاندان کو جانتے ہوں۔ نام اور موبائل نمبر کافی ہے۔ یہ دفتر کے ریکارڈ کے لیے ہے۔ انجمن ان کی الگ سے جانچ نہیں کرتی۔ یہ معلومات کسی اور کو نہیں دکھائی جاتیں۔</p>
+    <p lang="ur" dir="rtl" style={ur}>دو ایسے افراد لکھیں جو امیدوار یا خاندان کو جانتے ہوں۔ نام اور موبائل نمبر کافی ہے۔ انجمن ان کی جانچ نہیں کرتی۔ دونوں خاندان راضی ہوں تو یہ نام اور نمبر دوسری فیملی کو دیے جائیں گے تاکہ وہ خود تسلی کر لے۔ پہلے ان دونوں افراد کو بتا دیں۔</p>
+    <p style={text}>The Anjuman does not check references. When both families agree, the other family gets these names and numbers, to check for itself. Please tell these two people first.</p>
     {email && <p style={{ ...text, background: "#eef6f0", borderRadius: 8, padding: "10px 12px", overflowWrap: "anywhere" }}>You are signed in as <strong>{email}</strong>. You do not need to enter your email again.</p>}
     {error && <p role="alert" style={{ ...text, color: "#a31515", fontWeight: 700 }}>{error}</p>}
     {refs.map((r, i) => <fieldset key={i} style={{ border: "1px solid #d3dfd7", borderRadius: 10, padding: 13, margin: "12px 0 0", minWidth: 0 }}>

@@ -4,7 +4,7 @@ import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ShieldCheck, Lock, Share2, MessageCircle } from "lucide-react";
-import { BasicCard, cardText, whatsappLink, facebookLink } from "../lib/rishtaShare";
+import { BasicCard, cardText, PHOTO_NOTE, whatsappLink, facebookLink } from "../lib/rishtaShare";
 
 // AEA-MAT-03: public basic rishta card (/rishta/AAF-MAT-XXXXXXXX). Shown only when the verified adult
 // candidate allowed group sharing; withdrawals take effect immediately (no caching).
@@ -44,6 +44,7 @@ export function RishtaCardPage() {
           {rows.filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt style={{ color: "#667", fontWeight: 700 }}>{k}</dt><dd style={{ margin: 0, color: "#222", fontWeight: 700 }}><bdi dir={/[\u0600-\u06ff]/.test(String(v)) ? "rtl" : "ltr"}>{v}</bdi></dd></div>)}
         </dl>
       </div>
+      {card.photo && <p style={{ ...p, fontWeight: 700, margin: "14px 0 0" }}>{PHOTO_NOTE[card.photo][ur ? "ur" : "en"]}</p>}
       <p style={{ ...p, background: "#f6f9f7", borderRadius: 10, padding: 12, marginTop: 16 }}><Lock size={15} style={{ verticalAlign: "-2px" }} /> {ur ? "تصویر، نام اور رابطہ نمبر صرف اس وقت دیا جاتا ہے جب دونوں خاندان دلچسپی کی تصدیق کر دیں۔" : "Photo, name and contact details are shared only after both families confirm interest."}</p>
       <SendInterest key={card.profileCode} code={card.profileCode} gender={card.gender} ur={ur}/>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>

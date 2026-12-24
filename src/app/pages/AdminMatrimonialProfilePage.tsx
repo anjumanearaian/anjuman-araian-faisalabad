@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, CheckCircle, FileCheck2, Loader2, Save, ShieldCheck, Upload } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
-import { createMatrimonialAdmin, fetchAdminMatrimonial, MatrimonialProfile, updateMatrimonial, updateMatrimonialStatus } from "../lib/matrimonialStore";
+import { createMatrimonialAdmin, fetchAdminMatrimonial, MatrimonialProfile, paymentLabel, updateMatrimonial, updateMatrimonialStatus } from "../lib/matrimonialStore";
 import { uploadFile } from "../lib/upload";
 import { LegalAssistanceRequest } from "../components/matrimonial/LegalAssistanceRequest";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
@@ -38,7 +38,7 @@ type Layer = { primary:string; secondary:string; acceptable:string; importance:s
 type Family = Record<string,string>;
 const FAMILY_FIELDS:[string,string][]=[["fatherName","Father's name · والد کا نام"],["fatherOccupation","Father's work · والد کا کام"],["motherOccupation","Mother's work · والدہ کا کام"],["biradari","Biradari · برادری"],["brothers","Brothers · بھائی"],["brothersMarried","Married brothers · شادی شدہ بھائی"],["sisters","Sisters · بہنیں"],["sistersMarried","Married sisters · شادی شدہ بہنیں"]];
 type State = ExtraFields & {
-  consentBy:""|"candidate"|"family"; family:Family; cnicFrontUrl:string; cnicBackUrl:string; sectPref:Layer; sharePreferences:boolean;
+  consentBy:""|"candidate"|"family"; family:Family; cnicFrontUrl:string; cnicBackUrl:string; sectPref:Layer; sharePreferences:boolean; shareReferences:boolean;
   approvedMemberNo?:string;
   legalAssistanceRequested?:boolean;
   legalAssistanceExisting?:boolean;
@@ -52,7 +52,7 @@ type State = ExtraFields & {
 };
 
 const layer = ():Layer => ({ primary:"", secondary:"", acceptable:"", importance:"preferred" });
-const blank = ():State => ({ ...blankExtra(), consentBy:"", family:{biradari:"Arain"}, cnicFrontUrl:"", cnicBackUrl:"", sectPref:layer(), sharePreferences:false,
+const blank = ():State => ({ ...blankExtra(), consentBy:"", family:{biradari:"Arain"}, cnicFrontUrl:"", cnicBackUrl:"", sectPref:layer(), sharePreferences:false, shareReferences:false,
   name:"", relationToCandidate:"Self", candidateConsent:false, gender:"male", age:"", dateOfBirth:"", heightCm:"", maritalStatus:"Never Married",
   country:"Pakistan", province:"Punjab", city:"Faisalabad", nationality:"Pakistani", residenceStatus:"Pakistan Resident", education:"", profession:"", employmentType:"", employerType:"", incomeBand:"Prefer not to say", currency:"PKR",
   contact:"", familySetup:"", sect:"Prefer not to specify", languages:"", hobbies:"", familyNotes:"", relocation:"",
@@ -70,7 +70,7 @@ function fromProfile(p:MatrimonialProfile):State {
   const d = p.profileData || {}, q = p.preferenceData || {}, v = p.privacyData || {};
   const legacyTimeline = parseLegacyTimeline(d.marriageTimeline);
   return {
-    ...blank(), ...extraFrom(d,q), family:Object.fromEntries(Object.entries(d.family&&typeof d.family==="object"?d.family:{}).map(([k,x])=>[k,String(x??"")])), cnicFrontUrl:typeof d.cnicFrontUrl==="string"?d.cnicFrontUrl:"", cnicBackUrl:typeof d.cnicBackUrl==="string"?d.cnicBackUrl:"", sectPref:fromLayer(q.sect), sharePreferences:v.sharePreferences===true, legalAssistanceExisting:d.legalAssistanceRequested===true,
+    ...blank(), ...extraFrom(d,q), family:Object.fromEntries(Object.entries(d.family&&typeof d.family==="object"?d.family:{}).map(([k,x])=>[k,String(x??"")])), cnicFrontUrl:typeof d.cnicFrontUrl==="string"?d.cnicFrontUrl:"", cnicBackUrl:typeof d.cnicBackUrl==="string"?d.cnicBackUrl:"", sectPref:fromLayer(q.sect), sharePreferences:v.sharePreferences===true, shareReferences:v.shareReferences===true, legalAssistanceExisting:d.legalAssistanceRequested===true,
     name:p.name||"", relationToCandidate:p.relationToCandidate||"Self", candidateConsent:Boolean(p.candidateConsent), gender:(p.gender as any)||"male", age:p.age||"", dateOfBirth:p.dateOfBirth||"", heightCm:p.heightCm?String(p.heightCm):"", maritalStatus:p.maritalStatus||d.maritalStatus||"Never Married",
     country:p.country||"Pakistan", province:p.province||"", city:p.city||"", nationality:p.nationality||d.nationality||"", residenceStatus:p.residenceStatus||d.residenceStatus||"", education:p.education||"", profession:p.profession||"", employmentType:p.employmentType||d.employmentType||"", employerType:p.employerType||d.employerType||"", incomeBand:p.incomeBand||d.incomeBand||"Prefer not to say", currency:p.currency||"PKR",
     contact:p.contact||"", familySetup:d.familySetup||"", sect:d.sect||"Prefer not to specify", languages:Array.isArray(d.languages)?d.languages.join(", "):"", hobbies:d.hobbies||"", familyNotes:d.familyNotes||p.familyBackground||"", relocation:d.relocation||"",
@@ -174,7 +174,7 @@ export function AdminMatrimonialProfilePage() {
       country:form.country, province:form.province, city:form.city, nationality:form.nationality, residenceStatus:form.residenceStatus, education:form.education, profession:form.profession, employmentType:form.employmentType, employerType:form.employerType, incomeBand:form.incomeBand, currency:form.currency, contact:form.contact.trim(),
       familyBackground:[`Family setup: ${form.familySetup||"Not specified"}`,form.familyNotes].filter(Boolean).join(" | "), requirements:[`Age: ${form.ageMin||"Any"}-${form.ageMax||"Any"}`,form.partnerNotes].filter(Boolean).join(" | "),
       legalAssistanceRequested:form.legalAssistanceRequested,
-      profileData, preferenceData, privacyData:{...(loadedProfile?.privacyData||{}),sharePreferences:form.sharePreferences,shareAgeRange:form.shareAgeRange,shareGroup:form.shareGroup,shareInstitution:form.shareInstitution,privateIntro:form.privateIntro,profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
+      profileData, preferenceData, privacyData:{...(loadedProfile?.privacyData||{}),sharePreferences:form.sharePreferences,shareReferences:form.shareReferences,shareAgeRange:form.shareAgeRange,shareGroup:form.shareGroup,shareInstitution:form.shareInstitution,privateIntro:form.privateIntro,profileVisibility:"matches_only",photoVisibility:form.photoVisibility,contactVisibility:form.contactVisibility,broadLocation:form.broadLocation,showHeight:form.showHeight},
       photoUrl:form.photoUrl||undefined, paymentProofUrl:form.paymentProofUrl||undefined, additionalPhotos:form.additionalPhotos, status:form.status, paymentStatus, showOnPortal:form.showOnPortal, isFeatured:form.isFeatured, adminNote:form.adminNote, verificationStatus:form.verificationStatus, applicationSource:"admin_manual",
     };
     setSaving(true); setError("");
@@ -247,7 +247,7 @@ export function AdminMatrimonialProfilePage() {
       <details><summary style={{fontSize:18,color:GREEN,fontWeight:800,cursor:"pointer",minHeight:44}}>Office records: status, emails, fee and remarks · دفتری ریکارڈ</summary>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
         <div><strong>Profile status</strong><br/>{loadedProfile?.status||"pending"}</div>
-        <div><strong>Finance status</strong><br/>{loadedProfile?.paymentStatus||"pending"}</div>
+        <div><strong>Finance status</strong><br/>{loadedProfile?paymentLabel(loadedProfile):""}</div>
         <div><strong>Verification</strong><br/>{loadedProfile?.verificationStatus||"unverified"}</div>
         <div><strong>Consent record</strong><br/>{loadedProfile?.candidateConsent?"Recorded":"Not recorded"}</div>
       </div>
@@ -339,6 +339,7 @@ export function AdminMatrimonialProfilePage() {
       <details style={details} open={!editing}><summary style={summary}>Privacy · رازداری</summary>
       <label style={{...checkBox,fontSize:16,marginBottom:10}}><input type="checkbox" style={{width:22,height:22,flexShrink:0}} checked={form.shareGroup} onChange={e=>{const v=e.target.checked;setForm(o=>({...o,shareGroup:v,shareInstitution:v,shareAgeRange:v,sharePreferences:v,...(v?{broadLocation:true,showHeight:true}:{})}));setError("")}}/><span><strong>The family allows the small profile on the website and in WhatsApp groups.</strong><br/>It has no name, photo, number or address. · مختصر تعارف، نام اور تصویر کے بغیر</span></label>
       <label style={{...checkBox,fontSize:16,marginBottom:12}}><input type="checkbox" style={{width:22,height:22,flexShrink:0}} checked={form.photoVisibility==="mutual_interest"} onChange={e=>set("photoVisibility",e.target.checked?"mutual_interest":"admin_only")}/><span><strong>The family allows the photo to be shown when both sides agree.</strong><br/>Not ticked: the photo is hidden and only the office can see it. · نشان نہ ہو تو تصویر صرف دفتر دیکھے گا</span></label>
+      <label style={{...checkBox,fontSize:16,marginBottom:12}}><input type="checkbox" style={{width:22,height:22,flexShrink:0}} checked={form.shareReferences} onChange={e=>set("shareReferences",e.target.checked)}/><span><strong>When both sides agree, give the two references to the other family.</strong><br/>They check for themselves. The Anjuman does not. · وہ خود تسلی کریں گے</span></label>
       <details style={{marginBottom:12}}><summary style={{cursor:"pointer",fontSize:15,color:GREEN,minHeight:40}}>Automatic invitations (optional)</summary><label style={{...checkBox,fontSize:15}}><input type="checkbox" style={{width:22,height:22,flexShrink:0}} checked={form.privateIntro} onChange={e=>set("privateIntro",e.target.checked)}/> Allow automatic invitations between verified profiles that have their own account. Both sides must allow it. Names, numbers and photos are not sent.</label></details>
       </details>
       </div><div hidden={editing&&caseTab!=="verification"}>
@@ -347,7 +348,7 @@ export function AdminMatrimonialProfilePage() {
         <UploadBox title="Candidate Photo" value={form.photoUrl} loading={Boolean(uploading.photoUrl)} accept="image/*" onChange={upload("photoUrl")} image/>
         <UploadBox title="CNIC front · شناختی کارڈ سامنے" value={form.cnicFrontUrl} loading={Boolean(uploading.cnicFrontUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicFrontUrl")} image/>
         <UploadBox title="CNIC back · شناختی کارڈ پیچھے" value={form.cnicBackUrl} loading={Boolean(uploading.cnicBackUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicBackUrl")} image/>
-        <UploadBox title="Payment Receipt / Proof" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
+        {editing&&loadedProfile?.feeAmount!==0&&<UploadBox title="Payment Receipt / Proof" value={form.paymentProofUrl} loading={Boolean(uploading.paymentProofUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>}
         {editing&&<><F label="File status"><select style={input} value={form.status} onChange={e=>set("status",e.target.value)}><option value="pending">Pending Review / Return for correction</option>{loadedProfile?.status==="approved"&&<option value="approved">Retain existing approval</option>}<option value="rejected">Rejected</option></select>{editing&&<p><a href="#case-approval">Approve saved record above</a></p>}</F>
         <F label="Verification (easiest: press Approve in “Review & decision”)"><select style={input} value={form.verificationStatus} onChange={e=>set("verificationStatus",e.target.value)}>{!["unverified","pending","identity_checked","committee_verified","unable_to_verify","rejected"].includes(form.verificationStatus)&&<option value={form.verificationStatus}>Historical: {form.verificationStatus}</option>}<option value="unverified">Unverified · غیر تصدیق شدہ</option><option value="pending">Under Verification · زیر تصدیق</option><option value="identity_checked">Identity Checked</option><option value="committee_verified">Committee Verified</option><option value="unable_to_verify">Unable to Verify</option><option value="rejected">Rejected</option></select></F>
         <label style={checkBox}><input type="checkbox" checked={form.showOnPortal} disabled={!form.showOnPortal&&!form.candidateConsent} onChange={e=>set("showOnPortal",e.target.checked)}/><span><strong>Show the small profile</strong><br/><small>No name, photo or number.</small></span></label>

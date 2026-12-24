@@ -10,6 +10,7 @@ import { SearchPicker } from "../components/ui/SearchPicker";
 import { smartSearchMatch } from "../lib/smartSearch";
 import { apiClient } from "../lib/apiClient";
 import type { BasicCard } from "../lib/rishtaShare";
+import { PHOTO_NOTE } from "../lib/rishtaShare";
 const GREEN = "#1a4d2e";
 const SAVED_KEY = "araian_saved_rishtas";
 export function RishtaListPage() {
@@ -59,6 +60,7 @@ export function RishtaListPage() {
           <button type="button" aria-pressed={saved.includes(c.profileCode)} aria-label={`Save ${c.profileCode}`} onClick={() => toggleSaved(c.profileCode)} style={{ width: 46, height: 46, borderRadius: "50%", border: "1px solid #b9cfc1", background: "white", color: GREEN, display: "grid", placeItems: "center", cursor: "pointer", flexShrink: 0 }}><Bookmark size={21} fill={saved.includes(c.profileCode) ? GREEN : "none"}/></button></div>
         <dl style={{ display: "grid", gridTemplateColumns: "auto minmax(0,1fr)", gap: "6px 12px", fontSize: 16, lineHeight: 1.5, margin: "12px 0" }}>{([["Education", c.education], ["Work", c.profession], ["City", [c.city, c.country].filter(Boolean).join(", ")], ["Status", c.maritalStatus], ["Height", c.heightCm && `${Math.floor(Math.round(c.heightCm / 2.54) / 12)} ft ${Math.round(c.heightCm / 2.54) % 12} in`], ["Weight", c.weightKg && `${c.weightKg} kg`]] as const).filter(([, v]) => v).map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt style={{ color: "#3d4c44" }}>{k}</dt><dd style={{ margin: 0, fontWeight: 700, color: "#1f2b24", overflowWrap: "anywhere" }}>{v}</dd></div>)}</dl>
         {[c.preferredAge, c.preferredEducation, c.preferredProfession, c.preferredCity].some(Boolean) && <div style={{ background: "#eef7f1", border: "1px solid #c4dccd", borderRadius: 10, padding: 12, marginBottom: 14 }}><strong style={{ color: GREEN, fontSize: 16 }}>Looking for · کیا ڈھونڈ رہے ہیں</strong><div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginTop: 8 }}>{([["Age", c.preferredAge], ["Education", c.preferredEducation], ["Work", c.preferredProfession], ["City", c.preferredCity]] as const).filter(([, v]) => v).map(([k, v]) => <span key={k} style={{ background: "white", border: "1px solid #c4dccd", borderRadius: 14, padding: "5px 11px", fontSize: 15, color: "#1f2b24", overflowWrap: "anywhere" }}>{k}: <b>{v}</b></span>)}</div></div>}
+        {c.photo && <p style={{ ...text, fontSize: 15, margin: "0 0 12px" }}>{PHOTO_NOTE[c.photo].en}</p>}
         <Link to={"/rishta/" + c.profileCode} style={btn}>View profile · تفصیل</Link>
       </article>)}</div>
     </section></div>;

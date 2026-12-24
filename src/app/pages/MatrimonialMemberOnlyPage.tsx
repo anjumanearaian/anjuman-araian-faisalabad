@@ -12,7 +12,7 @@ import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
 import {LegacyConsentAcknowledgement} from "../components/admin/LegacyConsentEvidence";
-import { fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatrimonialProfile, MatrimonialPublicStats } from "../lib/matrimonialStore";
+import { fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatrimonialProfile, MatrimonialPublicStats, paymentLabel } from "../lib/matrimonialStore";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -90,7 +90,7 @@ export function MatrimonialMemberOnlyPage() {
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
                     <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#3d4c44", fontSize: 15, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status || "pending"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={p.verificationStatus || "unverified"}/><Badge text={`Finance: ${p.paymentStatus||"pending"}`}/></div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status==="approved"?"Verified":p.status==="rejected"?"Not accepted":p.showOnPortal?"Open · not verified yet":"Hidden"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={paymentLabel(p)}/></div>
                   </div>
                   <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Verified by the office. · دفتر نے تصدیق کر دی ہے۔":p.status==="rejected"?"The office did not accept this file. Please contact the office.":(p.showOnPortal?"Your small profile is open now, without name, photo or number. It says “not verified yet”. ":"Your profile is hidden now. ")+(!p.photoUrl||!p.profileData?.cnicFrontUrl||!p.profileData?.cnicBackUrl?"To get “Verified”, press Edit Profile and add a photo and both sides of the CNIC.":"The office will check your CNIC and photo.")}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
                   <ServiceBalance id={p.id}/>

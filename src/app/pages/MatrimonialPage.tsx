@@ -345,7 +345,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         incomeBand: form.incomeBand, currency: form.currency, contact: form.contact.trim(), relationToCandidate: form.relationToCandidate,
         familyBackground, requirements, profileData, preferenceData,
         legalAssistanceRequested: form.legalAssistanceRequested,
-        privacyData: { sharingAnswer:{answer:form.shareChoice,noticeVersion:SHARING_NOTICE_VERSION,at:new Date().toISOString()},shareGroup:!!form.shareGroup,shareInstitution:!!form.shareInstitution,sharePreferences:!!form.sharePreferences,shareAgeRange:!!form.shareAgeRange,profileVisibility: "matches_only", photoVisibility: form.photoVisibility||"admin_only", contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
+        privacyData: { shareReferences:true, sharingAnswer:{answer:form.shareChoice,noticeVersion:SHARING_NOTICE_VERSION,at:new Date().toISOString()},shareGroup:!!form.shareGroup,shareInstitution:!!form.shareInstitution,sharePreferences:!!form.sharePreferences,shareAgeRange:!!form.shareAgeRange,profileVisibility: "matches_only", photoVisibility: form.photoVisibility||"admin_only", contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
         candidateConsent: form.relationToCandidate === "Self" && form.candidateConsent, applicationSource: form.relationToCandidate === "Self" ? "self_service" : "guardian_service",
         photoUrl: form.photoUrl, gallery: (form.gallery||[]).map(({url})=>({url,show:form.photoVisibility==="mutual_interest"?"both":"hold"})), additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
       });
