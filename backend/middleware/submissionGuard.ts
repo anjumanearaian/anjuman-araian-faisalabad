@@ -4,12 +4,13 @@ import { createHash } from "node:crypto";
 import prisma from "../lib/prisma";
 
 // Sign-in, counters, files, backups, exports and checks may repeat; they do not create a record twice.
+// One person can only ever have one number of a coupon, and a number closes once; the table itself refuses a second.
 // Fees have their own stricter rule: a waiting proposal is never repeated, and a saved fee changes the version the next save needs.
-const FREE = /^(auth(\/|$)|visits$|upload$|online-backup|direct-backup|automation|members\/(login|export)$|finance\/report$|fees$|.*(private-upload|\/download|change-password|quote)$)/;
+const FREE = /^(auth(\/|$)|visits$|upload$|online-backup|direct-backup|automation|members\/(login|export)$|finance\/report$|fees$|coupons\/|.*(private-upload|\/download|change-password|quote)$)/;
 // Public forms stay protected longer, because people press again when a phone is slow.
 const LONG = /^(businesses\/submit|messages|matrimonial\/(submit|concerns))$/;
 export const guardSeconds = (method: string, path: string, type: string) => {
-  const p = path.split("?")[0].replace(/^\/+(api\/+)?|\/+$/g, "");
+  const p = path.split("?")[0].replace(/^\/+(api\/+)?|\/+$/g, "").replace(/^__proxy__(.*)$/, (_, rest: string) => rest.replace(/__/g, "/")); // both ways the website writes an address
   return method !== "POST" || !/^application\/json/i.test(type) || FREE.test(p) ? 0 : LONG.test(p) ? 600 : 60;
 };
 export const submissionKey = (sender: string, path: string, body: unknown) => createHash("sha256").update(JSON.stringify([sender, path.split("?")[0].replace(/\/+$/, ""), body ?? null])).digest("hex");

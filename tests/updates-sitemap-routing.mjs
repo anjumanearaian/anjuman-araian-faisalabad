@@ -7,6 +7,7 @@ const source=fs.readFileSync("api/[...path].ts","utf8");
 const start=source.indexOf("const backendModule =");
 assert.ok(start>=0);
 const compiled=ts.transpileModule(source.slice(start),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+const openParts=new Set(["business"]);
 let queries=0, fallback=0, fail=false;
 const prisma={content:{async findMany(options){
   queries++;
@@ -22,6 +23,7 @@ const context={exports,URL,URLSearchParams,console:{error(){}},require(name){
   if(name==="../backend/dist/lib/prisma.js")return {default:prisma};
   if(name==="../backend/dist/middleware/submissionGuard.js")return {submissionGuard:(_q,_s,next)=>next()};
   if(name==="../backend/dist/lib/businessExtras.js")return {businessSitemap:async()=>[{path:"/business/synthetic-shop-12ab34cd",updatedAt:new Date("2026-01-02T00:00:00Z")}]};
+  if(name==="../backend/dist/lib/siteParts.js")return {isOpen:async(key)=>openParts.has(key)};
   if(name==="../backend/dist/lib/businessShop.js")return {itemSitemap:async()=>[]};
   if(name.startsWith("../backend/dist/serverless/")||["jsonwebtoken","../backend/dist/lib/membershipFeeSchedule.js","../backend/dist/lib/membershipReceiptReconciliation.js"].includes(name))return {};
   throw Error("Unexpected require: "+name);
@@ -48,7 +50,12 @@ for(const [url,query] of [
  assert.ok(res.body.includes("https://anjumanearaian.org/updates/sample-id/synthetic-public-news"));
  assert.ok(res.body.includes("https://anjumanearaian.org/business/synthetic-shop-12ab34cd"));
  assert.ok(res.body.includes("2026-01-01T00:00:00.000Z"));
+ assert.ok(!res.body.includes("/bazaar"),"a closed part is not in the sitemap");
 }
+openParts.clear();openParts.add("bazaar");
+const swapped=(await call("/sitemap-updates.xml")).body;
+assert.ok(swapped.includes("https://anjumanearaian.org/bazaar<")&&!swapped.includes("/business/"));
+queries--;
 assert.equal(queries,5);
 assert.equal(fallback,0);
 fail=true;

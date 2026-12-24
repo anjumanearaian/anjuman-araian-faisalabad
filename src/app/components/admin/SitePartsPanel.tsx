@@ -1,0 +1,21 @@
+// GOV-02/05/14: the office opens and closes parts of the website here. Closing hides a part; no record is changed.
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { SITE_PARTS, type PartKey } from "../../../../backend/lib/sitePartList";
+import { useAdmin } from "../../context/AdminContext";
+import { partInfo, setPart, useParts } from "../../lib/siteParts";
+import { fetchSiteSettings } from "../../lib/settingsStore";
+import "../../../styles/member-self-service.css";
+
+export function PartSwitch({ part }: { part: PartKey }) {
+  const { role } = useAdmin(), { known, parts, open } = useParts(), [busy, setBusy] = useState(false), [error, setError] = useState(""), p = partInfo(part), on = parts[part], may = role === "super_admin" || role === "admin";
+  useEffect(() => { if (!known) void fetchSiteSettings(); }, [known]);
+  const change = async () => { if (on && !window.confirm(`Close ${p.name} for visitors? Nothing is deleted, and you can open it again at any time.`)) return; setBusy(true); setError(""); try { await setPart(part, !on); } catch (e: any) { setError(e?.message || "This did not work. Please try again."); } finally { setBusy(false); } };
+  return <div className="aea-self__card" style={{ display: "flex", flexWrap: "wrap", gap: "12px 20px", alignItems: "center", justifyContent: "space-between" }}>
+    <div style={{ flex: "1 1 300px", minWidth: 0 }}><h4 style={{ margin: 0 }}>{p.name}</h4><p style={{ margin: "4px 0 8px", fontSize: 16 }}>{p.text}</p><span className="aea-self__status" style={{ background: on ? "#dcfce7" : "#fdeccd", color: on ? "#14532d" : "#5c3500", fontSize: 15 }}>{!known ? "Checking..." : on ? (open(part) ? "Open: visitors see it" : "Open, but it waits for the business directory") : "Closed: only the office sees it"}</span>{error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}</div>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}><Link to={p.page} className="aea-self__button aea-self__button--plain">See the page</Link>{may && <button type="button" className={on ? "aea-self__button aea-self__button--plain" : "aea-self__button"} disabled={busy || !known} aria-label={`${on ? "Close" : "Open"} ${p.name}`} onClick={() => void change()}>{busy ? "Saving..." : on ? "Close for visitors" : "Open for visitors"}</button>}</div></div>;
+}
+export function SitePartsPanel() {
+  return <section className="aea-self"><h3 style={{ margin: "0 0 6px" }}>Open and close parts of the website</h3><p style={{ margin: "0 0 18px", fontSize: 16, lineHeight: 1.6, maxWidth: 760 }}>A closed part leaves the menu, the home page and the search list at once, and visitors cannot use it. All records stay, the office keeps working in Admin, and it comes back with one press.</p>
+    <div style={{ display: "grid", gap: 14 }}>{SITE_PARTS.map((p) => <PartSwitch key={p.key} part={p.key} />)}</div></section>;
+}

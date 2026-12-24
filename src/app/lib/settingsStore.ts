@@ -19,6 +19,7 @@ export interface MatrimonialPackage {
 }
 
 export interface SiteSettings {
+  /** Which parts of the website are open; missing until the server has answered. */ parts?: Partial<Record<string, boolean>>;
   whatsappNumber: string;
   contactEmail: string;
   contactPhone: string;
@@ -134,7 +135,7 @@ export async function updateSiteSettings(settings: Partial<SiteSettings>): Promi
   const data = await apiClient("/settings", {
     method: "PUT",
     // Fees are left out: they change only through an approved proposal.
-    body: JSON.stringify({ ...settings, membershipTiers: undefined, businessPackages: undefined, promoRates: undefined, matrimonialPackages: undefined }),
+    body: JSON.stringify({ ...settings, parts: undefined, membershipTiers: undefined, businessPackages: undefined, promoRates: undefined, matrimonialPackages: undefined }),
   }) as SiteSettings;
   settingsRevision++;
   return publishSettings({ ...cachedSettings, ...data, membershipTiers: data.membershipTiers ? normaliseTiers(data.membershipTiers) : cachedSettings.membershipTiers, paymentMethods: publicSafePaymentMethods(data.paymentMethods ?? settings.paymentMethods ?? cachedSettings.paymentMethods) });

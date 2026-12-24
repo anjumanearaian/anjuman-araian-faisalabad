@@ -6,9 +6,11 @@ import { OtherChoice, unresolvedOther } from "../ui/OtherChoice";
 import { fetchMyServices, removeService, saveService, serviceCategories, serviceStatusLabel, type OwnService, type ServiceForm } from "../../lib/serviceListingStore";
 import { SellerDesk } from "../shop/SellerDesk";
 import { MyShops } from "../../pages/MyShopPage";
+import { useParts } from "../../lib/siteParts";
 import "../../../styles/member-self-service.css";
 
 export function MemberServices({ member }: { member: Member }) {
+  const { open: isOpen } = useParts();
   const [listings, setListings] = useState<OwnService[] | null>(null);
   const [canSubmit, setCanSubmit] = useState(false);
   const [form, setForm] = useState<ServiceForm | null>(null);
@@ -49,17 +51,17 @@ export function MemberServices({ member }: { member: Member }) {
 
   return <div className="aea-self">
     <div className="aea-self__head"><h3>My Business and Services</h3></div>
-    <section className="aea-self__card">
+    {isOpen("business") && <section className="aea-self__card">
       <h4>Business Directory</h4>
       <p>List your shop, company or factory with its logo, products and an offer for members.</p>
       <div className="aea-self__actions"><Link className="aea-self__button" to="/business/submit">Add my business</Link><Link className="aea-self__button aea-self__button--plain" to="/business">Open Business Directory</Link></div>
-    </section>
+    </section>}
 
-    <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>Sell in the Araian Bazaar</h3><SellerDesk /></section>
+    {isOpen("bazaar") && <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>Sell in the Araian Bazaar</h3><SellerDesk /></section>}
 
-    <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>My business on the website</h3><MyShops /></section>
+    {isOpen("business") && <section className="aea-self__section"><h3 style={{ marginBottom: 16 }}>My business on the website</h3><MyShops /></section>}
 
-    <section className="aea-self__section">
+    {isOpen("services") && <section className="aea-self__section">
       <div className="aea-self__head"><h4>Services Directory</h4><Link to="/services" style={{ color: "#1a4d2e", fontWeight: 700 }}>Open Services Directory</Link></div>
       <p style={{ margin: 0 }}>Doctor, lawyer, teacher, technician or any other service: list it so members can find you.</p>
       {message && <p role="status" className="aea-self__notice">{message}</p>}
@@ -91,6 +93,6 @@ export function MemberServices({ member }: { member: Member }) {
         <div className="aea-self__actions"><button className="aea-self__button" disabled={busy}>{busy ? "Saving…" : "Send for review"}</button><button type="button" className="aea-self__button aea-self__button--plain" disabled={busy} onClick={() => { setForm(null); setError(""); }}>Cancel</button></div>
       </form>}
       {error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}
-    </section>
+    </section>}
   </div>;
 }

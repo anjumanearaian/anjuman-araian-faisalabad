@@ -5,6 +5,7 @@ const backendModule = require("../backend/dist/index.js");
 const app = backendModule.default ?? backendModule;
 const { submissionGuard } = require("../backend/dist/middleware/submissionGuard.js");
 const { itemSitemap } = require("../backend/dist/lib/businessShop.js");
+const { isOpen } = require("../backend/dist/lib/siteParts.js");
 const { businessSitemap } = require("../backend/dist/lib/businessExtras.js");
 const prismaModule = require("../backend/dist/lib/prisma.js");
 const prisma = prismaModule.default ?? prismaModule.prisma;
@@ -244,7 +245,7 @@ async function renderPublicUpdatesSitemap(res: any) {
     const lastmod = new Date(item.updatedAt).toISOString();
     return "<url><loc>" + socialEscapeHtml(loc) + "</loc><lastmod>" + lastmod + "</lastmod></url>";
   }).join("\n");
-  const shops = [...await businessSitemap(), ...await itemSitemap()].map((b: { path: string; updatedAt: Date }) => "<url><loc>" + socialEscapeHtml("https://anjumanearaian.org" + b.path) + "</loc><lastmod>" + new Date(b.updatedAt).toISOString() + "</lastmod></url>").join("\n");
+  const shops = [...((await isOpen("business")) ? await businessSitemap() : []), ...((await isOpen("bazaar")) ? [{ path: "/bazaar", updatedAt: new Date() }, ...await itemSitemap()] : [])].map((b: { path: string; updatedAt: Date }) => "<url><loc>" + socialEscapeHtml("https://anjumanearaian.org" + b.path) + "</loc><lastmod>" + new Date(b.updatedAt).toISOString() + "</lastmod></url>").join("\n");
   res.setHeader("Content-Type", "application/xml; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
   return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + "\n" + shops + "\n</urlset>");

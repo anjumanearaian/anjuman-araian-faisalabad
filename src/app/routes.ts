@@ -82,6 +82,7 @@ export const router = createBrowserRouter([
   { path: "admin/matrimonial/matching", lazy: lazyPage(() => import("./pages/AdminMatrimonialManualMatchPage"), "AdminMatrimonialManualMatchPage") },
   { path: "admin/businesses", lazy: lazyPage(() => import("./pages/AdminBusinessCenterPage"), "AdminBusinessCenterPage") },
   { path: "admin/businesses/add", lazy: lazyPage(() => import("./pages/AdminBusinessCreatePage"), "AdminBusinessCreatePage") },
+  { path: "admin/bazaar", lazy: lazyPage(() => import("./pages/AdminBazaarPage"), "AdminBazaarPage") },
   { path: "admin/operations", lazy: lazyPage(() => import("./pages/AdminOperationsShellPage"), "AdminOperationsShellPage") },
   { path: "admin/finance", lazy: lazyPage(() => import("./pages/AdminFinancePage"), "AdminFinancePage") },
   {
@@ -127,6 +128,7 @@ export const router = createBrowserRouter([
       // The website server answers this address first; this line is for a visit that starts inside the website.
       { path: "p/:code", loader: ({ params }) => { window.location.replace("/api/go?code=" + encodeURIComponent(params.code || "")); return new Promise<null>(() => {}); } },
       { path: "offer/:code", lazy: lazyPage(() => import("./pages/OfferPage"), "OfferPage") },
+      { path: "coupon/:serial", lazy: lazyPage(() => import("./pages/CouponNumberPage"), "CouponNumberPage") },
       { path: "business/submit", lazy: lazyPage(() => import("./pages/BusinessSubmitVerifiedPage"), "BusinessSubmitVerifiedPage") },
       { path: "business/my-shop", lazy: lazyPage(() => import("./pages/MyShopPage"), "MyShopPage") },
       { path: "bazaar/sell", lazy: lazyPage(() => import("./pages/BazaarSellPage"), "BazaarSellPage") },

@@ -19,3 +19,23 @@ GOV-03, GOV-04, GOV-05, GOV-07, GOV-09, GOV-14.
 - **Archive** (Admin, Business Directory) takes a business off the directory, its page, coupons, short links and the bazaar at once. Payments, history, products and results stay. **Restore** gives it back the status it had. No table changed: `Business.status` = `archived`.
 - **Delete for ever** is offered only for an entry without a payment. Any payment record blocks it on the server, and the database itself refuses to delete one.
 - **Categories** have one list (`backend/lib/businessCategories.ts`, record in `GovernanceAuditLog`, module `business_categories`). The office adds, renames, joins and removes them; businesses move with a renamed category and each move is in the business audit log.
+
+## Coupon numbers (24 December 2026)
+
+GOV-03, GOV-05, GOV-07, GOV-09.
+
+- The offer has a code (`AEA-F5HFKR`). Each customer gets an own number of it (`AEA-F5HFKR-0007-K7M2`) with its own scan code. The offer picture alone gives no discount.
+- **One person, one number.** `CouponTicket` has one row for a member, a signed-in account or a mobile number written at the counter (`UNIQUE (couponId, holderKey)`).
+- **Used once.** The shop scans the code, or writes the number in My business, Coupon counter, and closes it. Of several presses at one moment only one succeeds. The trigger `coupon_ticket_guard` refuses any change or deletion of a used number.
+- Only the shop of the coupon and the office can close a number. The name of the customer is shown to them and to the customer, to nobody else.
+- **Delete** (office) removes a coupon made by mistake, with its unused numbers. After the first use it can only be closed, and its business can only be archived.
+- Table (additive): migration `20261224230000_coupon_numbers`. Rollback: drop the table and the function.
+
+## Bazaar as its own part, and closing parts of the website
+
+GOV-02, GOV-05, GOV-14.
+
+- The office works for the bazaar in Admin, Araian Bazaar (`/admin/bazaar`); companies stay in Admin, Businesses.
+- Admin, Settings, **Open and close**: matrimonial, business directory, coupons, bazaar and services. A closed part leaves the menu, home page, member portal, link previews and sitemap; the server refuses it (`partGate`). An officer still sees the page, with a line that visitors do not.
+- No record changes when a part closes. Each change is one entry in `GovernanceAuditLog`, module `website_parts`; the newest one counts.
+- Until the office chooses, the bazaar and the coupons are closed (owner decision, 24 December 2026) and the other parts are open.

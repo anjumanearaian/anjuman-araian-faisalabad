@@ -1,6 +1,7 @@
 // GOV-03/04: listing packages with the member and the non-member price side by side, from the one approved record.
 import { BadgeCheck, Check, Minus, Star } from "lucide-react";
 import { Link } from "react-router";
+import { useParts } from "../lib/siteParts";
 import { benefitLines, packageFeatures, promoLines, promoWorth, type BusinessFee } from "../../../backend/lib/membershipFees";
 import { usePromoRates, useSponsorshipPackages } from "../lib/businessStore";
 
@@ -19,6 +20,7 @@ export function PackageMarks({ p, small, center }: { p?: BusinessFee; small?: bo
 
 /** `choose` makes the cards a choice on the form; `member` marks the price this person pays. */
 export function PackageCards({ member, value, choose }: { member?: boolean; value?: string; choose?: (key: string) => void }) {
+  const { open } = useParts();
   const list = openPackages(useSponsorshipPackages()), rates = usePromoRates();
   return <div role={choose ? "radiogroup" : undefined} aria-label={choose ? "Listing package" : undefined} style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,240px),1fr))" }}>{list.map((p) => {
     const picked = value === p.key, worth = promoWorth(p, rates), saving = p.amount - p.memberAmount;
@@ -29,7 +31,7 @@ export function PackageCards({ member, value, choose }: { member?: boolean; valu
       {saving > 0 && <span style={{ color: "#6d4f0d", fontWeight: 700, fontSize: 14 }}>Members save {rs(saving)} every year</span>}
       {worth > 0 && <span style={{ color: "#3b473f", fontSize: 14, lineHeight: 1.5 }}>The social media work in it costs {rs(worth)} when a non-member buys it one by one.</span>}
       <PackageMarks p={p} />
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>{[...packageFeatures(p), ...[...promoLines(p, rates), ...benefitLines(p.benefits)].map((text) => ({ text, on: true }))].map((x) => <li key={x.text} style={{ display: "flex", gap: 8, fontSize: 15, color: x.on ? "#3b473f" : "#6f7a73", lineHeight: 1.5 }}>{x.on ? <Check size={16} color={GREEN} style={{ marginTop: 3, flex: "none" }} aria-label="Included" /> : <Minus size={16} color="#8b958f" style={{ marginTop: 3, flex: "none" }} aria-label="Not included" />}<span dir="auto">{x.text}</span></li>)}</ul>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>{[...packageFeatures(p).filter((f) => !f.part || open(f.part)), ...[...promoLines(p, rates), ...benefitLines(p.benefits)].map((text) => ({ text, on: true }))].map((x) => <li key={x.text} style={{ display: "flex", gap: 8, fontSize: 15, color: x.on ? "#3b473f" : "#6f7a73", lineHeight: 1.5 }}>{x.on ? <Check size={16} color={GREEN} style={{ marginTop: 3, flex: "none" }} aria-label="Included" /> : <Minus size={16} color="#8b958f" style={{ marginTop: 3, flex: "none" }} aria-label="Not included" />}<span dir="auto">{x.text}</span></li>)}</ul>
     </>;
     const style: React.CSSProperties = { display: "grid", gap: 12, alignContent: "start", textAlign: "left", background: picked ? "#fffaf0" : "white", border: `2px solid ${picked ? GOLD : "#e1e6e2"}`, borderRadius: 12, padding: 16, font: "inherit", minWidth: 0 };
     return choose ? <button key={p.key} type="button" role="radio" aria-checked={picked} onClick={() => choose(p.key)} style={{ ...style, cursor: "pointer" }}>{body}</button> : <article key={p.key} style={style}>{body}</article>;

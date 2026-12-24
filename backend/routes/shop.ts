@@ -9,6 +9,7 @@ import { allSellers, paySeller, saveSeller, sellerOf, sellerView } from "../lib/
 import { countReach, ItemSchema, itemById, lockShop, needPlace, ownedBusinesses, publicItem, publicItems, saveItem, shopAccounts, shopMessages, shopOwner, shopReady } from "../lib/businessShop";
 import { karachiToday } from "../lib/matrimonialBaselinePolicy";
 import { daysLeft, type ShownItem } from "../lib/shopTypes";
+import { openFor } from "../lib/siteParts";
 import { isBot } from "../lib/visits";
 import { emailFrame, MASTER_EMAIL, sendEmail } from "../lib/email";
 import { cleanupRemovedFiles } from "../lib/fileCleanup";
@@ -34,8 +35,8 @@ const seesNumbers = async (req: Request) => {
 const Phone = z.string().trim().max(20).regex(/^\+?[0-9\s-]{10,20}$/, "Write a correct phone number.");
 const safe = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-router.get("/front", run(async (_req, res) => {
-  const [items, { rates, bazaar }] = await Promise.all([publicItems(), currentBusinessRecord(prisma)]);
+router.get("/front", run(async (req, res) => {
+  const [items, { rates, bazaar }] = await Promise.all([openFor(req, "bazaar").then((yes) => (yes ? publicItems() : [])), currentBusinessRecord(prisma)]);
   res.set("Cache-Control", "public, max-age=30").json({ items, rates: rates.filter((r) => r.active && r.amount > 0), bazaar });
 }));
 router.get("/item/:slug", run(async (req, res) => {
@@ -113,7 +114,7 @@ async function myItem(req: Request) {
   await mine(req, item.shopId);
   return item;
 }
-router.get("/mine", requireMember, ready, run(async (req, res) => { res.set("Cache-Control", "private, no-store").json({ businesses: await mine(req).then(async (ids) => shopAccounts(ids, ids.length ? await shopMessages(ids) : [])) }); }));
+router.get("/mine", requireMember, ready, run(async (req, res) => { res.set("Cache-Control", "private, no-store").json({ businesses: await mine(req).then(async (ids) => { const list = await shopAccounts(ids, ids.length ? await shopMessages(ids) : []); /* While the bazaar is closed its products rest, unchanged. */ return (await openFor(req, "bazaar")) ? list : list.map((a) => ({ ...a, itemsAllowed: 0, itemsUsed: 0, items: [], messages: [] })); }) }); }));
 router.post("/mine/:businessId/items", requireMember, ready, run(async (req, res) => {
   const businessId = Id.parse(req.params.businessId); await mine(req, businessId);
   const v = ItemSchema.parse(req.body);
