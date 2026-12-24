@@ -51,7 +51,7 @@ console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains
 
 // GOV-03/09/11: registry access and review navigation, source assertions only.
 const registry=fs.readFileSync("src/app/pages/AdminMatrimonialPage.tsx","utf8");
-assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
+assert.ok(registry.includes("Promise.allSettled([fetchEveryMatrimonial"));
 assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
 assert.ok(registry.includes("Open case · فائل کھولیں"));
 assert.ok(!registry.includes('target="_blank"'));

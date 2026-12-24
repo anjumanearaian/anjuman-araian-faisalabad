@@ -1,6 +1,9 @@
 import { useEffect } from "react";
 import { useAdmin } from "../context/AdminContext";
 import { AdminOperationsCenterPage } from "./AdminOperationsCenterPage";
+import { withArea } from "../components/admin/AreaGuard";
+
+const GovernanceScreen = withArea(AdminOperationsCenterPage, ["governance"]);
 
 /**
  * Keeps the Governance & Operations Center as the single governance screen while
@@ -33,5 +36,5 @@ export function AdminOperationsShellPage() {
   }, [isAdmin, financeOnly]);
 
   if (isAdmin && financeOnly) return null;
-  return <AdminOperationsCenterPage />;
+  return <GovernanceScreen />;
 }

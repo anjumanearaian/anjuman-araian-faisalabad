@@ -69,7 +69,7 @@ export function MemberPortalPage() {
     return (
       <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" }}>
         <div>
-          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, marginBottom: 12 }}>Access Restricted</h2>
+          <h1 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, marginBottom: 12 }}>Access Restricted</h1>
           <p style={{ color: "#666", marginBottom: 24 }}>Please log in to view your member portal.</p>
           <Link to="/member/login" style={{ backgroundColor: GREEN, color: "white", padding: "12px 28px", borderRadius: 8, fontWeight: 700, textDecoration: "none", fontSize: 14 }}>Login</Link>
         </div>
@@ -245,7 +245,7 @@ export function MemberPortalPage() {
               </div>
             )}
             <div>
-              <h2 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>{member.fullName}</h2>
+              <h1 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>{member.fullName}</h1>
               <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
                 {member.formNo && <span style={{ backgroundColor: "rgba(255,255,255,.12)", color: "white", fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 20 }}>Form {member.formNo}</span>}
                 {isApproved && member.memberNo && <span style={{ backgroundColor: GOLD, color: "#1a1a1a", fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 20 }}>{member.memberNo}</span>}

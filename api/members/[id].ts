@@ -9,6 +9,7 @@ const jwt = require("jsonwebtoken");
 const { officeCategory } = require("../../backend/dist/lib/membershipFeeSchedule.js");
 const { queueOfficeProof } = require("../../backend/dist/lib/membershipReceiptReconciliation.js");
 const { hasCurrentRole } = require("../../backend/dist/middleware/auth.js");
+const { officeRefusal } = require("../../backend/dist/lib/officeAccess.js");
 
 function readBody(req: any) {
   if (!req.body) return {};
@@ -41,12 +42,14 @@ function verifyToken(req: any) {
   return jwt.verify(authHeader.slice(7), process.env.JWT_SECRET) as any;
 }
 
-async function requireAdminUser(user: any) {
+async function requireAdminUser(user: any, method: string) {
   if (!["admin", "super_admin", "welfare_manager"].includes(String(user?.role || "")) || !(await hasCurrentRole(user))) {
     const error: any = new Error("Admin access required");
     error.statusCode = 403;
     throw error;
   }
+  const refused = officeRefusal(user, method, "members/office");
+  if (refused) { const error: any = new Error(refused); error.statusCode = 403; throw error; }
 }
 
 async function nextMemberNo() {
@@ -69,7 +72,7 @@ export default async function handler(req: any, res: any) {
   if (method === "GET" && id === "admin-center") {
     try {
       const user = verifyToken(req);
-      await requireAdminUser(user);
+      await requireAdminUser(user, method);
       const members = await prisma.member.findMany({
         orderBy: { createdAt: "desc" },
         take: 2000,
@@ -94,7 +97,7 @@ export default async function handler(req: any, res: any) {
   if (method === "POST" && id === "admin-create") {
     try {
       const user = verifyToken(req);
-      await requireAdminUser(user);
+      await requireAdminUser(user, method);
       const body = readBody(req);
       const fullName = String(body.fullName || "").trim();
       const fatherName = String(body.fatherName || "").trim();

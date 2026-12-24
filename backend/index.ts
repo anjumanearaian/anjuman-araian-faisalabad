@@ -32,7 +32,7 @@ import matrimonialRouter from "./routes/matrimonial";
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
 import { loginLimiter, apiLimiter, publicReadLimiter, uploadLimiter } from "./middleware/rateLimiter";
-import { requireSuperAdmin, requireAdmin, requireMember, ADMIN_ROLE_OPTIONS, adminAuthorityOverview } from "./middleware/auth";
+import { requireSuperAdmin, requireAdmin, requireMember, currentOfficer, adminAuthorityOverview } from "./middleware/auth";
 
 
 const app = express();
@@ -150,14 +150,18 @@ import homepageRouter from "./routes/homepage";
 import servicesRouter from "./routes/services";
 import shopRouter from "./routes/shop";
 import couponsRouter from "./routes/coupons";
+import officeAccountsRouter from "./routes/officeAccounts";
+import { officeGate, officeRow } from "./lib/officeAccess";
 import { partGate, savedParts, savePart } from "./lib/siteParts";
 import { SITE_PARTS } from "./lib/sitePartList";
 import serviceListingsRouter from "./routes/serviceListings";
 import memberChangesRouter from "./routes/memberChanges";
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
+app.use("/api", officeGate(currentOfficer)); // GOV-01/09: an account with chosen parts stays inside them
 app.use("/api", partGate); // GOV-02: a closed part answers here, before its own routes
 app.use("/api/auth", authRouter);
+app.use("/api/office-accounts", officeAccountsRouter);
 app.use("/api/members", membersRouter);
 app.use("/api/online-backup", onlineBackupRouter);
 app.use("/api/direct-backup", directBackupRouter);
@@ -263,6 +267,9 @@ app.post("/api/auth/admin/login", loginLimiter, async (req: Request, res: Respon
       return;
     }
 
+    // Said only after the right password, so nobody learns which accounts exist.
+    if ((await officeRow(admin.id))?.active === false) return void res.status(403).json({ error: "This account is switched off. Please ask the Super Admin." });
+
     const token = jwt.sign(
       { id: admin.id, role: admin.role },
       process.env.JWT_SECRET as string,
@@ -279,78 +286,6 @@ app.post("/api/auth/admin/login", loginLimiter, async (req: Request, res: Respon
 app.get("/api/auth/admin/authority-matrix", requireSuperAdmin, (_req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.json(adminAuthorityOverview());
-});
-
-// ─── Create Admin User (Super Admin Only) ─────────────────────────────────────
-app.post("/api/auth/admin", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const username = String(req.body?.username || "").trim().toLowerCase();
-    const password = String(req.body?.password || "");
-    const role = String(req.body?.role || "admin");
-    if (!username || !username.includes("@") || username.length > 254) return void res.status(400).json({ error: "A valid admin email/username is required" });
-    if (password.length < 12 || password.length > 128) return void res.status(400).json({ error: "Admin password must be 12 to 128 characters" });
-    if (!ADMIN_ROLE_OPTIONS.includes(role as any)) return void res.status(400).json({ error: "Invalid admin role" });
-    const exists = await prisma.admin.findUnique({ where: { username } });
-    if (exists) return void res.status(409).json({ error: "An admin account with this email already exists" });
-    const hashedPassword = await bcrypt.hash(password, 12);
-    const created = await prisma.admin.create({ data: { username, password: hashedPassword, role }, select: { id: true, username: true, role: true, createdAt: true } });
-    res.status(201).json(created);
-  } catch (err) { next(err); }
-});
-
-// ─── Change Admin Role (Super Admin Only) ─────────────────────────────────────
-app.patch("/api/auth/admin/:id/role", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = String(req.params.id);
-    const role = String(req.body?.role || "");
-    if (!ADMIN_ROLE_OPTIONS.includes(role as any)) return void res.status(400).json({ error: "Invalid admin role" });
-    const current = await prisma.admin.findUnique({ where: { id }, select: { id: true, role: true } });
-    if (!current) return void res.status(404).json({ error: "Admin account not found" });
-    if (current.role === "super_admin" && role !== "super_admin") {
-      const superCount = await prisma.admin.count({ where: { role: "super_admin" } });
-      if (superCount <= 1) return void res.status(400).json({ error: "The last super admin cannot be demoted" });
-    }
-    const updated = await prisma.admin.update({ where: { id }, data: { role }, select: { id: true, username: true, role: true, createdAt: true } });
-    res.json(updated);
-  } catch (err: any) {
-    if (err?.code === "P2025") return void res.status(404).json({ error: "Admin account not found" });
-    next(err);
-  }
-});
-
-// ─── List Admins (Super Admin Only) ───────────────────────────────────────────
-app.get("/api/auth/admin/list", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const admins = await prisma.admin.findMany({
-      select: { id: true, username: true, role: true, createdAt: true },
-      orderBy: { createdAt: "asc" }
-    });
-    res.json(admins);
-  } catch (err) {
-    next(err);
-  }
-});
-
-// ─── Reset Admin Password (Super Admin Only) ──────────────────────────────────
-app.put("/api/auth/admin/reset-password", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const targetAdminId = String(req.body?.targetAdminId || "");
-    const newPassword = String(req.body?.newPassword || "");
-    if (!targetAdminId) return void res.status(400).json({ error: "targetAdminId is required" });
-    if (newPassword.length < 12 || newPassword.length > 128) return void res.status(400).json({ error: "New admin password must be 12 to 128 characters" });
-
-    const salt = await bcrypt.genSalt(12);
-    const hashedPassword = await bcrypt.hash(newPassword, salt);
-
-    await prisma.admin.update({
-      where: { id: targetAdminId },
-      data: { password: hashedPassword }
-    });
-
-    res.json({ message: "Password updated successfully" });
-  } catch (err) {
-    next(err);
-  }
 });
 
 // GOV-02/04: the public price list always comes from the approved fee records, for readers and after a settings save.

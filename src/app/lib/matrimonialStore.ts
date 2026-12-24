@@ -146,6 +146,13 @@ export async function fetchAllMatrimonials(page: number = 1, limit: number = 10)
   return { data: (res.profiles || []).map((profile: MatrimonialProfile) => normalizeProfile(profile)), total: res.pagination?.total || 0, totalPages: res.pagination?.totalPages || 0 };
 }
 
+/** The whole register, page by page, so no file is missing from the office lists when there are more than 100. */
+export async function fetchEveryMatrimonial() {
+  const first = await fetchAllMatrimonials(1, 100), rest = [];
+  for (let page = 2; page <= Math.min(first.totalPages, 100); page++) rest.push(...(await fetchAllMatrimonials(page, 100)).data);
+  return { ...first, data: [...new Map([...first.data, ...rest].map((p) => [p.id, p])).values()] };
+}
+
 // GOV-02/03/09: authorized direct lookup, never scan or expose unrelated candidates.
 export async function fetchAdminMatrimonial(id: string): Promise<MatrimonialProfile> {
   const response = await apiClient<{ profiles: MatrimonialProfile[] }>(

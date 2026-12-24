@@ -3,17 +3,19 @@ import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { OnlineBackupPanel } from "../components/admin/OnlineBackupPanel";
 import { DirectBackupPanel } from "../components/admin/DirectBackupPanel";
 import { CentralAdminOverview } from "../components/admin/CentralAdminOverview";
-import { AdminAuthorityOverview } from "../components/admin/AdminAuthorityOverview";
+import { withArea } from "../components/admin/AreaGuard";
+import { OfficeAccounts as AdminsTab } from "../components/admin/OfficeAccounts";
 import { FeesPanel } from "../components/admin/fees/FeesPanel";
 import { SitePartsPanel } from "../components/admin/SitePartsPanel";
 import { useState, useRef, useMemo, useEffect } from "react";
 import { useNavigate, useLocation, Link, Navigate } from "react-router";
 import { useAdmin } from "../context/AdminContext";
+import type { AreaKey } from "../../../backend/lib/officeAreas";
 import { Shield, Eye, EyeOff, LogOut, Newspaper, FileText, CalendarDays, CheckCircle, XCircle, Clock, Edit2, Trash2, Plus, X, ArrowRight, Users, UserCheck, UserX, AlertCircle, Briefcase, Store, DollarSign, MessageCircle, Heart, Globe, Settings, Image as ImageIcon, Crown, Star, Upload, ChevronLeft, ChevronRight, Phone, Mail, PieChart, BarChart3, Settings2, LayoutDashboard, ShieldAlert } from "lucide-react";
 import { fetchAllContent, createContent, updateContent, deleteContent, NewsItem, EventItem, statusColors, ContentStatus, paginateData } from "../lib/contentStore";
 import { fetchAllMembers, updateMemberStatus, updateMember, deleteMember, statusColors as mStatusColors, Member, MemberStatus, MemberVisibility } from "../lib/memberStore";
-import { fetchAllBusinesses, updateBusinessStatus, updateBusiness, deleteBusiness, businessStatusColors, paymentStatusColors, Business, BusinessStatus, PaymentStatus, sponsorshipPackages } from "../lib/businessStore";
-import { fetchAllMatrimonials, updateMatrimonialStatus, updateMatrimonial, deleteMatrimonial, matrimonialStatusColors, MatrimonialProfile, MatrimonialStatus } from "../lib/matrimonialStore";
+import { fetchEveryBusiness, updateBusinessStatus, updateBusiness, deleteBusiness, businessStatusColors, paymentStatusColors, Business, BusinessStatus, PaymentStatus, sponsorshipPackages } from "../lib/businessStore";
+import { fetchEveryMatrimonial, updateMatrimonialStatus, updateMatrimonial, deleteMatrimonial, matrimonialStatusColors, MatrimonialProfile, MatrimonialStatus } from "../lib/matrimonialStore";
 import { RichTextEditor } from "../components/ui/RichTextEditor";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { InterviewsPanel, mayLeave, OfficesPanel, SITE_CSS, SocialPanel, WebsiteTextPanel } from "../components/admin/siteContent";
@@ -75,14 +77,14 @@ function LoginScreen() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const success = await login(email, password);
-    if (success) {
+    const problem = await login(email, password);
+    if (!problem) {
       setError("");
       let returnTo = "";
       try { returnTo = sessionStorage.getItem("aea_admin_return") || ""; sessionStorage.removeItem("aea_admin_return"); } catch { /* open the dashboard */ }
       navigate(returnTo.startsWith("/admin/members?request=") ? returnTo : "/admin");
     } else {
-      setError("Invalid email or password. Please try again.");
+      setError(problem);
     }
   };
 
@@ -126,7 +128,7 @@ function LoginScreen() {
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 function Dashboard() {
   const [zoomImage, setZoomImage] = useState<string | null>(null);
-  const { logout, role } = useAdmin();
+  const { logout, role, access, can } = useAdmin();
   const navigate = useNavigate();
   const location = useLocation();
   const routeToTab = (pathname: string) => {
@@ -157,7 +159,7 @@ function Dashboard() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [formLoad, setFormLoad] = useState<"loading" | "ready" | "error">("loading");
   const [retry, setRetry] = useState(0);
-  const canReviewForms = ["admin", "super_admin", "welfare_manager"].includes(role || "");
+  const canReviewForms = ["admin", "super_admin", "welfare_manager"].includes(role || "") && can("members");
   useEffect(() => {
     if (tab !== "forms" || !canReviewForms) {
       setFormDrafts([]);
@@ -360,12 +362,13 @@ function Dashboard() {
   const [eventErr, setEventErr] = useState("");
   const [eventLoading, setEventLoading] = useState(false);
 
+  const tabPart = ({ news: "content", events: "content", media: "content", forms: "members", settings: "website", messages: "messages" } as Record<string, AreaKey>)[tab];
   // API Data Fetching. Scoped managers only call the APIs they are authorized
   // to use, preventing a 403 in one area from cancelling unrelated dashboard data.
   const loadContent = async () => {
     const jobs: Promise<void>[] = [];
 
-    if (role !== "welfare_manager") {
+    if (can("content")) {
       jobs.push(
         fetchAllContent("news", 1, 100, true)
           .then((res) => setNews(res.data as NewsItem[]))
@@ -376,19 +379,9 @@ function Dashboard() {
       );
     }
 
-    if (role !== "content_manager") {
-      jobs.push(
-        fetchAllMembers(1, 100)
-          .then((res) => setMembers(res.data))
-          .catch((error) => console.error("Failed to fetch members", error)),
-        fetchAllBusinesses(1, 100, true)
-          .then((res: any) => setBusinesses(res.data))
-          .catch((error) => console.error("Failed to fetch businesses", error)),
-        fetchAllMatrimonials(1, 100)
-          .then((res: any) => setMatrimonials(res.data))
-          .catch((error) => console.error("Failed to fetch matrimonial profiles", error)),
-      );
-    }
+    if (can("members")) jobs.push(fetchAllMembers(1, 100).then((res) => setMembers(res.data)).catch((error) => console.error("Failed to fetch members", error)));
+    if (can("business")) jobs.push(fetchEveryBusiness().then((res: any) => setBusinesses(res.data)).catch((error) => console.error("Failed to fetch businesses", error)));
+    if (can("matrimonial")) jobs.push(fetchEveryMatrimonial().then((res: any) => setMatrimonials(res.data)).catch((error) => console.error("Failed to fetch matrimonial profiles", error)));
 
     await Promise.all(jobs);
   };
@@ -398,7 +391,7 @@ function Dashboard() {
     if (["dashboard", "news", "events", "members", "businesses", "matrimonial"].includes(tab)) {
       void loadContent();
     }
-  }, [tab, role]);
+  }, [tab, role, access]);
 
   const openAddNews = () => { setEditingNews(null); setNewsForm(blankNews()); setNewsErr(""); setReportMediaAlbumKey(""); setShowNewsForm(true); };
   const openAddReport = () => {
@@ -782,11 +775,11 @@ const paginatedMatrimonials = useMemo(() => {
 
 
 const stats = [
-  { icon: Newspaper, label: "Total News", value: news.length, sub: `${news.filter((n) => n.status === "published").length} published` },
-  { icon: CalendarDays, label: "Total Events", value: events.length, sub: `${events.filter((e) => e.status === "published").length} published` },
-  { icon: Users, label: "Total Members", value: members.length, sub: `${members.filter((m) => m.status === "approved").length} approved` },
-  { icon: Briefcase, label: "Total Businesses", value: businesses.length, sub: `${businesses.filter((b) => b.status === "pending").length} pending approval` },
-  { icon: MessageCircle, label: "Total Messages", value: messages.length, sub: `${messages.filter((m) => m.status === "unread").length} unread` },
+  { icon: Newspaper, label: "Total News", area: "content" as AreaKey, value: news.length, sub: `${news.filter((n) => n.status === "published").length} published` },
+  { icon: CalendarDays, label: "Total Events", area: "content" as AreaKey, value: events.length, sub: `${events.filter((e) => e.status === "published").length} published` },
+  { icon: Users, label: "Total Members", area: "members" as AreaKey, value: members.length, sub: `${members.filter((m) => m.status === "approved").length} approved` },
+  { icon: Briefcase, label: "Total Businesses", area: "business" as AreaKey, value: businesses.length, sub: `${businesses.filter((b) => b.status === "pending").length} pending approval` },
+  { icon: MessageCircle, label: "Total Messages", area: "messages" as AreaKey, value: messages.length, sub: `${messages.filter((m) => m.status === "unread").length} unread` },
 ];
 
 return (
@@ -812,11 +805,12 @@ return (
       {/* Navigation Links */}
       <nav style={{ flex: 1, padding: "24px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ fontSize: 11, fontWeight: 700, color: "#aaa", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 8, paddingLeft: 12 }}>Menu</div>
-        {(role === "admin" || role === "super_admin") && (
+        {can("governance") && (
           <button onClick={() => navigate("/admin/operations")} style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 16px", marginBottom: 6, borderRadius: 8, border: `1px solid rgba(200,160,74,.45)`, cursor: "pointer", backgroundColor: "#fffaf0", color: GREEN, fontWeight: 800, fontSize: 14, fontFamily: "'Lato', sans-serif", textAlign: "left" }}>
             <Shield size={18} color={GOLD} /> Governance & Operations
           </button>
         )}
+        {role!=="super_admin"&&can("finance")&&<Link to="/admin/finance" style={{display:"flex",alignItems:"center",gap:12,padding:"12px 16px",color:GREEN,fontWeight:700,textDecoration:"none"}}><DollarSign size={18}/> Finance & Accounts</Link>}
         {role==="super_admin"&&<><Link to="/admin/finance" style={{display:"flex",alignItems:"center",gap:12,padding:"12px 16px",color:GREEN,fontWeight:700,textDecoration:"none"}}><DollarSign size={18}/> Finance & Accounts</Link><Link to="/admin#central-notifications" style={{display:"flex",alignItems:"center",gap:12,padding:"12px 16px",color:GREEN,fontWeight:700,textDecoration:"none"}}><Mail size={18}/> Notifications</Link></>}
         {(() => {
           const all = [
@@ -830,16 +824,12 @@ return (
             ["media", "Media Gallery", <ImageIcon size={18} />],
             ["settings", "Site Settings", <Settings size={18} />],
             ["messages", `Messages ${messages.filter((m) => m.status === "unread").length > 0 ? `(${messages.filter((m) => m.status === "unread").length})` : ""}`, <MessageCircle size={18} />],
-            ["admins", "Admin Users", <ShieldAlert size={18} />],
+            ["admins", "People and access", <ShieldAlert size={18} />],
           ] as const;
 
-          const allowed = role === "content_manager"
-            ? all.filter(([t]) => t === "dashboard" || t === "news" || t === "media")
-            : role === "welfare_manager"
-              ? all.filter(([t]) => t === "dashboard" || t === "members" || t === "forms" || t === "businesses" || t === "bazaar" || t === "matrimonial")
-              : role === "matrimonial_manager"
-                ? all.filter(([t]) => t === "dashboard" || t === "matrimonial")
-                : all;
+          // The menu shows only the parts of this account.
+          const part: Partial<Record<string, AreaKey>> = { news: "content", media: "content", members: "members", forms: "members", businesses: "business", bazaar: "bazaar", matrimonial: "matrimonial", settings: "website", messages: "messages" };
+          const allowed = all.filter(([t]) => !part[t] || can(part[t]!));
 
           return allowed.filter(([t]) => t !== "admins" || role === "super_admin").map(([t, label, icon]) => (
             <button 
@@ -929,7 +919,7 @@ return (
       {/* Top Header */}
       <header className="admin-main-header" style={{ backgroundColor: "white", padding: "18px 32px", borderBottom: "1px solid #eee", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 5 }}>
         <h1 style={{ color: "#333", fontSize: 18, fontWeight: 700, margin: 0, textTransform: "capitalize" }}>
-          {tab === "dashboard" ? (role==="super_admin"?"Central Administration":"Dashboard Overview") : tab.replace("-", " ")}
+          {tab === "dashboard" ? (role==="super_admin"?"Central Administration":"My work") : tab === "admins" ? "People and access" : tab.replace("-", " ")}
         </h1>
         <div style={{ fontSize: 12, color: "#888", fontWeight: 600 }}>
           Welcome back, {role?.replace("_", " ")}
@@ -938,18 +928,19 @@ return (
 
       <div className="admin-main-content" style={{ padding: "32px", flex: 1, maxWidth: 1400, margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
         
+        {tabPart && can(tabPart) && !can(tabPart, "work") && <p role="status" style={{ margin: "0 0 20px", padding: "12px 18px", borderRadius: 10, background: "#fdeccd", color: "#5c3500", fontSize: 16, fontWeight: 700 }}>You can see this part, but not change it.</p>}
         {/* ── DASHBOARD TAB ── */}
-        {tab === "dashboard" && ["super_admin", "admin"].includes(role || "") && <VisitorsPanel />}
+        {tab === "dashboard" && can("website") && <VisitorsPanel />}
         {tab === "dashboard" && role==="super_admin" && <CentralAdminOverview/>}
         {tab === "dashboard" && role!=="super_admin" && (
           <div>
             <div style={{ marginBottom: 24 }}>
-              <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, margin: 0 }}>System Overview</h2>
-              <p style={{ color: "#666", fontSize: 14, marginTop: 4 }}>A quick summary of the Anjuman-e-Araian platform.</p>
+              <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, margin: 0 }}>Your parts of the office</h2>
+              <p style={{ color: "#666", fontSize: 14, marginTop: 4 }}>Open your work from the menu. The Super Admin decides which parts you have.</p>
             </div>
             
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 20, marginBottom: 32 }} className="stats-grid">
-              {stats.map(({ icon: Icon, label, value, sub }) => (
+              {stats.filter((x) => can(x.area)).map(({ icon: Icon, label, value, sub }) => (
                 <div key={label} style={{ backgroundColor: "white", borderRadius: 12, padding: "22px 24px", boxShadow: "0 2px 12px rgba(0,0,0,0.04)", borderTop: `3px solid ${GOLD}` }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 8 }}>
                     <div style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: "#f0f7f3", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -2465,12 +2456,12 @@ const SETTINGS_PARTS = [["general", "General"], ["offices", "Offices and address
 
 // GOV-02/14: every part of the public website that the office changes, in one place.
 function SettingsTab() {
-  const { role } = useAdmin();
+  const { role, can } = useAdmin();
   const location = useLocation();
   const navigate = useNavigate();
   const wanted = new URLSearchParams(location.search).get("part");
   // Older links such as /admin/settings#membership-fees still open the fees.
-  const part = SETTINGS_PARTS.find(([key]) => key === wanted)?.[0] || (["#membership-fees", "#business-packages", "#promotion-prices", "#matrimonial-rate-list", "#fee-history"].includes(location.hash) ? "fees" : "general");
+  const parts = SETTINGS_PARTS.filter(([key]) => can(key === "fees" ? "finance" : "website")), part = parts.find(([key]) => key === wanted)?.[0] || (["#membership-fees", "#business-packages", "#promotion-prices", "#matrimonial-rate-list", "#fee-history"].includes(location.hash) ? "fees" : parts[0]?.[0] || "general");
   return <div>
     <style>{SITE_CSS + `
       .settings-parts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
@@ -2478,7 +2469,7 @@ function SettingsTab() {
       .settings-parts button[aria-current]{background:#1a4d2e;border-color:#1a4d2e;color:#fff}
       @media(max-width:640px){.settings-parts{display:grid;grid-template-columns:1fr 1fr}.settings-parts button{padding:8px 10px}}
     `}</style>
-    <nav className="settings-parts" aria-label="Site Settings">{SETTINGS_PARTS.map(([key, label]) => <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => { if (key !== part && mayLeave()) navigate(`/admin/settings?part=${key}`); }}>{label}</button>)}</nav>
+    <nav className="settings-parts" aria-label="Site Settings">{parts.map(([key, label]) => <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => { if (key !== part && mayLeave()) navigate(`/admin/settings?part=${key}`); }}>{label}</button>)}</nav>
     {part === "general" && <GeneralSettings />}
     {part === "offices" && <OfficesPanel />}
     {part === "text" && <WebsiteTextPanel />}
@@ -2487,7 +2478,7 @@ function SettingsTab() {
     {part === "parts" && <SitePartsPanel />}
     {part === "interviews" && <InterviewsPanel />}
     {part === "overseas" && <OverseasTab />}
-    {part === "fees" && (["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit /> : <p>Fees are managed by the Admin and Finance.</p>)}
+    {part === "fees" && (["admin", "super_admin"].includes(role || "") && can("finance") ? <FeesPanel place="settings" canEdit={can("finance", "work")} /> : <p>Fees are managed by the Admin and Finance.</p>)}
   </div>;
 }
 
@@ -3485,144 +3476,15 @@ function AnalyticsTab() {
   );
 }
 
-// ── Admin Users Tab ───────────────────────────────────────────────────────────
-function AdminsTab() {
-  const [admins, setAdmins] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [resetId, setResetId] = useState<string | null>(null);
-  const [newPassword, setNewPassword] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
-  const [newAdmin, setNewAdmin] = useState({ username: "", password: "", role: "admin" });
-  const [error, setError] = useState("");
-
-  const fetchAdmins = async () => {
-    try {
-      const res = await fetch("/api/auth/admin/list", {
-        headers: { "Authorization": `Bearer ${sessionStorage.getItem("araian_admin_token")}` }
-      });
-      if (res.ok) setAdmins(await res.json());
-      else { setAdmins([]); setError("Admin account list could not be authorized or loaded."); }
-    } catch { setAdmins([]); setError("Admin account list could not be loaded."); } finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchAdmins(); }, []);
-
-  const handleCreateAdmin = async (e: React.FormEvent) => {
-    e.preventDefault(); setError("");
-    if (!newAdmin.username.includes("@")) { setError("Enter a valid email/username"); return; }
-    if (newAdmin.password.length < 12 || newAdmin.password.length > 128) { setError("Password must be 12 to 128 characters"); return; }
-    try {
-      const res = await fetch("/api/auth/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sessionStorage.getItem("araian_admin_token")}` },
-        body: JSON.stringify(newAdmin),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.error || "Could not create admin account"); return; }
-      setShowCreate(false); setNewAdmin({ username: "", password: "", role: "admin" }); await fetchAdmins();
-    } catch { setError("Could not create admin account"); }
-  };
-
-  const handleRoleChange = async (id: string, role: string) => {
-    const current = admins.find(a => a.id === id);
-    if (!current || current.role === role) return;
-    if (!confirm("Change this account's server access role from " + current.role + " to " + role + "? The account may need to sign in again.")) return;
-    setError("");
-    try {
-      const res = await fetch(`/api/auth/admin/${id}/role`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sessionStorage.getItem("araian_admin_token")}` },
-        body: JSON.stringify({ role }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(data.error || "Could not update admin role"); await fetchAdmins(); return; }
-      await fetchAdmins();
-    } catch { setError("Could not update admin role"); }
-  };
-
-  const handleReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPassword.length < 12 || newPassword.length > 128) { setError("Password must be 12 to 128 characters"); return; }
-    try {
-      const res = await fetch("/api/auth/admin/reset-password", {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${sessionStorage.getItem("araian_admin_token")}`
-        },
-        body: JSON.stringify({ targetAdminId: resetId, newPassword })
-      });
-      if (res.ok) {
-        alert("Password updated successfully!");
-        setResetId(null);
-        setNewPassword("");
-        setError("");
-      } else {
-        setError("Failed to update password");
-      }
-    } catch (e) {
-      setError("An error occurred");
-    }
-  };
-
-  if (loading) return <div style={{ padding: 40, textAlign: "center", color: "#888" }}>Loading admins...</div>;
-
-  return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 24 }}><div><h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, margin: 0 }}>Admin Users</h2><p style={{ color: "#777", fontSize: 12, margin: "5px 0 0" }}>Create limited-access operational accounts without sharing the Super Admin login.</p></div><button onClick={() => { setError(""); setShowCreate(true); }} style={actionBtn(GREEN)}><Plus size={14} /> Add Admin User</button></div>
-      <AdminAuthorityOverview />
-      {error && !resetId && !showCreate && <div role="alert" style={{ background: "#fee2e2", color: "#b91c1c", padding: "10px 12px", borderRadius: 8, marginBottom: 12, fontSize: 12 }}>{error}</div>}
-      <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "hidden", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif" }}>
-          <thead>
-            <tr style={{ backgroundColor: "#f8f5ef" }}>
-              <th style={{ padding: "14px 16px", textAlign: "left", fontSize: 12, fontWeight: 700, color: "#888", letterSpacing: "0.06em", textTransform: "uppercase" }}>Username / Email</th>
-              <th style={{ padding: "14px 16px", textAlign: "left", fontSize: 12, fontWeight: 700, color: "#888", letterSpacing: "0.06em", textTransform: "uppercase" }}>Role</th>
-              <th style={{ padding: "14px 16px", textAlign: "left", fontSize: 12, fontWeight: 700, color: "#888", letterSpacing: "0.06em", textTransform: "uppercase" }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {admins.map((a, i) => (
-              <tr key={a.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
-                <td style={{ padding: "14px 16px", color: GREEN, fontWeight: 600, fontSize: 14 }}>{a.username}</td>
-                <td style={{ padding: "14px 16px" }}>
-                  <select value={a.role} onChange={(e) => void handleRoleChange(a.id, e.target.value)} style={{ border: "1px solid #d9e3dc", borderRadius: 7, padding: "6px 8px", color: GREEN, background: "#f8fbf9", fontSize: 11, fontWeight: 700, textTransform: "capitalize" }}>
-                    <option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="content_manager">Content Manager</option><option value="welfare_manager">Welfare Manager</option><option value="matrimonial_manager">Matrimonial Manager</option><option value="finance_secretary">Finance Secretary</option><option value="assistant_finance_secretary">Assistant Finance Secretary</option>
-                  </select>
-                </td>
-                <td style={{ padding: "14px 16px" }}>
-                  <button onClick={() => setResetId(a.id)} style={{ backgroundColor: "#fef3c7", color: "#92400e", border: "none", borderRadius: 6, padding: "6px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-                    Reset Password
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {showCreate && (
-        <FormModal title="Add Admin User" onClose={() => { setShowCreate(false); setError(""); }} onSubmit={handleCreateAdmin as any} err={error}>
-          <FormField label="Email / Username" type="text" value={newAdmin.username} onChange={(v) => setNewAdmin({ ...newAdmin, username: v })} />
-          <FormField label="Temporary Password" type="password" value={newAdmin.password} onChange={(v) => setNewAdmin({ ...newAdmin, password: v })} />
-          <div style={{ marginBottom: 16 }}><label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#555", marginBottom: 6 }}>Access Role</label><select value={newAdmin.role} onChange={(e) => setNewAdmin({ ...newAdmin, role: e.target.value })} style={{ width: "100%", border: "1px solid #ddd", borderRadius: 7, padding: "10px 12px", background: "white" }}><option value="admin">Admin</option><option value="content_manager">Content Manager</option><option value="welfare_manager">Welfare Manager</option><option value="matrimonial_manager">Matrimonial Manager</option><option value="finance_secretary">Finance Secretary</option><option value="assistant_finance_secretary">Assistant Finance Secretary</option><option value="super_admin">Super Admin</option></select></div>
-        </FormModal>
-      )}
-
-      {resetId && (
-        <FormModal title="Reset Admin Password" onClose={() => { setResetId(null); setError(""); }} onSubmit={handleReset as any} err={error}>
-          <p style={{ fontSize: 13, color: "#666", marginBottom: 16 }}>Enter a new password for <strong>{admins.find(a => a.id === resetId)?.username}</strong></p>
-          <FormField label="New Password" type="password" value={newPassword} onChange={setNewPassword} />
-        </FormModal>
-      )}
-    </div>
-  );
-}
-
 // ── Export ────────────────────────────────────────────────────────────────────
+const NoArea = withArea(() => null, []);
 export function AdminPage() {
-  const { isAdmin, role } = useAdmin();
+  const { isAdmin, role, can } = useAdmin(), { pathname } = useLocation();
   if (!isAdmin) return <LoginScreen />;
   if (role === "finance_secretary" || role === "assistant_finance_secretary") return <Navigate to="/admin/operations" replace />;
+  // The parts of this screen that belong to one address; the dashboard itself shows only what the account has.
+  const part = ({ "/admin/content": "content", "/admin/media": "content", "/admin/forms": "members", "/admin/settings": "website", "/admin/messages": "messages" } as Record<string, AreaKey>)[pathname.replace(/\/+$/, "")];
+  // Fees have their own part, so Finance can open them inside the settings too.
+  if (part && !can(part) && !(part === "website" && can("finance"))) return <NoArea />;
   return <Dashboard />;
 }

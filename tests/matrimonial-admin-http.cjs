@@ -28,6 +28,7 @@ const db={
   }},
   $queryRaw:async(strings,...args)=>{
     const sql=strings.join("?");
+    if(sql.includes('FROM "OfficeAccess"'))return []; // GOV-01: no limits and never switched off
     if(sql.includes('SELECT * FROM "Matrimonial" WHERE "id"='))return args[0]===id?[copy(record)]:[];
     if(sql.includes('FROM "MatrimonialOfficeEvidence"'))return evidence.map(kind=>({kind}));
     if(sql.includes('SELECT "feeAmount" FROM "Matrimonial"'))return [{feeAmount:record.feeAmount}];

@@ -118,6 +118,13 @@ export async function fetchAllBusinesses(page: number = 1, limit: number = 10, i
   return { data: res.businesses as Business[], total: res.pagination.total, totalPages: res.pagination.totalPages };
 }
 
+/** All businesses for the office, page by page. */
+export async function fetchEveryBusiness() {
+  const first = await fetchAllBusinesses(1, 100, true), rest: Business[] = [];
+  for (let page = 2; page <= Math.min(first.totalPages, 100); page++) rest.push(...(await fetchAllBusinesses(page, 100, true)).data);
+  return { ...first, data: [...new Map([...first.data, ...rest].map((b) => [b.id, b])).values()] };
+}
+
 export async function createBusiness(data: Omit<Business, "id" | "createdAt" | "updatedAt" | "status" | "paymentStatus"> & {
   paymentSenderName?: string;
   paymentMethod?: string;

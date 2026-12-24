@@ -53,14 +53,14 @@ export async function buildPreview(target: string): Promise<Preview> {
   let m = /^\/rishta\/(AAF-MAT-[0-9A-F]{8})$/i.exec(path);
   if (m) {
     const code = m[1].toUpperCase();
-    const base: Preview = { ...fallback, title: `Rishta ${code} · Anjuman-e-Araian Faisalabad`, description: "Verified, privacy-protected rishta profile. Name, photo and contact are shared only after both families agree.", image: RISHTA_IMAGE, url: ORIGIN + "/rishta/" + code, imageAlt: "Anjuman-e-Araian rishta service" };
+    const base: Preview = { ...fallback, title: `Rishta ${code} · Anjuman-e-Araian Faisalabad`, description: "Rishta profile without name, photo or number. These are shared only after both families agree.", image: RISHTA_IMAGE, url: ORIGIN + "/rishta/" + code, imageAlt: "Anjuman-e-Araian rishta service" };
     const rows: any[] = await prisma.$queryRaw`SELECT * FROM "Matrimonial" WHERE upper(substring(replace("id",'-','') from 1 for 8))=${code.slice(8)} AND "isActive"=true AND "status" IN ('approved','pending') AND "showOnPortal"=true LIMIT 2`;
     const p = rows.length === 1 ? rows[0] : null;
     if (!p || !publicShareAllowed({ ...p, privacyData: typeof p.privacyData === "object" && p.privacyData ? p.privacyData : {} })) return base;
     const c = basicCard({ ...p, privacyData: p.privacyData || {}, preferenceData: p.preferenceData || {}, profileData: p.profileData || {} });
     const who = [c.gender === "female" ? "Girl" : "Boy", c.age ? c.age + " years" : "", c.city || ""].filter(Boolean).join(", ");
     const what = [c.education, c.profession].filter(Boolean).join(" · ");
-    return { ...base, title: `Rishta: ${who} · ${code}`, description: `${what ? what + ". " : ""}Verified through Anjuman-e-Araian Faisalabad. Name, photo and contact are shared only after both families agree.` };
+    return { ...base, title: `Rishta: ${who} · ${code}`, description: `${what ? what + ". " : ""}${c.verified ? "CNIC checked by the office." : "Not verified yet."} Name, photo and contact are shared only after both families agree.` };
   }
 
   m = /^\/updates\/([0-9a-f-]{36})(?:\/[^/]*)?$/i.exec(path);

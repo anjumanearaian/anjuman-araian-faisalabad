@@ -50,7 +50,7 @@ export function MatrimonialMemberOnlyPage() {
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 74px" }}>
         <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 14, padding: 18, display: "flex", gap: 12, marginBottom: 22 }}>
           <ShieldCheck size={22} color={GREEN} style={{ flexShrink: 0 }}/>
-          <div><strong style={{ color: GREEN }}>Privacy by design</strong><p style={{ margin: "5px 0 0", color: "#56625a", fontSize: 15, lineHeight: 1.7 }}>No candidate name, photograph, phone number or private family detail is displayed publicly. Matching starts with anonymized profile codes and compatibility scores. Expanded details are released only through the consent workflow.</p></div>
+          <div><strong style={{ color: GREEN }}>Your privacy</strong><p style={{ margin: "5px 0 0", color: "#56625a", fontSize: 15, lineHeight: 1.7 }}>No name, photo, phone number or family detail is shown to the public. Others see only a code and general facts. More is shared only when both families say yes.</p></div>
         </div>
 
         <div className="mat-stats" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 12, marginBottom: 26 }}>

@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 import { MatchDistribution, MatchScoreGraph, ScoreRing } from "../components/matrimonial/MatrimonialSmartFields";
-import { fetchAllMatrimonials, MatrimonialProfile } from "../lib/matrimonialStore";
+import { fetchEveryMatrimonial, MatrimonialProfile } from "../lib/matrimonialStore";
 import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN="#1a4d2e", GOLD="#c8a04a", TEAL="#0f766e", BLUE="#2563eb", PURPLE="#7c3aed";
@@ -37,7 +37,7 @@ export function AdminMatrimonialManualMatchPage(){
   const [success,setSuccess]=useState("");
   const [consentForm,setConsentForm]=useState<Record<string,{method:string;note:string}>>({});
 
-  const load=async()=>{setLoading(true);setError("");try{const [p,q]=await Promise.all([fetchAllMatrimonials(1,100),manualFlow("GET")]);setProfiles(p.data);setQueue(q.requests||[]);if(!requesterId){const first=p.data.find(x=>x.status==="approved"&&x.showOnPortal&&x.isActive!==false);if(first)setRequesterId(first.id);}}catch(e:any){setError(e?.message||"Matching desk could not be loaded.");}finally{setLoading(false);}};
+  const load=async()=>{setLoading(true);setError("");try{const [p,q]=await Promise.all([fetchEveryMatrimonial(),manualFlow("GET")]);setProfiles(p.data);setQueue(q.requests||[]);if(!requesterId){const first=p.data.find(x=>x.status==="approved"&&x.showOnPortal&&x.isActive!==false);if(first)setRequesterId(first.id);}}catch(e:any){setError(e?.message||"Matching desk could not be loaded.");}finally{setLoading(false);}};
   useEffect(()=>{if(isAdmin&&allowed)void load();},[isAdmin,allowed]);
   useEffect(()=>{if(requesterId)void preview(requesterId);else setMatches([]);},[requesterId]);
 

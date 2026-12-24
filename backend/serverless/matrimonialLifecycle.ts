@@ -5,6 +5,7 @@ import { emailFrame, sendEmail } from "../lib/email";
 import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
 import { referenceIntakeUpdate } from "../lib/matrimonialReferenceIntake";
 import { hasCurrentRole } from "../middleware/auth";
+import { officeRefusal } from "../lib/officeAccess";
 import { isAdultCandidateAge } from "../lib/matrimonialBaselinePolicy";
 import { openForMatching,openPair } from "../lib/matrimonialConsentGate";
 
@@ -42,6 +43,8 @@ function authenticate(req: any) {
 async function requireAdmin(req: any) {
   const user = authenticate(req);
   if (!ADMIN_ROLES.has(clean(user?.role)) || !(await hasCurrentRole(user))) throw Object.assign(new Error("Matrimonial manager access required"), { status: 403 });
+  const refused = officeRefusal(user, String(req.method || "GET"), "matrimonial-lifecycle");
+  if (refused) throw Object.assign(new Error(refused), { status: 403 });
   return user;
 }
 

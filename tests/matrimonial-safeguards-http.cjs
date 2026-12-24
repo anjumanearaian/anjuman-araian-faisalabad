@@ -16,6 +16,7 @@ const db={
   admin:{findUnique:async({where})=>({"officer-1":{role:"matrimonial_manager"}})[where.id]||null},
   $queryRaw:async(strings,...args)=>{
     const sql=sqlOf(strings);
+    if(sql.includes(`FROM "OfficeAccess"`))return []; // GOV-01: no limits and never switched off
     if(sql.includes('SELECT * FROM "Matrimonial" WHERE id=')||sql.includes('SELECT id,"profileData","updatedAt" FROM "Matrimonial" WHERE id='))return args[0]===id?[structuredClone(record)]:[];
     if(sql.includes("pg_advisory_xact_lock"))return [{locked:1}];
     if(sql.includes("safeguarding_concern"))return audits.filter(a=>["safeguarding_concern_v1","safeguarding_concern_status_v1"].includes(a.action)&&(!sql.includes("details->>'ref'=")||a.details.ref===args[0])).map(a=>({id:a.id,action:a.action,details:a.details,actorRole:a.role,createdAt:a.at}));
@@ -23,6 +24,7 @@ const db={
   },
   $executeRaw:async(strings,...args)=>{
     const sql=sqlOf(strings);
+    if(sql.includes(`FROM "OfficeAccess"`))return []; // GOV-01: no limits and never switched off
     if(sql.includes('INSERT INTO "MatrimonialAuditLog"')){
       // audit(): profileId, requestId, action, actorId, actorName, actorRole, ip, userAgent, details
       audits.push({id:"A"+audits.length,action:args[2],role:args[5],details:args[8]?JSON.parse(args[8]):{},at:new Date(Date.now()+audits.length)});return 1;

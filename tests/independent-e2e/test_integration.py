@@ -1165,14 +1165,62 @@ def test_parts_of_the_website_close_and_open_again(browser, api, tokens):
         context,page=new_page(browser,1280); page.on("pageerror",lambda e:errors.append(str(e)))
         open_route(page,"/"); expect(page.get_by_role("contentinfo").get_by_role("link",name="Overseas Members")).to_be_visible(timeout=15000); page.wait_for_timeout(800)
         for name in ("Araian Bazaar","Business Community","Services Directory","Matrimonial Service"): expect(page.get_by_role("contentinfo").get_by_role("link",name=name)).to_have_count(0)
-        for path,name in (("/bazaar","Araian Bazaar"),("/business","Business directory"),("/matrimonial","Matrimonial"),("/services","Services directory"),("/offer/AEA-ABCDEF","Discount coupons")): open_route(page,path); expect(page.get_by_role("heading",name=name+" is not open now")).to_be_visible(timeout=15000)
+        for path,name in (("/bazaar","Araian Bazaar"),("/business","Business directory"),("/matrimonial","Matrimonial"),("/services","Services directory"),("/offer/AEA-ABCDEF","Discount coupons")): open_route(page,path); expect(page.get_by_role("heading",name=name+": not open now")).to_be_visible(timeout=15000)
         context.close(); context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
-        open_route(page,"/bazaar"); expect(page.get_by_text("Araian Bazaar is closed. Only the office sees this page")).to_be_visible(timeout=15000); expect(page.get_by_role("link",name="Sell something")).to_be_visible()
+        open_route(page,"/bazaar"); expect(page.get_by_text("Araian Bazaar: closed. Only the office sees this page")).to_be_visible(timeout=15000); expect(page.get_by_role("link",name="Sell something")).to_be_visible()
         open_route(page,"/admin/settings?part=parts"); page.get_by_role("button",name="Open Araian Bazaar").click(timeout=15000); expect(page.get_by_role("button",name="Close Araian Bazaar")).to_be_visible(timeout=15000); assert parts()["bazaar"] is True and page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
     finally:
         for k in ("matrimonial","business","coupons","bazaar","services"): response_ok(put(boss,k,True))
     context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/bazaar"); expect(page.get_by_role("link",name="Sell something")).to_be_visible(timeout=15000); context.close()
     assert rows()==before and int(sql("""SELECT count(*) FROM "GovernanceAuditLog" WHERE module='website_parts'"""))>=10 and not errors,errors
+
+
+def test_office_accounts_open_only_their_parts(browser, api, tokens):
+    """GOV-01/05/09/14: the Super Admin gives each person only the chosen parts, and every change counts at once."""
+    boss=tokens["super_admin"]; A=lambda m,p,t,b=None: request(api,m,"/api/__proxy__"+p,t,b); word="Synthetic-Office-2026"; errors=[]
+    login=lambda mail,pw=word: request(api,"POST","/api/auth/admin/login",data={"username":mail,"password":pw})
+    for t in (tokens["admin"],tokens["finance_secretary"],None): assert A("GET","office-accounts",t).status in (401,403)
+    mk=lambda mail,role,access,pw=word: A("POST","office-accounts",boss,{"username":mail,"password":pw,"name":"Synthetic "+mail[:6],"role":role,"access":access})
+    assert mk("rishta@example.invalid","admin",{}).status==400 and mk("rishta@example.invalid","admin",{"matrimonial":"work"},"short").status==400
+    # The Super Admin makes the account on a phone.
+    context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/admin/users"); page.get_by_role("button",name="Add a person").click(timeout=15000); page.get_by_label("Name and post").fill("Synthetic Rishta Officer"); page.get_by_label("Email for signing in").fill("Rishta@Example.invalid"); page.get_by_label("First password").fill(word)
+    page.get_by_role("button",name="Make the account").click(); expect(page.get_by_role("alert")).to_contain_text("at least one part")
+    page.get_by_role("button",name="Rishta office").click(); page.get_by_role("radiogroup",name="Members",exact=True).get_by_label("See only").check(); page.get_by_role("button",name="Make the account").click()
+    expect(page.get_by_text("Works in: Matrimonial. Sees only: Members")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    assert mk("rishta@example.invalid","admin",{"content":"work"}).status==409
+    rows=response_ok(A("GET","office-accounts",boss)); me=rows["me"]; acc=next(a for a in rows["accounts"] if a["username"]=="rishta@example.invalid"); rid=acc["id"]; assert acc["access"]=={"matrimonial":"work","members":"see"}
+    tok=response_ok(login("rishta@example.invalid"))["token"]
+    # The server: own parts work, see-only cannot change, the rest is closed.
+    for p in ("matrimonial","members__admin__all","matrimonial-lifecycle?action=status","forms__admin__all"): r=A("GET",p,tok); assert r.status not in (401,403),(p,r.status)
+    for p in ("finance__summary","fees","governance__summary","businesses","messages","shop__admin","office-accounts","online-backup","direct-backup"): r=A("GET",p,tok); assert r.status==403,(p,r.status)
+    mid="synthetic-office-access-member"
+    sql(f"""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt") VALUES('{mid}','SYN-OFFICE-1','Synthetic Office Member','Synthetic Father','35202-7777777-1',DATE '1980-01-01','male','O+','office.member@example.invalid','03007777777','','Synthetic','Faisalabad','Faisalabad','Punjab','Test','Test','annual','male','pending',now(),now()) ON CONFLICT DO NOTHING""")
+    seen=response_ok(A("GET","members?limit=100",tok))["members"]; assert next(m for m in seen if m["id"]==mid)["cnic"]=="35202-7777777-1"; before=sql(f"""SELECT "fullName" FROM "Member" WHERE id='{mid}'""")
+    for r in (request(api,"PUT","/api/members/"+mid,tok,{"fullName":"Changed"}),A("PUT","members__"+mid,tok,{"fullName":"Changed"})): assert r.status==403 and "only see" in r.json()["error"]
+    assert sql(f"""SELECT "fullName" FROM "Member" WHERE id='{mid}'""")==before
+    assert A("PUT","site-parts",tok,{"key":"bazaar","open":False}).status==403 and A("PUT","settings",tok,{"siteName":"x"}).status==403 and A("POST","content",tok,{"title":"x"}).status==403
+    # The screens follow.
+    c2,p2=new_page(browser,1280,tok,"admin"); p2.on("pageerror",lambda e:errors.append(str(e))); open_route(p2,"/admin"); nav=p2.locator(".admin-sidebar nav"); expect(nav.get_by_text("Matrimonial")).to_be_visible(timeout=15000)
+    for name in ("Finance & Accounts","Content Hub","Site Settings","Araian Bazaar","People and access","Governance & Operations"): expect(nav.get_by_text(name)).to_have_count(0,timeout=10000)
+    for path in ("/admin/finance","/admin/businesses","/admin/operations","/admin/settings","/admin/content","/admin/bazaar"): open_route(p2,path); expect(p2.get_by_role("heading",name="This part is not in your account")).to_be_visible(timeout=15000)
+    open_route(p2,"/admin/members"); expect(p2.get_by_text("You can see this part, but not change it.")).to_be_visible(timeout=15000); open_route(p2,"/admin/matrimonial"); expect(p2.get_by_text("Private Matching Desk").first).to_be_visible(timeout=15000); expect(p2.get_by_text("not change it")).to_have_count(0)
+    # A change of rights counts at once, without a new sign-in.
+    rights=lambda i,**k: A("PUT","office-accounts__"+i,boss,{"name":"Synthetic Officer","role":"admin","access":{"governance":"work"},"active":True,**k})
+    assert response_ok(rights(rid))["access"]=={"governance":"work","members":"see"} and A("GET","matrimonial",tok).status==403 and A("GET","governance__summary",tok).status==200
+    open_route(p2,"/admin/operations"); expect(p2.get_by_role("button",name="Meetings & Minutes").first).to_be_visible(timeout=15000); expect(p2.get_by_role("button",name="Finance Ledger")).to_have_count(0); expect(p2.locator("body")).not_to_contain_text("does not have access"); c2.close()
+    # Sign out everywhere, a new password and switching off end the old sign-in.
+    time.sleep(1.1); response_ok(A("POST","office-accounts__"+rid+"__sign-out",boss,{})); assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401; tok=response_ok(login("rishta@example.invalid"))["token"]; assert A("GET","governance__summary",tok).status==200
+    time.sleep(1.1); response_ok(A("POST","office-accounts__"+rid+"__password",boss,{"password":word+"-new"})); assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401 and login("rishta@example.invalid").status==401; tok=response_ok(login("rishta@example.invalid",word+"-new"))["token"]
+    page.reload(); page.on("dialog",lambda x:x.accept()); page.get_by_role("button",name="Switch off Synthetic Officer").click(timeout=15000); expect(page.get_by_text("Synthetic Officer is switched off.")).to_be_visible(timeout=15000)
+    assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401 and not any(m.get("cnic") for m in response_ok(A("GET","members?limit=100",tok))["members"]); r=login("rishta@example.invalid",word+"-new"); assert r.status==403 and "switched off" in r.json()["error"].lower(),r.text()
+    page.get_by_role("button",name="Switch on Synthetic Officer").click(); expect(page.get_by_text("can sign in again")).to_be_visible(timeout=15000)
+    page.get_by_text("Changes of accounts").click(); expect(page.get_by_text("switched off Synthetic Officer").first).to_be_visible(); context.close()
+    # Nobody can lock the owner out, and no password or its hash is kept in the history.
+    assert rights(me).status==400 and rights(me,role="super_admin",access=None,active=False).status==400 and A("DELETE","office-accounts__"+rid,boss).status in (403,404,405)
+    log=sql("""SELECT string_agg(action||' '||coalesce("beforeData"::text,'')||coalesce("afterData"::text,''),' ') FROM "GovernanceAuditLog" WHERE module='office_accounts'"""); assert all(x in log for x in ("office_account_created","office_account_changed","office_account_switched_off","office_password_changed","office_account_signed_out")) and word not in log and "$2" not in log
+    for r in ("admin","welfare_manager","finance_secretary"): assert response_ok(A("GET","office-accounts__me",tokens[r]))["access"] is None
+    assert A("GET","finance__summary",tokens["admin"]).status==200 and A("GET","matrimonial",tokens["welfare_manager"]).status==200 and not errors,errors
 
 
 def test_every_post_has_a_code_and_share_tools(browser, api, tokens):
