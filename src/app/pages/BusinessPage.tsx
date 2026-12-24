@@ -2,7 +2,9 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
-import { MemberPriceNote, PackageCards } from "../components/PackageCards";
+import { isTopPackage } from "../../../backend/lib/membershipFees";
+import { BusinessSocial } from "../components/SocialIcons";
+import { MemberPriceNote, PackageCards, PackageMarks } from "../components/PackageCards";
 import { fetchAllBusinesses, businessCategories, useSponsorshipPackages, Business } from "../lib/businessStore";
 import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
 import { smartSearchMatch } from "../lib/smartSearch";
@@ -43,11 +45,11 @@ export function BusinessPage() {
     return matchesSearch && matchesCategory && matchesCity;
   });
 
-  // The server sends them in package order: home-page packages, featured ones, then the rest.
+  // The server sends them in package order: raised packages first, then by stars.
   const sorted = filtered;
 
   const cardStyle = (pkg: string): React.CSSProperties => {
-    const isVip = Boolean(packages[pkg]?.homepage);
+    const isVip = isTopPackage(packages[pkg]);
     const isPremium = Boolean(packages[pkg]?.featured);
 
     return {
@@ -216,7 +218,7 @@ export function BusinessPage() {
           >
             {sorted.map((b) => {
               const hasLogo = !!b.logoUrl;
-              const isVip = Boolean(packages[b.sponsorshipPackage]?.homepage);
+              const isVip = isTopPackage(packages[b.sponsorshipPackage]);
               const isPremium = Boolean(packages[b.sponsorshipPackage]?.featured);
 
               return (
@@ -244,7 +246,7 @@ export function BusinessPage() {
                       )}
                       {!isVip && isPremium && (
                         <span style={{ fontSize: 10, fontWeight: 700, color: "white", backgroundColor: GREEN, padding: "3px 8px", borderRadius: 4 }}>
-                          FEATURED
+                          {packages[b.sponsorshipPackage]?.name.toUpperCase()}
                         </span>
                       )}
                     </div>
@@ -278,6 +280,7 @@ export function BusinessPage() {
                         <p style={{ color: "#777", fontSize: 12, margin: 0 }}>
                           By: {b.ownerName}
                         </p>
+                        <PackageMarks p={packages[b.sponsorshipPackage]} small />
                       </div>
                     </div>
 
@@ -307,6 +310,8 @@ export function BusinessPage() {
                     )}
                   </div>
 
+                  {b.socialLinks && <div onClick={(e) => e.stopPropagation()}><BusinessSocial text={b.socialLinks} name={b.businessName} /></div>}
+
                   {/* Contact Footer */}
                   <div style={{ borderTop: "1px solid #f0f0f0", paddingTop: 16, marginTop: 12 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
@@ -334,7 +339,7 @@ export function BusinessPage() {
 
       <section id="packages" aria-labelledby="packages-title" style={{ background: "#f8f5ef", scrollMarginTop: 100 }}><div style={{ maxWidth: 1140, margin: "0 auto", padding: "48px 24px" }}>
         <h2 id="packages-title" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 28, margin: "0 0 6px" }}>Listing packages</h2>
-        <p style={{ color: "#444", fontSize: 16, lineHeight: 1.7, margin: "0 0 20px" }}>Every business is welcome. Approved members of the Anjuman pay the member price.</p>
+        <p style={{ color: "#444", fontSize: 16, lineHeight: 1.7, margin: "0 0 20px" }}>Every business is welcome. Approved members of the Anjuman pay the member price. Stars show the listing package, not customer reviews.</p>
         <PackageCards /><MemberPriceNote />
         <Link to="/business/submit" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 46, marginTop: 20, padding: "0 22px", borderRadius: 8, background: GREEN, color: "white", fontWeight: 700, textDecoration: "none" }}>Register your business <ArrowRight size={16} /></Link>
       </div></section>
@@ -361,6 +366,7 @@ export function BusinessPage() {
             </div>
 
             <div style={{ padding: 24 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 14 }}><PackageMarks p={packages[viewingBusiness.sponsorshipPackage]} /><BusinessSocial text={viewingBusiness.socialLinks} name={viewingBusiness.businessName} /></div>
               <div style={{ marginBottom: 20 }}>
                 <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 6px 0" }}>About Business</p>
                 <p style={{ color: "#333", fontSize: 14, lineHeight: 1.6, margin: 0 }}>{viewingBusiness.description}</p>

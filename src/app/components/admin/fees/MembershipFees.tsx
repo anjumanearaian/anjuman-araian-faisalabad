@@ -51,7 +51,7 @@ export function MembershipFees({ view, busy, act, canEdit }: { view: FeesView; b
   const put = (row: Draft) => { setDraft(rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row]); setOpen(""); };
   async function submit(reason: string, assignedTo: string | null, applyNow: boolean) {
     const list = rows.map((r) => ({ type: r.type, name: r.name, description: r.description, eligibility: r.eligibility, amount: r.amount, currency: r.currency, frequency: r.frequency, months: r.months, onForm: r.onForm, active: r.active }));
-    if (await act({ action: "membership_fees_propose", tiers: list, executiveFee: execValue, business: shopRows.map((b) => ({ key: b.key, name: b.name, amount: b.amount, memberAmount: b.memberAmount, benefits: b.benefits, featured: b.featured, homepage: b.homepage, active: b.active })), reason, baseVersion: version, assignedTo, applyNow }, "Sent for approval.")) reset();
+    if (await act({ action: "membership_fees_propose", tiers: list, executiveFee: execValue, business: shopRows.map((b) => ({ key: b.key, name: b.name, amount: b.amount, memberAmount: b.memberAmount, benefits: b.benefits, featured: b.featured, homepage: b.homepage, social: b.social, approvedMark: b.approvedMark, stars: b.stars, active: b.active })), reason, baseVersion: version, assignedTo, applyNow }, "Sent for approval.")) reset();
   }
   const blocked = Number.isInteger(execValue) && execValue > 0 ? shopProblem(shopRows) : "Write the Executive Member contribution as a whole number above 0.";
   return <div className="fin-stack">

@@ -1,6 +1,7 @@
 // GOV-03/07: interviews with community personalities. Videos stay on YouTube; nothing loads from it until Play is pressed.
 import { useEffect } from "react";
 import { PageHeader } from "../components/PageHeader";
+import { SponsorLogos } from "../components/SponsorLogos";
 import { VideoEmbed } from "../components/VideoEmbed";
 import { useInterviews, usePageText, useSocialLinks } from "../lib/siteContentStore";
 import { paragraphs, youtubeId } from "../../../backend/lib/siteContent";
@@ -38,6 +39,7 @@ export function InterviewsPage() {
           {v.summary && <p style={{ color: "#444", fontSize: 15, lineHeight: 1.7, margin: "6px 0 0", whiteSpace: "pre-line" }}>{v.summary}</p>}
         </article>)}
       </div>
+      <SponsorLogos />
     </section>
   </div>;
 }

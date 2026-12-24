@@ -1,12 +1,21 @@
 // GOV-03/04: listing packages with the member and the non-member price side by side, from the one approved record.
-import { Check } from "lucide-react";
+import { BadgeCheck, Check, Minus, Star } from "lucide-react";
 import { Link } from "react-router";
-import { benefitLines, type BusinessFee } from "../../../backend/lib/membershipFees";
+import { benefitLines, packageFeatures, type BusinessFee } from "../../../backend/lib/membershipFees";
 import { useSponsorshipPackages } from "../lib/businessStore";
 
 const GREEN = "#1a4d2e", GOLD = "#c8a04a";
 const rs = (n: number) => `Rs. ${n.toLocaleString("en-US")}`;
 export const openPackages = (view: Record<string, BusinessFee>) => Object.values(view).filter((p) => p.active);
+
+/** Stars and the Approved Business mark, as set for the package in Admin. */
+export function PackageMarks({ p, small, center }: { p?: BusinessFee; small?: boolean; center?: boolean }) {
+  if (!p || (!p.stars && !p.approvedMark)) return null;
+  return <span style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: center ? "center" : undefined, gap: "4px 10px" }}>
+    {p.stars > 0 && <span role="img" aria-label={`${p.name}, level ${p.stars} of 5`} title={`${p.name} package`} style={{ display: "inline-flex", gap: 1 }}>{Array.from({ length: p.stars }, (_, i) => <Star key={i} size={small ? 14 : 17} color={GOLD} fill={GOLD} aria-hidden />)}</span>}
+    {p.approvedMark && <span style={{ display: "inline-flex", alignItems: "center", gap: 4, color: GREEN, fontWeight: 700, fontSize: center ? 12 : small ? 13 : 14, whiteSpace: "nowrap" }}><BadgeCheck size={16} aria-hidden />Approved Business</span>}
+  </span>;
+}
 
 /** `choose` makes the cards a choice on the form; `member` marks the price this person pays. */
 export function PackageCards({ member, value, choose }: { member?: boolean; value?: string; choose?: (key: string) => void }) {
@@ -18,7 +27,8 @@ export function PackageCards({ member, value, choose }: { member?: boolean; valu
       <span style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}><strong style={{ color: GREEN, fontSize: 18, fontFamily: "'Playfair Display', serif" }}>{p.name}</strong>{picked && <Check size={20} color={GREEN} aria-label="Chosen" />}</span>
       <span style={{ display: "flex", gap: 8 }}>{price("Member, 1 year", p.memberAmount, member === true)}{price("Non-member, 1 year", p.amount, member === false)}</span>
       {saving > 0 && <span style={{ color: "#6d4f0d", fontWeight: 700, fontSize: 14 }}>Members save {rs(saving)} every year</span>}
-      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>{benefitLines(p.benefits).map((x) => <li key={x} style={{ display: "flex", gap: 8, fontSize: 15, color: "#3b473f", lineHeight: 1.5 }}><Check size={16} color={GOLD} style={{ marginTop: 3, flex: "none" }} aria-hidden /><span dir="auto">{x}</span></li>)}</ul>
+      <PackageMarks p={p} />
+      <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>{[...packageFeatures(p), ...benefitLines(p.benefits).map((text) => ({ text, on: true }))].map((x) => <li key={x.text} style={{ display: "flex", gap: 8, fontSize: 15, color: x.on ? "#3b473f" : "#6f7a73", lineHeight: 1.5 }}>{x.on ? <Check size={16} color={GREEN} style={{ marginTop: 3, flex: "none" }} aria-label="Included" /> : <Minus size={16} color="#8b958f" style={{ marginTop: 3, flex: "none" }} aria-label="Not included" />}<span dir="auto">{x.text}</span></li>)}</ul>
     </>;
     const style: React.CSSProperties = { display: "grid", gap: 12, alignContent: "start", textAlign: "left", background: picked ? "#fffaf0" : "white", border: `2px solid ${picked ? GOLD : "#e1e6e2"}`, borderRadius: 12, padding: 16, font: "inherit", minWidth: 0 };
     return choose ? <button key={p.key} type="button" role="radio" aria-checked={picked} onClick={() => choose(p.key)} style={{ ...style, cursor: "pointer" }}>{body}</button> : <article key={p.key} style={style}>{body}</article>;

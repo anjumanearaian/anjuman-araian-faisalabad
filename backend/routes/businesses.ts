@@ -1,4 +1,5 @@
 import { currentBusinessFees } from "../lib/membershipFeeSchedule";
+import { packageOrder } from "../lib/membershipFees";
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
@@ -67,9 +68,9 @@ async function packageAmount(db: any, pkg: string, member: boolean) {
   const fees = await currentBusinessFees(db), fee = fees.find((f) => f.key === pkg) || fees[0];
   return member ? fee.memberAmount : fee.amount;
 }
-/** Order of the public directory: home-page packages, then featured ones, then the higher price. */
+/** Order of the public directory, from the package settings. */
 function packageRank(fees: Awaited<ReturnType<typeof currentBusinessFees>>) {
-  const score = new Map(fees.map((f) => [f.key, (f.homepage ? 2e9 : 0) + (f.featured ? 1e9 : 0) + f.amount]));
+  const score = new Map(fees.map((f) => [f.key, packageOrder(f)]));
   return (pkg: string) => score.get(pkg) || 0;
 }
 /** The member number given when the listing was made. The price group of a listing follows this record. */
@@ -210,13 +211,14 @@ router.get("/published", async (req: Request, res: Response, next: NextFunction)
     const [keys, fees] = await Promise.all([
       prisma.business.findMany({ where: { status: "approved" }, orderBy: { createdAt: "desc" }, select: { id: true, sponsorshipPackage: true } }), currentBusinessFees(prisma),
     ]);
-    const rank = packageRank(fees), total = keys.length;
+    const rank = packageRank(fees), social = new Set(fees.filter((f) => f.social).map((f) => f.key)), total = keys.length;
     const ids = keys.sort((a, b) => rank(b.sponsorshipPackage) - rank(a.sponsorshipPackage)).slice((page - 1) * limit, page * limit).map((x) => x.id);
     const rows = await prisma.business.findMany({ where: { id: { in: ids } } });
     const businesses = ids.map((id) => rows.find((row) => row.id === id)!).filter(Boolean);
     const formatted = businesses.map(b => {
       const { paymentProofUrl, adminNote, paymentStatus, ...safe } = b;
-      return { ...safe, additionalPhotos: parsePhotos(b.additionalPhotos) };
+      // Social links are part of the package, so they are not sent for a package without them.
+      return { ...safe, socialLinks: social.has(b.sponsorshipPackage) ? b.socialLinks : "", additionalPhotos: parsePhotos(b.additionalPhotos) };
     });
     res.json({ businesses: formatted, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
   } catch (err) { next(err); }

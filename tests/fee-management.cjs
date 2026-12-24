@@ -33,8 +33,12 @@ const gold = { key: "", name: "Gold Partner", amount: 30000, memberAmount: 10000
 const more = shopPlan((l) => [...l, gold]); assert.ok(more.ok, more.error);
 assert.deepEqual([more.packages[3].key, more.packages[3].incomeHead, more.packages[3].benefits], ["p_gold_partner", "Business Directory Gold Partner Listing", "Interview\nBanner"]);
 assert.deepEqual(F.readBusinessFees(null, more.packages), more.packages, "the saved record reads back the same");
-assert.ok(F.planBusinessFees(shops, F.SUGGESTED_PACKAGES).ok);
-for (const [bad, why] of [[(l) => l.slice(1), "deleted"], [(l) => [...l, { ...gold, memberAmount: 40000 }], "member pays more"], [(l) => [...l, { ...gold, amount: 0 }], "zero"], [(l) => [...l, { ...gold, name: "vip sponsor" }], "same name"], [(l) => [...l, { ...gold, benefits: " " }], "no benefit"], [(l) => l.map((b) => ({ ...b, active: false })), "all closed"], [(l) => [...l, { ...gold, key: "p_unknown" }], "unknown"]]) assert.equal(shopPlan(bad).ok, false, why);
+const best = F.planBusinessFees(shops, F.SUGGESTED_PACKAGES); assert.ok(best.ok);
+assert.deepEqual(best.packages.map((p) => F.packageFeatures(p).map((x) => Number(x.on)).join("")), ["10000", "11111", "11111"], "Basic is a window only");
+assert.deepEqual([...best.packages].sort((a, b) => F.packageOrder(b) - F.packageOrder(a)).map((p) => p.key), ["vip", "premium", "basic"]);
+assert.deepEqual(best.packages.map(F.isTopPackage), [false, false, true]);
+assert.deepEqual(F.readBusinessFees(null, best.packages), best.packages, "an empty benefits box stays empty");
+for (const [bad, why] of [[(l) => l.slice(1), "deleted"], [(l) => [...l, { ...gold, memberAmount: 40000 }], "member pays more"], [(l) => [...l, { ...gold, amount: 0 }], "zero"], [(l) => [...l, { ...gold, name: "vip sponsor" }], "same name"], [(l) => l.map((b) => ({ ...b, active: false })), "all closed"], [(l) => [...l, { ...gold, key: "p_unknown" }], "unknown"]]) assert.equal(shopPlan(bad).ok, false, why);
 assert.equal(F.planBusinessFees(more.packages, more.packages.map((b) => ({ ...b, name: b.key === "p_gold_partner" ? "Silver" : b.name }))).ok, false, "a receipt name stays");
 for (const f of ["backend/routes/businesses.ts", "backend/routes/revenue.ts", "src/app/lib/businessStore.ts"]) assert.ok(!/15,?000/.test(fs.readFileSync(f, "utf8")), f + " must not hold a fee");
 // Matrimonial free service, Pakistan dates.

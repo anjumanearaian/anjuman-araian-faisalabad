@@ -761,7 +761,7 @@ export const CONTENT_PAGES: ContentPage[] = [
         "key": "partners_eyebrow",
         "label": "Business partners, small heading",
         "type": "text",
-        "value": "Platinum business members"
+        "value": "Our sponsors"
       },
       {
         "key": "partners_heading",
@@ -773,7 +773,7 @@ export const CONTENT_PAGES: ContentPage[] = [
         "key": "partners_text",
         "label": "Business partners text",
         "type": "long",
-        "value": "Platinum partners receive premium homepage visibility. Member discounts and partner benefits are highlighted where available."
+        "value": "Approved businesses that support the Anjuman. Member discounts and partner benefits are highlighted where available."
       },
       {
         "key": "about_eyebrow",

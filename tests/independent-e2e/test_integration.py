@@ -877,7 +877,7 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
     boss,sec=tokens["super_admin"],tokens["finance_secretary"]; fees=lambda t=boss: response_ok(request(api,"GET","/api/fees",t)); send=lambda t,b: request(api,"POST","/api/fees",t,b)
     response_ok(request(api,"GET","/api/settings")); view=fees(); state=view["membership"]; tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}
     shop=lambda b:{k:b[k] for k in ("key","name","amount","memberAmount","benefits","featured","homepage","active")}
-    gold={"key":"","name":"Synthetic Gold","amount":30000,"memberAmount":10000,"benefits":"Interview on our channel\nLogo on the home page","featured":True,"homepage":True,"active":True}
+    gold={"key":"","name":"Synthetic Gold","amount":30000,"memberAmount":10000,"benefits":"Interview on our channel\nLogo on the home page","featured":True,"homepage":True,"social":True,"approvedMark":True,"stars":5,"active":True}
     body={"action":"membership_fees_propose","tiers":[tier(t) for t in state["tiers"]],"executiveFee":state["executiveFee"],"business":[shop(b) for b in state["business"]]+[gold],"reason":"Synthetic new package","baseVersion":state["version"]}
     if view["me"]["canApplyNow"]:
         assert response_ok(send(boss,{**body,"applyNow":True}))["membership"]["pending"] is None
@@ -897,6 +897,11 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
     inside=response_ok(request(api,"POST","/api/__proxy__businesses__admin",boss,listing("two",memberNo="syn-gold-1"))); assert queued(inside["id"])[0]==10000
     response_ok(request(api,"PUT","/api/__proxy__businesses/"+inside["id"],boss,{"paymentSenderName":"Synthetic Payer"}) if request(api,"GET","/api/__proxy__businesses/"+inside["id"]+"/audit",boss).status==200 else request(api,"PUT","/api/__proxy__businesses__"+inside["id"],boss,{"paymentSenderName":"Synthetic Payer"}))
     assert queued(inside["id"])[0]==10000,"editing a listing keeps its price group"
+    plain=response_ok(request(api,"POST","/api/__proxy__businesses__submit",data=listing("plain",sponsorshipPackage="basic")))
+    links="facebook.com/synthetic-shop, https://evil.invalid/x"
+    for b in (plain,inside): sql(f"""UPDATE "Business" SET status='approved',"socialLinks"='{links}' WHERE id='{b["id"]}'""")
+    shown={b["id"]:b for b in response_ok(request(api,"GET","/api/__proxy__businesses__published?limit=50"))["businesses"]}
+    assert (shown[plain["id"]]["socialLinks"],shown[inside["id"]]["socialLinks"])==("",links) and list(shown).index(inside["id"])<list(shown).index(plain["id"]),"the package decides place and social links"
     context,page=new_page(browser,390,boss,"super_admin"); errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
     open_route(page,"/admin/settings?part=social"); page.get_by_role("button",name="Add social media").click(timeout=15000)
     row=page.locator(".sc-item").last; row.get_by_role("combobox").select_option("YouTube"); row.get_by_role("textbox",name="Link of").fill("https://www.youtube.com/")
@@ -910,7 +915,9 @@ def test_member_prices_social_interviews_visits(browser, api, tokens):
     context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
     open_route(page,"/interviews"); expect(page.get_by_role("heading",name="Synthetic Personality")).to_be_visible(timeout=15000); expect(page.locator('a[href="https://www.youtube.com/@synthetic-anjuman"]').first).to_be_attached()
     assert "VideoObject" in page.locator("#interviews-jsonld").text_content()
-    open_route(page,"/business"); expect(page.locator("#packages")).to_contain_text("Members save Rs. 20,000 every year",timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    expect(page.get_by_role("heading",name="Our sponsors")).to_be_visible(); open_route(page,"/business")
+    expect(page.locator('a[href="https://facebook.com/synthetic-shop"]')).to_have_count(1,timeout=15000); expect(page.locator('a[href*="evil.invalid"]')).to_have_count(0); expect(page.locator(".hover-lift").get_by_text("Approved Business",exact=True)).to_have_count(1)
+    expect(page.locator("#packages")).to_contain_text("Members save Rs. 20,000 every year",timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
     open_route(page,"/business/submit"); page.get_by_role("radio",name="Synthetic Gold").click(timeout=15000); expect(page.get_by_text("Please pay Rs. 30,000 for Synthetic Gold, non-member price.")).to_be_visible()
     open_route(page,"/members"); expect(page.get_by_role("heading",name="What a member saves")).to_be_visible(timeout=15000)
     context.close(); assert not errors,errors

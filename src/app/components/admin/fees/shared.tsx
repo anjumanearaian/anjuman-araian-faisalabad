@@ -125,7 +125,7 @@ export function membershipRows(before: MembershipFee[], after: MembershipFee[], 
     const prices = (x: BusinessFee) => `Member ${rs(x.memberAmount)}, non-member ${rs(x.amount)}${x.active ? "" : ", closed"}`;
     if (!old || prices(old) !== prices(b)) rows.push([name, old ? prices(old) : "Not in the list", prices(b)]);
     else if (old.name !== b.name) rows.push([`Business: ${old.name}`, "Name: " + old.name, "Name: " + b.name]);
-    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage) rows.push([name, "Benefits", "Benefits updated"]);
+    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage || (b.social !== undefined && old.social !== b.social) || (b.approvedMark !== undefined && old.approvedMark !== b.approvedMark) || (b.stars !== undefined && old.stars !== b.stars)) rows.push([name, "Benefits", "Benefits updated"]);
   }
   return rows;
 }
