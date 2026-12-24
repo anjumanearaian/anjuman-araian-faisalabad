@@ -219,7 +219,6 @@ export function normalizeMatrimonialDisplay<T extends Record<string, any>>(recor
   setFormatted(next, record, "residenceStatus", formatProfessionalLabel);
   setFormatted(next, record, "employmentType", formatProfessionalLabel);
   setFormatted(next, record, "employerType", formatProfessionalLabel);
-  setFormatted(next, record, "relationToCandidate", formatProfessionalLabel);
   if (hasOwn(record, "profileData")) next.profileData = normalizeProfileData(record.profileData);
   if (hasOwn(record, "preferenceData")) next.preferenceData = normalizePreferenceData(record.preferenceData);
   return next as T;

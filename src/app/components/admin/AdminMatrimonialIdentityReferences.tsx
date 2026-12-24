@@ -100,7 +100,7 @@ export function AdminMatrimonialIdentityReferences() {
         setMessage(`${mail} ${result.references.length} reference(s) saved.${matches}`);
       } catch (e: any) {
         setError(e?.message || "Email and references could not be saved. Please try again.");
-      } finally { setSyncing(false); }
+      } finally { setSyncing(false); window.dispatchEvent(new CustomEvent("araian-matrimonial-synced", { detail: { id: detail.profile.id } })); }
     };
     window.addEventListener("araian-matrimonial-profile-saved", saved as EventListener);
     return () => window.removeEventListener("araian-matrimonial-profile-saved", saved as EventListener);

@@ -23,7 +23,8 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
   const data = profile.profileData || {}, consent = data.officeConsent, guardian = profile.applicationSource === "guardian_service";
   const refs: any[] = Array.isArray(data.references) ? data.references : [];
   const identity = ["identity_checked", "committee_verified"].includes(profile.verificationStatus || "");
-  const consentOk = guardian ? consent?.agreed !== false && (data.familyConsent?.agreed === true || consent?.agreed === true) && profile.candidateConsent === true : profile.applicationSource === "self_service" && profile.candidateConsent === true;
+  const office = profile.applicationSource === "admin_manual";
+  const consentOk = office ? consent?.agreed === true && profile.candidateConsent === true : guardian ? consent?.agreed !== false && (data.familyConsent?.agreed === true || consent?.agreed === true) && profile.candidateConsent === true : profile.applicationSource === "self_service" && profile.candidateConsent === true;
   const paid = profile.feeAmount === 0 || ["verified", "received"].includes(profile.paymentStatus || ""), approved = profile.status === "approved";
   const run = async (work: () => Promise<unknown>) => {
     if (unsaved) { setError("Save your changes first. · پہلے تبدیلیاں محفوظ کریں۔"); return; }
@@ -54,17 +55,19 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
         {g.checked && <div style={{ fontSize: 16, fontWeight: 700, color: GREEN }}>✓ Checked</div>}
         <button type="button" disabled={busy} style={{ ...plain, color: "#8f1d12", borderColor: "#8f1d12" }} onClick={() => { if (window.confirm("Remove this photo from the file?")) void run(() => checkPhoto(profile.id, g.url, false)); }}>Remove · ہٹائیں</button></div>)}</div>{newPhotos.length > 0 && <button type="button" disabled={busy} style={main} onClick={() => run(checkAll)}>All photos are fine · سب تصویریں ٹھیک ہیں</button>}</div>}
 
+    {office && !consentOk && profile.isActive !== false && <div style={{ ...text, border: "2px solid #e0c476", background: "#fff8e6", borderRadius: 10, padding: 14 }}><strong>First: does the candidate agree? · پہلے: کیا امیدوار راضی ہے؟</strong><br/>Until you answer, this file stays hidden and cannot be approved.<OfficeConsent busy={busy} onSave={(told, share) => run(() => apiClient("/matrimonial/" + encodeURIComponent(profile.id) + "/candidate-consent", { method: "POST", body: JSON.stringify({ method: "in_person", answer: "agreed", spokeToCandidate: told === "candidate", shareIntroduction: share, note: told === "candidate" ? "The officer asked the candidate." : "The family told the officer that the candidate agrees.", expectedUpdatedAt: profile.updatedAt }) }))}/></div>}
+
     <Step n={1} done={identity && approved} title="Match CNIC and approve · شناختی کارڈ ملائیں اور منظور کریں">
       {approved && identity ? <p style={text}>CNIC matched and the file is approved.</p> : <>
         <p style={text}>Compare the <strong>name, photo and age</strong> on the CNIC with this form: <strong>{profile.name}</strong>, {profile.age} years. <Link to={`/admin/matrimonial/print/${profile.id}`} style={{ color: GREEN, fontWeight: 700 }}>Open CNIC and office file</Link></p>
-        <p style={text}>Filled by: <strong>{guardian ? `${data.familyConsent?.relation || "family"} of the candidate` : "the candidate"}</strong>. Declaration accepted: <strong>{data.declaration?.affidavit?.signerName || "not recorded"}</strong>. References given: <strong>{refs.length}</strong>.</p>
+        <p style={text}>Filled by: <strong>{office ? "the office" : guardian ? `${data.familyConsent?.relation || "family"} of the candidate` : "the candidate"}</strong>. {office ? "" : <>Declaration accepted: <strong>{data.declaration?.affidavit?.signerName || "not recorded"}</strong>.</>} References given: <strong>{refs.length}</strong>.</p>
         {blockers.length > 0 && <ul style={{ ...text, paddingInlineStart: 22, listStyle: "disc" }}>{blockers.map(b => <li key={b}>{b}</li>)}</ul>}
         <CheckApprove disabled={busy || !consentOk || blockers.length > 0 || !Array.isArray(profile.approvalBlockers)} onRun={(note, show) => run(() => approve(note, show))}/></>}
     </Step>
 
-    <Step n={2} done={approved && profile.showOnPortal === true} title="Show for matching · رشتوں میں شامل کریں">
-      <p style={text}>{profile.showOnPortal ? "Families can now find this file as a small profile without name, photo or phone number." : "Until you press this button, no other family can find this file."} {profile.privacyData?.shareGroup === true ? "Sharing in WhatsApp groups and on the website is allowed." : "Sharing in groups and on the website is not allowed."}</p>
-      {approved && profile.isActive !== false && <button type="button" disabled={busy} style={profile.showOnPortal ? plain : main} onClick={() => run(() => updateMatrimonial(profile.id, { showOnPortal: !profile.showOnPortal, expectedUpdatedAt: profile.updatedAt }))}>{profile.showOnPortal ? "Hide this file · چھپائیں" : "Show for matching · دکھائیں"}</button>}
+    <Step n={2} done={profile.showOnPortal === true} title="Small profile: show or hide · دکھائیں یا چھپائیں">
+      <p style={text}>{profile.showOnPortal ? `Families can find this file as a small profile without name, photo or phone number.${approved ? "" : " It says “not verified yet”."}` : "This file is hidden. No other family can find it."} {profile.privacyData?.shareGroup === true ? "Sharing in WhatsApp groups and on the website is allowed." : "Sharing in groups and on the website is not allowed."}</p>
+      {(approved || consentOk) && profile.status !== "rejected" && profile.isActive !== false && <button type="button" disabled={busy} style={profile.showOnPortal ? plain : main} onClick={() => run(() => updateMatrimonial(profile.id, { showOnPortal: !profile.showOnPortal, expectedUpdatedAt: profile.updatedAt }))}>{profile.showOnPortal ? "Hide this file · چھپائیں" : "Show for matching · دکھائیں"}</button>}
     </Step>
 
     <Step n={3} done={paid} title="Fee (separate) · فیس الگ معاملہ ہے">
@@ -100,6 +103,15 @@ function ConsentCall({ profile, busy, onSave }: { profile: MatrimonialProfile; b
     <label style={lab}>Short note · مختصر نوٹ<input style={field} maxLength={500} value={note} onChange={e => setNote(e.target.value)}/></label>
     <label style={tick}><input type="checkbox" style={box} checked={spoke} onChange={e => setSpoke(e.target.checked)}/><span>I spoke to the candidate, not only to the family. · میں نے خود امیدوار سے بات کی ہے، صرف گھر والوں سے نہیں۔</span></label>
     <button type="button" disabled={busy || !ready} style={{ ...main, opacity: busy || !ready ? .5 : 1 }} onClick={() => onSave({ method, answer, spokeToCandidate: true, shareIntroduction: answer === "agreed" && share === "yes", note: note.trim() })}>Save answer · جواب محفوظ کریں</button>
+  </div>;
+}
+
+function OfficeConsent({ busy, onSave }: { busy: boolean; onSave: (told: string, share: boolean) => void }) {
+  const [told, setTold] = useState(""), [share, setShare] = useState("");
+  return <div>
+    <Choice name="told" label="Who told you? · کس نے بتایا؟" value={told} onChange={setTold} options={[["candidate", "The candidate · امیدوار نے خود"], ["family", "The family · گھر والوں نے"]]}/>
+    <Choice name="office-share" label="May we show the small profile on the website and in groups? · کیا مختصر تعارف دکھا سکتے ہیں؟" value={share} onChange={setShare} options={[["yes", "Yes · جی ہاں"], ["no", "No · جی نہیں"]]}/>
+    <button type="button" disabled={busy || !told || !share} style={{ ...main, opacity: busy || !told || !share ? .5 : 1 }} onClick={() => onSave(told, share === "yes")}>Yes, the candidate agrees · امیدوار راضی ہے</button>
   </div>;
 }
 

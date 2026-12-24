@@ -12,7 +12,7 @@ export function cardText(c: BasicCard, lang: "ur" | "en" = "ur") {
   return [
     ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
     (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
-    ...(c.verification ? ["✅ " + (ur ? c.verification.ur : c.verification.en)] : []),
+    ...(c.verification ? ["✅ " + (ur ? c.verification.ur : c.verification.en)] : [ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
     ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
     ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both sides agree.",
     (ur ? "دلچسپی کے لیے: " : "To show interest: ") + c.url,

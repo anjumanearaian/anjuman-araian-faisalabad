@@ -57,8 +57,8 @@ export const MATRIMONIAL_NATIONALITY_OPTIONS = [
 ];
 
 export const MATRIMONIAL_LANGUAGE_OPTIONS = [
-  "Urdu",
   "Punjabi",
+  "Urdu",
   "English",
   "Saraiki",
   "Sindhi",

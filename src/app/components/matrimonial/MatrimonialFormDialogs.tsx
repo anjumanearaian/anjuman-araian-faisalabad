@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { LEGAL_CALL_TIMES, LEGAL_NOTICE_VERSION, LEGAL_TOPICS, type LegalRequest } from "../../lib/matrimonialLegalRequest";
 
 const GREEN = "#1a4d2e";
-export const SHARING_NOTICE_VERSION = "2026-12-23-v3";
+export const SHARING_NOTICE_VERSION = "2026-12-24-v4";
 
 export function FormDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -31,8 +31,8 @@ export function FormDialog({ title, onClose, children }: { title: string; onClos
 /** The candidate answers Yes or No. Nothing is chosen for them; closing the pop-up saves no permission. */
 export function SharingDialog({ onAnswer, onClose }: { onAnswer: (yes: boolean) => void; onClose: () => void }) {
   return <FormDialog title="May we share a short introduction?" onClose={onClose}>
-    <p style={text}>Sharing helps you find a match faster. After the office checks and approves your file, we can show a short introduction on the Anjuman website, in Anjuman WhatsApp groups and to trusted partner organisations.</p>
-    <p lang="ur" dir="rtl" style={urdu}>آپ کی اجازت سے، دفتر کی منظوری کے بعد، ہم مختصر تعارف انجمن کی ویب سائٹ، واٹس ایپ گروپس اور قابلِ اعتماد اداروں میں دے سکتے ہیں۔ اس سے رشتہ جلد ملنے میں مدد ملتی ہے۔</p>
+    <p style={text}>Sharing helps you find a match faster. If you say yes, a short introduction opens as soon as you submit: on the Anjuman website, in Anjuman WhatsApp groups and with trusted partner organisations. It says “not verified yet” until the office checks your file.</p>
+    <p lang="ur" dir="rtl" style={urdu}>آپ کی اجازت سے مختصر تعارف فارم جمع ہوتے ہی انجمن کی ویب سائٹ، واٹس ایپ گروپس اور قابلِ اعتماد اداروں میں دکھایا جائے گا۔ دفتر کی جانچ تک اس پر “ابھی تصدیق نہیں ہوئی” لکھا ہوگا۔</p>
     <div style={{ ...panelBox, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ ...text, color: GREEN }}>✓ We will share · یہ بتایا جائے گا</strong>
       <ul style={list}><li>File number, boy or girl, age, height and weight</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education, work and city you want in a partner</li></ul></div>
     <div style={{ ...panelBox, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ ...text, color: "#8f1d12" }}>✕ We will never share here · یہ کبھی نہیں بتایا جائے گا</strong>

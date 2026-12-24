@@ -35,7 +35,7 @@ export function SecureMatrimonialImage({
   placeholder?: string;
 }) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(false), [pdf, setPdf] = useState(false);
   const privateFile = isPrivateMatrimonialFile(src);
 
   useEffect(() => {
@@ -56,6 +56,7 @@ export function SecureMatrimonialImage({
         if (!response.ok) throw new Error("Private image access denied");
         const blob = await response.blob();
         createdUrl = URL.createObjectURL(blob);
+        setPdf(blob.type === "application/pdf");
         setObjectUrl(createdUrl);
       } catch (error: any) {
         if (error?.name !== "AbortError") setFailed(true);
@@ -70,10 +71,11 @@ export function SecureMatrimonialImage({
   if (!src || failed || (privateFile && !objectUrl)) {
     return (
       <div className={className} style={{ ...style, display: "grid", placeItems: "center", background: "#f3f6f4", color: "#6b756e", textAlign: "center", overflow: "hidden" }} title={failed ? "Private image is not available to this session" : placeholder}>
-        <div><LockKeyhole size={18}/><div style={{ fontSize: 8, marginTop: 3 }}>{failed ? "Private / locked" : placeholder}</div></div>
+        <div><LockKeyhole size={18}/><div style={{ fontSize: 12, marginTop: 3 }}>{failed ? "Private / locked" : placeholder}</div></div>
       </div>
     );
   }
 
+  if (pdf && objectUrl) return <a className={className} href={objectUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ ...style, display: "grid", placeItems: "center", minHeight: 60, padding: 10, boxSizing: "border-box", background: "#f3f6f4", color: "#1a4d2e", fontWeight: 700 }}>Open PDF</a>;
   return <img className={className} src={privateFile ? objectUrl || undefined : src} alt={alt} style={style}/>;
 }

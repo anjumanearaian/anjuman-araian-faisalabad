@@ -35,7 +35,7 @@ const r = (f) => fs.readFileSync(path.join(root, f), "utf8");
   assert.strictEqual(A.waTo("0300 1234567", "x"), "https://wa.me/923001234567?text=x");
   assert.strictEqual(A.waTo("12", "x"), null);
   assert.match(mat, /Only the Super Admin can change alert recipients\./);
-  assert.match(mat, /alertNewProfile\(id\)/); assert.match(mat, /if\(status==="approved"\)\{try\{const r=await alertShareReady\(id\)/);
+  assert.match(mat, /alertNewProfile\(id\)/); assert.match(mat, /if\(status==="approved"&&!wasShared\)\{try\{const r=await alertShareReady\(id\)/);
   const alerts = r("backend/lib/matrimonialAlerts.ts");
   assert.ok(!/p\.name|\.contact\b|cnic/i.test(alerts.replace(/never includes[^\n]*/i, "").replace(/Name, phone, CNIC and photos are not included/, "")), "alerts never read name/contact/CNIC");
 

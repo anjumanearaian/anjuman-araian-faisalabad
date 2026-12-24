@@ -43,6 +43,7 @@ export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "
   return [
     ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
     (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
+    ...(c.verified ? [] : [ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
     ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
     ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both families agree.",
     (ur ? "دلچسپی کے لیے: " : "To show interest: ") + c.url,
@@ -74,13 +75,13 @@ const button = (href: string, label: string, bg: string) => `<a href="${esc(href
 /** New profile submitted: tell the office team (no personal details). */
 export async function alertNewProfile(id: string) {
   const p = await profile(id); if (!p) return { sent: 0 };
-  const c = basicCard(p), { emails } = await recipients();
+  const c = basicCard(p), { emails } = await recipients(), live = p.showOnPortal === true, shareable = publicShareAllowed(p);
   const caseUrl = `${PUBLIC_SITE}/admin/matrimonial/edit/${encodeURIComponent(id)}`;
   const forward = [`New rishta profile ${profileCode(id)} registered on anjumanearaian.org`, `${c.gender === "female" ? "Girl" : "Boy"}${c.age ? ", " + c.age + " years" : ""}${c.city ? ", " + c.city : ""}`, `${c.education || ""}${c.profession ? " · " + c.profession : ""}`, `Review: ${caseUrl}`].filter(Boolean).join("\n");
-  const html = emailFrame("New rishta profile · نیا رشتہ", `<p>A new profile has been submitted and is waiting for office review.</p>
+  const html = emailFrame("New rishta profile · نیا رشتہ", `<p>${shareable ? "A new small profile is open on the website now, without name, photo or number. It is marked “not verified yet”." : live ? "A new small profile is open for matching inside the service. The family did not allow sharing in groups or on the public list." : "A new profile has been submitted and is waiting for the office."}</p><p>When you have time, check the identity papers and the photo and press Approve. If something looks wrong, open the case and press Hide.</p>
     <table style="border-collapse:collapse;font-size:14px">${row("Profile code", profileCode(id))}${row("Gender", c.gender === "female" ? "Girl" : "Boy")}${row("Age", c.age)}${row("City", c.city)}${row("Education", c.education)}${row("Profession", c.profession)}${row("Marital status", c.maritalStatus)}</table>
-    <p style="margin-top:14px">${button(caseUrl, "Open the case", "#174a35")}${button(waShare(forward), "Forward to team on WhatsApp", "#16a34a")}</p>
-    <p style="color:#6b7280;font-size:13px">Name, phone, CNIC and photos are not included in this email. After the office approves the profile — and if the candidate allowed group sharing — you will receive the ready-made WhatsApp group message.</p>`);
+    <p style="margin-top:14px">${button(caseUrl, "Open the case", "#174a35")}${shareable ? button(waShare(shareText(c, "ur")), "Share in WhatsApp groups", "#16a34a") : ""}${button(waShare(forward), "Forward to team on WhatsApp", "#15803d")}</p>
+    <p style="color:#6b7280;font-size:13px">Name, phone, CNIC and photos are not included in this email.</p>`);
   let sent = 0;
   for (const to of emails) { try { if ((await sendEmail(to, `New rishta profile · ${profileCode(id)}`, html))?.sent) sent++; } catch { /* next recipient */ } }
   return { sent };

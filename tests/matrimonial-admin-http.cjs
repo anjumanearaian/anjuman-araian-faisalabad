@@ -9,10 +9,10 @@ const jwt=require("jsonwebtoken");
 const id="00000000-0000-4000-8000-000000000001";
 const start=Date.parse("2026-12-14T00:00:00Z");
 let record, audits=[], sent=[], failAudit=false, feeAckPending=false, sequence=0;
-let mandatoryFee=false;
+let mandatoryFee=false,evidence=[];
 const copy=value=>structuredClone(value);
 const reset=(patch={})=>{
-  record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{},preferenceData:{},privacyData:{},...patch};
+  record={id,feeAmount:15000,name:"Synthetic adult",gender:"female",age:"30",city:"Fixture city",education:"Fixture degree",profession:"Fixture profession",photoUrl:"/api/matrimonial/private-file/00000000-0000-4000-8000-0000000000f1",contact:"03000000000",authUserId:"candidate-fixture",candidateConsent:true,candidateConsentAt:new Date(start),relationToCandidate:"Self",applicationSource:"self_service",isActive:true,status:"pending",paymentStatus:"verified",verificationStatus:"identity_checked",showOnPortal:false,adminNote:"Previous review",updatedAt:new Date(start),createdAt:new Date(start),profileData:{cnicFrontUrl:"x",cnicBackUrl:"y"},preferenceData:{},privacyData:{},...patch};
   audits=[];sent=[];failAudit=false;feeAckPending=false;sequence=0;
 };
 reset();
@@ -29,6 +29,7 @@ const db={
   $queryRaw:async(strings,...args)=>{
     const sql=strings.join("?");
     if(sql.includes('SELECT * FROM "Matrimonial" WHERE "id"='))return args[0]===id?[copy(record)]:[];
+    if(sql.includes('FROM "MatrimonialOfficeEvidence"'))return evidence.map(kind=>({kind}));
     if(sql.includes("finance_secretary"))return [{email:"finance@example.invalid"}];
     if(sql.includes("action='notice_retry'"))return audits.filter(a=>a[2]==="notice_retry");
     if(sql.includes('SELECT id,details,"createdAt"')&&sql.includes("action=?")){
@@ -141,6 +142,13 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     reset({candidateConsent:false});eq((await decide()).status,409);
     reset({applicationSource:"admin_manual"});eq((await decide()).status,409);
     reset({verificationStatus:"pending"});eq((await decide()).status,409);
+    // The photo and the CNIC are asked for at approval; a CNIC scan in the office file counts too.
+    reset({photoUrl:null});eq((await decide()).status,409);
+    reset({profileData:{}});eq((await decide()).status,409);
+    evidence=["cnic-front","cnic-back"];reset({profileData:{}});eq((await decide()).status,200);evidence=[];
+    // An office file can be approved once the officer recorded who told the office that the candidate agrees.
+    const cnic={cnicFrontUrl:"x",cnicBackUrl:"y"};
+    reset({applicationSource:"admin_manual",authUserId:null,profileData:{...cnic,officeConsent:{agreed:true,by:"officer-fixture",at:"2026-12-24T00:00:00Z"}}});eq((await decide()).status,200);
     reset({paymentStatus:"pending"});eq((await decide()).status,409);
     eq((await request("GET","?id="+id)).data.profiles[0].approvalBlockers,["Admin review required for an outstanding fee."]);
     eq((await request("GET","?id="+id,undefined,adminToken)).data.profiles[0].approvalBlockers,[]);
@@ -156,7 +164,7 @@ const token=(role="matrimonial_manager",actor="officer-fixture",expiresIn=300)=>
     const saved=await request("PUT","/"+id,{adminNote:"Changed internal note",expectedUpdatedAt:record.updatedAt.toISOString()});
     eq(saved.status,200);eq(record.status,"pending");eq(record.paymentStatus,"verified");eq(record.candidateConsent,true);eq(record.applicationSource,"self_service");
     reset({showOnPortal:true});failAudit=true;eq((await decide()).status,500);eq(record.status,"pending");eq(sent.length,0);eq(audits.length,0);
-    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,false);eq(audits.length,2);eq(sent.length,1);
+    failAudit=false;const approved=await decide();eq(approved.status,200);eq(approved.data.status,"approved");eq(record.showOnPortal,true,"an open profile stays open when it is verified");eq(audits.length,2);eq(sent.length,1);
     const replay=await decide();eq(replay.status,200);eq(audits.length,2);eq(sent.length,1);
     eq((await request("GET","?id="+id)).data.profiles[0].status,"approved");
     console.log("PASS: "+passed+" matrimonial administrative HTTP assertions (real router/JWT; mock DB/SMTP; not production acceptance).");
