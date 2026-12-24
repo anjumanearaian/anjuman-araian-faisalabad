@@ -24,6 +24,12 @@ export interface Office {
   phone: string; whatsapp: string; email: string; hours: string; mapUrl: string; active: boolean; inFooter: boolean;
 }
 
+export const SOCIAL_SITES = ["Facebook", "YouTube", "Instagram", "X / Twitter", "LinkedIn", "TikTok", "WhatsApp Channel", "Telegram", "Threads", "Pinterest", "Other"] as const;
+export interface SocialLink { site: string; label: string; url: string }
+export interface Interview { id: string; name: string; post: string; title: string; url: string; date: string; summary: string; active: boolean }
+/** Records kept beside the page wording. Each has its own screen in Site Settings. */
+export const CONTENT_LISTS = ["offices", "social", "interviews"] as const;
+
 export { CONTENT_PAGES };
 export const contentPage = (id: string) => CONTENT_PAGES.find((page) => page.id === id);
 
@@ -122,3 +128,50 @@ export function readOffices(saved: unknown, settings: { address?: string; contac
     phone: settings.contactPhone || "", whatsapp: "", email: settings.contactEmail || "", hours: "", mapUrl: "", active: true, inFooter: true }];
 }
 export const footerOffice = (offices: Office[]) => offices.find((office) => office.active && office.inFooter) || offices.find((office) => office.active);
+
+export function checkSocial(input: unknown): SocialLink[] {
+  if (!Array.isArray(input) || input.length > 20) throw new ContentError("20 social media links at most.");
+  const seen = new Set<string>();
+  return input.map((row: any, i) => {
+    const link = { site: text(row?.site, false, "Social media"), label: text(row?.label, false, "Name"), url: text(row?.url, false, "Link") }, name = link.label || link.site || `Link ${i + 1}`;
+    if (!(SOCIAL_SITES as readonly string[]).includes(link.site)) throw new ContentError(`Link ${i + 1}: choose the social media.`);
+    if (link.site === "Other" && !link.label) throw new ContentError(`Link ${i + 1}: write its name.`);
+    let url: URL;
+    try { url = new URL(link.url); } catch { throw new ContentError(`${name}: paste the full link, starting with https://`); }
+    if (url.protocol !== "https:") throw new ContentError(`${name}: paste the full link, starting with https://`);
+    if (!url.pathname.replace(/\//g, "") && link.site !== "Other") throw new ContentError(`${name}: this opens the front page of ${link.site}. Paste the link of the Anjuman's own page.`);
+    if (seen.has(url.href)) throw new ContentError(`${name}: this link is already in the list.`);
+    seen.add(url.href);
+    return link;
+  });
+}
+/** Before the list is first saved, the four links in the older settings are used if they open a page of their own. */
+export function readSocial(saved: unknown, settings: { facebookUrl?: string; twitterUrl?: string; instagramUrl?: string; linkedinUrl?: string }): SocialLink[] {
+  if (Array.isArray(saved)) return saved as SocialLink[];
+  const own = (url?: string) => { try { const u = new URL(String(url || "")); return u.protocol === "https:" && Boolean(u.pathname.replace(/\//g, "")); } catch { return false; } };
+  return ([["Facebook", settings.facebookUrl], ["X / Twitter", settings.twitterUrl], ["Instagram", settings.instagramUrl], ["LinkedIn", settings.linkedinUrl]] as const).filter(([, url]) => own(url)).map(([site, url]) => ({ site, label: "", url: url! }));
+}
+
+/** YouTube video number from any normal YouTube link, or "" when it is not a video. */
+export function youtubeId(value: string): string {
+  try {
+    const u = new URL(value), host = u.hostname.replace(/^(www|m)\./, "");
+    const id = host === "youtu.be" ? u.pathname.slice(1).split("/")[0] : host === "youtube.com" ? u.searchParams.get("v") || u.pathname.match(/^\/(?:embed|shorts|live)\/([^/?#]+)/)?.[1] || "" : "";
+    return /^[\w-]{6,20}$/.test(id) ? id : "";
+  } catch { return ""; }
+}
+export function checkInterviews(input: unknown): Interview[] {
+  if (!Array.isArray(input) || input.length > 300) throw new ContentError("300 interviews at most.");
+  const ids = new Set<string>();
+  return input.map((row: any, i) => {
+    const v: Interview = { id: text(row?.id, false, "Interview"), name: text(row?.name, false, "Name"), post: text(row?.post, false, "Post"), title: text(row?.title, false, "Title"), url: text(row?.url, false, "Video link"), date: text(row?.date, false, "Date"), summary: text(row?.summary, true, "Summary"), active: row?.active !== false };
+    const at = v.name || `Interview ${i + 1}`;
+    if (!/^[\w-]{1,60}$/.test(v.id) || ids.has(v.id)) throw new ContentError(`${at} can not be read. Refresh and try again.`);
+    ids.add(v.id);
+    if (!v.name) throw new ContentError(`Interview ${i + 1}: write the person's name.`);
+    if (!youtubeId(v.url)) throw new ContentError(`${at}: paste the link of one YouTube video.`);
+    if (v.date && !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) throw new ContentError(`${at}: choose the date.`);
+    if (v.summary.length > 1500) throw new ContentError(`${at}: the summary is too long.`);
+    return v;
+  });
+}

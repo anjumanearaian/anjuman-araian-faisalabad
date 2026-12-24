@@ -39,6 +39,8 @@ The preview and all files are drawn from one report object (`backend/lib/finance
 
 - `GET/POST /api/fees` shows, proposes, approves, returns and withdraws. Settings and Finance use the same route and the same screen parts. `PUT /api/settings` ignores fees. A fee-linked finance head cannot be edited in Finance.
 - Admin and Super Admin can propose in Settings, without a code change. A proposal needs a different Finance Secretary or Super Admin. The existing `AEA_FINANCE_SINGLE_SUPER_ADMIN` exception is unchanged and off unless configured.
+- With `AEA_FINANCE_SINGLE_SUPER_ADMIN=true` (one person runs the office) the Super Admin's own fee change is proposed and approved in one step. Both entries, the name and the reason stay in the audit trail, marked `single_super_admin`. Every other role still needs a different approver.
+- Business packages have a member price and a non-member price. The server gives the member price only to a signed-in approved member, or to a member number the office enters. The price quoted for a listing stays until its package is changed.
 - Proposals, decisions and earlier fees stay in the append-only audit tables. No table, column or migration is added.
 - A free matrimonial period is kept beside the normal fee, never over it, so the normal fee returns by itself (Asia/Karachi dates). Existing case fees do not change.
 - A member who paid the fee in force after applying is still fully paid when the fee later changes.

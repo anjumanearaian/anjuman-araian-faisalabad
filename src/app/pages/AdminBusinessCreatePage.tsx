@@ -15,7 +15,7 @@ const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 1
 
 const blankForm = () => ({
   businessName: "", ownerName: "", category: "", city: "", address: "", phone: "", whatsapp: "", email: "", website: "", socialLinks: "",
-  description: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic" as "basic" | "premium" | "vip",
+  description: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic", memberNo: "",
   logoUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[], status: "pending" as BusinessStatus,
   adminNote: "Created manually by admin.", paymentSenderName: "", paymentMethod: "", paymentReference: "",
 });
@@ -107,6 +107,7 @@ export function AdminBusinessCreatePage() {
       await createBusinessAdmin({
         ...form,
         paymentStatus,
+        memberNo: form.memberNo.trim() || undefined,
         paymentSenderName: form.paymentSenderName.trim() || form.ownerName.trim(),
       } as any);
       sessionStorage.removeItem(DRAFT_KEY);
@@ -156,7 +157,8 @@ export function AdminBusinessCreatePage() {
 
           <Section title="Listing & Payment Proof" subtitle="Payment review status is automatic. You do not need to choose Submitted/Received manually."/>
           <div className="admin-business-grid" style={grid}>
-            <Field title="Listing Package"><select style={input} value={form.sponsorshipPackage} onChange={(e) => set("sponsorshipPackage", e.target.value)}>{Object.entries(packages).map(([key, p]) => <option key={key} value={key}>{p.name} - {p.price}</option>)}</select></Field>
+            <Field title="Listing Package"><select style={input} value={form.sponsorshipPackage} onChange={(e) => set("sponsorshipPackage", e.target.value)}>{Object.values(packages).filter((p) => p.active).map((p) => <option key={p.key} value={p.key}>{p.name}: member Rs. {p.memberAmount.toLocaleString("en-US")}, non-member Rs. {p.amount.toLocaleString("en-US")}</option>)}</select></Field>
+            <Field title="Owner's member number (for the member price)"><input style={input} value={form.memberNo} onChange={(e) => set("memberNo", e.target.value)}/><div style={{ fontSize: 13, color: "#4a584f", marginTop: 6 }}>Fee: Rs. {(form.memberNo.trim() ? packages[form.sponsorshipPackage]?.memberAmount : packages[form.sponsorshipPackage]?.amount)?.toLocaleString("en-US")}. Leave empty for a non-member.</div></Field>
             <Field title="Business Status"><select style={input} value={form.status} onChange={(e) => set("status", e.target.value)}><option value="pending">Pending Review</option><option value="approved">Approved / Publish</option><option value="rejected">Rejected</option></select></Field>
             <UploadBox title={form.status === "approved" ? "Payment Slip / Receipt *" : "Payment Slip / Receipt (optional while pending)"} value={form.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
           </div>

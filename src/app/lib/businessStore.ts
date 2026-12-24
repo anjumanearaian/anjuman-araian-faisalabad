@@ -3,7 +3,7 @@ import { readBusinessFees, type BusinessFee } from "../../../backend/lib/members
 import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings } from "./settingsStore";
 export type BusinessStatus = "pending" | "approved" | "rejected";
 export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected";
-export type SponsorshipPackage = "basic" | "premium" | "vip";
+export type SponsorshipPackage = string;
 
 export interface Business {
   id: string;
@@ -61,8 +61,8 @@ export const businessCategories = [
   "Other"
 ];
 
-type PackageView = Record<SponsorshipPackage, { name: string; price: string; benefits: string }>;
-const packageView = (list: BusinessFee[]) => Object.fromEntries(list.map((p) => [p.key, p])) as unknown as PackageView;
+type PackageView = Record<SponsorshipPackage, BusinessFee>;
+const packageView = (list: BusinessFee[]): PackageView => Object.fromEntries(list.map((p) => [p.key, p]));
 /** Listing packages with the approved yearly fee (GOV-04); the same record Finance uses. */
 export const sponsorshipPackages = () => packageView(getSiteSettings().businessPackages || readBusinessFees());
 /** The same list for a screen; it updates by itself when an approved fee arrives. */

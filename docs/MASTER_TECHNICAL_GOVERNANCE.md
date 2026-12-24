@@ -1,5 +1,5 @@
 # Master Technical Governance and AI Quality Protocol
-Version 1.4 | AEA-AI-001 | 2026-12-23
+Version 1.5 | AEA-AI-001 | 2026-12-23
 Status: proposed for review; applies upon approval. Canonical policy for authorized changes to anjumanearaian.org.
 
 ## GOV-01 Authority and preservation
@@ -51,6 +51,8 @@ Issue #68 owner clarification, 20 December 2026. Implement with GOV-03/04/09/11/
 - Public page wording and offices have one record: the newest `website_content` entry in `GovernanceAuditLog`, saved from Admin, Site Settings. First wording is in `backend/lib/siteContentDefaults.ts`. New public wording is added there as a field, not typed into a page. Earlier entries are never changed or deleted.
 - The footer shows one office. Saving the offices also writes its address to `SiteSettings.address`; that address is not edited elsewhere.
 - Wording is plain text. Only Admin and Super Admin save it, and a save from an outdated screen is refused.
+- Social media links and interviews are lists in the same record, with their own screens.
+- Visit counting keeps anonymous daily totals only (`SiteVisitDaily`): no name, internet address, private page address or personal history.
 - Links, form labels, search-engine titles and the developer credit stay in code.
 
 ## Acceptance

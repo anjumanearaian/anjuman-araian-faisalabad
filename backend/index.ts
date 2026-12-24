@@ -18,6 +18,7 @@ import { readMembershipFees } from "./lib/membershipFees";
 import { currentBusinessFees } from "./lib/membershipFeeSchedule";
 import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
+import visitsRouter from "./routes/visits";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
@@ -165,6 +166,7 @@ app.use("/api/data-hub", dataHubRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/fees", feesRouter);
 app.use("/api/site-content", siteContentRouter);
+app.use("/api/visits", visitsRouter);
 app.use("/api/activities", activitiesRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/homepage", homepageRouter);
@@ -352,7 +354,7 @@ async function publicSettings(settings: any) {
   return { ...settings, contactEmail: settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: await currentBusinessFees(prisma), matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: label(true), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
     { id: "mp2", name: "Non-Member Matrimonial Application", fee: label(false), description: "For a new applicant, including verification and office processing.", isFeatured: false },
-  ], matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
+  ], matrimonialFee: { member: matrimonialQuote(feePolicy, true).fee, nonMember: matrimonialQuote(feePolicy, false).fee }, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
 }
 
 // ─── Settings Route (Public) ──────────────────────────────────────────────────

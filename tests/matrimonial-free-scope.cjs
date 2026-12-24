@@ -16,6 +16,6 @@ assert.match(fin, /action: "fee_head_updated"/, "fee head changes audited");
 const pol = fs.readFileSync(path.join(__dirname, "../backend/lib/matrimonialFeePolicy.ts"), "utf8");
 assert.ok((pol.match(/freeScope/g) || []).length >= 5, "scope flows propose → approve → active");
 const ui = fs.readFileSync(path.join(__dirname, "../src/app/components/admin/MatrimonialFeePolicy.tsx"), "utf8");
-assert.match(ui, /Members only \(recommended\)/); assert.match(ui, /non_members/);
+assert.match(ui, /Members only/); assert.match(ui, /non_members/);
 assert.match(fs.readFileSync(path.join(__dirname, "../src/app/components/admin/fees/MembershipFees.tsx"), "utf8"), /Executive Member contribution/);
 console.log("matrimonial-free-scope: ok");

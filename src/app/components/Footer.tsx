@@ -1,7 +1,8 @@
 import { Link } from "react-router";
-import { Facebook, Instagram, Linkedin, Mail, MapPin, Phone, Twitter } from "lucide-react";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { getSiteSettings } from "../lib/settingsStore";
-import { socialLink, useFooterOffice, usePageText } from "../lib/siteContentStore";
+import { SocialIcons } from "./SocialIcons";
+import { useFooterOffice, useInterviews, usePageText } from "../lib/siteContentStore";
 import logoImg from "../../imports/logo.png";
 import { DEVELOPER } from "../lib/developer";
 
@@ -18,16 +19,10 @@ const linkStyle: React.CSSProperties = {
 export default function Footer() {
   const t = usePageText("footer");
   const office = useFooterOffice();
+  const hasInterviews = useInterviews().length > 0;
   const settings = getSiteSettings();
   const year = new Date().getFullYear();
   const phoneHref = String(settings.contactPhone || "").replace(/[^+\d]/g, "");
-
-  const socialLinks = [
-    { href: settings.facebookUrl, label: "Facebook", Icon: Facebook },
-    { href: settings.twitterUrl, label: "X / Twitter", Icon: Twitter },
-    { href: settings.instagramUrl, label: "Instagram", Icon: Instagram },
-    { href: settings.linkedinUrl, label: "LinkedIn", Icon: Linkedin },
-  ].map((item) => ({ ...item, href: socialLink(item.href) })).filter((item) => item.href);
 
   return (
     <footer className="site-footer" style={{ background: GREEN, color: "white", borderTop: `4px solid ${GOLD}` }}>
@@ -44,9 +39,7 @@ export default function Footer() {
               </span>
             </Link>
             <p style={{ margin: "18px 0 0", maxWidth: 330, color: "rgba(255,255,255,.72)", fontSize: 13, lineHeight: 1.75 }} dir="auto">{t.about}</p>
-            {socialLinks.length > 0 && <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
-              {socialLinks.map(({ href, label, Icon }) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label} style={{ width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: 9, border: "1px solid rgba(255,255,255,.16)", color: "white", background: "rgba(255,255,255,.06)" }}><Icon size={16} /></a>)}
-            </div>}
+            <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}><SocialIcons size={18} style={{ width: 44, height: 44, display: "grid", placeItems: "center", borderRadius: 9, border: "1px solid rgba(255,255,255,.16)", color: "white", background: "rgba(255,255,255,.06)" }} /></div>
           </section>
 
           <nav aria-label="Footer quick links">
@@ -58,6 +51,7 @@ export default function Footer() {
               <Link to="/business" style={linkStyle}>Business Community</Link>
               <Link to="/services" style={linkStyle}>Services Directory</Link>
               <Link to="/media" style={linkStyle}>Gallery</Link>
+              {hasInterviews && <Link to="/interviews" style={linkStyle}>Interviews</Link>}
               <Link to="/contact" style={linkStyle}>Contact Us</Link>
             </div>
           </nav>

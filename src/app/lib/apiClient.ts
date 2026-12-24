@@ -28,7 +28,7 @@ function getAuthToken(endpoint: string) {
   if (onAdminScreen && adminToken) return adminToken;
 
   const memberFirst =
-    ["/members/me", "/members/register", "/members/login", "/matrimonial/submit", "/matrimonial/mine"].includes(endpoint) ||
+    ["/members/me", "/members/register", "/members/login", "/matrimonial/submit", "/matrimonial/mine", "/businesses/submit", "/businesses/price-group"].includes(endpoint) ||
     endpoint.startsWith("/matrimonial/mine/") || endpoint.startsWith("/matrimonial/legacy-consent/acknowledge") || endpoint.startsWith("/matrimonial/family-draft") || endpoint.startsWith("/matrimonial/service-quote") || endpoint.startsWith("/matrimonial/referral-") ||
     // Outside /admin this route saves the candidate's own references; an open admin session must not be used for it.
     endpoint.startsWith("/matrimonial-lifecycle") ||

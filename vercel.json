@@ -145,6 +145,10 @@
       "destination": "/seo-pages/media.html"
     },
     {
+      "source": "/interviews",
+      "destination": "/seo-pages/interviews.html"
+    },
+    {
       "source": "/overseas",
       "destination": "/seo-pages/overseas.html"
     },
@@ -185,7 +189,7 @@
       "destination": "/seo-pages/matrimonial.html"
     },
     {
-      "source": "/((?!api/|uploads/).*)",
+      "source": "/((?!api/|uploads/|flags/).*)",
       "destination": "/index.html"
     }
   ],

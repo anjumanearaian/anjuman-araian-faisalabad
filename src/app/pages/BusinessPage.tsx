@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
-import { fetchAllBusinesses, businessCategories, Business } from "../lib/businessStore";
+import { MemberPriceNote, PackageCards } from "../components/PackageCards";
+import { fetchAllBusinesses, businessCategories, useSponsorshipPackages, Business } from "../lib/businessStore";
 import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
 import { smartSearchMatch } from "../lib/smartSearch";
 import { whatsappLinkFor } from "../lib/whatsapp";
@@ -12,6 +13,7 @@ const GOLD = "#c8a04a";
 
 export function BusinessPage() {
   const t = usePageText("headings");
+  const packages = useSponsorshipPackages();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -41,15 +43,12 @@ export function BusinessPage() {
     return matchesSearch && matchesCategory && matchesCity;
   });
 
-  // Sort VIP and Premium to the top
-  const sorted = [...filtered].sort((a, b) => {
-    const score = { vip: 3, premium: 2, basic: 1 };
-    return score[b.sponsorshipPackage] - score[a.sponsorshipPackage];
-  });
+  // The server sends them in package order: home-page packages, featured ones, then the rest.
+  const sorted = filtered;
 
   const cardStyle = (pkg: string): React.CSSProperties => {
-    const isVip = pkg === "vip";
-    const isPremium = pkg === "premium";
+    const isVip = Boolean(packages[pkg]?.homepage);
+    const isPremium = Boolean(packages[pkg]?.featured);
 
     return {
       backgroundColor: "white",
@@ -217,8 +216,8 @@ export function BusinessPage() {
           >
             {sorted.map((b) => {
               const hasLogo = !!b.logoUrl;
-              const isVip = b.sponsorshipPackage === "vip";
-              const isPremium = b.sponsorshipPackage === "premium";
+              const isVip = Boolean(packages[b.sponsorshipPackage]?.homepage);
+              const isPremium = Boolean(packages[b.sponsorshipPackage]?.featured);
 
               return (
                 <div key={b.id} style={cardStyle(b.sponsorshipPackage)} onClick={() => setViewingBusiness(b)} className="hover-lift">
@@ -240,7 +239,7 @@ export function BusinessPage() {
                       </span>
                       {isVip && (
                         <span style={{ fontSize: 10, fontWeight: 700, color: "white", backgroundColor: GOLD, padding: "3px 8px", borderRadius: 4, display: "flex", alignItems: "center", gap: 3 }}>
-                          <Award size={12} /> VIP SPONSOR
+                          <Award size={12} /> {packages[b.sponsorshipPackage]?.name.toUpperCase()}
                         </span>
                       )}
                       {!isVip && isPremium && (
@@ -332,6 +331,13 @@ export function BusinessPage() {
           </div>
         )}
       </section>
+
+      <section id="packages" aria-labelledby="packages-title" style={{ background: "#f8f5ef", scrollMarginTop: 100 }}><div style={{ maxWidth: 1140, margin: "0 auto", padding: "48px 24px" }}>
+        <h2 id="packages-title" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 28, margin: "0 0 6px" }}>Listing packages</h2>
+        <p style={{ color: "#444", fontSize: 16, lineHeight: 1.7, margin: "0 0 20px" }}>Every business is welcome. Approved members of the Anjuman pay the member price.</p>
+        <PackageCards /><MemberPriceNote />
+        <Link to="/business/submit" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 46, marginTop: 20, padding: "0 22px", borderRadius: 8, background: GREEN, color: "white", fontWeight: 700, textDecoration: "none" }}>Register your business <ArrowRight size={16} /></Link>
+      </div></section>
 
       {/* Details Modal */}
       {viewingBusiness && (

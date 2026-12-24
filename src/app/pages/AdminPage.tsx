@@ -14,7 +14,10 @@ import { fetchAllBusinesses, updateBusinessStatus, updateBusiness, deleteBusines
 import { fetchAllMatrimonials, updateMatrimonialStatus, updateMatrimonial, deleteMatrimonial, matrimonialStatusColors, MatrimonialProfile, MatrimonialStatus } from "../lib/matrimonialStore";
 import { RichTextEditor } from "../components/ui/RichTextEditor";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
-import { mayLeave, OfficesPanel, SITE_CSS, WebsiteTextPanel } from "../components/admin/siteContent";
+import { InterviewsPanel, mayLeave, OfficesPanel, SITE_CSS, SocialPanel, WebsiteTextPanel } from "../components/admin/siteContent";
+import { VisitorsPanel } from "../components/admin/VisitorsPanel";
+import { Flag } from "../components/Flag";
+import { COUNTRIES, countryCode, flagEmoji } from "../lib/countries";
 import { ImageModal } from "../components/ui/ImageModal";
 import { getLeadershipProfiles, saveLeadershipProfiles, fetchLeadershipProfiles, fetchLeadershipMessages, createLeadershipProfile, updateLeadershipProfile, deleteLeadershipProfile, updateLeadershipMessage, LeadershipProfile } from "../lib/leadershipStore";
 import { fetchMediaAlbums, createMedia, updateMedia, deleteMedia, MediaAlbum } from "../lib/mediaStore";
@@ -932,6 +935,7 @@ return (
       <div className="admin-main-content" style={{ padding: "32px", flex: 1, maxWidth: 1400, margin: "0 auto", width: "100%", boxSizing: "border-box" }}>
         
         {/* ── DASHBOARD TAB ── */}
+        {tab === "dashboard" && ["super_admin", "admin"].includes(role || "") && <VisitorsPanel />}
         {tab === "dashboard" && role==="super_admin" && <CentralAdminOverview/>}
         {tab === "dashboard" && role!=="super_admin" && (
           <div>
@@ -2459,7 +2463,7 @@ function PDFUploadField({
   );
 }
 
-const SETTINGS_PARTS = [["general", "General"], ["offices", "Offices and addresses"], ["text", "Website text"], ["people", "Messages and people"], ["overseas", "Overseas chapters"], ["fees", "Fees"]] as const;
+const SETTINGS_PARTS = [["general", "General"], ["offices", "Offices and addresses"], ["text", "Website text"], ["people", "Messages and people"], ["social", "Social media"], ["interviews", "Interviews"], ["overseas", "Overseas chapters"], ["fees", "Fees"]] as const;
 
 // GOV-02/14: every part of the public website that the office changes, in one place.
 function SettingsTab() {
@@ -2481,6 +2485,8 @@ function SettingsTab() {
     {part === "offices" && <OfficesPanel />}
     {part === "text" && <WebsiteTextPanel />}
     {part === "people" && <LeadershipTab />}
+    {part === "social" && <SocialPanel />}
+    {part === "interviews" && <InterviewsPanel />}
     {part === "overseas" && <OverseasTab />}
     {part === "fees" && (["admin", "super_admin"].includes(role || "") ? <FeesPanel place="settings" canEdit /> : <p>Fees are managed by the Admin and Finance.</p>)}
   </div>;
@@ -2502,7 +2508,7 @@ function GeneralSettings() {
     setError("");
     setSaved(false);
     try {
-      await updateSiteSettings({ ...settings, address: undefined });
+      await updateSiteSettings({ ...settings, address: undefined, facebookUrl: undefined, twitterUrl: undefined, instagramUrl: undefined, linkedinUrl: undefined });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (e: any) {
@@ -2528,21 +2534,12 @@ function GeneralSettings() {
       {error && <div style={{ backgroundColor: "#fee2e2", padding: "12px 16px", borderRadius: 8, marginBottom: 20 }}><p style={{ color: "#b91c1c", fontSize: 14, margin: 0, fontWeight: 700 }}>✗ {error}</p></div>}
       <div style={{ backgroundColor: "white", padding: 24, borderRadius: 12, boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Contact Information</h3>
-        <p style={{ color: "#555", fontSize: 14, margin: "0 0 14px" }}>Addresses are in <Link to="/admin/settings?part=offices" style={{ color: GREEN, fontWeight: 700 }}>Offices and addresses</Link>.</p>
+        <p style={{ color: "#555", fontSize: 14, margin: "0 0 14px" }}>Addresses are in <Link to="/admin/settings?part=offices" style={{ color: GREEN, fontWeight: 700 }}>Offices and addresses</Link>. Facebook, YouTube and other links are in <Link to="/admin/settings?part=social" style={{ color: GREEN, fontWeight: 700 }}>Social media</Link>.</p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 20 }}>
           <FormField label="Official WhatsApp Number (Format: 923001234567)" type="text" value={settings.whatsappNumber} onChange={(v) => setSettings({ ...settings, whatsappNumber: v })} />
           <FormField label="Contact Phone" type="text" value={settings.contactPhone} onChange={(v) => setSettings({ ...settings, contactPhone: v })} />
           <FormField label="Contact Email" type="email" value={settings.contactEmail} onChange={(v) => setSettings({ ...settings, contactEmail: v })} />
         </div>
-        <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Social Media Links</h3>
-        <p style={{ color: "#555", fontSize: 14, margin: "0 0 14px" }}>Write the full link of the Anjuman's own page. An icon shows on the website only when its link opens a page of its own.</p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 20 }}>
-          <FormField label="Facebook URL" type="url" value={settings.facebookUrl} onChange={(v) => setSettings({ ...settings, facebookUrl: v })} />
-          <FormField label="Twitter URL" type="url" value={settings.twitterUrl} onChange={(v) => setSettings({ ...settings, twitterUrl: v })} />
-          <FormField label="Instagram URL" type="url" value={settings.instagramUrl} onChange={(v) => setSettings({ ...settings, instagramUrl: v })} />
-          <FormField label="LinkedIn URL" type="url" value={settings.linkedinUrl} onChange={(v) => setSettings({ ...settings, linkedinUrl: v })} />
-        </div>
-
         <h3 style={{ color: GREEN, fontSize: 16, fontWeight: 700, marginTop: 32, marginBottom: 16, borderBottom: "1px solid #eee", paddingBottom: 10 }}>Homepage Hero Slider</h3>
         <p style={{ background: "#f0f7f3", borderRadius: 10, padding: 14, fontSize: 14, color: "#333", marginBottom: 32 }}>The homepage slider is now managed with all photos and videos in <Link to="/admin/media" style={{ color: GREEN, fontWeight: 700 }}>Media Gallery, Homepage Slider</Link>.</p>
 
@@ -2704,7 +2701,7 @@ function OverseasTab() {
               <tr key={c.id} style={{ borderTop: "1px solid #f5f5f5", backgroundColor: i % 2 === 0 ? "white" : "#fafafa" }}>
                 <td style={{ padding: "14px 16px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <div style={{ fontSize: 24 }}>{c.flag}</div>
+                    <Flag flag={c.flag} country={c.country} width={36} />
                     <div>
                       <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, margin: 0 }}>{c.country}</p>
                       <p style={{ color: "#aaa", fontSize: 11, margin: "2px 0 0" }}>Est. {c.established}</p>
@@ -2733,8 +2730,10 @@ function OverseasTab() {
       </div>
       {showForm && (
         <FormModal title={editingId ? "Edit Chapter" : "Add Chapter"} onClose={() => setShowForm(false)} onSubmit={submit} err={formError}>
-          <FormField label="Country Name" type="text" value={form.country} onChange={(v) => setForm({ ...form, country: v })} />
-          <FormField label="Flag Emoji (e.g. 🇬🇧)" type="text" value={form.flag} onChange={(v) => setForm({ ...form, flag: v })} />
+          <label style={{ display: "block", color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 16 }}>Country
+            <span style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 6 }}><select value={countryCode(form.flag, form.country)} onChange={(e) => { const row = COUNTRIES.find(([code]) => code === e.target.value); setForm({ ...form, country: row?.[1] || "", flag: row ? flagEmoji(row[0]) : "" }); }} style={{ flex: 1, minWidth: 0, minHeight: 44, padding: "10px 12px", border: "1px solid #9fb0a5", borderRadius: 8, fontSize: 16, background: "white" }}><option value="">Choose the country</option>{COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select><Flag flag={form.flag} country={form.country} width={48} /></span>
+            <span style={{ fontWeight: 400, color: "#5b665f", fontSize: 13 }}>The flag comes by itself.</span>
+          </label>
           <FormField label="City / Region" type="text" value={form.city} onChange={(v) => setForm({ ...form, city: v })} />
           <FormField label="Year Established" type="text" value={form.established} onChange={(v) => setForm({ ...form, established: v })} />
           <FormField label="Coordinator Name" type="text" value={form.coordinator} onChange={(v) => setForm({ ...form, coordinator: v })} />

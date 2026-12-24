@@ -4,6 +4,7 @@ import prisma from "../lib/prisma";
 import { requireFinanceAdmin } from "../middleware/auth";
 import { feePolicyState, writeFeePolicy } from "../lib/matrimonialFeePolicy";
 import { membershipFeeState, writeMembershipFees } from "../lib/membershipFeeSchedule";
+import { singleSuperAdminMode } from "../lib/matrimonialBaselinePolicy";
 import { financeReviewRecipient } from "../lib/financeReviewRecipient";
 import { emailFrame, sendEmail } from "../lib/email";
 // GOV-02/03/04/09/11: one place to see, propose, approve, return and withdraw every membership and matrimonial fee.
@@ -39,9 +40,11 @@ async function history() {
       changes: typeof r.details?.member === "number" ? [`Member Rs. ${r.details.member.toLocaleString("en-US")}, non-member Rs. ${Number(r.details.nonMember).toLocaleString("en-US")}`] : [] })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 20);
 }
+/** One person runs the office: the Super Admin's own change starts at once. Both steps are still written to the audit trail. */
+const mayApplyNow = (who: Officer) => Boolean(who.id && who.role === "super_admin" && singleSuperAdminMode());
 async function view(who: Officer) {
   const [membership, matrimonial, officers, past] = await Promise.all([membershipFeeState(prisma, who), feePolicyState(prisma, who), approvers(), history()]);
-  return { me: { id: who.id, name: who.name, role: who.role }, approvers: officers, membership, matrimonial, history: past };
+  return { me: { id: who.id, name: who.name, role: who.role, canApplyNow: mayApplyNow(who) }, approvers: officers, membership, matrimonial, history: past };
 }
 
 const Reason = z.string().trim().min(5).max(500), Version = z.string().min(1).max(100), Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional();
@@ -53,11 +56,11 @@ const Tier = z.object({
 }).strict();
 const decide = { proposalId: z.string().min(1).max(100), baseVersion: Version };
 const Body = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("membership_fees_propose"), tiers: z.array(Tier).min(1).max(40), executiveFee: z.number().int().positive().max(100000000), business: z.array(z.object({ key: z.enum(["basic", "premium", "vip"]), amount: z.number().int().positive().max(100000000), benefits: z.string().trim().max(300) }).strict()).max(3).optional(), reason: Reason, baseVersion: Version, assignedTo: Approver }).strict(),
+  z.object({ action: z.literal("membership_fees_propose"), tiers: z.array(Tier).min(1).max(40), executiveFee: z.number().int().positive().max(100000000), business: z.array(z.object({ key: z.string().max(60), name: z.string().trim().min(3).max(60), amount: z.number().int().positive().max(100000000), memberAmount: z.number().int().positive().max(100000000), benefits: z.string().trim().max(1500), featured: z.boolean(), homepage: z.boolean(), active: z.boolean() }).strict()).min(1).max(20).optional(), reason: Reason, baseVersion: Version, assignedTo: Approver, applyNow: z.boolean().optional() }).strict(),
   z.object({ action: z.literal("membership_fees_approve"), ...decide, singleOfficerReason: z.string().trim().min(10).max(500).optional() }).strict(),
   z.object({ action: z.literal("membership_fees_withdraw"), ...decide, reason: Reason }).strict(),
   z.object({ action: z.literal("membership_fees_reject"), ...decide, reason: Reason }).strict(),
-  z.object({ action: z.literal("matrimonial_fee_propose"), member: Rate, nonMember: Rate, freeFrom: Day, freeUntil: Day, freeOpen: z.boolean().optional(), freeScope: z.enum(["members", "non_members", "all"]).optional(), mandatoryAdvance: z.boolean().optional(), advanceStage: z.enum(["document_review", "office_processing", "contact_closure"]).optional(), reason: Reason, baseVersion: Version, assignedTo: Approver }).strict(),
+  z.object({ action: z.literal("matrimonial_fee_propose"), member: Rate, nonMember: Rate, freeFrom: Day, freeUntil: Day, freeOpen: z.boolean().optional(), freeScope: z.enum(["members", "non_members", "all"]).optional(), mandatoryAdvance: z.boolean().optional(), advanceStage: z.enum(["document_review", "office_processing", "contact_closure"]).optional(), reason: Reason, baseVersion: Version, assignedTo: Approver, applyNow: z.boolean().optional() }).strict(),
   z.object({ action: z.literal("matrimonial_fee_approve"), ...decide, singleOfficerReason: z.string().trim().min(10).max(500).optional() }).strict(),
   z.object({ action: z.literal("matrimonial_fee_withdraw"), ...decide, reason: Reason }).strict(),
   z.object({ action: z.literal("matrimonial_fee_reject"), ...decide, reason: Reason }).strict(),
@@ -88,10 +91,17 @@ router.post("/", requireFinanceAdmin, async (req, res, next) => {
       const officer = (await approvers()).find((o) => o.id === body.assignedTo);
       if (!officer || officer.id === who.id) return void res.status(400).json({ error: "Choose another Finance Secretary or Super Admin as the approver." });
     }
-    await prisma.$transaction(async (tx) => { if (body.action.startsWith("membership_")) await writeMembershipFees(tx, who, body as any); else await writeFeePolicy(tx, who, body as any); });
+    const now = "applyNow" in body && body.applyNow === true;
+    if (now && !mayApplyNow(who)) return void res.status(403).json({ error: "This change needs another officer's approval." });
+    if (now && "reason" in body && body.reason.length < 10) return void res.status(400).json({ error: "Write the reason in at least 10 characters." });
+    await prisma.$transaction(async (tx) => {
+      const membership = body.action.startsWith("membership_"), write: any = membership ? writeMembershipFees : writeFeePolicy;
+      const state = await write(tx, who, body);
+      if (now) await write(tx, who, { action: membership ? "membership_fees_approve" : "matrimonial_fee_approve", proposalId: state.pending.id, baseVersion: (body as any).baseVersion, singleOfficerReason: (body as any).reason });
+    });
     let emailed: boolean | undefined;
-    if (body.action === "membership_fees_propose") emailed = await notifyApprover(who, "Membership", body.reason, body.assignedTo);
-    if (body.action === "matrimonial_fee_propose") emailed = await notifyApprover(who, "Matrimonial", body.reason, body.assignedTo);
+    if (!now && body.action === "membership_fees_propose") emailed = await notifyApprover(who, "Membership", body.reason, body.assignedTo);
+    if (!now && body.action === "matrimonial_fee_propose") emailed = await notifyApprover(who, "Matrimonial", body.reason, body.assignedTo);
     res.set("Cache-Control", "private, no-store").json({ ...(await view(who)), emailed });
   } catch (error: any) {
     if ([400, 403, 409].includes(error?.status)) return void res.status(error.status).json({ error: error.message });

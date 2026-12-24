@@ -1,4 +1,5 @@
 import { PageHeader } from "../components/PageHeader";
+import { Flag } from "../components/Flag";
 import { usePageText } from "../lib/siteContentStore";
 import { Globe, Phone, Mail } from "lucide-react";
 import { useState, useEffect } from "react";
@@ -66,10 +67,10 @@ export function OverseasPage() {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 24 }} className="chapters-grid">
           {chapters.map((ch) => (
-            <div key={ch.country} style={{ backgroundColor: "white", borderRadius: 12, boxShadow: "0 2px 14px rgba(0,0,0,0.07)", border: `1px solid rgba(26,77,46,0.08)`, overflow: "hidden" }}>
+            <div key={ch.id} style={{ backgroundColor: "white", borderRadius: 12, boxShadow: "0 2px 14px rgba(0,0,0,0.07)", border: `1px solid rgba(26,77,46,0.08)`, overflow: "hidden" }}>
               <div style={{ backgroundColor: "#f8f5ef", padding: "16px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: `3px solid ${GOLD}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                  <span style={{ fontSize: 36 }}>{ch.flag}</span>
+                  <Flag flag={ch.flag} country={ch.country} width={48} />
                   <div>
                     <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>{ch.country}</h3>
                     <p style={{ color: "#888", fontSize: 13, margin: 0 }}>{ch.city}</p>

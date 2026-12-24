@@ -7,6 +7,7 @@ import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { businessCategories, createBusiness, useSponsorshipPackages } from "../lib/businessStore";
 import { fetchSiteSettings } from "../lib/settingsStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
+import { MemberPriceNote, openPackages, PackageCards } from "../components/PackageCards";
 import { PaymentInstructions } from "../components/PaymentInstructions";
 import { uploadFile } from "../lib/upload";
 import { apiClient } from "../lib/apiClient";
@@ -33,7 +34,7 @@ const blankForm = () => ({
   description: "",
   productsServices: "",
   discountOffer: "",
-  sponsorshipPackage: "basic" as "basic" | "premium" | "vip",
+  sponsorshipPackage: "basic",
   paymentMethod: "",
   paymentProofUrl: "",
   additionalPhotos: [] as string[],
@@ -82,6 +83,12 @@ export function BusinessSubmitVerifiedPage() {
   const saveBusy=useRef(false),savePaused=useRef(false),submitting=useRef(false),savedSnapshot=useRef("");
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // The server decides who gets the member price; the form shows its answer.
+  const [member, setMember] = useState<boolean | null>(null);
+  useEffect(() => { let live = true; apiClient<{ member: boolean }>("/businesses/price-group", { cache: "no-store" }).then((r) => { if (live) setMember(r.member); }).catch(() => { if (live) setMember(false); }); return () => { live = false; }; }, [memberToken]);
+  const open = openPackages(packages), chosen = packages[form.sponsorshipPackage], fee = member === null || !chosen?.active ? 0 : member ? chosen.memberAmount : chosen.amount;
+  // A saved form can hold a package that has been closed since.
+  useEffect(() => { if (ready && open.length && !open.some((p) => p.key === form.sponsorshipPackage)) setForm((old) => ({ ...old, sponsorshipPackage: open[0].key })); }, [ready, open.map((p) => p.key).join(), form.sponsorshipPackage]); // eslint-disable-line react-hooks/exhaustive-deps
   const completion = useMemo(() => completionFor(form), [form]);
 
   useEffect(() => {
@@ -273,14 +280,9 @@ export function BusinessSubmitVerifiedPage() {
           </div>
 
           <StepHeading step="2" title="Choose Listing Package" subtitle="Select the package you want published in the directory."/>
-          <div className="packages" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 10, marginBottom: 10 }}>
-            {(Object.keys(packages) as Array<keyof typeof packages>).map((key) => {
-              const p = packages[key];
-              const active = form.sponsorshipPackage === key;
-              return <button type="button" key={key} onClick={() => set("sponsorshipPackage", key)} style={{ textAlign: "left", border: `2px solid ${active ? GOLD : "#e5e7eb"}`, background: active ? "#fff9ef" : "white", borderRadius: 9, padding: 13, cursor: "pointer" }}><b style={{ color: GREEN }}>{p.name}</b><div style={{ color: "#9b741b", fontWeight: 800, margin: "3px 0" }}>{p.price}</div><small style={{ lineHeight: 1.45 }}>{p.benefits}</small></button>;
-            })}
-          </div>
-
+          <PackageCards member={member ?? undefined} value={form.sponsorshipPackage} choose={(key) => set("sponsorshipPackage", key)} />
+          {member === false && <MemberPriceNote />}
+          {fee > 0 && <p role="status" style={{ margin: "14px 0 0", fontSize: 16, color: GREEN, fontWeight: 700 }}>Please pay Rs. {fee.toLocaleString("en-US")} for {packages[form.sponsorshipPackage]?.name}, {member ? "member price" : "non-member price"}.</p>}
           <StepHeading step="3" icon={<DollarSign size={17}/>} title="Payment Details & Proof" subtitle="Deposit the listing fee, select the account used and upload your receipt."/>
           <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
           <div style={{ maxWidth: 430 }}><UploadBox title="Payment Slip / Receipt *" value={form.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")} error={errors.paymentProofUrl}/></div>

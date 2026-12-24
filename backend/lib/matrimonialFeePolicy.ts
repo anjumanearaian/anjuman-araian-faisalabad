@@ -42,7 +42,7 @@ export async function feePolicyState(tx:Prisma.TransactionClient,who?:Officer){
   return {available:true,active,pending,singleSuperAdminMode:singleSuperAdminMode()&&who?.role==="super_admin"};
 }
 type FeeInput=
-  |{action:"matrimonial_fee_propose";member:number;nonMember:number;reason:string;baseVersion:string;mandatoryAdvance?:boolean;advanceStage?:AdvanceFeeStage;freeUntil?:string|null;freeFrom?:string|null;freeOpen?:boolean;freeScope?:FreeScope;assignedTo?:string|null}
+  |{action:"matrimonial_fee_propose";member:number;nonMember:number;reason:string;baseVersion:string;mandatoryAdvance?:boolean;advanceStage?:AdvanceFeeStage;freeUntil?:string|null;freeFrom?:string|null;freeOpen?:boolean;freeScope?:FreeScope;assignedTo?:string|null;applyNow?:boolean}
   |{action:"matrimonial_fee_approve";proposalId:string;baseVersion:string;singleOfficerReason?:string}
   |{action:"matrimonial_fee_withdraw";proposalId:string;baseVersion:string;reason:string}
   |{action:"matrimonial_fee_reject";proposalId:string;baseVersion:string;reason:string};
@@ -62,6 +62,7 @@ export async function writeFeePolicy(tx:Prisma.TransactionClient,who:Officer,inp
     if(freeFrom!=null&&freeFrom!==state.active.freeFrom&&!validFreeUntil(freeFrom))throw conflict("Free period start date must be today or later (Pakistan time).");
     if(freeFrom&&freeUntil&&freeFrom>freeUntil)throw conflict("The free period must end on or after its start date.");
     const details={...terms({member:input.member,nonMember:input.nonMember,freeUntil,freeFrom,freeOpen,freeScope:input.freeScope===undefined?state.active.freeScope:freeScopeOf(input.freeScope),mandatoryAdvance:input.mandatoryAdvance??state.active.mandatoryAdvance,advanceStage:input.advanceStage===undefined?state.active.advanceStage:advanceFeeStage(input.advanceStage)}),reason:input.reason.trim(),baseVersion:input.baseVersion,assignedTo:input.assignedTo??null};
+    if(state.pending&&!input.applyNow&&JSON.stringify(terms(details))===JSON.stringify(terms(state.pending)))throw conflict("This same change is already waiting for approval.");
     await log("fee_policy_proposed_v1",details);
     await audit("matrimonial_fee_proposed",{...terms(details),reason:details.reason});
   }else{

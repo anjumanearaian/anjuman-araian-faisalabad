@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { canApproveMatrimonialRate, canSingleOfficerReview, singleSuperAdminMode } from "./matrimonialBaselinePolicy";
-import { BUSINESS_HEADS, feeSummary, findFee, isBaseType, planMembershipFees, readBusinessFees, readMembershipFees, type BusinessFee, type BusinessPackageKey, type MembershipFee, type MembershipFeeInput } from "./membershipFees";
+import { BUSINESS_HEADS, feeSummary, findFee, isBaseType, planBusinessFees, planMembershipFees, readBusinessFees, readMembershipFees, type BusinessFee, type BusinessFeeInput, type MembershipFee, type MembershipFeeInput } from "./membershipFees";
 import { DEFAULT_EXECUTIVE_FEE, EXECUTIVE_FEE_HEAD } from "./executiveDues";
 import { writeFinanceAudit } from "./feeAudit";
 // GOV-02/04/05/09/14. Membership categories and fees have one current record: SiteSettings.membershipTiers, the record
@@ -17,7 +17,12 @@ export async function currentMembershipFees(db: any): Promise<MembershipFee[]> {
   return readMembershipFees(row?.membershipTiers);
 }
 export async function currentBusinessFees(db: any): Promise<BusinessFee[]> {
-  return readBusinessFees(await db.financeHead.findMany({ where: { kind: "revenue", name: { in: BUSINESS_HEADS } }, select: { name: true, defaultAmount: true, notes: true } }));
+  const [heads, approved] = await Promise.all([
+    db.financeHead.findMany({ where: { kind: "revenue", name: { in: BUSINESS_HEADS } }, select: { name: true, defaultAmount: true, notes: true } }),
+    // Finance heads hold one amount. Both prices, names and benefits are in the newest approved record.
+    db.financeAuditLog?.findFirst ? db.financeAuditLog.findFirst({ where: { action: "membership_fees_approved" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { afterData: true } }) : null,
+  ]);
+  return readBusinessFees(heads, (approved?.afterData as any)?.fees?.business);
 }
 /** Every fee that was in force for a category at any time since `since`, newest first, so a member who paid the fee of that day is not asked again after a change. */
 export async function feesInForceSince(db: any, type: string, since: Date | null, current: MembershipFee | undefined): Promise<number[]> {
@@ -45,7 +50,7 @@ export async function membershipFeeState(tx: Prisma.TransactionClient, who?: Off
   const own = Boolean(who?.id && who.id === row?.actorAdminId);
   const single = Boolean(own && singleSuperAdminMode() && who!.role === "super_admin");
   const pending = row && d && d.baseVersion === version ? {
-    id: row.id, tiers: readMembershipFees(d.tiers), executiveFee: Number(d.executiveFee), business: d.business || business, reason: String(d.reason || ""), baseVersion: d.baseVersion,
+    id: row.id, tiers: readMembershipFees(d.tiers), executiveFee: Number(d.executiveFee), business: d.business ? readBusinessFees(null, d.business) : business, reason: String(d.reason || ""), baseVersion: d.baseVersion,
     submittedBy: row.actorName || "Officer", submittedRole: d.actorRole || "", submittedAt: row.createdAt, assignedTo: d.assignedTo || null, own,
     canApprove: single || canApproveMatrimonialRate(who?.id || "", who?.role || "", row.actorAdminId || "", d.baseVersion, version), requiresSingleOfficerReason: single,
   } : null;
@@ -53,7 +58,7 @@ export async function membershipFeeState(tx: Prisma.TransactionClient, who?: Off
 }
 
 export type MembershipFeeAction =
-  | { action: "membership_fees_propose"; tiers: MembershipFeeInput[]; executiveFee: number; business?: Array<{ key: BusinessPackageKey; amount: number; benefits: string }>; reason: string; baseVersion: string; assignedTo?: string | null }
+  | { action: "membership_fees_propose"; tiers: MembershipFeeInput[]; executiveFee: number; business?: BusinessFeeInput[]; reason: string; baseVersion: string; assignedTo?: string | null; applyNow?: boolean }
   | { action: "membership_fees_approve"; proposalId: string; baseVersion: string; singleOfficerReason?: string }
   | { action: "membership_fees_withdraw"; proposalId: string; baseVersion: string; reason: string }
   | { action: "membership_fees_reject"; proposalId: string; baseVersion: string; reason: string };
@@ -71,8 +76,11 @@ export async function writeMembershipFees(tx: Prisma.TransactionClient, who: Off
     if (!Number.isSafeInteger(input.executiveFee) || input.executiveFee <= 0) throw conflict("Enter the Executive Member contribution in whole rupees.");
     const plan = planMembershipFees(state.tiers, input.tiers);
     if (!plan.ok) throw conflict(plan.error, 400);
-    const business = readBusinessFees(state.business.map((b) => { const next = input.business?.find((x) => x.key === b.key); return { name: b.incomeHead, defaultAmount: next?.amount ?? b.amount, notes: next?.benefits.trim() || b.benefits }; }));
+    const shops = input.business ? planBusinessFees(state.business, input.business) : { ok: true as const, packages: state.business };
+    if (!shops.ok) throw conflict(shops.error, 400);
+    const business = shops.packages;
     if (JSON.stringify(plan.tiers) === JSON.stringify(state.tiers) && JSON.stringify(business) === JSON.stringify(state.business) && input.executiveFee === state.executiveFee) throw conflict("Nothing was changed.", 400);
+    if (state.pending && [plan.tiers, business, input.executiveFee].every((x, i) => JSON.stringify(x) === JSON.stringify([state.pending!.tiers, state.pending!.business, state.pending!.executiveFee][i])) && !input.applyNow) throw conflict("This same change is already waiting for approval.", 400);
     const fees: Stored = { tiers: plan.tiers, executiveFee: input.executiveFee, business, baseVersion: state.version, reason: input.reason.trim(), assignedTo: input.assignedTo ?? null, actorRole: who.role };
     await writeFinanceAudit(tx, who, "membership_fees_proposed", before, { ...view(plan.tiers, input.executiveFee, business, fees), reason: fees.reason });
     return membershipFeeState(tx, who);
@@ -94,7 +102,7 @@ export async function writeMembershipFees(tx: Prisma.TransactionClient, who: Off
   if (saved.count !== 1) throw conflict("Site settings were not found. Save Site Settings once, then approve again.");
   // Finance income heads take their amount from the approved fee, so nobody types it a second time.
   const heads = p.tiers.filter((t) => t.currency === "PKR" && t.amount && (t.active || isBaseType(t.type))).map((t) => ({ name: t.incomeHead, amount: t.amount!, notes: undefined as string | undefined }));
-  heads.push({ name: EXECUTIVE_FEE_HEAD, amount: p.executiveFee, notes: undefined }, ...p.business.map((b) => ({ name: b.incomeHead, amount: b.amount, notes: b.benefits })));
+  heads.push({ name: EXECUTIVE_FEE_HEAD, amount: p.executiveFee, notes: undefined }, ...p.business.filter((b) => b.active || BUSINESS_HEADS.includes(b.incomeHead)).map((b) => ({ name: b.incomeHead, amount: b.amount, notes: b.benefits })));
   for (const head of heads) await tx.financeHead.upsert({
     where: { name_kind: { name: head.name, kind: "revenue" } }, update: { defaultAmount: head.amount, notes: head.notes, isActive: true },
     create: { name: head.name, kind: "revenue", defaultAmount: head.amount, notes: head.notes, displayOrder: 60, isActive: true },
@@ -107,7 +115,7 @@ export async function writeMembershipFees(tx: Prisma.TransactionClient, who: Off
 
 /** Finance heads whose amount follows the approved fee and so cannot be typed directly in Finance. */
 export async function isFeeHead(db: any, name: string): Promise<boolean> {
-  return name === EXECUTIVE_FEE_HEAD || BUSINESS_HEADS.some((h) => h.toLowerCase() === name.trim().toLowerCase()) || (await currentMembershipFees(db)).some((t) => t.currency === "PKR" && t.incomeHead.toLowerCase() === name.trim().toLowerCase());
+  return name === EXECUTIVE_FEE_HEAD || (await currentBusinessFees(db)).some((b) => b.incomeHead.toLowerCase() === name.trim().toLowerCase()) || (await currentMembershipFees(db)).some((t) => t.currency === "PKR" && t.incomeHead.toLowerCase() === name.trim().toLowerCase());
 }
 
 /** Category for a member the office adds: an active approved one, by code or by name; null when it is not in the list. */

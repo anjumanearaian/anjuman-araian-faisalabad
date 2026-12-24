@@ -2,7 +2,7 @@ import { usePageText } from "../../lib/siteContentStore";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, Building2 } from "lucide-react";
-import { Business, fetchAllBusinesses } from "../../lib/businessStore";
+import { Business, fetchAllBusinesses, useSponsorshipPackages } from "../../lib/businessStore";
 
 function discountPercent(value?: string) {
   const clean = String(value || "").trim();
@@ -11,13 +11,9 @@ function discountPercent(value?: string) {
   return clean.match(/(\d+(?:\.\d+)?)\s*%/)?.[1] || "";
 }
 
-function isPlatinum(business: Business) {
-  const packageName = String(business.sponsorshipPackage || "").toLowerCase();
-  return packageName === "platinum" || packageName === "vip";
-}
-
 export default function BusinessSpotlightSection() {
   const t = usePageText("home");
+  const packages = useSponsorshipPackages();
   const [businesses, setBusinesses] = useState<Business[]>([]);
 
   useEffect(() => {
@@ -26,7 +22,7 @@ export default function BusinessSpotlightSection() {
       .catch(() => setBusinesses([]));
   }, []);
 
-  const display = useMemo(() => businesses.filter(isPlatinum).sort((a, b) => a.businessName.localeCompare(b.businessName)), [businesses]);
+  const display = useMemo(() => businesses.filter((b) => packages[b.sponsorshipPackage]?.homepage).sort((a, b) => a.businessName.localeCompare(b.businessName)), [businesses, packages]);
   const shouldScroll = display.length > 5;
   const sliderItems = shouldScroll ? [...display, ...display] : display;
 

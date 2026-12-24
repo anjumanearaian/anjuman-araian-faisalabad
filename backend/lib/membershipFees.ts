@@ -118,28 +118,70 @@ export function planMembershipFees(current: MembershipFee[], input: MembershipFe
   if (!tiers.some((t) => t.active && t.onForm && t.amount)) return fail("Keep at least one category open for applications.");
   return { ok: true, tiers };
 }
-// Business listing packages. The three package codes are fixed because the directory order and badges use them; the
-// yearly fee and the benefits are set by the office. Each package is one Finance income head: amount and notes.
-export type BusinessPackageKey = "basic" | "premium" | "vip";
-export type BusinessFee = { key: BusinessPackageKey; name: string; amount: number; benefits: string; price: string; incomeHead: string };
-const PACKAGES: Array<[BusinessPackageKey, string, number, string]> = [
-  ["basic", "Basic Listing", 1000, "Standard business listing in the directory."],
-  ["premium", "Premium Listing", 5000, "Featured on top, highlighted badge, social media shoutout."],
-  ["vip", "VIP Sponsor", 15000, "Banner on Homepage, VIP badge, special newsletter inclusion."],
+// Business listing packages. Every package has a member price and a price for everyone else, so membership is worth
+// having. The office adds, changes and closes packages; a package code never changes because listings and receipts use it.
+export type BusinessPackageKey = string;
+export type BusinessFee = {
+  key: BusinessPackageKey; name: string; /** Yearly price for a business whose owner is not a member. */ amount: number; memberAmount: number;
+  /** One benefit on each line. */ benefits: string; /** Shown first in the directory. */ featured: boolean; /** Shown on the home page. */ homepage: boolean; active: boolean;
+  price: string; memberPrice: string; incomeHead: string;
+};
+type SavedPackage = Partial<BusinessFee> & { key: string };
+const PACKAGES = [
+  { key: "basic", name: "Basic Listing", amount: 1000, benefits: "Standard business listing in the directory.", featured: false, homepage: false },
+  { key: "premium", name: "Premium Listing", amount: 5000, benefits: "Featured on top, highlighted badge, social media shoutout.", featured: true, homepage: false },
+  { key: "vip", name: "VIP Sponsor", amount: 15000, benefits: "Banner on Homepage, VIP badge, special newsletter inclusion.", featured: true, homepage: true },
 ];
-export const businessHead = (key: string) => `Business Directory ${key} Listing`;
-export const BUSINESS_HEADS = PACKAGES.map(([key]) => businessHead(key));
-export function readBusinessFees(saved?: Array<{ name: string; defaultAmount: number | null; notes: string | null }> | null): BusinessFee[] {
-  return PACKAGES.map(([key, name, amount, benefits]) => {
-    const head = saved?.find((h) => h.name === businessHead(key)), fee = head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : amount;
-    return { key, name, amount: fee, benefits: head?.notes || benefits, price: `Rs. ${fee.toLocaleString("en-US")} / year`, incomeHead: businessHead(key) };
+const BASE_PACKAGES = PACKAGES.map((x) => x.key);
+export const isBasePackage = (key: string) => BASE_PACKAGES.includes(key);
+export const packageRs = (n: number) => `Rs. ${n.toLocaleString("en-US")} / year`;
+/** The first three packages keep the income heads they always had; an added one is named after itself. */
+export const businessHead = (key: string, name = key) => `Business Directory ${isBasePackage(key) ? key : name.trim()} Listing`;
+export const BUSINESS_HEADS = BASE_PACKAGES.map((key) => businessHead(key));
+export const benefitLines = (text: string) => String(text || "").split(/\n/).map((x) => x.trim()).filter(Boolean);
+const finishPackage = (x: Pick<BusinessFee, "key" | "name" | "amount" | "memberAmount" | "benefits" | "featured" | "homepage" | "active">): BusinessFee => ({ ...x, price: packageRs(x.amount), memberPrice: packageRs(x.memberAmount), incomeHead: businessHead(x.key, x.name) });
+/** Reads the approved packages. Records saved before member prices existed have one price, which stays the price for both. */
+export function readBusinessFees(heads?: Array<{ name: string; defaultAmount: number | null; notes: string | null }> | null, saved?: SavedPackage[] | null): BusinessFee[] {
+  const base = PACKAGES.map((d) => {
+    const head = heads?.find((h) => h.name === businessHead(d.key)), row = saved?.find((x) => x?.key === d.key);
+    const amount = Number(row?.amount) > 0 ? Number(row!.amount) : head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : d.amount;
+    return finishPackage({ key: d.key, name: row?.name || d.name, amount, memberAmount: Number(row?.memberAmount) > 0 ? Number(row!.memberAmount) : amount, benefits: row?.benefits || head?.notes || d.benefits, featured: row?.featured ?? d.featured, homepage: row?.homepage ?? d.homepage, active: row?.active !== false });
   });
+  const added = (Array.isArray(saved) ? saved : []).filter((x) => x && /^p_[a-z0-9_]{1,40}$/.test(x.key) && Number(x.amount) > 0).map((x) => finishPackage({ key: x.key, name: String(x.name || x.key), amount: Number(x.amount), memberAmount: Number(x.memberAmount) > 0 ? Number(x.memberAmount) : Number(x.amount), benefits: String(x.benefits || ""), featured: x.featured === true, homepage: x.homepage === true, active: x.active !== false }));
+  return [...base, ...added];
 }
+export type BusinessFeeInput = Pick<BusinessFee, "key" | "name" | "amount" | "memberAmount" | "benefits" | "featured" | "homepage" | "active">;
+export function planBusinessFees(current: BusinessFee[], input: BusinessFeeInput[]): { ok: true; packages: BusinessFee[] } | { ok: false; error: string } {
+  const fail = (error: string) => ({ ok: false as const, error }), used = current.map((x) => x.key), out: BusinessFee[] = [];
+  for (const row of input) {
+    const old = row.key ? current.find((x) => x.key === row.key) : undefined, name = row.name.trim();
+    if (row.key && !old) return fail("A business package changed. Refresh the page and try again.");
+    if (name.length < 3) return fail("Every business package needs a name.");
+    for (const n of [row.amount, row.memberAmount]) if (!Number.isSafeInteger(n) || n <= 0) return fail(`${name}: write both prices as whole rupees above 0.`);
+    if (row.memberAmount > row.amount) return fail(`${name}: the member price cannot be higher than the non-member price.`);
+    if (row.active && !benefitLines(row.benefits).length) return fail(`${name}: write at least one benefit.`);
+    if (old && !isBasePackage(old.key) && old.name !== name) return fail(`${old.name}: the name is used on receipts and cannot change. Close it and add a new package.`);
+    let key = old?.key || "p_" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "package");
+    if (!old) { const start = key; for (let n = 2; used.includes(key); n++) key = `${start}_${n}`; used.push(key); }
+    if (out.some((x) => x.key === key)) return fail(`${name}: this package is in the list twice.`);
+    if (out.some((x) => x.name.toLowerCase() === name.toLowerCase())) return fail(`${name}: a package with this name already exists.`);
+    out.push(finishPackage({ key, name, amount: row.amount, memberAmount: row.memberAmount, benefits: benefitLines(row.benefits).join("\n"), featured: row.featured, homepage: row.homepage, active: row.active }));
+  }
+  if (current.some((x) => !out.some((y) => y.key === x.key))) return fail("A business package cannot be deleted because listings and receipts use it. Close it instead.");
+  if (!out.some((x) => x.active)) return fail("Keep at least one business package open.");
+  return { ok: true, packages: out };
+}
+/** A starting point the office can load into the form and change. Nothing is saved until it is submitted. */
+export const SUGGESTED_PACKAGES: BusinessFeeInput[] = [
+  { key: "basic", name: "Basic Listing", memberAmount: 3000, amount: 10000, featured: false, homepage: false, active: true, benefits: "Business page in the directory\nCall and WhatsApp buttons\nLogo, address and website link" },
+  { key: "premium", name: "Premium Listing", memberAmount: 10000, amount: 20000, featured: true, homepage: false, active: true, benefits: "Everything in Basic\nShown above Basic listings\nFeatured badge\nPhotos of your work or products" },
+  { key: "vip", name: "VIP Sponsor", memberAmount: 15000, amount: 30000, featured: true, homepage: true, active: true, benefits: "Everything in Premium\nLogo on the home page\nShown first in the directory\nVIP Sponsor badge" },
+];
 /** Plain "category: fee" pairs, so the finance audit trail lists exactly what changed. */
 export function feeSummary(tiers: MembershipFee[], executiveFee: number | null, business: BusinessFee[] = []): Record<string, string> {
   const out: Record<string, string> = {};
   for (const t of tiers) out[t.name] = [t.fee, t.active ? "" : "archived", t.active && !t.onForm ? "office only" : ""].filter(Boolean).join(", ");
   if (executiveFee) out["Executive Member contribution"] = `Rs. ${executiveFee.toLocaleString("en-US")} / year`;
-  for (const b of business) out[`Business: ${b.name}`] = b.price;
+  for (const b of business) out[`Business: ${b.name}`] = `member ${b.memberPrice}, non-member ${b.price}${b.active ? "" : ", closed"}`;
   return out;
 }

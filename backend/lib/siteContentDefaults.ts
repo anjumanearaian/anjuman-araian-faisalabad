@@ -1420,7 +1420,7 @@ export const CONTENT_PAGES: ContentPage[] = [
           },
           {
             "title": "Analytics or advertising",
-            "text": "If optional analytics, advertising or similar measurement tools are introduced, they should be configured in accordance with applicable consent and disclosure requirements. Essential service storage is not used as a substitute for unnecessary tracking."
+            "text": "The website counts visits as daily totals by page, country, source and type of device. It does not store the visitor's name, internet address or a personal history, and nothing is shared for advertising. If other optional analytics, advertising or similar measurement tools are introduced, they should be configured in accordance with applicable consent and disclosure requirements. Essential service storage is not used as a substitute for unnecessary tracking."
           },
           {
             "title": "Your controls",
@@ -1565,6 +1565,40 @@ export const CONTENT_PAGES: ContentPage[] = [
             "text": "Links to third-party websites or services are provided for convenience. Anjuman is not responsible for third-party content, availability, privacy practices or transactions."
           }
         ]
+      }
+    ]
+  },
+  {
+    "id": "interviews-page",
+    "title": "Interviews",
+    "path": "/interviews",
+    "group": "Main pages",
+    "note": "The videos are in Site Settings, Interviews.",
+    "fields": [
+      {
+        "key": "title",
+        "label": "Page title",
+        "type": "text",
+        "value": "Interviews",
+        "required": true
+      },
+      {
+        "key": "subtitle",
+        "label": "Line under the title",
+        "type": "text",
+        "value": "Conversations with Araian personalities"
+      },
+      {
+        "key": "intro",
+        "label": "Introduction",
+        "type": "long",
+        "value": "Watch interviews with members and personalities of the Araian community, recorded by Anjuman-e-Araian Faisalabad."
+      },
+      {
+        "key": "empty_text",
+        "label": "Text while there are no interviews",
+        "type": "long",
+        "value": "The first interviews will be published here soon."
       }
     ]
   }

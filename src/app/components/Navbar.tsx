@@ -1,16 +1,17 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router";
-import { Phone, Mail, Facebook, Twitter, Instagram, Linkedin, Menu, X, ChevronDown, Shield, UserCircle } from "lucide-react";
+import { Phone, Mail, Menu, X, ChevronDown, Shield, UserCircle } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 import { useMember } from "../context/MemberContext";
 import { getSiteSettings } from "../lib/settingsStore";
-import { socialLink, usePageText } from "../lib/siteContentStore";
+import { SocialIcons } from "./SocialIcons";
+import { useInterviews, usePageText } from "../lib/siteContentStore";
 import logoImg from "../../imports/logo.png";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
-const navLinks = [
+const NAV_LINKS = [
   { label: "Home", to: "/" },
   { label: "Recent Updates", to: "/updates" },
   {
@@ -63,6 +64,9 @@ export function Navbar() {
   const { member } = useMember();
   const brand = usePageText("footer");
   const settings = getSiteSettings();
+  // The Interviews page joins the menu once the first interview is published.
+  const hasInterviews = useInterviews().length > 0;
+  const navLinks = hasInterviews ? NAV_LINKS.map((link) => (link.to === "/media" ? { ...link, children: [{ label: "Photos and Videos", to: "/media" }, { label: "Interviews", to: "/interviews" }] } : link)) : NAV_LINKS;
 
   const pathOnly = (to: string) => to.split("?")[0].split("#")[0] || "/";
   const isActive = (to: string) => {
@@ -85,10 +89,7 @@ export function Navbar() {
           </div>
           <div className="site-topbar__social" style={{ display: "flex", alignItems: "center", gap: 10 }}>
             {isAdmin && <span style={{ backgroundColor: "white", color: GREEN, fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 10 }}>ADMIN MODE</span>}
-            {socialLink(settings.facebookUrl) && <a href={socialLink(settings.facebookUrl)} aria-label="Facebook" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Facebook size={14} /></a>}
-            {socialLink(settings.twitterUrl) && <a href={socialLink(settings.twitterUrl)} aria-label="X / Twitter" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Twitter size={14} /></a>}
-            {socialLink(settings.instagramUrl) && <a href={socialLink(settings.instagramUrl)} aria-label="Instagram" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Instagram size={14} /></a>}
-            {socialLink(settings.linkedinUrl) && <a href={socialLink(settings.linkedinUrl)} aria-label="LinkedIn" target="_blank" rel="noreferrer" style={{ color: "rgba(255,255,255,0.8)", display: "flex" }}><Linkedin size={14} /></a>}
+            <SocialIcons size={16} style={{ color: "rgba(255,255,255,0.85)", display: "flex", padding: 4 }} />
           </div>
         </div>
       </div>

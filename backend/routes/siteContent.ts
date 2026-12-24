@@ -4,7 +4,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import type { Prisma } from "@prisma/client";
 import prisma from "../lib/prisma";
 import { requireAdmin } from "../middleware/auth";
-import { checkOffices, checkPage, contentPage, ContentError } from "../lib/siteContent";
+import { checkInterviews, checkOffices, checkPage, checkSocial, contentPage, ContentError, CONTENT_LISTS } from "../lib/siteContent";
 
 const router = Router();
 const MODULE = "website_content";
@@ -14,7 +14,9 @@ type Db = Prisma.TransactionClient | typeof prisma;
 const newest = (db: Db) => db.$queryRaw<Saved[]>`
   SELECT DISTINCT ON ("recordId") id, "recordId", "actorName", "afterData", "createdAt" FROM "GovernanceAuditLog"
   WHERE module = ${MODULE} ORDER BY "recordId", "createdAt" DESC, id DESC`;
-const known = (id: string) => id === "offices" || Boolean(contentPage(id));
+const lists: readonly string[] = CONTENT_LISTS;
+const known = (id: string) => lists.includes(id) || Boolean(contentPage(id));
+const check = (id: string, values: unknown) => id === "offices" ? checkOffices(values) : id === "social" ? checkSocial(values) : id === "interviews" ? checkInterviews(values) : checkPage(id, values);
 
 // Public: only the saved wording. No names, dates or earlier versions.
 router.get("/", async (_req, res, next) => {
@@ -22,14 +24,16 @@ router.get("/", async (_req, res, next) => {
     const rows = await newest(prisma);
     const pages = Object.fromEntries(rows.filter((row) => contentPage(row.recordId)).map((row) => [row.recordId, row.afterData?.values ?? {}]));
     res.set("Cache-Control", "no-store");
-    res.json({ pages, offices: rows.find((row) => row.recordId === "offices")?.afterData?.values ?? null });
+    const list = (id: string) => rows.find((row) => row.recordId === id)?.afterData?.values ?? null;
+    res.json({ pages, offices: list("offices"), social: list("social"), interviews: (list("interviews") || []).filter((row: any) => row.active) });
   } catch (error) { next(error); }
 });
 
 router.get("/versions", requireAdmin, async (_req, res, next) => {
   try {
     res.set("Cache-Control", "private, no-store");
-    res.json(Object.fromEntries((await newest(prisma)).map((row) => [row.recordId, { version: row.id, savedBy: row.actorName, savedAt: row.createdAt }])));
+    // The admin list also holds interviews that are hidden from the website.
+    res.json(Object.fromEntries((await newest(prisma)).map((row) => [row.recordId, { version: row.id, savedBy: row.actorName, savedAt: row.createdAt, ...(row.recordId === "interviews" ? { values: row.afterData?.values } : {}) }])));
   } catch (error) { next(error); }
 });
 
@@ -49,7 +53,7 @@ router.put("/page/:page", requireAdmin, async (req: Request, res: Response, next
   try {
     const page = String(req.params.page);
     if (!known(page)) return void res.status(404).json({ error: "This page can not be edited here." });
-    const values = page === "offices" ? checkOffices(req.body?.values) : checkPage(page, req.body?.values);
+    const values = check(page, req.body?.values);
     const base = req.body?.baseVersion ?? null, user: any = (req as any).user || {};
     const result = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${MODULE + ":" + page}))`;

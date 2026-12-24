@@ -107,6 +107,7 @@ export const router = createBrowserRouter([
       { path: "updates/:id/:slug?", lazy: lazyPage(() => import("./pages/ContentDetailPage"), "ContentDetailPage") },
       { path: "events", loader: () => redirect("/updates?section=events") },
       { path: "media", lazy: lazyPage(() => import("./pages/MediaPage"), "MediaPage") },
+      { path: "interviews", lazy: lazyPage(() => import("./pages/InterviewsPage"), "InterviewsPage") },
       { path: "news", loader: () => redirect("/updates") },
       { path: "overseas", lazy: lazyPage(() => import("./pages/OverseasPage"), "OverseasPage") },
       { path: "contact", lazy: lazyPage(() => import("./pages/ContactPage"), "ContactPage") },

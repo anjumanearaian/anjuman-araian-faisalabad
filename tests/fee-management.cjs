@@ -27,6 +27,15 @@ assert.equal(C.membershipLabel("c_patron_in_chief"), "Patron In Chief Member");
 // Business packages: today's fees until an approved head says otherwise.
 assert.deepEqual(F.readBusinessFees().map((b) => b.price), ["Rs. 1,000 / year", "Rs. 5,000 / year", "Rs. 15,000 / year"]);
 assert.equal(F.readBusinessFees([{ name: "Business Directory vip Listing", defaultAmount: 20000, notes: null }])[2].amount, 20000);
+const shops = F.readBusinessFees(), shopPlan = (change) => F.planBusinessFees(shops, change(shops.map((b) => ({ ...b }))));
+assert.ok(shops.every((b) => b.memberAmount === b.amount && b.active), "an old record keeps its one price for everyone");
+const gold = { key: "", name: "Gold Partner", amount: 30000, memberAmount: 10000, benefits: "Interview\n\n Banner ", featured: true, homepage: true, active: true };
+const more = shopPlan((l) => [...l, gold]); assert.ok(more.ok, more.error);
+assert.deepEqual([more.packages[3].key, more.packages[3].incomeHead, more.packages[3].benefits], ["p_gold_partner", "Business Directory Gold Partner Listing", "Interview\nBanner"]);
+assert.deepEqual(F.readBusinessFees(null, more.packages), more.packages, "the saved record reads back the same");
+assert.ok(F.planBusinessFees(shops, F.SUGGESTED_PACKAGES).ok);
+for (const [bad, why] of [[(l) => l.slice(1), "deleted"], [(l) => [...l, { ...gold, memberAmount: 40000 }], "member pays more"], [(l) => [...l, { ...gold, amount: 0 }], "zero"], [(l) => [...l, { ...gold, name: "vip sponsor" }], "same name"], [(l) => [...l, { ...gold, benefits: " " }], "no benefit"], [(l) => l.map((b) => ({ ...b, active: false })), "all closed"], [(l) => [...l, { ...gold, key: "p_unknown" }], "unknown"]]) assert.equal(shopPlan(bad).ok, false, why);
+assert.equal(F.planBusinessFees(more.packages, more.packages.map((b) => ({ ...b, name: b.key === "p_gold_partner" ? "Silver" : b.name }))).ok, false, "a receipt name stays");
 for (const f of ["backend/routes/businesses.ts", "backend/routes/revenue.ts", "src/app/lib/businessStore.ts"]) assert.ok(!/15,?000/.test(fs.readFileSync(f, "utf8")), f + " must not hold a fee");
 // Matrimonial free service, Pakistan dates.
 const r = { member: 5000, nonMember: 15000 }, fee = (x, member, day) => M.matrimonialQuote({ ...r, ...x }, member, day).fee;
