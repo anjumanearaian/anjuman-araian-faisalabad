@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Quote } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
 import { fetchLeadershipMessages, fetchLeadershipProfiles, LeadershipMessageData } from "../lib/leadershipStore";
 
@@ -25,6 +26,7 @@ const defaults: Record<"president" | "secretary", MessageWithType> = {
 };
 
 export function LeadershipMessagesPage() {
+  const t = usePageText("leadership-messages");
   const [president, setPresident] = useState<MessageWithType>(defaults.president);
   const [secretary, setSecretary] = useState<MessageWithType>(defaults.secretary);
   const [profileImages, setProfileImages] = useState<Record<string, string>>({});
@@ -53,7 +55,7 @@ export function LeadershipMessagesPage() {
 
   return (
     <div>
-      <PageHeader title="Leadership Messages" subtitle="Messages from the President and General Secretary of Anjuman-e-Araian Faisalabad" breadcrumb={["Home", "About Us", "Leadership Messages"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "About Us", "Leadership Messages"]} />
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "58px 24px 76px" }}>
         <div style={{ display: "grid", gap: 28 }}>
           {sections.map(({ id, role, message, image }) => (

@@ -1,3 +1,4 @@
+import { usePageText } from "../../lib/siteContentStore";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import logo from "../../../imports/logo.png";
@@ -52,6 +53,7 @@ type ShownCard = { member: DirectoryMember; photo: string };
 // The card shows only members the server marks canShareProfile: approved, adult,
 // complete records whose owner allows a public profile. Contact details are never used.
 export default function MembershipSection() {
+  const t = usePageText("home");
   const settings = useSyncExternalStore(subscribeSiteSettings, getSiteSettings, getSiteSettings);
   const section = useRef<HTMLElement>(null);
   const queue = useRef<DirectoryMember[]>([]);
@@ -143,12 +145,12 @@ export default function MembershipSection() {
       </div>
       <div className="home-membership__grid">
         <div>
-          <h2 id="home-membership-title">Your place is waiting</h2>
+          <h2 id="home-membership-title">{t.join_heading}</h2>
           <div className="home-membership__fees">
             {lifetime && <p className="home-membership__fee home-membership__fee--gold"><Fee tier={lifetime} active={seen} ready={feesReady} />Lifetime member, paid once</p>}
             {annual && <p className="home-membership__fee"><Fee tier={annual} active={seen} ready={feesReady} />Annual member, each year</p>}
           </div>
-          <Link className="home-membership__button" to="/member/register">Become a member</Link>
+          <Link className="home-membership__button" to="/member/register">{t.join_button}</Link>
         </div>
         <div className="home-membership__side">
           <div className="home-membership__card">

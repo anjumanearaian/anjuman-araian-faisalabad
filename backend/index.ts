@@ -17,6 +17,7 @@ import { matrimonialQuote } from "./lib/matrimonialBaselinePolicy";
 import { readMembershipFees } from "./lib/membershipFees";
 import { currentBusinessFees } from "./lib/membershipFeeSchedule";
 import feesRouter from "./routes/fees";
+import siteContentRouter from "./routes/siteContent";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
@@ -163,6 +164,7 @@ app.use("/api/governance", governanceRouter);
 app.use("/api/data-hub", dataHubRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/fees", feesRouter);
+app.use("/api/site-content", siteContentRouter);
 app.use("/api/activities", activitiesRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/homepage", homepageRouter);
@@ -347,7 +349,7 @@ async function publicSettings(settings: any) {
     if (q.basis === "free_period") return q.freeUntil ? `Free until ${new Date(q.freeUntil + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}` : "Free until further orders";
     return q.fee === 0 ? "Free" : `Rs. ${q.fee.toLocaleString("en-PK")} once`;
   };
-  return { ...settings, contactEmail: "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: await currentBusinessFees(prisma), matrimonialPackages: [
+  return { ...settings, contactEmail: settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: await currentBusinessFees(prisma), matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: label(true), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
     { id: "mp2", name: "Non-Member Matrimonial Application", fee: label(false), description: "For a new applicant, including verification and office processing.", isFeatured: false },
   ], matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
@@ -387,7 +389,7 @@ app.put("/api/settings", requireAdmin, async (req: Request, res: Response, next:
       whatsappNumber: payload.whatsappNumber,
       contactEmail: payload.contactEmail,
       contactPhone: payload.contactPhone,
-      address: payload.address,
+      // GOV-14: the address is not saved here. It follows the footer office saved in /api/site-content.
       facebookUrl: payload.facebookUrl,
       twitterUrl: payload.twitterUrl,
       instagramUrl: payload.instagramUrl,

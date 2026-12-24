@@ -1,3 +1,4 @@
+import { usePageText } from "../../lib/siteContentStore";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ArrowRight, UserRound } from "lucide-react";
@@ -10,6 +11,7 @@ function roleKey(value?: string | null) {
 type HomeLeader = Pick<DirectoryMember, "id" | "fullName" | "city" | "photoUrl"> & { leadershipRole: string };
 
 export default function LeadershipSection() {
+  const t = usePageText("home");
   const [leaders, setLeaders] = useState<HomeLeader[]>([]);
 
   useEffect(() => {
@@ -34,7 +36,7 @@ export default function LeadershipSection() {
   }, [leaders]);
 
   return <section className="home-section home-section--green home-leadership-section"><div className="home-shell">
-    <div className="home-heading home-heading--light"><div><span className="home-eyebrow">Community stewardship</span><h2>Our Leadership</h2></div><Link to="/cabinet">View Full Executive Council <ArrowRight size={17} /></Link></div>
+    <div className="home-heading home-heading--light"><div><span className="home-eyebrow">{t.leaders_eyebrow}</span><h2>{t.leaders_heading}</h2></div><Link to="/cabinet">View Full Executive Council <ArrowRight size={17} /></Link></div>
     <div className="home-leaders home-leaders--primary">{display.map((leader) => <article key={leader.id}><div className="home-leader-photo">{leader.photoUrl ? <img src={leader.photoUrl} alt={leader.fullName} /> : <UserRound size={34} />}</div><div><h3>{leader.fullName}</h3><p>{leader.leadershipRole}</p><span>{leader.city || "Faisalabad"}</span></div></article>)}</div>
   </div></section>;
 }

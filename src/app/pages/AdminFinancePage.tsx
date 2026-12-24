@@ -609,7 +609,7 @@ export function AdminFinancePage() {
       </section>
       <section id="finance-reports" className="finance-workspace fin" hidden={workspace!=="finance-reports"}>{workspace==="finance-reports"&&<FinanceReportsPanel accounts={custodians}/>}</section>
       <section id="finance-reconciliation" className="finance-workspace fin" hidden={workspace!=="finance-reconciliation"}>{workspace==="finance-reconciliation"&&<FinanceReconciliationPanel refreshKey={refreshKey}/>}</section>
-      <section id="finance-fees" className="finance-workspace fin" hidden={workspace!=="finance-fees"}>{workspace==="finance-fees"&&<FeesPanel place="finance" canEdit={false}/>}</section>
+      <section id="finance-fees" className="finance-workspace fin" hidden={workspace!=="finance-fees"}>{workspace==="finance-fees"&&<FeesPanel place="finance" canEdit={["admin","super_admin"].includes(role||"")}/>}</section>
       <section id="finance-audit" className="finance-workspace fin" hidden={workspace!=="finance-audit"}>{workspace==="finance-audit"&&<FinanceAuditPanel refreshKey={refreshKey}/>}</section>
       </main>
     </div>

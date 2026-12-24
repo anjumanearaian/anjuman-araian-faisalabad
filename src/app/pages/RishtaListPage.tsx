@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { Bookmark } from "lucide-react";
 import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
@@ -12,6 +13,7 @@ import type { BasicCard } from "../lib/rishtaShare";
 const GREEN = "#1a4d2e";
 const SAVED_KEY = "araian_saved_rishtas";
 export function RishtaListPage() {
+  const t = usePageText("headings");
   const [cards, setCards] = useState<BasicCard[]>([]), [state, setState] = useState<"loading" | "ok" | "failed">("loading"), [retry, setRetry] = useState(0);
   const [gender, setGender] = useState(""), [city, setCity] = useState(""), [age, setAge] = useState(""), [query, setQuery] = useState("");
   // Saved in the signed-in account, or on this phone before sign-in. The other family is never told.
@@ -35,7 +37,7 @@ export function RishtaListPage() {
   }, [retry]);
   const cities = useMemo(() => cards.map(c => c.city || "").filter(Boolean), [cards]);
   const shown = useMemo(() => { const [min, max] = age.split("-").map(Number); return cards.filter(c => (!onlySaved || saved.includes(c.profileCode)) && (!gender || c.gender === gender) && (!city || c.city === city) && (!age || (Number(c.age) >= min && Number(c.age) <= max)) && (!query.trim() || smartSearchMatch([c.profileCode, c.city, c.country, c.education, c.profession, c.maritalStatus], query))); }, [cards, gender, city, age, query, onlySaved, saved]);
-  return <div><PageHeader title="Rishta Profiles" subtitle="رشتوں کی مختصر پروفائلیں" breadcrumb={["Home", "Matrimonial", "Profiles"]}/>
+  return <div><PageHeader title={t.rishtas_title} subtitle={t.rishtas_subtitle} breadcrumb={["Home", "Matrimonial", "Profiles"]}/>
     <MatrimonialTabs/>
     <section style={{ maxWidth: 1100, margin: "0 auto", padding: "26px 16px 60px" }}>
       <p style={text}>Names, photos and phone numbers are not shown here. Both families get them only after both sides agree. The Anjuman only connects families. Please check the other family yourself.</p>

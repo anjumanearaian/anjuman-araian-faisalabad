@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { Facebook, Instagram, Linkedin, Mail, MapPin, Phone, Twitter } from "lucide-react";
 import { getSiteSettings } from "../lib/settingsStore";
-import { OFFICIAL_EMAIL } from "../lib/config";
+import { socialLink, useFooterOffice, usePageText } from "../lib/siteContentStore";
 import logoImg from "../../imports/logo.png";
 import { DEVELOPER } from "../lib/developer";
 
@@ -16,6 +16,8 @@ const linkStyle: React.CSSProperties = {
 };
 
 export default function Footer() {
+  const t = usePageText("footer");
+  const office = useFooterOffice();
   const settings = getSiteSettings();
   const year = new Date().getFullYear();
   const phoneHref = String(settings.contactPhone || "").replace(/[^+\d]/g, "");
@@ -25,7 +27,7 @@ export default function Footer() {
     { href: settings.twitterUrl, label: "X / Twitter", Icon: Twitter },
     { href: settings.instagramUrl, label: "Instagram", Icon: Instagram },
     { href: settings.linkedinUrl, label: "LinkedIn", Icon: Linkedin },
-  ].filter((item) => Boolean(item.href));
+  ].map((item) => ({ ...item, href: socialLink(item.href) })).filter((item) => item.href);
 
   return (
     <footer className="site-footer" style={{ background: GREEN, color: "white", borderTop: `4px solid ${GOLD}` }}>
@@ -37,13 +39,11 @@ export default function Footer() {
                 <img src={logoImg} alt="Anjuman-e-Araian Faisalabad logo" width={56} height={56} style={{ width: 56, height: 56, objectFit: "contain", display: "block" }} />
               </span>
               <span>
-                <strong style={{ display: "block", fontFamily: "'Playfair Display', serif", fontSize: 20, lineHeight: 1.2 }}>Anjuman-e-Araian</strong>
-                <span style={{ display: "block", marginTop: 4, color: "rgba(255,255,255,.68)", fontSize: 11, letterSpacing: ".09em", textTransform: "uppercase" }}>Faisalabad · Est. 1947</span>
+                <strong style={{ display: "block", fontFamily: "'Playfair Display', serif", fontSize: 20, lineHeight: 1.2 }}>{t.name}</strong>
+                <span style={{ display: "block", marginTop: 4, color: "rgba(255,255,255,.68)", fontSize: 11, letterSpacing: ".09em", textTransform: "uppercase" }}>{t.tagline}</span>
               </span>
             </Link>
-            <p style={{ margin: "18px 0 0", maxWidth: 330, color: "rgba(255,255,255,.72)", fontSize: 13, lineHeight: 1.75 }}>
-              Official community platform for membership, welfare, leadership, business networking, events and community services.
-            </p>
+            <p style={{ margin: "18px 0 0", maxWidth: 330, color: "rgba(255,255,255,.72)", fontSize: 13, lineHeight: 1.75 }} dir="auto">{t.about}</p>
             {socialLinks.length > 0 && <div style={{ display: "flex", gap: 8, marginTop: 18, flexWrap: "wrap" }}>
               {socialLinks.map(({ href, label, Icon }) => <a key={label} href={href} target="_blank" rel="noreferrer" aria-label={label} title={label} style={{ width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: 9, border: "1px solid rgba(255,255,255,.16)", color: "white", background: "rgba(255,255,255,.06)" }}><Icon size={16} /></a>)}
             </div>}
@@ -88,15 +88,15 @@ export default function Footer() {
           <section aria-label="Contact information">
             <h2 className="site-footer__heading">Contact</h2>
             <div style={{ display: "grid", gap: 12 }}>
-              {settings.address && <div style={{ display: "flex", gap: 10, alignItems: "flex-start", color: "rgba(255,255,255,.78)", fontSize: 13, lineHeight: 1.6 }}><MapPin size={17} style={{ marginTop: 2, flex: "0 0 auto", color: GOLD }} /><span>{settings.address}</span></div>}
+              {office?.address && <div dir="auto" style={{ display: "flex", gap: 10, alignItems: "flex-start", color: "rgba(255,255,255,.78)", fontSize: 13, lineHeight: 1.6 }}><MapPin size={17} style={{ marginTop: 2, flex: "0 0 auto", color: GOLD }} /><span style={{ whiteSpace: "pre-line" }}>{office.address}<br /><Link to="/contact#offices" style={{ color: "white", textDecoration: "underline" }}>All offices</Link></span></div>}
               {settings.contactPhone && <a href={`tel:${phoneHref}`} style={{ ...linkStyle, display: "flex", gap: 10, alignItems: "center" }}><Phone size={16} style={{ flex: "0 0 auto", color: GOLD }} /><span>{settings.contactPhone}</span></a>}
-              {settings.contactEmail && <a href={`mailto:${OFFICIAL_EMAIL}`} style={{ ...linkStyle, display: "flex", gap: 10, alignItems: "flex-start", wordBreak: "break-word" }}><Mail size={16} style={{ marginTop: 2, flex: "0 0 auto", color: GOLD }} /><span>{settings.contactEmail}</span></a>}
+              {settings.contactEmail && <a href={`mailto:${settings.contactEmail}`} style={{ ...linkStyle, display: "flex", gap: 10, alignItems: "flex-start", wordBreak: "break-word" }}><Mail size={16} style={{ marginTop: 2, flex: "0 0 auto", color: GOLD }} /><span>{settings.contactEmail}</span></a>}
             </div>
           </section>
         </div>
 
         <div className="site-footer__bottom" style={{ marginTop: 34, paddingTop: 18, borderTop: "1px solid rgba(255,255,255,.12)", display: "flex", justifyContent: "space-between", gap: 18, alignItems: "center", color: "rgba(255,255,255,.58)", fontSize: 12 }}>
-          <span>© {year} Anjuman-e-Araian Faisalabad. All rights reserved.</span>
+          <span>© {year} {t.copyright}</span>
           <span>Official Digital Community Platform · Developed by <Link to={DEVELOPER.page} style={{ color: "rgba(255,255,255,.85)", textDecoration: "underline" }}>{DEVELOPER.name} · {DEVELOPER.company}</Link></span>
         </div>
       </div>
@@ -106,7 +106,7 @@ export default function Footer() {
         .site-footer__links a{transition:color .18s ease,transform .18s ease}
         .site-footer__links a:hover{color:#fff!important;transform:translateX(2px)}
         @media(max-width:900px){.site-footer__grid{grid-template-columns:1.25fr 1fr!important}.site-footer__grid>section:first-child{grid-column:1/-1}}
-        @media(max-width:600px){.site-footer__shell{padding:34px 18px 20px!important}.site-footer__grid{grid-template-columns:1fr!important;gap:28px!important}.site-footer__grid>section:first-child{grid-column:auto}.site-footer__brand{align-items:flex-start!important}.site-footer__bottom{align-items:flex-start!important;flex-direction:column!important;gap:6px!important;margin-top:28px!important}.site-footer__links a{min-height:34px;display:flex;align-items:center}.site-footer__heading{font-size:17px}}
+        @media(max-width:600px){.site-footer__shell{padding:34px 18px 20px!important}.site-footer__grid{grid-template-columns:1fr 1fr!important;gap:26px 18px!important}.site-footer__grid>section{grid-column:1/-1}.site-footer__brand{align-items:flex-start!important}.site-footer__bottom{align-items:flex-start!important;flex-direction:column!important;gap:6px!important;margin-top:28px!important}.site-footer__links{gap:2px}.site-footer__links a{min-height:38px;display:flex;align-items:center}.site-footer__heading{font-size:17px}}
       `}</style>
     </footer>
   );

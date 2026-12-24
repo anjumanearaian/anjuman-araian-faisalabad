@@ -41,11 +41,11 @@ export function PageHeader({ title, subtitle, breadcrumb }: PageHeaderProps) {
           {breadcrumb.join(" › ")}
         </p>
       )}
-      <h1 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: "clamp(24px, 4vw, 40px)", fontWeight: 700, margin: 0 }}>
+      <h1 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: "clamp(24px, 4vw, 40px)", fontWeight: 700, margin: 0 }} dir="auto">
         {title}
       </h1>
       {subtitle && (
-        <p style={{ color: "rgba(255,255,255,0.94)", fontFamily: "var(--aea-font-ui)", fontSize: 15, marginTop: 10 }}>
+        <p style={{ color: "rgba(255,255,255,0.94)", fontFamily: "var(--aea-font-ui)", fontSize: 15, marginTop: 10 }} dir="auto">
           {subtitle}
         </p>
       )}

@@ -37,6 +37,9 @@ async function isReferenced(url: string): Promise<boolean> {
     if ([settings.constitutionPdfUrl, settings.memorandumPdfUrl, settings.rulesPdfUrl].includes(url)) return true;
     if (containsJsonValue(settings.heroSlides, url)) return true;
   }
+  // Website pictures: earlier versions can be put back, so a picture used in any version is kept.
+  const [page] = await prisma.$queryRaw<Array<{ used: boolean }>>`SELECT EXISTS (SELECT 1 FROM "GovernanceAuditLog" WHERE module = 'website_content' AND strpos("afterData"::text, ${url}) > 0) AS used`;
+  if (page?.used) return true;
   return false;
 }
 

@@ -1,4 +1,5 @@
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { Globe, Phone, Mail } from "lucide-react";
 import { useState, useEffect } from "react";
 import { fetchOverseasChapters, OverseasChapter } from "../lib/overseasStore";
@@ -9,6 +10,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function OverseasPage() {
+  const t = usePageText("overseas");
   const [chapters, setChapters] = useState<OverseasChapter[]>([]);
   const [loading, setLoading] = useState(true);
   const [overseasMembers, setOverseasMembers] = useState<Member[]>([]);
@@ -37,16 +39,16 @@ export function OverseasPage() {
   
   return (
     <div>
-      <PageHeader title="Overseas Members" subtitle="Araian community chapters around the world" breadcrumb={["Home", "Overseas Members"]} />
+      <PageHeader title={t.title} subtitle={t.subtitle} breadcrumb={["Home", "Overseas Members"]} />
 
       <section style={{ backgroundColor: GREEN, padding: "40px 24px" }}>
         <div style={{ maxWidth: 1100, margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 24, textAlign: "center" }} className="overseas-stats">
           {[
-            { value: "8", label: "Countries" },
+            { value: String(new Set(chapters.map((c) => c.country.trim().toLowerCase())).size), label: "Countries" },
             { value: chapters.length.toString(), label: "Active Chapters" },
-            { value: totalOverseas.toLocaleString() + "+", label: "Overseas Members" },
-            { value: "2005", label: "First Chapter Founded" },
-          ].map((s) => (
+            { value: totalOverseas.toLocaleString(), label: "Overseas Members" },
+            { value: t.first_chapter, label: "First Chapter Founded" },
+          ].filter((s) => s.value).map((s) => (
             <div key={s.label}>
               <div style={{ color: GOLD, fontFamily: "'Playfair Display', serif", fontSize: 36, fontWeight: 700 }}>{s.value}</div>
               <div style={{ color: "rgba(255,255,255,0.75)", fontSize: 14, marginTop: 4 }}>{s.label}</div>
@@ -57,11 +59,9 @@ export function OverseasPage() {
 
       <section style={{ maxWidth: 1100, margin: "0 auto", padding: "56px 24px" }}>
         <div style={{ textAlign: "center", marginBottom: 40 }}>
-          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700 }}>Our Global Chapters</h2>
+          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 30, fontWeight: 700 }}>{t.heading}</h2>
           <div style={{ width: 56, height: 3, backgroundColor: GOLD, borderRadius: 2, margin: "12px auto 0" }} />
-          <p style={{ color: "#666", fontSize: 15, marginTop: 16, maxWidth: 560, marginLeft: "auto", marginRight: "auto" }}>
-            Wherever Araian community members go, they carry their values and their organization with them. Our overseas chapters provide a home away from home.
-          </p>
+          <p style={{ color: "#666", fontSize: 15, marginTop: 16, maxWidth: 560, marginLeft: "auto", marginRight: "auto" }} dir="auto">{t.intro}</p>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 24 }} className="chapters-grid">
@@ -133,10 +133,10 @@ export function OverseasPage() {
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}>
               <Globe size={28} color={GREEN} />
-              <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: 0 }}>Live Overseas? Join Your Local Chapter</h3>
+              <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: 0 }}>{t.join_heading}</h3>
             </div>
-            <p style={{ color: "#555", fontSize: 15, lineHeight: 1.8 }}>
-              If you are an Araian community member living abroad and don't see your country listed, you can register as an overseas member and help us establish a new chapter. Contact us at <strong>overseas@anjumanearaian.org</strong>.
+            <p style={{ color: "#555", fontSize: 15, lineHeight: 1.8 }} dir="auto">
+              {t.join_text}{t.join_email && <> Contact us at <a href={`mailto:${t.join_email}`} style={{ color: GREEN, fontWeight: 700, overflowWrap: "anywhere" }}>{t.join_email}</a>.</>}
             </p>
           </div>
           <a href="/contact" style={{ backgroundColor: GREEN, color: "white", padding: "12px 28px", borderRadius: 8, fontSize: 14, fontWeight: 700, textDecoration: "none", whiteSpace: "nowrap", textTransform: "uppercase", letterSpacing: "0.06em" }}>
@@ -147,7 +147,7 @@ export function OverseasPage() {
 
       <style>{`
         @media (max-width: 900px) { .overseas-stats, .chapters-grid { grid-template-columns: 1fr 1fr !important; } .join-overseas { grid-template-columns: 1fr !important; } }
-        @media (max-width: 500px) { .overseas-stats, .chapters-grid { grid-template-columns: 1fr !important; } }
+        @media (max-width: 500px) { .chapters-grid { grid-template-columns: 1fr !important; } .join-overseas { padding: 24px 20px !important; } }
       `}</style>
     </div>
   );

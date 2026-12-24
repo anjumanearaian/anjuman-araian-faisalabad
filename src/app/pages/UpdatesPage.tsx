@@ -5,6 +5,7 @@ import { EventItem, NewsItem, fetchPublishedContentHub, paginateData } from "../
 import { contentDetailPath, excerptFromHtml } from "../lib/contentSeo";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { smartSearchMatch } from "../lib/smartSearch";
 
 const GREEN = "#1a4d2e";
@@ -52,6 +53,7 @@ function prettyDate(date: string) {
 }
 
 export function UpdatesPage() {
+  const t = usePageText("headings");
   const [params, setParams] = useSearchParams();
   const initial = (params.get("section") || "all") as SectionKey;
   const [section, setSection] = useState<SectionKey>(filters.some((f) => f.key === initial) ? initial : "all");
@@ -117,8 +119,8 @@ export function UpdatesPage() {
   return (
     <div>
       <PageHeader
-        title="Updates & Events"
-        subtitle="Official announcements, news, activities, meetings, events, minutes and reports in one place"
+        title={t.updates_title}
+        subtitle={t.updates_subtitle}
         breadcrumb={["Home", "Updates & Events"]}
       />
 

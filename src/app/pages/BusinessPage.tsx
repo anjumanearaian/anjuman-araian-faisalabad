@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { fetchAllBusinesses, businessCategories, Business } from "../lib/businessStore";
 import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
 import { smartSearchMatch } from "../lib/smartSearch";
@@ -10,6 +11,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function BusinessPage() {
+  const t = usePageText("headings");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
@@ -75,8 +77,8 @@ export function BusinessPage() {
   return (
     <div>
       <PageHeader
-        title="Business Community"
-        subtitle="Explore and support businesses run by our community members"
+        title={t.business_title}
+        subtitle={t.business_subtitle}
         breadcrumb={["Home", "Business Directory"]}
       />
 
@@ -97,12 +99,8 @@ export function BusinessPage() {
           }}
         >
           <div style={{ maxWidth: 640 }}>
-            <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: "0 0 8px 0" }}>
-              Promote Your Business with Anjuman
-            </h3>
-            <p style={{ color: "#555", fontFamily: "'Poppins', sans-serif", fontSize: 14, lineHeight: 1.6, margin: 0 }}>
-              Are you an Araian business owner? List your business in our official directory, offer exclusive discounts to our registered members, and reach thousands of families nationwide.
-            </p>
+            <h3 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 22, fontWeight: 700, margin: "0 0 8px 0" }} dir="auto">{t.business_heading}</h3>
+            <p style={{ color: "#555", fontFamily: "'Poppins', sans-serif", fontSize: 14, lineHeight: 1.6, margin: 0 }} dir="auto">{t.business_text}</p>
           </div>
           <Link
             to="/business/submit"

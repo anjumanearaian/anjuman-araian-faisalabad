@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { CheckCircle, Upload, User, Phone, BookOpen, FileText, Users, UserCheck } from "lucide-react";
 import {
   provinces,
@@ -86,6 +87,7 @@ function SectionHead({ icon: Icon, title, subtitle }: { icon: React.ElementType;
 const newChild = (): MemberChild => ({ fullName: "", dob: "", education: "Not Started" });
 
 export function MemberRegisterPage() {
+  const t = usePageText("headings");
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
@@ -336,7 +338,7 @@ export function MemberRegisterPage() {
   if (!draftReady) return <div><PageHeader title="Member Registration"/><section className="aea-form-shell" style={{maxWidth:680,margin:"32px auto",padding:24}}><p role="status">{saveState==="error"?"Your saved registration could not be loaded. No changes have been written.":"Restoring your saved registration…"}</p>{saveState==="error"&&<button type="button" className="aea-retry" onClick={()=>setLoadRetry(n=>n+1)}>Retry loading</button>}</section></div>;
   return (
     <div className="aea-form-page">
-      <PageHeader title="Member Registration" subtitle="Join the Anjuman-e-Araian family" breadcrumb={["Home", "Member Portal", "Register"]} />
+      <PageHeader title={t.register_title} subtitle={t.register_subtitle} breadcrumb={["Home", "Member Portal", "Register"]} />
       <section style={{ maxWidth: 820, margin: "0 auto", padding: "42px 24px" }}>
         <div className="aea-save-status" role="status">{saveState==="saving"?"Saving changes…":saveState==="saved"?"All changes saved to your account":saveState==="error"?"Save not confirmed. Check connection and retry.":"Restoring saved form…"}{saveState==="error"&&<button type="button" className="aea-retry" onClick={()=>{savePaused.current=false;setSaveRetry(n=>n+1);}}>Retry save</button>}</div>
         {<div style={{marginBottom:20}}>

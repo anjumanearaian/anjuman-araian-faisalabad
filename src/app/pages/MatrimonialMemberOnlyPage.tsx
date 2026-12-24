@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Heart, LockKeyhole, ShieldCheck, UserPlus, Users, Globe2, BadgeCheck, ArrowRight, LogIn } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
+import { usePageText } from "../lib/siteContentStore";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
 import {LegacyConsentAcknowledgement} from "../components/admin/LegacyConsentEvidence";
 import { fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatrimonialProfile, MatrimonialPublicStats } from "../lib/matrimonialStore";
@@ -17,6 +18,7 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function MatrimonialMemberOnlyPage() {
+  const t = usePageText("headings");
   const [authenticated, setAuthenticated] = useState(() => Boolean(localStorage.getItem("araian_member_token")));
   const [profiles, setProfiles] = useState<MatrimonialProfile[]>([]);
   const [stats, setStats] = useState<MatrimonialPublicStats>({ total: 0, pakistan: 0, overseas: 0, verified: 0, privacy: "" });
@@ -43,7 +45,7 @@ export function MatrimonialMemberOnlyPage() {
 
   return (
     <div>
-      <PageHeader title="Matrimonial Help Desk" subtitle="Private application status, official review and consent-controlled access" breadcrumb={["Home", "Matrimonial"]}/>
+      <PageHeader title={t.matrimonial_title} subtitle={t.matrimonial_subtitle} breadcrumb={["Home", "Matrimonial"]}/>
       <MatrimonialTabs/>
       <section style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 74px" }}>
         <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 14, padding: 18, display: "flex", gap: 12, marginBottom: 22 }}>

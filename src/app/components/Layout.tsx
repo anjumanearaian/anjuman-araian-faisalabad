@@ -5,8 +5,11 @@ import Footer from "./Footer";
 import { WhatsAppButton } from "./WhatsAppButton";
 import { AnnouncementPopup } from "./AnnouncementPopup";
 import { fetchSiteSettings } from "../lib/settingsStore";
+import { loadSiteContent, useContentReady } from "../lib/siteContentStore";
+import { CONTENT_PAGES } from "../../../backend/lib/siteContent";
 import publicPageSeo from "../lib/publicPageSeo.json";
 
+const WRITTEN_PAGES = new Set(CONTENT_PAGES.map((page) => page.path).filter((path) => path.length > 1));
 const DEFAULT_TITLE = "Anjuman-e-Araian Faisalabad | Official Community Platform";
 const DEFAULT_DESCRIPTION = "Official platform of Anjuman-e-Araian Faisalabad for membership, community welfare, news, events, leadership, business directory and community services.";
 
@@ -91,20 +94,28 @@ function applySeo(pathname: string) {
 }
 
 export function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const contentReady = useContentReady();
   useEffect(() => {
     window.scrollTo(0, 0);
     applySeo(pathname);
   }, [pathname]);
+  // Links such as /contact#offices open at that part once the page is on screen.
+  useEffect(() => {
+    if (!hash || !contentReady) return;
+    const timer = window.setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }), 120);
+    return () => window.clearTimeout(timer);
+  }, [pathname, hash, contentReady]);
 
   useEffect(() => {
     fetchSiteSettings().catch(console.error);
+    void loadSiteContent();
   }, []);
 
   return (
     <div style={{ fontFamily: "'Lato', sans-serif", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <Navbar />
-      <main style={{ flex: 1 }}><Outlet /></main>
+      <main style={{ flex: 1, visibility: contentReady || !WRITTEN_PAGES.has(pathname.replace(/\/+$/, "")) ? "visible" : "hidden" }}><Outlet /></main>
       <Footer />
       <WhatsAppButton />
       <AnnouncementPopup />
