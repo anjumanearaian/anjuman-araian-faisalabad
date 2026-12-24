@@ -4,16 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import { ProtectedSummaryActions } from "../components/admin/ProtectedSummaryActions";
 import { BusinessCoupons } from "../components/admin/BusinessCoupons";
 import { BusinessShopAdmin, ShopOfficePanel } from "../components/admin/BusinessShops";
+import { BusinessCategoriesPanel } from "../components/admin/BusinessCategoriesPanel";
 import { ServiceListingsPanel } from "../components/admin/ServiceListingsPanel";
 import { Link, Navigate } from "react-router";
-import { Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Store, Ticket, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
+import { Archive, ArchiveRestore, Briefcase, Clock3, Edit2, Eye, FileCheck2, FileText, History, Search, Store, Ticket, Trash2, Upload, UserCheck, UserX, X } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
 import {
   Business,
   BusinessAuditRow,
   BusinessStatus,
-  businessCategories,
+  useBusinessCategories,
   businessStatusColors,
+  archiveBusiness,
   deleteBusiness,
   fetchAllBusinesses,
   fetchBusinessAudit,
@@ -79,6 +81,7 @@ function editFormFromBusiness(b: Business): EditForm {
 }
 
 export function AdminBusinessCenterPage() {
+  const categoryList = useBusinessCategories();
   const packages = useSponsorshipPackages();
   const { isAdmin, role } = useAdmin();
   const allowed = ["admin", "super_admin", "welfare_manager"].includes(String(role || ""));
@@ -89,12 +92,13 @@ export function AdminBusinessCenterPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | BusinessStatus>("pending");
+  const [statusFilter, setStatusFilter] = useState<"all" | BusinessStatus>("all");
   const [selected, setSelected] = useState<Business | null>(null);
   const [editing, setEditing] = useState<Business | null>(null);
   const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [rejecting, setRejecting] = useState<Business | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [leaving, setLeaving] = useState<Business | null>(null), [leaveReason, setLeaveReason] = useState("");
   const [cardFor, setCardFor] = useState<Business | null>(null);
   const [shopFor, setShopFor] = useState<string | null>(null), [shopVersion, setShopVersion] = useState(0);
   const [auditFor, setAuditFor] = useState<Business | null>(null);
@@ -123,7 +127,7 @@ export function AdminBusinessCenterPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return businesses.filter((b) => {
-      if (statusFilter !== "all" && b.status !== statusFilter) return false;
+      if (statusFilter === "all" ? b.status === "archived" : b.status !== statusFilter) return false;
       if (!q) return true;
       return smartSearchMatch([b.businessName, b.ownerName, b.category, b.city, b.phone, b.email, b.website], q);
     });
@@ -206,13 +210,23 @@ export function AdminBusinessCenterPage() {
   };
 
   const remove = async (b: Business) => {
-    if (!window.confirm(`Permanently delete ${b.businessName}? Finance-approved payment records cannot be deleted.`)) return;
+    if (!window.confirm(`Delete ${b.businessName} for ever? This cannot be undone. To only take it off the website, use Archive.`)) return;
     setBusyId(b.id); setError("");
     try {
       await deleteBusiness(b.id);
       setSelected(null); await load();
       flash("Business deleted. Its audit history remains preserved.");
     } catch (e: any) { setError(apiErrorText(e, "Could not delete business.")); }
+    finally { setBusyId(null); }
+  };
+
+  const archive = async (b: Business, out: boolean, reason = "") => {
+    setBusyId(b.id); setError("");
+    try {
+      await archiveBusiness(b.id, out, reason);
+      setLeaving(null); setLeaveReason(""); setSelected(null); await load();
+      flash(out ? "The business is in the archive. It is off the website and the bazaar; all its records are kept." : "The business is back with the status it had before.");
+    } catch (e: any) { setError(apiErrorText(e, "Could not save. Please try again.")); }
     finally { setBusyId(null); }
   };
 
@@ -224,10 +238,11 @@ export function AdminBusinessCenterPage() {
   };
 
   const counts = {
-    all: businesses.length,
+    all: businesses.filter((x) => x.status !== "archived").length,
     pending: businesses.filter((x) => x.status === "pending").length,
     approved: businesses.filter((x) => x.status === "approved").length,
     rejected: businesses.filter((x) => x.status === "rejected").length,
+    archived: businesses.filter((x) => x.status === "archived").length,
   };
 
   return (
@@ -249,10 +264,11 @@ export function AdminBusinessCenterPage() {
         {error && <div style={errorBox}>{error}</div>}
         {success && <div style={successBox}>{success}</div>}
         <ShopOfficePanel version={shopVersion} onOpen={setShopFor} />
+        <BusinessCategoriesPanel onSaved={() => void load()} />
         <ServiceListingsPanel />
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 18 }}>
-          {(["all", "pending", "approved", "rejected"] as const).map((s) => <button key={s} onClick={() => setStatusFilter(s)} style={{ background: statusFilter === s ? GREEN : "white", color: statusFilter === s ? "white" : GREEN, border: `1px solid ${statusFilter === s ? GREEN : "#e5e1d8"}`, borderRadius: 12, padding: 15, cursor: "pointer", textAlign: "left", boxShadow: "0 2px 10px rgba(0,0,0,.04)" }}><div style={{ fontSize: 12, textTransform: "capitalize", opacity: .8 }}>{s === "all" ? "All Businesses" : s}</div><strong style={{ fontSize: 25 }}>{counts[s]}</strong></button>)}
+          {(["all", "pending", "approved", "rejected", "archived"] as const).map((s) => <button key={s} onClick={() => setStatusFilter(s)} style={{ background: statusFilter === s ? GREEN : "white", color: statusFilter === s ? "white" : GREEN, border: `1px solid ${statusFilter === s ? GREEN : "#e5e1d8"}`, borderRadius: 12, padding: 15, cursor: "pointer", textAlign: "left", boxShadow: "0 2px 10px rgba(0,0,0,.04)" }}><div style={{ fontSize: 12, textTransform: "capitalize", opacity: .8 }}>{s === "all" ? "All Businesses" : s === "archived" ? "Archive" : s}</div><strong style={{ fontSize: 25 }}>{counts[s]}</strong></button>)}
         </div>
 
         <div style={{ background: "white", borderRadius: 14, boxShadow: "0 3px 16px rgba(0,0,0,.05)", overflow: "hidden" }}>
@@ -274,7 +290,7 @@ export function AdminBusinessCenterPage() {
                     <td style={td}>{packages[b.sponsorshipPackage]?.name || b.sponsorshipPackage}</td>
                     <td style={td}><span style={pill(sc.bg, sc.text)}>{sc.label}</span></td>
                     <td style={td}><span style={pill(pc.bg, pc.text)}>{pc.label}</span></td>
-                    <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => setCardFor(b)}><Ticket size={12}/>Card and coupons</button><button style={miniButton} onClick={() => setShopFor(b.id)}><Store size={12}/>Results and promotion</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}</div></td>
+                    <td style={td}><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><button style={miniButton} onClick={() => setSelected(b)}><Eye size={12}/>View</button><button style={miniButton} onClick={() => openEdit(b)}><Edit2 size={12}/>Edit</button><button style={miniButton} onClick={() => setCardFor(b)}><Ticket size={12}/>Card and coupons</button><button style={miniButton} onClick={() => setShopFor(b.id)}><Store size={12}/>Results and promotion</button><button style={miniButton} onClick={() => void openAudit(b)}><History size={12}/>Audit</button>{b.status === "pending" && <><button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void approve(b)}><UserCheck size={12}/>Approve</button><button disabled={busyId === b.id} style={{ ...miniButton, color: "#b91c1c" }} onClick={() => { setRejecting(b); setRejectReason(""); }}><UserX size={12}/>Reject</button></>}{b.status === "archived" ? <button disabled={busyId === b.id} style={{ ...miniButton, color: "#15803d" }} onClick={() => void archive(b, false)}><ArchiveRestore size={12}/>Restore</button> : <button disabled={busyId === b.id} style={{ ...miniButton, color: "#7a4b00" }} onClick={() => { setLeaving(b); setLeaveReason(""); setError(""); }}><Archive size={12}/>Archive or delete</button>}</div></td>
                   </tr>;
                 })}
                 {!loading && !filtered.length && <tr><td colSpan={7} style={{ padding: 34, textAlign: "center", color: "#888" }}>No businesses in this view.</td></tr>}
@@ -290,7 +306,7 @@ export function AdminBusinessCenterPage() {
           <div style={summaryGrid}><Info title="Owner / Contact" value={selected.ownerName}/><Info title="Category" value={selected.category}/><Info title="City" value={selected.city}/><Info title="Phone" value={selected.phone}/><Info title="Email" value={selected.email || "-"}/><Info title="Website" value={selected.website || "-"}/><Info title="Package" value={packages[selected.sponsorshipPackage]?.name || selected.sponsorshipPackage}/><Info title="Created" value={fmtDate(selected.createdAt)}/></div>
           <ProtectedSummaryActions endpoint={"/businesses/"+encodeURIComponent(selected.id)+"/share-summary"}/>
           <Info title="Address" value={selected.address}/><Info title="Description" value={selected.description || "-"}/>{selected.productsServices && <Info title="Products / Services" value={selected.productsServices}/>} {selected.discountOffer && <Info title="Member Offer" value={selected.discountOffer}/>} 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{selected.paymentProofUrl && <a onClick={e => { e.preventDefault(); void openDocument(selected.paymentProofUrl!); }} href="#" target="_blank" rel="noreferrer" style={proofLink}><FileText size={13}/>Payment Proof</a>}<button style={secondaryButton} onClick={() => { setSelected(null); openEdit(selected); }}><Edit2 size={13}/>Edit</button><button style={secondaryButton} onClick={() => void openAudit(selected)}><History size={13}/>Audit History</button>{selected.status === "pending" && <button style={primaryBtn as React.CSSProperties} onClick={() => void approve(selected)}><UserCheck size={13}/>Approve Listing</button>}<button style={{ ...secondaryButton, color: "#9b2c2c", borderColor: "#e7b8b8" }} onClick={() => void remove(selected)}><Trash2 size={13}/>Delete</button></div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{selected.paymentProofUrl && <a onClick={e => { e.preventDefault(); void openDocument(selected.paymentProofUrl!); }} href="#" target="_blank" rel="noreferrer" style={proofLink}><FileText size={13}/>Payment Proof</a>}<button style={secondaryButton} onClick={() => { setSelected(null); openEdit(selected); }}><Edit2 size={13}/>Edit</button><button style={secondaryButton} onClick={() => void openAudit(selected)}><History size={13}/>Audit History</button>{selected.status === "pending" && <button style={primaryBtn as React.CSSProperties} onClick={() => void approve(selected)}><UserCheck size={13}/>Approve Listing</button>}{selected.status === "archived" ? <button style={secondaryButton} onClick={() => void archive(selected, false)}><ArchiveRestore size={13}/>Restore</button> : <button style={{ ...secondaryButton, color: "#7a4b00" }} onClick={() => { setLeaving(selected); setLeaveReason(""); setSelected(null); }}><Archive size={13}/>Archive or delete</button>}</div>
         </div>
       </Modal>}
 
@@ -298,7 +314,7 @@ export function AdminBusinessCenterPage() {
         <div className="edit-grid" style={editGrid}>
           <Field title="Business Name *"><input style={field} value={editForm.businessName} onChange={(e) => setEdit("businessName", e.target.value)}/></Field>
           <Field title="Owner / Contact *"><input style={field} value={editForm.ownerName} onChange={(e) => setEdit("ownerName", e.target.value)}/></Field>
-          <Field title="Category *"><OtherChoice label="Business category" value={editForm.category} options={businessCategories} onChange={v=>setEdit("category",v)} maxLength={100}/></Field>
+          <Field title="Category *"><OtherChoice label="Business category" value={editForm.category} options={categoryList} onChange={v=>setEdit("category",v)} maxLength={100}/></Field>
           <Field title="City *"><input style={field} value={editForm.city} onChange={(e) => setEdit("city", e.target.value)}/></Field>
           <Field title="Phone *"><input style={field} value={editForm.phone} onChange={(e) => setEdit("phone", e.target.value)}/></Field>
           <Field title="Email"><input type="email" style={field} value={editForm.email} onChange={(e) => setEdit("email", e.target.value)}/></Field>
@@ -319,6 +335,14 @@ export function AdminBusinessCenterPage() {
       {auditFor && <Modal title={`Audit History: ${auditFor.businessName}`} onClose={() => { setAuditFor(null); setAuditRows([]); }} wide>
         <div style={{ background: "#f0f7f3", color: "#526159", borderRadius: 9, padding: 11, fontSize: 11, lineHeight: 1.6, marginBottom: 14 }}>This history is append-only. It records database snapshots plus application actions, the admin role where available, time and a masked source IP. It is retained even if a non-finance-approved business record is later deleted.</div>
         {auditLoading ? <div style={{ padding: 28, textAlign: "center", color: "#777" }}>Loading audit history...</div> : auditRows.length ? <div style={{ display: "grid", gap: 9 }}>{auditRows.map((row) => { const changes = changedKeys(row); return <div key={row.id} style={{ border: `1px solid ${BORDER}`, borderRadius: 10, padding: 12 }}><div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><div><strong style={{ color: GREEN, textTransform: "capitalize" }}>{row.action.replace(/_/g, " ")}</strong><div style={{ color: "#777", fontSize: 11, marginTop: 3 }}>{row.actorName || "System"} · {(row.actorRole || "system").replace(/_/g, " ")}</div></div><div style={{ textAlign: "right", color: "#777", fontSize: 11 }}><div><Clock3 size={11} style={{ verticalAlign: "-2px" }}/> {fmtDate(row.createdAt)}</div><div>Source IP: {safeIp(row.ipAddress)}</div></div></div>{changes.length > 0 && <div style={{ marginTop: 8, fontSize: 11, color: "#555" }}><strong>Changed:</strong> {changes.join(", ")}</div>}</div>; })}</div> : <div style={{ padding: 28, textAlign: "center", color: "#888" }}>No audit history found.</div>}
+      </Modal>}
+
+      {leaving && <Modal title={`Archive or delete: ${leaving.businessName}`} onClose={() => setLeaving(null)}>
+        <p style={{ margin: "0 0 12px", fontSize: 16, lineHeight: 1.6 }}><strong>Archive</strong> takes it off the website and the bazaar at once. Its payments, history, card and products are kept, and you can restore it later.</p>
+        <Field title="Reason"><input style={{ ...field, fontSize: 16, minHeight: 46 }} maxLength={500} value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} placeholder="For example: closed, package ended, asked by the owner"/></Field>
+        {error && <p role="alert" style={{ ...errorBox, margin: "12px 0 0" }}>{error}</p>}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}><button disabled={busyId === leaving.id || leaveReason.trim().length < 3} style={{ ...primaryButton, minHeight: 46, opacity: leaveReason.trim().length < 3 ? .5 : 1 }} onClick={() => void archive(leaving, true, leaveReason.trim())}><Archive size={15}/>Archive</button><button style={{ ...secondaryButton, minHeight: 46 }} onClick={() => setLeaving(null)}>Cancel</button></div>
+        <div style={{ borderTop: `1px solid ${BORDER}`, marginTop: 18, paddingTop: 14, fontSize: 15, lineHeight: 1.6, color: "#555" }}>{leaving.paymentProofUrl || leaving.paymentStatus !== "pending" ? "This business has a payment slip, so it cannot be deleted. The accounts must stay complete." : <><p style={{ margin: "0 0 10px" }}><strong>Delete</strong> removes a wrong or test entry for ever, with its products and coupons.</p><button disabled={busyId === leaving.id} style={{ ...secondaryButton, minHeight: 46, color: "#9b2c2c", borderColor: "#e7b8b8" }} onClick={() => { const b = leaving; setLeaving(null); void remove(b); }}><Trash2 size={15}/>Delete for ever</button></>}</div>
       </Modal>}
 
       {rejecting && <Modal title={`Reject: ${rejecting.businessName}`} onClose={() => setRejecting(null)}><Field title="Reason for rejection"><textarea rows={4} style={{ ...field, resize: "vertical" }} value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Short reason for the applicant and internal record"/></Field><div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 15 }}><button style={secondaryButton} onClick={() => setRejecting(null)}>Cancel</button><button style={{ ...primaryButton, background: "#b91c1c" }} onClick={() => void reject()}>Reject Listing</button></div></Modal>}

@@ -1242,6 +1242,50 @@ def test_bazaar_members_free_others_pay_and_numbers_stay_private(browser, api, t
     waiting=response_ok(request(api,"POST","/api/fees",boss,body(amount=6000)))["membership"]["pending"]; response_ok(request(api,"POST","/api/fees",sec,{"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":state["version"]})); assert get(None,"front")["bazaar"]["amount"]==6000 and get(other,"seller")["fee"]==6000
     assert not errors,errors
 
+def test_business_archive_delete_and_categories(browser,api,tokens):
+    """GOV-02/03/05/09: archive hides a business everywhere and keeps its records; delete is only for unpaid entries; one category list."""
+    boss=tokens["super_admin"];B="/api/__proxy__businesses__";owner=candidate_session(api,"synthetic.archive.owner@example.invalid")
+    form=lambda name,cat:{"businessName":name,"ownerName":"Synthetic Owner","category":cat,"city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":"vip","paymentProofUrl":"/uploads/synthetic-proof.png"}
+    keep=response_ok(request(api,"POST",B+"submit",owner,form("Synthetic Archive Works","Synthetic Old Category")))["id"];slip=response_ok(request(api,"POST",B+"submit",owner,form("Synthetic Pending Slip","Textiles and Clothing")))["id"]
+    junk=response_ok(request(api,"POST",B+"admin",boss,{k:v for k,v in form("Synthetic Wrong Entry","Textiles and Clothing").items() if k!="paymentProofUrl"}))["id"]
+    sql(f"""UPDATE "PaymentSubmission" SET status='approved' WHERE "sourceRecordId"='{keep}'""")
+    response_ok(request(api,"PATCH",f"{B}{keep}__status",boss,{"status":"approved","paymentStatus":"received"}))
+    shown=lambda:"Synthetic Archive Works" in json.dumps(response_ok(request(api,"GET",B+"published?limit=50")))
+    slug="synthetic-archive-works-"+keep.replace("-","")[:8];profile=lambda:request(api,"GET",B+"profile__"+slug).status
+    move=lambda t,**v:request(api,"PATCH",f"{B}{keep}__archive",t,v)
+    assert shown() and profile()==200 and move(owner,archive=True,reason="mine").status in (401,403) and move(boss,archive=True).status==400
+    # Categories: rename moves the business, a used one cannot vanish, an old copy of the list is refused.
+    C=B+"categories__manage";state=response_ok(request(api,"GET",C,boss));rows=[{"was":r["name"],"name":r["name"]} for r in state["rows"]]
+    assert request(api,"GET",C,owner).status in (401,403) and request(api,"PUT",C,tokens["finance_secretary"],{"rows":rows,"baseVersion":state["version"]}).status==403
+    assert request(api,"PUT",C,boss,{"rows":[r for r in rows if r["was"]!="Synthetic Old Category"],"baseVersion":state["version"]}).status==409
+    new=[{**r,"name":"Synthetic New Category" if r["was"]=="Synthetic Old Category" else r["name"]} for r in rows]
+    done=response_ok(request(api,"PUT",C,boss,{"rows":new,"baseVersion":state["version"]}));assert done["moved"]==1
+    assert "Synthetic New Category" in response_ok(request(api,"GET",B+"categories"))["categories"] and sql(f"SELECT category FROM \"Business\" WHERE id='{keep}'")=="Synthetic New Category"
+    assert request(api,"PUT",C,boss,{"rows":new,"baseVersion":state["version"]}).status==409
+    ctx,page=new_page(browser,390,boss,"super_admin");page.on("dialog",lambda d:d.accept());errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
+    try:
+        open_route(page,"/admin/businesses")
+        page.locator("tr",has_text="Synthetic Archive Works").get_by_role("button",name="Archive or delete").click(timeout=30000)
+        expect(page.get_by_text("cannot be deleted")).to_be_visible();expect(page.get_by_role("button",name="Delete for ever")).to_have_count(0)
+        page.get_by_placeholder(re.compile("For example: closed")).fill("Synthetic closed");page.get_by_role("button",name="Archive",exact=True).click()
+        expect(page.get_by_text("in the archive")).to_be_visible(timeout=30000)
+        assert not shown() and profile()==404
+        page.get_by_role("button",name=re.compile("^Archive *[0-9]+$")).click()
+        page.locator("tr",has_text="Synthetic Archive Works").get_by_role("button",name="Restore").click()
+        expect(page.get_by_text("The business is back")).to_be_visible(timeout=30000)
+        assert shown() and profile()==200
+        page.get_by_role("button",name=re.compile("^All Businesses")).click()
+        page.locator("tr",has_text="Synthetic Wrong Entry").get_by_role("button",name="Archive or delete").click();page.get_by_role("button",name="Delete for ever").click()
+        expect(page.get_by_text("Business deleted")).to_be_visible(timeout=30000)
+        page.locator("#categories summary").click();assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1");page.screenshot(path="audit-results/business-admin.png",full_page=True)
+        assert not errors
+    finally:
+        ctx.close()
+    assert sql(f"SELECT count(*) FROM \"Business\" WHERE id='{junk}'")=="0" and request(api,"DELETE",B+keep,boss).status==409 and request(api,"DELETE",B+slip,boss).status==409
+    response_ok(move(boss,archive=True,reason="Synthetic again"));assert request(api,"PATCH",f"{B}{keep}__status",boss,{"status":"approved"}).status==409
+    assert {"business_archived","business_restored","category_renamed"}<=set(sql(f"""SELECT DISTINCT action FROM "BusinessAuditLog" WHERE "businessId"='{keep}'""").split())
+    assert sql(f"SELECT status FROM \"PaymentSubmission\" WHERE \"sourceRecordId\"='{keep}'")=="approved"
+
 def test_promotion_rate_card_from_admin(api, tokens):
     """GOV-04/05: the rate card and the social media work of a package are saved with the fees and shown from that one record."""
     response_ok(request(api,"GET","/api/settings")); boss=tokens["super_admin"]; state=response_ok(request(api,"GET","/api/fees",boss))["membership"]

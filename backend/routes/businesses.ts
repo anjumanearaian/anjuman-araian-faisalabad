@@ -4,6 +4,7 @@ import { businessBySlug, CouponSchema, couponsOf, couponState, extrasReady, newC
 import { businessSlug } from "../lib/businessLinks";
 import { claimBusiness, countReach, publicItems, startYear } from "../lib/businessShop";
 import { isBot } from "../lib/visits";
+import { CATEGORY_MODULE, planCategories, savedCategories } from "../lib/businessCategories";
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
@@ -233,6 +234,70 @@ router.get("/published", async (req: Request, res: Response, next: NextFunction)
   } catch (err) { next(err); }
 });
 
+// The one list of categories. Everyone reads it; the office changes it.
+router.get("/categories", async (_req: Request, res: Response, next: NextFunction) => {
+  try { res.set("Cache-Control", "public, max-age=30").json({ categories: (await savedCategories(prisma)).list }); } catch (err) { next(err); }
+});
+const categoryState = async (db: any) => {
+  const [{ list, version }, used] = await Promise.all([savedCategories(db), db.$queryRaw`SELECT category, count(*)::int AS n FROM "Business" GROUP BY category` as Promise<Array<{ category: string; n: number }>>]);
+  const count = new Map(used.map((u) => [u.category, u.n])), extra = used.map((u) => u.category).filter((c) => !list.includes(c)).sort();
+  return { version, rows: [...list, ...extra].map((name) => ({ name, businesses: count.get(name) || 0, listed: list.includes(name) })) };
+};
+router.get("/categories/manage", requireWelfareAdmin, async (_req: Request, res: Response, next: NextFunction) => {
+  try { res.set("Cache-Control", "private, no-store").json(await categoryState(prisma)); } catch (err) { next(err); }
+});
+router.put("/categories/manage", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user: any = (req as any).user || {}, out = await prisma.$transaction(async (tx: any) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CATEGORY_MODULE}))`;
+      const now = await categoryState(tx);
+      if ((req.body?.baseVersion ?? null) !== now.version) return { status: 409, error: "Someone else changed the list after you opened it. Refresh and try again." };
+      const plan = planCategories(req.body?.rows, now.rows.map((r) => r.name));
+      if (plan.error) return { status: 400, error: plan.error };
+      const sent = new Set((req.body.rows as any[]).map((r) => r?.was)), lost = now.rows.find((r) => r.businesses > 0 && !sent.has(r.name));
+      if (lost) return { status: 409, error: `“${lost.name}” still has ${lost.businesses} business${lost.businesses === 1 ? "" : "es"}. Give it the name of another category first; they will move there.` };
+      // Every business that moves gets its own audit entry. Read all of them first, so one move cannot catch the next.
+      const moving: any[] = plan.moves.length ? await tx.business.findMany({ where: { category: { in: plan.moves.map(([was]) => was) } } }) : [], to = new Map(plan.moves);
+      for (const b of moving) {
+        const after = await tx.business.update({ where: { id: b.id }, data: { category: to.get(b.category) } });
+        await auditBusiness(tx, req, b.id, "category_renamed", b, after);
+      }
+      await tx.$executeRaw`INSERT INTO "GovernanceAuditLog" (module, "recordId", action, "actorAdminId", "actorName", "actorRole", "beforeData", "afterData", "createdAt")
+        VALUES (${CATEGORY_MODULE}, 'list', 'business_categories_saved', ${user.id ? String(user.id) : null}, ${String(user.username || user.email || "Admin")}, ${user.role ? String(user.role) : null},
+          ${JSON.stringify({ version: now.version, list: now.rows.filter((r) => r.listed).map((r) => r.name) })}::jsonb, ${JSON.stringify({ list: plan.list, moves: plan.moves })}::jsonb, clock_timestamp() AT TIME ZONE 'UTC')`;
+      return { status: 200, moved: moving.length };
+    });
+    if (out.error) return void res.status(out.status).json({ error: out.error });
+    res.json({ moved: out.moved, ...(await categoryState(prisma)) });
+  } catch (err) { next(err); }
+});
+
+// GOV-03/05/09: an archived business leaves every public page and the bazaar. All its records stay, and it can come back.
+const ArchiveSchema = z.object({ archive: z.boolean(), reason: z.string().trim().max(500).optional().default("") }).strict().refine((v) => !v.archive || v.reason.length >= 3, "Write a short reason.");
+router.patch("/:id/archive", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = String(req.params.id), input = ArchiveSchema.safeParse(req.body);
+    if (!input.success) return void res.status(400).json({ error: input.error.issues[0]?.message || "Check the form and try again." });
+    const row = await prisma.$transaction(async (tx: any) => {
+      await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${id} FOR UPDATE`;
+      const before = await tx.business.findUnique({ where: { id } });
+      if (!before) return null;
+      if ((before.status === "archived") === input.data.archive) return before;
+      let status = "archived";
+      if (!input.data.archive) {
+        // It returns to the status it had before it was archived.
+        const [last] = await tx.$queryRaw`SELECT "beforeData"->>'status' AS status FROM "BusinessAuditLog" WHERE "businessId" = ${id} AND action = 'business_archived' ORDER BY "createdAt" DESC, id DESC LIMIT 1`;
+        status = ["approved", "rejected"].includes(last?.status) ? last.status : "pending";
+      }
+      const after = await tx.business.update({ where: { id }, data: { status } });
+      await auditBusiness(tx, req, id, input.data.archive ? "business_archived" : "business_restored", before, { ...after, ...(input.data.reason ? { archiveReason: input.data.reason } : {}) });
+      return after;
+    });
+    if (!row) return void res.status(404).json({ error: "Business not found" });
+    res.json({ ...row, additionalPhotos: parsePhotos(row.additionalPhotos) });
+  } catch (err) { next(err); }
+});
+
 // The form shows the price the server will use for this visitor.
 router.get("/price-group", async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -435,6 +500,7 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
 
     const current = await prisma.business.findUnique({ where: { id } });
     if (!current) return void res.status(404).json({ error: "Business not found" });
+    if (current.status === "archived") return void res.status(409).json({ error: "This business is in the archive. Restore it first." });
 
     let nextPaymentStatus = paymentStatus as string | undefined;
     if (nextPaymentStatus === "verified" && current.paymentStatus !== "verified") {
@@ -569,16 +635,13 @@ router.delete("/:id", requireWelfareAdmin, async (req: Request, res: Response, n
       SELECT "status" FROM "PaymentSubmission"
       WHERE "sourceType" = 'business' AND "sourceRecordId" = ${id}
     `;
-    if (paymentRows.some((row) => String(row.status).toLowerCase() === "approved")) {
-      return void res.status(409).json({ error: "This business has a Finance-approved payment and cannot be deleted. Reject/archive the listing instead so the accounts audit trail is preserved." });
+    // The database never lets a payment record be deleted, whatever its status, so a business with a slip can only be archived.
+    if (paymentRows.length) {
+      return void res.status(409).json({ error: "This business has a payment record and cannot be deleted. Use Archive instead, so the accounts stay complete." });
     }
 
     const removed = await prisma.$transaction(async (tx: any) => {
       await auditBusiness(tx, req, id, "business_deleted", existing, null);
-      await tx.$executeRaw`
-        DELETE FROM "PaymentSubmission"
-        WHERE "sourceType" = 'business' AND "sourceRecordId" = ${id} AND "status" <> 'approved'
-      `;
       return tx.business.delete({ where: { id } });
     });
     await cleanupRemovedFiles([iconUrl, removed.logoUrl, removed.paymentProofUrl, ...parsePhotos(removed.additionalPhotos)], []);

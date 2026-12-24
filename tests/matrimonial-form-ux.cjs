@@ -88,3 +88,4 @@ assert.ok(!page.includes("sign(false);acceptFee(false)},[form,quote]"), "changin
 console.log("PASS: candidate form rules (cities, references, lawyer request, sharing answer)");
 
 require("./matrimonial-open-at-once.cjs");
+require("./business-categories.cjs");

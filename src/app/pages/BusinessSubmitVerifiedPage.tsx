@@ -5,7 +5,7 @@ import { ArrowLeft, Briefcase, CheckCircle, ChevronDown, DollarSign, FileCheck2,
 import { PageHeader } from "../components/PageHeader";
 import { LogoCheck } from "../components/BusinessLogo";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
-import { businessCategories, createBusiness, useSponsorshipPackages } from "../lib/businessStore";
+import { useBusinessCategories, createBusiness, useSponsorshipPackages } from "../lib/businessStore";
 import { fetchSiteSettings } from "../lib/settingsStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { MemberPriceNote, openPackages, PackageCards } from "../components/PackageCards";
@@ -68,6 +68,7 @@ function apiErrorText(error: any, fallback: string) {
 }
 
 export function BusinessSubmitVerifiedPage() {
+  const categoryList = useBusinessCategories();
   const packages = useSponsorshipPackages();
   const { settings, status: settingsStatus, refresh: refreshSettings } = useSiteSettings();
   const memberToken = typeof window !== "undefined" ? localStorage.getItem("araian_member_token") : null;
@@ -275,7 +276,7 @@ export function BusinessSubmitVerifiedPage() {
           <div className="form-grid" style={grid}>
             <Field title="Business Name *" error={errors.businessName}><input autoComplete="organization" style={errorInput(errors.businessName)} value={form.businessName} onChange={(e) => set("businessName", e.target.value)}/></Field>
             <Field title="Contact Person *" error={errors.ownerName}><input autoComplete="name" style={errorInput(errors.ownerName)} value={form.ownerName} onChange={(e) => set("ownerName", e.target.value)}/></Field>
-            <Field title="Category *" error={errors.category}><OtherChoice label="Business category" value={form.category} options={businessCategories} onChange={v=>set("category",v)} maxLength={100}/></Field>
+            <Field title="Category *" error={errors.category}><OtherChoice label="Business category" value={form.category} options={categoryList} onChange={v=>set("category",v)} maxLength={100}/></Field>
             <Field title="City *" error={errors.city}><input autoComplete="address-level2" style={errorInput(errors.city)} value={form.city} onChange={(e) => set("city", e.target.value)}/></Field>
             <Field title="Phone *" error={errors.phone}><input inputMode="tel" autoComplete="tel" style={errorInput(errors.phone)} value={form.phone} onChange={(e) => set("phone", e.target.value)}/></Field>
             <Field title="Email (optional)"><input type="email" autoComplete="email" style={input} value={form.email} onChange={(e) => set("email", e.target.value)}/></Field>

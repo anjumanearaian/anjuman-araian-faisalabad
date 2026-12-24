@@ -65,7 +65,7 @@ export function ShopManager({ a, side, reload }: { a: ShopAccount; side: ShopSid
   return <div className="aea-self shop-manager">
     {side === "mine" && !a.seller && <section className="aea-self__card"><h3 dir="auto">{a.name}</h3>
       <p>{a.packageName} package{a.endsOn ? `, until ${offerDay(a.endsOn)}` : ""}.{left !== null && left <= 30 ? left < 0 ? " The package year has ended. Contact the office to renew it." : ` ${left} days left. Contact the office to renew it.` : ""}</p>
-      {a.status !== "approved" && <p>This business is not on the website yet. What you add shows after the office approves the business.</p>}
+      {a.status !== "approved" && <p>{a.status === "archived" ? "The office has taken this business off the website. Your products and results are kept. Please contact the office to bring it back." : "This business is not on the website yet. What you add shows after the office approves the business."}</p>}
       {a.counts.length > 0 && <ul className="shop-counts">{a.counts.map((c) => <li key={c.key}><strong>{c.done} of {c.allowed}</strong> {c.name}</li>)}</ul>}
       {a.promotions.length > 0 && <details><summary>Work done for this business ({a.promotions.length})</summary><ul>{a.promotions.map((p) => <li key={p.id}>{offerDay(p.doneOn)}: {a.counts.find((c) => c.key === p.kind)?.name || p.kind}{p.title ? `, ${p.title}` : ""}{p.link && <> (<a href={p.link} target="_blank" rel="noreferrer">open</a>)</>}</li>)}</ul></details>}
     </section>}

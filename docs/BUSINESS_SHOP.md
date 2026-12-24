@@ -13,3 +13,9 @@ GOV-03, GOV-04, GOV-05, GOV-07, GOV-09, GOV-14.
 - **Promotion record.** The office writes down each published post or video with its link; the owner sees the same count.
 - **No orders or payments.** Buyers contact the seller by message, phone or WhatsApp. The Anjuman takes no payment for goods.
 - **Tables** (additive): `BusinessAccount`, `ShopItem`, `BusinessPromotion`, `BusinessReach`, `BazaarSeller`, `ShopMessage`. Rollback: drop the six tables; the directory works without them.
+
+## Archive, delete and categories
+
+- **Archive** (Admin, Business Directory) takes a business off the directory, its page, coupons, short links and the bazaar at once. Payments, history, products and results stay. **Restore** gives it back the status it had. No table changed: `Business.status` = `archived`.
+- **Delete for ever** is offered only for an entry without a payment. Any payment record blocks it on the server, and the database itself refuses to delete one.
+- **Categories** have one list (`backend/lib/businessCategories.ts`, record in `GovernanceAuditLog`, module `business_categories`). The office adds, renames, joins and removes them; businesses move with a renamed category and each move is in the business audit log.
