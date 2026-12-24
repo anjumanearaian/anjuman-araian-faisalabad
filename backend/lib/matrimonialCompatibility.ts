@@ -129,6 +129,11 @@ function directional(owner: any, candidate: any) {
   add("Height", ranged(pref.height, candidate.heightCm || profile.heightCm), pref.height?.importance);
   add("Education", layered(pref.education, candidate.education), pref.education?.importance);
   add("Profession", layered(pref.profession, candidate.profession), pref.profession?.importance);
+  // "working" or "home": judged from the partner's own type of work.
+  if (pref.partnerWork === "working" || pref.partnerWork === "home") {
+    const kind = clean(candidate.employmentType || profile.employmentType), atHome = /homemaker|not currently/i.test(`${candidate.profession || ""} ${kind}`), known = atHome || Boolean(kind);
+    add("Work", { configured: true, known, score: known && atHome === (pref.partnerWork === "home") ? 1 : 0, label: known ? atHome ? "At home" : "Working" : "Not specified" }, "preferred");
+  }
   add("Country", layered(pref.country, candidate.country || "Pakistan"), pref.country?.importance);
   add("City", layered(pref.city, candidate.city), pref.city?.importance);
   add("Marital status", layered(pref.maritalStatus, candidate.maritalStatus || profile.maritalStatus), pref.maritalStatus?.importance);

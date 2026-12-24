@@ -8,7 +8,7 @@ import { OffersBlock } from "../components/Offers";
 import { MemberPriceNote, openPackages, PackageCards, PackageMarks } from "../components/PackageCards";
 import { LogoStrip } from "../components/SponsorLogos";
 import { BusinessSocial, SocialIcons } from "../components/SocialIcons";
-import { businessCategories, fetchAllBusinesses, usePromoRates, useSponsorshipPackages, type Business } from "../lib/businessStore";
+import { useBusinessCategories, fetchAllBusinesses, usePromoRates, useSponsorshipPackages, type Business } from "../lib/businessStore";
 import { countPress } from "../lib/shopStore";
 import { usePageText, useSocialLinks } from "../lib/siteContentStore";
 import { smartSearchMatch } from "../lib/smartSearch";
@@ -50,6 +50,7 @@ function RateCard({ rates }: { rates: PromoRate[] }) {
 }
 
 export function BusinessPage() {
+  const categoryList = useBusinessCategories();
   const packages = useSponsorshipPackages(), rates = usePromoRates().filter((r) => r.active && r.amount > 0), t = usePageText("headings"), social = useSocialLinks(), [params, setParams] = useSearchParams(), { hash } = useLocation(), kind = params.get("kind") || "";
   const [q, setQ] = useState(""), [city, setCity] = useState(""), [businesses, setBusinesses] = useState<Business[] | null>(null), [failed, setFailed] = useState(false);
   const load = () => { setFailed(false); fetchAllBusinesses(1, 50, false).then((r) => setBusinesses(r.data || [])).catch(() => setFailed(true)); };
@@ -59,7 +60,7 @@ export function BusinessPage() {
   const list = businesses || [], sponsors = list.filter((b) => packages[b.sponsorshipPackage]?.homepage), words = q.trim(), cities = [...new Set(list.map((b) => b.city).filter(Boolean))].sort();
   const found = useMemo(() => list.filter((b) => (!city || b.city === city) && (!words || smartSearchMatch([b.businessName, b.ownerName, b.category, b.city, b.description, b.productsServices], words))), [businesses, city, words]);
   const by = new Map<string, number>(); found.forEach((b) => by.set(b.category, (by.get(b.category) || 0) + 1));
-  const categories = [...businessCategories.filter((c) => by.has(c)), ...[...by.keys()].filter((c) => !businessCategories.includes(c))], shown = kind ? found.filter((b) => b.category === kind) : found;
+  const categories = [...categoryList.filter((c) => by.has(c)), ...[...by.keys()].filter((c) => !categoryList.includes(c))], shown = kind ? found.filter((b) => b.category === kind) : found;
   const steps = [[t.business_step1_title, t.business_step1_text], [t.business_step2_title, t.business_step2_text], [t.business_step3_title, t.business_step3_text], [t.business_step4_title, t.business_step4_text]];
   return <div className="biz">
     <header className="biz-hero"><div className="biz-wrap">

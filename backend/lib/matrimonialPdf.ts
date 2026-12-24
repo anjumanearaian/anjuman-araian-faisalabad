@@ -97,7 +97,11 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   row("Education", profile.education);
   row("Profession", profile.profession);
   row("Employment Type", profile.employmentType || d.employmentType);
-  row("Employer Type", profile.employerType || d.employerType);
+  if (profile.employerType || d.employerType) row("Employer Type", profile.employerType || d.employerType);
+  row("Position", d.work?.designation);
+  row("Business / Organisation", [d.work?.businessName, d.work?.businessNature].filter(Boolean).join(" · "));
+  row("Degree / Subject", d.degree);
+  row("Home District", d.homeDistrict);
   row("Income Band", profile.incomeBand || d.incomeBand);
   row("Currency", profile.currency || "PKR");
 

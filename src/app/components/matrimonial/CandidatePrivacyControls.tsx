@@ -3,11 +3,11 @@ import { apiClient } from "../../lib/apiClient";
 
 // AEA-MAT-04 / Matrimonial 2.0 §5, §22, §23. Candidate-side controls. Never conditional on payment.
 const GREEN = "#1a4a2e";
-export function CandidatePrivacyControls({ id, visible, onChanged }: { id: string; visible: boolean; onChanged?: () => void }) {
+export function CandidatePrivacyControls({ id, visible, canResume = false, onChanged }: { id: string; visible: boolean; canResume?: boolean; onChanged?: () => void }) {
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
-  async function run(action: "pause" | "withdraw") {
-    const text = action === "pause"
-      ? "Pause this profile? It will be hidden from matching and sharing straight away. The office can show it again on your request."
+  async function run(action: "pause" | "withdraw" | "resume") {
+    const text = action === "resume" ? "Show this profile again?" : action === "pause"
+      ? "Pause this profile? It will be hidden from matching and sharing straight away. You can show it again at any time."
       : "Withdraw consent? Your profile will be hidden, sharing permissions are switched off and any photo/contact access already given is locked. This does not depend on any fee.";
     if (!window.confirm(text)) return;
     setBusy(true); setMsg("");
@@ -19,7 +19,7 @@ export function CandidatePrivacyControls({ id, visible, onChanged }: { id: strin
     <summary style={{ cursor: "pointer", color: GREEN, fontWeight: 800, fontSize: 15, padding: "6px 0" }}>Privacy controls · رازداری کے اختیارات</summary>
     <p style={{ fontSize: 15, lineHeight: 1.7, color: "#555" }}>You stay in control of your information. These options work at any time, whether or not a fee is outstanding.</p>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-      <button type="button" disabled={busy || !visible} onClick={() => run("pause")} style={btn("#92400e")}>Pause profile · پروفائل روکیں</button>
+      {canResume && !visible ? <button type="button" disabled={busy} onClick={() => run("resume")} style={btn(GREEN)}>Show profile again · دوبارہ دکھائیں</button> : <button type="button" disabled={busy || !visible} onClick={() => run("pause")} style={btn("#92400e")}>Hide profile · پروفائل چھپائیں</button>}
       <button type="button" disabled={busy} onClick={() => run("withdraw")} style={btn("#991b1b")}>Withdraw consent · رضامندی واپس لیں</button>
     </div>
     {!visible && <p style={{ fontSize: 14, color: "#666" }}>This profile is currently not shown for matching.</p>}

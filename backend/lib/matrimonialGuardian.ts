@@ -5,7 +5,9 @@
 // If the office does ask and the candidate refuses, the refusal wins and the family cannot resubmit over it.
 import { z } from "zod";
 export const GUARDIAN_RELATIONS = ["Son", "Daughter", "Brother", "Sister", "Other family member"] as const;
-export const isGuardianRelation = (v: unknown) => (GUARDIAN_RELATIONS as readonly unknown[]).includes(v);
+export const isGuardianRelation = (v: unknown) => GUARDIAN_RELATIONS.some(r => r.toLowerCase() === String(v ?? "").trim().toLowerCase());
+/** One spelling for "who is this form for", whatever capitals were sent. */
+export const relationName = (v: unknown) => ["Self", ...GUARDIAN_RELATIONS].find(r => r.toLowerCase() === String(v ?? "").trim().toLowerCase());
 export const GuardianSchema = z.object({
   candidatePhone: z.string().trim().regex(/^\+?[0-9\s-]{10,20}$/),
   candidateInformed: z.literal(true),
@@ -14,7 +16,7 @@ export const GuardianSchema = z.object({
 export const CandidateConsentSchema = z.object({
   answer: z.enum(["agreed", "refused"]),
   method: z.enum(["phone", "in_person"]),
-  spokeToCandidate: z.literal(true),
+  /** False only for a file the office typed itself, when the family brought the answer. */ spokeToCandidate: z.boolean(),
   shareIntroduction: z.boolean(),
   note: z.string().trim().min(5).max(500),
   expectedUpdatedAt: z.string(),

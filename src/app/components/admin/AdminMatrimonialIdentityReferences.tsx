@@ -100,7 +100,7 @@ export function AdminMatrimonialIdentityReferences() {
         setMessage(`${mail} ${result.references.length} reference(s) saved.${matches}`);
       } catch (e: any) {
         setError(e?.message || "Email and references could not be saved. Please try again.");
-      } finally { setSyncing(false); }
+      } finally { setSyncing(false); window.dispatchEvent(new CustomEvent("araian-matrimonial-synced", { detail: { id: detail.profile.id } })); }
     };
     window.addEventListener("araian-matrimonial-profile-saved", saved as EventListener);
     return () => window.removeEventListener("araian-matrimonial-profile-saved", saved as EventListener);
@@ -114,8 +114,8 @@ export function AdminMatrimonialIdentityReferences() {
 
   return createPortal(
     <section style={{ marginTop: 22, border: "1px solid #b9cfc1", borderRadius: 12, background: "#fbfdfb", padding: 17 }}>
-      <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Email and references (optional) · ای میل اور حوالہ جات</h3>
-      <p lang="ur" dir="rtl" style={{ margin: "6px 0 0", fontSize: 18, lineHeight: 1.9, color: "#2f3d35" }}>یہ خالی بھی چھوڑ سکتے ہیں۔ حوالہ لکھیں تو نام اور موبائل نمبر کافی ہے۔ دفتر کو ان کی جانچ نہیں کرنی۔</p>
+      <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Email and two references · ای میل اور حوالہ جات</h3>
+      <p lang="ur" dir="rtl" style={{ margin: "6px 0 0", fontSize: 18, lineHeight: 1.9, color: "#2f3d35" }}>فائل ان کے بغیر محفوظ ہو جائے گی، مگر منظوری سے پہلے دو حوالہ جات چاہییں۔ نام اور موبائل نمبر کافی ہے۔ دفتر کو ان کی جانچ نہیں کرنی۔</p>
       {error && <div role="alert" style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "#fee2e2", color: "#8f1d12", fontSize: 16 }}>{error}</div>}
       {message && <div role="status" style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "#eef6ff", color: "#26506b", fontSize: 16 }}>{syncing ? "Please wait: " : ""}{message}</div>}
       <div style={{ marginTop: 14 }}><Field label="Candidate email (optional) · ای میل"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="candidate@example.com" style={inputStyle()} /></Field></div>

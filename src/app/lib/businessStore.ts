@@ -1,9 +1,9 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { readBusinessFees, readPromoRates, type BusinessFee, type PromoRate } from "../../../backend/lib/membershipFees";
 import type { Coupon, CouponState, PublicOffer } from "../../../backend/lib/businessExtras";
 import type { PublicItem } from "../../../backend/lib/shopTypes";
 import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings } from "./settingsStore";
-export type BusinessStatus = "pending" | "approved" | "rejected";
+export type BusinessStatus = "pending" | "approved" | "rejected" | "archived";
 export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected";
 export type SponsorshipPackage = string;
 
@@ -52,20 +52,22 @@ export interface BusinessAuditRow {
 }
 
 import { apiClient } from "./apiClient";
+import { DEFAULT_CATEGORIES } from "../../../backend/lib/businessCategories";
 
-export const businessCategories = [
-  "Agriculture and Farming",
-  "Retail and Wholesale",
-  "Technology and Software",
-  "Real Estate and Construction",
-  "Healthcare and Medical",
-  "Education and Training",
-  "Textiles and Clothing",
-  "Food and Restaurants",
-  "Professional Services",
-  "Logistics and Transport",
-  "Other"
-];
+/** The list the office keeps in Admin, Business Directory. The built-in list shows until it arrives. */
+export const businessCategories = [...DEFAULT_CATEGORIES, "Other"];
+let categoryLoad: Promise<string[]> | null = null;
+export function useBusinessCategories() {
+  const [list, setList] = useState(businessCategories);
+  useEffect(() => {
+    let live = true;
+    categoryLoad ||= apiClient<{ categories: string[] }>("/businesses/categories").then((r) => [...r.categories, "Other"]).catch(() => { categoryLoad = null; return businessCategories; });
+    void categoryLoad.then((r) => { if (live) setList(r); });
+    return () => { live = false; };
+  }, []);
+  return list;
+}
+export const forgetCategories = () => { categoryLoad = null; };
 
 type PackageView = Record<SponsorshipPackage, BusinessFee>;
 const packageView = (list: BusinessFee[]): PackageView => Object.fromEntries(list.map((p) => [p.key, p]));
@@ -87,7 +89,8 @@ export function usePromoRates(): PromoRate[] {
 export const businessStatusColors: Record<BusinessStatus, { bg: string; text: string; label: string }> = {
   pending:  { bg: "#fef9c3", text: "#854d0e", label: "Pending Review" },
   approved: { bg: "#dcfce7", text: "#15803d", label: "Approved" },
-  rejected: { bg: "#fee2e2", text: "#b91c1c", label: "Rejected" }
+  rejected: { bg: "#fee2e2", text: "#b91c1c", label: "Rejected" },
+  archived: { bg: "#e5e7eb", text: "#374151", label: "Archived" }
 };
 
 export const paymentStatusColors: Record<PaymentStatus, { bg: string; text: string; label: string }> = {
@@ -158,6 +161,9 @@ export async function updateBusiness(id: string, partial: Partial<Business> & {
 export async function fetchBusinessAudit(id: string) {
   return apiClient<BusinessAuditRow[]>(`/businesses/${id}/audit`);
 }
+
+/** Takes a business off the website and the bazaar, or brings it back. No record is deleted. */
+export const archiveBusiness = (id: string, archive: boolean, reason = "") => apiClient<Business>(`/businesses/${encodeURIComponent(id)}/archive`, { method: "PATCH", body: JSON.stringify({ archive, reason }) });
 
 export async function deleteBusiness(id: string) {
   return apiClient(`/businesses/${id}`, {

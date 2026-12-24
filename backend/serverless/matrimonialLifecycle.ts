@@ -6,7 +6,7 @@ import { matrimonialCompatibility } from "../lib/matrimonialCompatibility";
 import { referenceIntakeUpdate } from "../lib/matrimonialReferenceIntake";
 import { hasCurrentRole } from "../middleware/auth";
 import { isAdultCandidateAge } from "../lib/matrimonialBaselinePolicy";
-import { adultMatchReviewAllowed,adultPairReviewAllowed } from "../lib/matrimonialConsentGate";
+import { openForMatching,openPair } from "../lib/matrimonialConsentGate";
 
 const ADMIN_ROLES = new Set(["admin", "super_admin", "welfare_manager", "matrimonial_manager"]);
 
@@ -73,13 +73,13 @@ async function sendProfilePacket(profile: any) {
 async function recalculateAlerts(profileId: string, user: any) {
   const current = await rawProfile(profileId);
   if (!current) return { checked: 0, notifications: 0 };
-  const eligible = adultMatchReviewAllowed;
+  const eligible = openForMatching;
   const currentEligible = eligible(current);
   const targets = await prisma.$queryRaw<any[]>`
     SELECT m.*, a."email" AS "accountEmail"
     FROM "Matrimonial" m
     LEFT JOIN "AuthUser" a ON a."id"=m."authUserId"
-    WHERE m."id"<>${profileId} AND m."isActive"=true AND m."status"='approved' AND m."showOnPortal"=true AND m."gender"<>${current.gender}
+    WHERE m."id"<>${profileId} AND m."isActive"=true AND m."status" IN ('approved','pending') AND m."showOnPortal"=true AND m."gender"<>${current.gender}
     ORDER BY m."updatedAt" DESC LIMIT 2000`;
   const found: { target: any; score: number }[] = [];
   for (const raw of targets) {
@@ -101,7 +101,7 @@ async function recalculateAlerts(profileId: string, user: any) {
       await prisma.$executeRaw`UPDATE "MatrimonialMatchAlert" SET "lastScore"=${score},"lastBand"=${band},"lastNotifiedAt"=CASE WHEN ${crossedUp || crossedDown} THEN CURRENT_TIMESTAMP ELSE "lastNotifiedAt" END,"updatedAt"=CURRENT_TIMESTAMP WHERE "id"=${prior[0].id}`;
     }
 
-    if ((crossedUp || crossedDown) && adultPairReviewAllowed(current,target)) {
+    if ((crossedUp || crossedDown) && openPair(current,target)) {
       if (crossedUp) found.push({ target, score });
       await audit(user, crossedUp ? "compatibility_threshold_notification" : "compatibility_threshold_withdrawn", current.id, null, { counterpartProfileId: target.id, score, band });
     }

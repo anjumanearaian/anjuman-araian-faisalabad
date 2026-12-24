@@ -27,7 +27,7 @@ assert.equal(fc.contactHeldForFee(off, unpaid, unpaid), false, "nothing held whe
 const r = fs.readFileSync("backend/routes/matrimonial.ts", "utf8");
 assert.ok(r.includes('contact:!feeHold&&meta.contactAccessStatus==="released"'), "request list hides contacts while fee is held");
 assert.ok(r.includes("contact:contactRelease&&!feeHoldNow"), "acceptance response hides contacts while fee is held");
-assert.equal((r.match(/mandatoryFeeOutstanding\(feeBlocksApproval\(/g) || []).length, 3, "all approval/visibility gates use the stage-aware rule");
+assert.equal((r.match(/mandatoryFeeOutstanding\(feeBlocksApproval\(/g) || []).length, 7, "all approval/visibility gates use the stage-aware rule");
 const waiver = r.split('router.post("/:id/fee-waiver",requireFinanceAdmin')[1].split("const affidavit=")[0];
 assert.ok(waiver.includes('pending.proposerId===user.id||pending.side===side'), "the decider must be a different person from the other side");
 assert.ok(waiver.includes("const fee=balance.paid;"), "money already received is kept; only the balance is waived");

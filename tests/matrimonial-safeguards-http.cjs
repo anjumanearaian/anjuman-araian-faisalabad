@@ -16,7 +16,7 @@ const db={
   admin:{findUnique:async({where})=>({"officer-1":{role:"matrimonial_manager"}})[where.id]||null},
   $queryRaw:async(strings,...args)=>{
     const sql=sqlOf(strings);
-    if(sql.includes('SELECT id,"authUserId","privacyData" FROM "Matrimonial" WHERE id=')||sql.includes('SELECT id,"profileData","updatedAt" FROM "Matrimonial" WHERE id='))return args[0]===id?[structuredClone(record)]:[];
+    if(sql.includes('SELECT * FROM "Matrimonial" WHERE id=')||sql.includes('SELECT id,"profileData","updatedAt" FROM "Matrimonial" WHERE id='))return args[0]===id?[structuredClone(record)]:[];
     if(sql.includes("pg_advisory_xact_lock"))return [{locked:1}];
     if(sql.includes("safeguarding_concern"))return audits.filter(a=>["safeguarding_concern_v1","safeguarding_concern_status_v1"].includes(a.action)&&(!sql.includes("details->>'ref'=")||a.details.ref===args[0])).map(a=>({id:a.id,action:a.action,details:a.details,actorRole:a.role,createdAt:a.at}));
     throw new Error("Unexpected synthetic query: "+sql.slice(0,80));

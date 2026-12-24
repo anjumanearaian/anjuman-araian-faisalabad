@@ -36,14 +36,14 @@ export function FamilySummary({id,initialChannel="institution"}:{id:string;initi
       page.dir=lang==="ur"?"rtl":"ltr";
       page.style.cssText="white-space:pre-wrap;padding:32px;border-top:8px solid #185137;border-bottom:3px solid #bf9849;font:20px/2 Arial;color:#185137";
       page.textContent=text;w.document.body.append(page);w.print();
-    }catch{setText("");setMsg("Check saved approval, sharing consent and browser permissions.");}
+    }catch{setText("");setMsg("This profile cannot be shared now. It must be shown (not hidden) and the family must have allowed sharing.");}
   }
-  return <section style={{padding:16,background:"#f6f9f6",border:"1px solid #dce6df",borderRadius:10,marginBottom:16,fontSize:14,lineHeight:1.6}}><h3 style={{color:"#194b35",marginTop:0}}>External summary · WhatsApp / PDF</h3>
-    <p>Save permissions first. Check the preview for identifying details. External copies cannot be recalled.</p>
+  return <section style={{padding:16,background:"#f6f9f6",border:"1px solid #dce6df",borderRadius:10,marginBottom:16,fontSize:14,lineHeight:1.6}}><h3 style={{color:"#194b35",marginTop:0}}>Message for WhatsApp · واٹس ایپ پیغام</h3>
+    <p>No name, number or photo is included. A message that is sent cannot be taken back.</p>
     <select aria-label="Audience" value={channel} onChange={e=>{const value=e.target.value;if(value==="institution"||value==="group"){setChannel(value);setText("");}}}><option value="institution">Institution</option><option value="group">WhatsApp group</option></select>
     <select aria-label="Language" value={lang} onChange={e=>{setLang(e.target.value);setText("");}}><option value="ur">اردو</option><option value="en">English</option></select>
-    <button type="button" style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700}} onClick={()=>run("preview")}>Check permission & preview</button>
-    {!text&&<p>WhatsApp / PDF sharing becomes available after the server confirms the saved approval and permission for the selected audience.</p>}
+    <button type="button" style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700}} onClick={()=>run("preview")}>Show message · پیغام دیکھیں</button>
+    {!text&&<p>Press “Show message” first. It opens when the profile is shown and the family allowed sharing.</p>}
     <button type="button" disabled={!text} style={{minHeight:44,padding:"10px 14px",background:"#194b35",color:"white",border:0,borderRadius:7,fontWeight:700,opacity:text?1:.5}} onClick={()=>run("share")}>Share / WhatsApp</button>
     {text&&<><p dir={lang==="ur"?"rtl":"ltr"} style={{whiteSpace:"pre-line"}}>{text}</p>
       <button type="button" onClick={()=>run("copy")}>Copy message</button>

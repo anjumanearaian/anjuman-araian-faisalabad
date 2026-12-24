@@ -48,7 +48,7 @@ export async function buildPreview(target: string): Promise<Preview> {
   if (m) {
     const code = m[1].toUpperCase();
     const base: Preview = { ...fallback, title: `Rishta ${code} · Anjuman-e-Araian Faisalabad`, description: "Verified, privacy-protected rishta profile. Name, photo and contact are shared only after both families agree.", image: RISHTA_IMAGE, url: ORIGIN + "/rishta/" + code, imageAlt: "Anjuman-e-Araian rishta service" };
-    const rows: any[] = await prisma.$queryRaw`SELECT * FROM "Matrimonial" WHERE upper(substring(replace("id",'-','') from 1 for 8))=${code.slice(8)} AND "isActive"=true AND "status"='approved' AND "showOnPortal"=true LIMIT 2`;
+    const rows: any[] = await prisma.$queryRaw`SELECT * FROM "Matrimonial" WHERE upper(substring(replace("id",'-','') from 1 for 8))=${code.slice(8)} AND "isActive"=true AND "status" IN ('approved','pending') AND "showOnPortal"=true LIMIT 2`;
     const p = rows.length === 1 ? rows[0] : null;
     if (!p || !publicShareAllowed({ ...p, privacyData: typeof p.privacyData === "object" && p.privacyData ? p.privacyData : {} })) return base;
     const c = basicCard({ ...p, privacyData: p.privacyData || {}, preferenceData: p.preferenceData || {}, profileData: p.profileData || {} });

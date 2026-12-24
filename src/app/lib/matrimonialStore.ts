@@ -184,6 +184,8 @@ export async function createMatrimonial(data: Record<string, unknown>) {
   return profile;
 }
 
+/** What the payment state means to people. A free file never waits for Finance. */
+export const paymentLabel = (p: { feeAmount?: number | null; paymentStatus?: string | null }) => p.feeAmount === 0 ? "No payment required" : ({ verified: "Paid", received: "Paid", partial: "Part paid", submitted: "Receipt sent", rejected: "Receipt not accepted" } as Record<string, string>)[p.paymentStatus || ""] || "Not paid yet";
 export async function createMatrimonialAdmin(data: Record<string, unknown>) {
   const payload = normalizeMatrimonialPayload(data as Record<string, any>);
   const profile = normalizeProfile(await apiClient<MatrimonialProfile>("/matrimonial/admin", { method: "POST", body: JSON.stringify(payload) })) as MatrimonialProfile;

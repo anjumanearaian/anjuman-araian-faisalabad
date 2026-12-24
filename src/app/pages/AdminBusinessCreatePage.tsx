@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import { Briefcase, CheckCircle, ChevronDown, FileCheck2, Save, Upload } from "lucide-react";
 import { useAdmin } from "../context/AdminContext";
-import { businessCategories, createBusinessAdmin, useSponsorshipPackages, BusinessStatus } from "../lib/businessStore";
+import { useBusinessCategories, createBusinessAdmin, useSponsorshipPackages, BusinessStatus } from "../lib/businessStore";
 import { uploadFile } from "../lib/upload";
 import { LogoCheck } from "../components/BusinessLogo";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
@@ -38,6 +38,7 @@ function apiErrorText(error: any, fallback: string) {
 }
 
 export function AdminBusinessCreatePage() {
+  const categoryList = useBusinessCategories();
   const packages = useSponsorshipPackages();
   const { isAdmin, role } = useAdmin();
   const navigate = useNavigate();
@@ -149,7 +150,7 @@ export function AdminBusinessCreatePage() {
           <div className="admin-business-grid" style={grid}>
             <Field title="Business Name *"><input autoComplete="organization" style={input} value={form.businessName} onChange={(e) => set("businessName", e.target.value)}/></Field>
             <Field title="Owner / Contact Name *"><input autoComplete="name" style={input} value={form.ownerName} onChange={(e) => set("ownerName", e.target.value)}/></Field>
-            <Field title="Category *"><OtherChoice label="Business category" value={form.category} options={businessCategories} onChange={v=>set("category",v)} maxLength={100}/></Field>
+            <Field title="Category *"><OtherChoice label="Business category" value={form.category} options={categoryList} onChange={v=>set("category",v)} maxLength={100}/></Field>
             <Field title="City *"><input style={input} value={form.city} onChange={(e) => set("city", e.target.value)}/></Field>
             <Field title="Phone *"><input inputMode="tel" style={input} value={form.phone} onChange={(e) => set("phone", e.target.value)}/></Field>
             <Field title="Email"><input type="email" style={input} value={form.email} onChange={(e) => set("email", e.target.value)}/></Field>

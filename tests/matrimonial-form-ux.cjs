@@ -86,3 +86,6 @@ assert.ok(!/shareGroup:\s*true/.test(page) && !/shareChoice:\s*"yes"\s*,\s*refer
 assert.ok(page.includes("if(!next.shareChoice){setShareOpen(true);return}"));
 assert.ok(!page.includes("sign(false);acceptFee(false)},[form,quote]"), "changing page must not remove a signature");
 console.log("PASS: candidate form rules (cities, references, lawyer request, sharing answer)");
+
+require("./matrimonial-open-at-once.cjs");
+require("./business-categories.cjs");

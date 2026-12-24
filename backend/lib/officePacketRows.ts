@@ -125,7 +125,7 @@ export function buildOfficePacketRows(profile:Record<string,any>,files:{kind:str
  note("Evidence rule","Receipt of a document does not establish verification.");
  rows.push(...buildRows(profile));
  section("Additional internal record / اضافی دفتری ریکارڈ");
- for(const key of householdKeys)add(key,pref.household?.[key]);
+ for(const key of householdKeys)if(pref.household?.[key])add(key,pref.household[key]); // earlier office form
  for(const key of behaviorKeys){const n=d.behavior?.[key];if(Number.isInteger(n)&&n>=1&&n<=5)add("Self-reported field: "+key,n+"/5");}
  add("Quoted fee (PKR) / مقررہ فیس",profile.feeAmount);
  add("Recorded consent checkbox timestamp (not independent verification)",profile.candidateConsentAt);
