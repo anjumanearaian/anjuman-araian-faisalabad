@@ -4,8 +4,9 @@ import { Navbar } from "./Navbar";
 import Footer from "./Footer";
 import { WhatsAppButton } from "./WhatsAppButton";
 import { AnnouncementPopup } from "./AnnouncementPopup";
-import { fetchSiteSettings } from "../lib/settingsStore";
-import { loadSiteContent, useContentReady } from "../lib/siteContentStore";
+import { fetchSiteSettings, getSiteSettings } from "../lib/settingsStore";
+import { countVisit } from "../lib/visitCounter";
+import { loadSiteContent, useContentReady, useFooterOffice, useSocialLinks } from "../lib/siteContentStore";
 import { CONTENT_PAGES } from "../../../backend/lib/siteContent";
 import publicPageSeo from "../lib/publicPageSeo.json";
 
@@ -28,9 +29,9 @@ const PUBLIC_PAGE_SEO: Record<string, string[]> = publicPageSeo;
 
 function applySeo(pathname: string) {
   pathname = pathname.replace(/\/+$/, "") || "/";
-  // Update detail pages set their own post-specific metadata after loading.
+  // Update, business and coupon pages set their own post-specific metadata after loading.
   // Do not overwrite those tags with the site-wide defaults.
-  if (/^\/updates\/[^/]+/.test(pathname)) return;
+  if (/^\/(updates|offer)\/[^/]+/.test(pathname) || (/^\/business\/[^/]+/.test(pathname) && pathname !== "/business/submit")) return;
 
   const isBusinessDirectory = pathname === "/business";
   const isBusinessForm = pathname === "/business/submit";
@@ -74,7 +75,7 @@ function applySeo(pathname: string) {
     const script = document.createElement("script");
     script.id = "araian-route-jsonld";
     script.type = "application/ld+json";
-    script.text = JSON.stringify({ "@context": "https://schema.org", "@type": "Organization", name: "Anjuman-e-Araian Faisalabad", url: SITE_ORIGIN });
+    script.text = JSON.stringify({ "@context": "https://schema.org", "@type": "WebSite", "@id": `${SITE_ORIGIN}/#website`, name: "Anjuman-e-Araian Faisalabad", url: `${SITE_ORIGIN}/`, inLanguage: ["en", "ur"], publisher: { "@id": `${SITE_ORIGIN}/#organization` } });
     document.head.appendChild(script);
   } else if (isBusinessDirectory || isMatrimonialLanding) {
     const script = document.createElement("script");
@@ -99,7 +100,19 @@ export function Layout() {
   useEffect(() => {
     window.scrollTo(0, 0);
     applySeo(pathname);
+    countVisit(pathname);
   }, [pathname]);
+  // One description of the organisation for search engines, with the address and social pages saved in Admin.
+  const social = useSocialLinks().map((link) => link.url).join("\n"), address = useFooterOffice()?.address || "";
+  useEffect(() => {
+    const node = document.getElementById("araian-org-jsonld");
+    if (!node) return;
+    const settings = getSiteSettings();
+    try {
+      const org = JSON.parse(node.textContent || "{}");
+      node.textContent = JSON.stringify({ ...org, logo: `${SITE_ORIGIN}/icons/app-512.png`, ...(settings.contactEmail ? { email: settings.contactEmail } : {}), ...(settings.contactPhone ? { telephone: settings.contactPhone } : {}), address: { ...org.address, ...(address ? { streetAddress: address } : {}) }, ...(social ? { sameAs: social.split("\n") } : {}) });
+    } catch { /* The first description stays. */ }
+  }, [social, address]);
   // Links such as /contact#offices open at that part once the page is on screen.
   useEffect(() => {
     if (!hash || !contentReady) return;

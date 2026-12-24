@@ -1,21 +1,26 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { OffersBlock } from "../components/Offers";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
-import { fetchAllBusinesses, businessCategories, Business } from "../lib/businessStore";
-import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight, X } from "lucide-react";
+import { BusinessLogo } from "../components/BusinessLogo";
+import { isTopPackage } from "../../../backend/lib/membershipFees";
+import { BusinessSocial } from "../components/SocialIcons";
+import { MemberPriceNote, PackageCards, PackageMarks } from "../components/PackageCards";
+import { fetchAllBusinesses, businessCategories, useSponsorshipPackages, Business } from "../lib/businessStore";
+import { Search, MapPin, Phone, Globe, Briefcase, Award, ArrowRight } from "lucide-react";
 import { smartSearchMatch } from "../lib/smartSearch";
-import { whatsappLinkFor } from "../lib/whatsapp";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 
 export function BusinessPage() {
   const t = usePageText("headings");
+  const packages = useSponsorshipPackages();
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedCity, setSelectedCity] = useState("");
-  const [viewingBusiness, setViewingBusiness] = useState<Business | null>(null);
+  const navigate = useNavigate();
 
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,15 +46,12 @@ export function BusinessPage() {
     return matchesSearch && matchesCategory && matchesCity;
   });
 
-  // Sort VIP and Premium to the top
-  const sorted = [...filtered].sort((a, b) => {
-    const score = { vip: 3, premium: 2, basic: 1 };
-    return score[b.sponsorshipPackage] - score[a.sponsorshipPackage];
-  });
+  // The server sends them in package order: raised packages first, then by stars.
+  const sorted = filtered;
 
   const cardStyle = (pkg: string): React.CSSProperties => {
-    const isVip = pkg === "vip";
-    const isPremium = pkg === "premium";
+    const isVip = isTopPackage(packages[pkg]);
+    const isPremium = Boolean(packages[pkg]?.featured);
 
     return {
       backgroundColor: "white",
@@ -195,6 +197,8 @@ export function BusinessPage() {
           </select>
         </div>
 
+        <OffersBlock limit={6} style={{ marginBottom: 40 }} />
+
         {/* Directory Listings */}
         {loading ? (
           <div style={{ textAlign: "center", padding: "64px 24px", color: "#888" }}>Loading businesses...</div>
@@ -216,12 +220,11 @@ export function BusinessPage() {
             className="directory-grid"
           >
             {sorted.map((b) => {
-              const hasLogo = !!b.logoUrl;
-              const isVip = b.sponsorshipPackage === "vip";
-              const isPremium = b.sponsorshipPackage === "premium";
+              const isVip = isTopPackage(packages[b.sponsorshipPackage]);
+              const isPremium = Boolean(packages[b.sponsorshipPackage]?.featured);
 
               return (
-                <div key={b.id} style={cardStyle(b.sponsorshipPackage)} onClick={() => setViewingBusiness(b)} className="hover-lift">
+                <div key={b.id} style={cardStyle(b.sponsorshipPackage)} onClick={() => navigate(`/business/${b.slug}`)} className="hover-lift">
                   <div>
                     {/* Badge */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
@@ -240,45 +243,27 @@ export function BusinessPage() {
                       </span>
                       {isVip && (
                         <span style={{ fontSize: 10, fontWeight: 700, color: "white", backgroundColor: GOLD, padding: "3px 8px", borderRadius: 4, display: "flex", alignItems: "center", gap: 3 }}>
-                          <Award size={12} /> VIP SPONSOR
+                          <Award size={12} /> {packages[b.sponsorshipPackage]?.name.toUpperCase()}
                         </span>
                       )}
                       {!isVip && isPremium && (
                         <span style={{ fontSize: 10, fontWeight: 700, color: "white", backgroundColor: GREEN, padding: "3px 8px", borderRadius: 4 }}>
-                          FEATURED
+                          {packages[b.sponsorshipPackage]?.name.toUpperCase()}
                         </span>
                       )}
                     </div>
 
                     {/* Logo and Name */}
                     <div style={{ display: "flex", gap: 14, alignItems: "center", marginBottom: 14 }}>
-                      <div 
-                        style={{ 
-                          width: 60, 
-                          height: 60, 
-                          borderRadius: 8, 
-                          backgroundColor: "#f5f5f5", 
-                          display: "flex", 
-                          alignItems: "center", 
-                          justifyContent: "center",
-                          border: `1px solid #eee`,
-                          flexShrink: 0,
-                          overflow: "hidden"
-                        }}
-                      >
-                        {hasLogo ? (
-                          <img src={b.logoUrl} alt={b.businessName} style={{ width: "100%", height: "100%", objectFit: "contain", padding: 4, boxSizing: "border-box" }} />
-                        ) : (
-                          <Briefcase size={24} color="#aaa" />
-                        )}
-                      </div>
+                      <BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={64} max={112} />
                       <div>
                         <h4 style={{ color: "#1a1a1a", fontFamily: "'Playfair Display', serif", fontSize: 17, fontWeight: 700, margin: "0 0 4px 0", lineHeight: 1.3 }}>
-                          {b.businessName}
+                          <Link to={`/business/${b.slug}`} onClick={(e) => e.stopPropagation()} style={{ color: "inherit", textDecoration: "none" }}>{b.businessName}</Link>
                         </h4>
                         <p style={{ color: "#777", fontSize: 12, margin: 0 }}>
                           By: {b.ownerName}
                         </p>
+                        <PackageMarks p={packages[b.sponsorshipPackage]} small />
                       </div>
                     </div>
 
@@ -308,6 +293,8 @@ export function BusinessPage() {
                     )}
                   </div>
 
+                  {b.socialLinks && <div onClick={(e) => e.stopPropagation()}><BusinessSocial text={b.socialLinks} name={b.businessName} /></div>}
+
                   {/* Contact Footer */}
                   <div style={{ borderTop: "1px solid #f0f0f0", paddingTop: 16, marginTop: 12 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13 }}>
@@ -333,87 +320,12 @@ export function BusinessPage() {
         )}
       </section>
 
-      {/* Details Modal */}
-      {viewingBusiness && (
-        <div style={{ position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.55)", zIndex: 600, display: "flex", alignItems: "center", justifyContent: "center", padding: 16, overflowY: "auto" }}>
-          <div style={{ backgroundColor: "white", borderRadius: 16, width: "100%", maxWidth: 640, maxHeight: "90vh", overflowY: "auto", boxShadow: "0 24px 64px rgba(0,0,0,0.22)" }}>
-            <div style={{ backgroundColor: GREEN, padding: "20px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", borderRadius: "16px 16px 0 0" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{ width: 48, height: 48, borderRadius: 8, backgroundColor: "white", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", border: `2px solid ${GOLD}` }}>
-                  {viewingBusiness.logoUrl ? (
-                    <img src={viewingBusiness.logoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", padding: 4, boxSizing: "border-box" }} />
-                  ) : (
-                    <Briefcase size={20} color={GREEN} />
-                  )}
-                </div>
-                <div>
-                  <h4 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 18, fontWeight: 700, margin: 0 }}>{viewingBusiness.businessName}</h4>
-                  <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, margin: 0 }}>{viewingBusiness.category} | {viewingBusiness.city}</p>
-                </div>
-              </div>
-              <button onClick={() => setViewingBusiness(null)} style={{ background: "none", border: "none", color: "white", cursor: "pointer" }}><X size={20} /></button>
-            </div>
-
-            <div style={{ padding: 24 }}>
-              <div style={{ marginBottom: 20 }}>
-                <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 6px 0" }}>About Business</p>
-                <p style={{ color: "#333", fontSize: 14, lineHeight: 1.6, margin: 0 }}>{viewingBusiness.description}</p>
-              </div>
-
-              {viewingBusiness.productsServices && (
-                <div style={{ marginBottom: 20 }}>
-                  <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 8px 0" }}>Products and Services</p>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {viewingBusiness.productsServices.split(",").map((p, i) => (
-                      <span key={i} style={{ backgroundColor: "#f3f4f6", color: "#4b5563", fontSize: 12, padding: "4px 12px", borderRadius: 20, fontWeight: 500 }}>
-                        {p.trim()}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {viewingBusiness.discountOffer && (
-                <div style={{ backgroundColor: "#fff9ef", border: `1px dashed ${GOLD}`, borderRadius: 8, padding: "12px 16px", marginBottom: 20 }}>
-                  <p style={{ color: "#854d0e", fontSize: 11, fontWeight: 700, margin: "0 0 2px 0", textTransform: "uppercase" }}>Offer for Anjuman Members</p>
-                  <p style={{ color: GREEN, fontSize: 14, fontWeight: 700, margin: 0 }}>{viewingBusiness.discountOffer}</p>
-                </div>
-              )}
-
-              <div style={{ borderTop: "1px solid #eee", paddingTop: 16, marginBottom: 20 }}>
-                <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 10px 0" }}>Contact details</p>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, fontSize: 13 }}>
-                  <div><strong>Owner:</strong> {viewingBusiness.ownerName}</div>
-                  <div><strong>Phone:</strong> <a href={`tel:${viewingBusiness.phone}`} style={{ color: GREEN, textDecoration: "none", fontWeight: 600 }}>{viewingBusiness.phone}</a></div>
-                  {whatsappLinkFor(viewingBusiness.whatsapp) && <div><strong>WhatsApp:</strong> <a href={whatsappLinkFor(viewingBusiness.whatsapp)!} target="_blank" rel="noreferrer" style={{ color: GREEN, textDecoration: "none", fontWeight: 600 }}>{viewingBusiness.whatsapp}</a></div>}
-                  {viewingBusiness.email && <div><strong>Email:</strong> {viewingBusiness.email}</div>}
-                  {viewingBusiness.website && <div style={{ gridColumn: "span 2" }}><strong>Website:</strong> <a href={`https://${viewingBusiness.website.replace(/^(https?:\/\/)?(www\.)?/, "")}`} target="_blank" rel="noreferrer" style={{ color: GREEN, textDecoration: "none" }}>{viewingBusiness.website}</a></div>}
-                  {viewingBusiness.address && <div style={{ gridColumn: "span 2" }}><strong>Address:</strong> {viewingBusiness.address}</div>}
-                </div>
-              </div>
-
-              {viewingBusiness.additionalPhotos && viewingBusiness.additionalPhotos.length > 0 && (
-                <div style={{ borderTop: "1px solid #eee", paddingTop: 16, marginBottom: 20 }}>
-                  <p style={{ color: GREEN, fontSize: 13, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", margin: "0 0 12px 0" }}>Gallery</p>
-                  <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8 }}>
-                    {viewingBusiness.additionalPhotos.map((src, i) => (
-                      <a key={i} href={src} target="_blank" rel="noreferrer" style={{ flexShrink: 0 }}>
-                        <img src={src} alt="" style={{ width: 120, height: 90, objectFit: "cover", borderRadius: 8, border: "1px solid #e5e7eb" }} />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 24 }}>
-                <button onClick={() => setViewingBusiness(null)} style={{ backgroundColor: "#f3f4f6", color: "#4b5563", border: "none", borderRadius: 8, padding: "10px 24px", fontWeight: 700, cursor: "pointer", fontSize: 13 }}>
-                  Close Details
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <section id="packages" aria-labelledby="packages-title" style={{ background: "#f8f5ef", scrollMarginTop: 100 }}><div style={{ maxWidth: 1140, margin: "0 auto", padding: "48px 24px" }}>
+        <h2 id="packages-title" style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 28, margin: "0 0 6px" }}>Listing packages</h2>
+        <p style={{ color: "#444", fontSize: 16, lineHeight: 1.7, margin: "0 0 20px" }}>Every business is welcome. Approved members of the Anjuman pay the member price. Stars show the listing package, not customer reviews.</p>
+        <PackageCards /><MemberPriceNote />
+        <Link to="/business/submit" style={{ display: "inline-flex", alignItems: "center", gap: 8, minHeight: 46, marginTop: 20, padding: "0 22px", borderRadius: 8, background: GREEN, color: "white", fontWeight: 700, textDecoration: "none" }}>Register your business <ArrowRight size={16} /></Link>
+      </div></section>
 
       <style>{`
         @media (max-width: 900px) {

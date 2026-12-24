@@ -1,3 +1,4 @@
+import { albumKey } from "../../../backend/lib/shortCodes";
 import { apiClient } from "./apiClient";
 
 export interface MediaItem {
@@ -35,17 +36,7 @@ export interface MediaAlbum {
   items: MediaItem[];
 }
 
-function albumKeyPart(value: string) {
-  return String(value || "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-export function mediaAlbumKey(item: Pick<MediaItem, "title" | "date">) {
-  return `${albumKeyPart(item.title) || "untitled"}__${String(item.date || "").slice(0, 10)}`;
-}
+export const mediaAlbumKey = (item: Pick<MediaItem, "title" | "date">) => albumKey(item);
 
 export function groupMediaIntoAlbums(items: MediaItem[]): MediaAlbum[] {
   const grouped = new Map<string, MediaAlbum>();

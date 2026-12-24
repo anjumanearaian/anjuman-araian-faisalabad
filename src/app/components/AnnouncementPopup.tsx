@@ -2,11 +2,13 @@
 // Shows names and posts only — never a date of birth, year or age.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import type { PublicOffer } from "../../../backend/lib/businessExtras";
 
 type Feed = {
   date: string;
   birthdays: Array<{ name: string; memberNo: string; post: string | null; photo: string | null; card: string | null }>;
   notices: Array<{ id: string; title: string; category: string; date: string }>;
+  offers?: PublicOffer[];
 };
 const GREEN = "#1a4d2e", GOLD = "#c8a45d";
 const KEY = "aea_announcement_seen";
@@ -23,7 +25,7 @@ export function AnnouncementPopup() {
     fetch("/api/__proxy__data-hub__public__announcements")
       .then(r => (r.ok ? r.json() : null))
       .then((d: Feed | null) => {
-        if (!live || !d || (!d.birthdays?.length && !d.notices?.length) || seenToday(d.date)) return;
+        if (!live || !d || (!d.birthdays?.length && !d.notices?.length && !d.offers?.length) || seenToday(d.date)) return;
         setFeed(d); setOpen(true);
       })
       .catch(() => {});
@@ -61,6 +63,10 @@ export function AnnouncementPopup() {
             <div><div style={{ fontSize: 17, fontWeight: 700 }}>{b.name}</div><div style={{ fontSize: 14, color: "#555" }}>{b.post || "Member"} · Happy Birthday!</div>
               {b.card && <Link to={b.card} onClick={close} style={{ color: GREEN, fontSize: 14, fontWeight: 700 }}>View member card</Link>}</div>
           </div>)}</div>
+        </section>}
+        {feed.offers && feed.offers.length > 0 && <section aria-label="Business offers" style={{ display: "grid", gap: 10 }}>
+          <div style={{ fontSize: 13, fontWeight: 800, color: GREEN, textTransform: "uppercase", letterSpacing: ".04em" }}>Business offers</div>
+          {feed.offers.map(o => <Link key={o.code} to={`/offer/${o.code}`} onClick={close} style={{ border: `1px solid ${GOLD}`, background: "#fffaf0", borderRadius: 12, padding: 14, textDecoration: "none", color: "#26332b", fontSize: 16, lineHeight: 1.5 }}><strong style={{ color: GREEN, fontSize: 19 }}>{o.discount}</strong><br />{o.title}, {o.business.name}</Link>)}
         </section>}
         <button type="button" onClick={close} style={{ background: GREEN, color: "white", border: "none", borderRadius: 10, padding: "12px 16px", fontSize: 16, fontWeight: 700, minHeight: 48, cursor: "pointer" }}>Close</button>
       </div>

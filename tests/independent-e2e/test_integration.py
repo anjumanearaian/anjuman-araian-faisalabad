@@ -325,7 +325,7 @@ def test_fee_management(api,browser,tokens):
     for t in tiers:
         if t["type"]=="ordinary": t["amount"]=1500
     tiers.append({"type":"","name":"Patron-in-Chief","description":"Synthetic","eligibility":"Office decision","amount":100000,"currency":"PKR","frequency":"once","months":None,"onForm":True,"active":True})
-    propose={"action":"membership_fees_propose","tiers":tiers,"executiveFee":13000,"business":[{"key":"vip","amount":20000,"benefits":"Synthetic VIP benefits"}],"reason":"Synthetic meeting decision","baseVersion":start["version"],"assignedTo":next(o["id"] for o in state["approvers"] if o["role"]=="finance_secretary")}
+    propose={"action":"membership_fees_propose","tiers":tiers,"executiveFee":13000,"business":[{**{k:b[k] for k in ("key","name","amount","memberAmount","benefits","featured","homepage","active")},**({"amount":20000,"benefits":"Synthetic VIP benefits"} if b["key"]=="vip" else {})} for b in start["business"]],"reason":"Synthetic meeting decision","baseVersion":start["version"],"assignedTo":next(o["id"] for o in state["approvers"] if o["role"]=="finance_secretary")}
     assert send(boss,{**propose,"assignedTo":state["me"]["id"]}).status==400,"cannot choose yourself"
     assert send(boss,{**propose,"tiers":tiers[1:]}).status==400,"a used category cannot be deleted"
     waiting=response_ok(send(boss,propose))["membership"]["pending"]
@@ -389,7 +389,7 @@ def test_fee_management(api,browser,tokens):
         expect(page.get_by_role("heading",name="Matrimonial fee",exact=True)).to_be_visible(timeout=30000)
         page.get_by_role("button",name="Add category").click()
         page.get_by_label("Name",exact=True).fill("Honorary Member"); page.get_by_label("Fee",exact=True).fill("500"); page.get_by_role("button",name="Add to list").click()
-        page.get_by_label("Basic Listing fee per year").fill("1200")
+        page.get_by_label("Non-member (Rs.)").first.fill("1200")
         expect(page.get_by_text("Honorary Member: Not in the list")).to_be_visible()
         page.get_by_label("Reason",exact=True).first.fill("Synthetic admin change"); page.get_by_role("button",name="Submit for approval").first.click()
         expect(page.get_by_text("Sent for approval.")).to_be_visible(timeout=30000)
@@ -870,3 +870,156 @@ def test_website_content_and_offices(browser, api, tokens):
     assert request(api,"PUT","/api/__proxy__site-content__page__about",admin,data={"values":{"title":"x"},"baseVersion":versions["about"]["version"]}).status==400
     history=response_ok(request(api,"GET","/api/__proxy__site-content__history__offices",admin)); assert len(history)==2 and history[1]["values"]!=history[0]["values"]
     message=response_ok(request(api,"PUT","/api/__proxy__leadership__messages__president",admin,data={"name":"Synthetic President","body":"<p>Synthetic message</p>"})); assert message["name"]=="Synthetic President"
+
+
+def test_member_prices_social_interviews_visits(browser, api, tokens):
+    """GOV-03/04/09/14: member and non-member package prices, social links, interviews, flags and the visit counter, from Admin to website and database."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; fees=lambda t=boss: response_ok(request(api,"GET","/api/fees",t)); send=lambda t,b: request(api,"POST","/api/fees",t,b)
+    response_ok(request(api,"GET","/api/settings")); view=fees(); state=view["membership"]; tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}
+    shop=lambda b:{k:b[k] for k in ("key","name","amount","memberAmount","benefits","featured","homepage","active")}
+    gold={"key":"","name":"Synthetic Gold","amount":30000,"memberAmount":10000,"benefits":"Interview on our channel\nLogo on the home page","featured":True,"homepage":True,"social":True,"approvedMark":True,"coupons":True,"stars":5,"active":True}
+    body={"action":"membership_fees_propose","tiers":[tier(t) for t in state["tiers"]],"executiveFee":state["executiveFee"],"business":[shop(b) for b in state["business"]]+[gold],"reason":"Synthetic new package","baseVersion":state["version"]}
+    if view["me"]["canApplyNow"]:
+        assert response_ok(send(boss,{**body,"applyNow":True}))["membership"]["pending"] is None
+        assert send(sec,{**body,"applyNow":True}).status==403
+    else:
+        assert send(boss,{**body,"applyNow":True}).status==403,"one-person mode is off unless it is configured"
+        waiting=response_ok(send(boss,body))["membership"]["pending"]; assert send(boss,body).status in (400,409),"the same change is not queued twice"
+        response_ok(send(sec,{"action":"membership_fees_approve","proposalId":waiting["id"],"baseVersion":waiting["baseVersion"]}))
+    package=[b for b in response_ok(request(api,"GET","/api/settings"))["businessPackages"] if b["name"]=="Synthetic Gold"][0]; assert (package["memberAmount"],package["amount"])==(10000,30000)
+    listing=lambda n,**x:{"businessName":"Synthetic Shop "+n,"ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":package["key"],"paymentProofUrl":"/uploads/synthetic-proof.png",**x}
+    queued=lambda b: json.loads(sql(f"""SELECT json_build_array(amount,category,status) FROM "PaymentSubmission" WHERE "sourceRecordId"='{b}'"""))
+    outsider=response_ok(request(api,"POST","/api/__proxy__businesses__submit",data=listing("one",memberNo="SYN-GOLD-1"))); assert queued(outsider["id"])==[30000,"Business Directory Synthetic Gold Listing","pending"],"a typed member number is no proof of membership"
+    assert request(api,"POST","/api/__proxy__businesses__submit",data=listing("bad",sponsorshipPackage="p_not_there")).status==400
+    sql("""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt")
+      VALUES (gen_random_uuid()::text,'SYN-GOLD-1','Synthetic Gold Member','Father','35202-1112223-9','1990-01-01','male','O+','synthetic-gold@example.invalid','03000000888','03000000888','Road','Faisalabad','Faisalabad','Punjab','Other','Other','ordinary','male','approved',now(),now())""")
+    assert request(api,"POST","/api/__proxy__businesses__admin",boss,listing("two",memberNo="NOT-A-MEMBER")).status==409
+    inside=response_ok(request(api,"POST","/api/__proxy__businesses__admin",boss,listing("two",memberNo="syn-gold-1"))); assert queued(inside["id"])[0]==10000
+    response_ok(request(api,"PUT","/api/__proxy__businesses/"+inside["id"],boss,{"paymentSenderName":"Synthetic Payer"}) if request(api,"GET","/api/__proxy__businesses/"+inside["id"]+"/audit",boss).status==200 else request(api,"PUT","/api/__proxy__businesses__"+inside["id"],boss,{"paymentSenderName":"Synthetic Payer"}))
+    assert queued(inside["id"])[0]==10000,"editing a listing keeps its price group"
+    plain=response_ok(request(api,"POST","/api/__proxy__businesses__submit",data=listing("plain",sponsorshipPackage="basic")))
+    links="facebook.com/synthetic-shop, https://evil.invalid/x"
+    for b in (plain,inside): sql(f"""UPDATE "Business" SET status='approved',"socialLinks"='{links}' WHERE id='{b["id"]}'""")
+    shown={b["id"]:b for b in response_ok(request(api,"GET","/api/__proxy__businesses__published?limit=50"))["businesses"]}
+    assert (shown[plain["id"]]["socialLinks"],shown[inside["id"]]["socialLinks"])==("",links) and list(shown).index(inside["id"])<list(shown).index(plain["id"]),"the package decides place and social links"
+    context,page=new_page(browser,390,boss,"super_admin"); errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/admin/settings?part=social"); page.get_by_role("button",name="Add social media").click(timeout=15000)
+    row=page.locator(".sc-item").last; row.get_by_role("combobox").select_option("YouTube"); row.get_by_role("textbox",name="Link of").fill("https://www.youtube.com/")
+    page.get_by_role("button",name="Save to website").click(); expect(page.get_by_text("Paste the link of the Anjuman's own page")).to_be_visible()
+    row.get_by_role("textbox",name="Link of").fill("https://www.youtube.com/@synthetic-anjuman"); page.get_by_role("button",name="Save to website").click(); expect(page.get_by_text("Saved. The website shows it now.")).to_be_visible(timeout=10000)
+    page.get_by_role("button",name="Interviews",exact=True).click(); page.get_by_role("button",name="Add interview").click()
+    page.get_by_role("textbox",name="Name of the person").fill("Synthetic Personality"); page.get_by_role("textbox",name="YouTube video link").fill("https://youtu.be/abcdefghijk"); expect(page.get_by_text("Video found.")).to_be_visible()
+    page.get_by_role("button",name="Save to website").click(); expect(page.get_by_text("Saved. The website shows it now.")).to_be_visible(timeout=10000)
+    page.get_by_role("button",name="Overseas chapters",exact=True).click(); page.get_by_role("button",name="Add Chapter").click(); page.get_by_role("combobox",name="Country").select_option("gb"); expect(page.get_by_role("img",name="Flag of United Kingdom")).to_be_visible()
+    context.close()
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/interviews"); expect(page.get_by_role("heading",name="Synthetic Personality")).to_be_visible(timeout=15000); expect(page.locator('a[href="https://www.youtube.com/@synthetic-anjuman"]').first).to_be_attached()
+    assert "VideoObject" in page.locator("#interviews-jsonld").text_content()
+    expect(page.get_by_role("heading",name="Our sponsors")).to_be_visible(); open_route(page,"/business")
+    expect(page.locator('a[href="https://facebook.com/synthetic-shop"]')).to_have_count(1,timeout=15000); expect(page.locator('a[href*="evil.invalid"]')).to_have_count(0); expect(page.locator(".hover-lift").get_by_text("Approved Business",exact=True)).to_have_count(1)
+    expect(page.locator("#packages")).to_contain_text("Members save Rs. 20,000 every year",timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    open_route(page,"/business/submit"); page.get_by_role("radio",name="Synthetic Gold").click(timeout=15000); expect(page.get_by_text("Please pay Rs. 30,000 for Synthetic Gold, non-member price.")).to_be_visible()
+    open_route(page,"/members"); expect(page.get_by_role("heading",name="What a member saves")).to_be_visible(timeout=15000)
+    context.close(); assert not errors,errors
+    visit=lambda path,agent="Mozilla/5.0 (Linux; Android 14) Mobile",**x: api.post("/api/visits",data={"path":path,**x},headers={"User-Agent":agent,"X-Vercel-IP-Country":"PK"})
+    before=response_ok(request(api,"GET","/api/visits?days=7",boss))
+    assert visit("/about",newToday=True,entry=True,referrer="https://www.google.com/").status==204; visit("/rishta/PRIVATE-1"); visit("/admin/finance"); visit("/about",agent="Googlebot/2.1")
+    after=response_ok(request(api,"GET","/api/visits?days=7",boss)); assert (after["all"]["views"]-before["all"]["views"],after["all"]["visitors"]-before["all"]["visitors"])==(2,1)
+    assert {"Google"}<={x["name"] for x in after["sources"]} and {"PK"}<={x["name"] for x in after["countries"]} and "PRIVATE" not in json.dumps(after)
+    assert request(api,"GET","/api/visits").status==401
+
+
+def test_business_profile_card_and_coupons(browser, api, tokens):
+    """GOV-03/04/05/07/14: history, card, coupons and their public pages; the package and the dates decide what is open."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; response_ok(request(api,"GET","/api/settings"))
+    def shop(name,package,**x):
+        b=response_ok(request(api,"POST","/api/__proxy__businesses__submit",data={"businessName":name,"ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":package,"paymentProofUrl":"/uploads/synthetic-proof.png",**x}))
+        return b["id"]
+    best=shop("Synthetic Coupon House","vip",establishedYear=1998,history="Synthetic history of the house",logoUrl="/uploads/synthetic-logo.png",iconUrl="/uploads/synthetic-icon.png"); plain=shop("Synthetic Plain Stall","basic")
+    slug=lambda name,i: name.lower().replace(" ","-")+"-"+i.replace("-","")[:8]; page_of=lambda s: request(api,"GET","/api/__proxy__businesses__profile__"+s)
+    assert page_of(slug("Synthetic Coupon House",best)).status==404,"a waiting business has no public page"
+    sql(f"""UPDATE "Business" SET status='approved' WHERE id IN ('{best}','{plain}')""")
+    seen=response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]; assert (seen["establishedYear"],seen["history"])==(1998,"Synthetic history of the house") and not {"paymentProofUrl","adminNote","paymentStatus"}&set(seen)
+    assert seen["iconUrl"]=="/uploads/synthetic-icon.png"; change=lambda **x: response_ok(request(api,"PUT","/api/__proxy__businesses__"+best,boss,x))
+    change(city="Faisalabad"); assert response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]["iconUrl"]=="/uploads/synthetic-icon.png","an edit keeps the icon"
+    change(iconUrl=None); after=response_ok(page_of(slug("Synthetic Coupon House",best)))["business"]; assert after["iconUrl"] is None and after["history"]=="Synthetic history of the house"
+    today=sql("SELECT to_char(now() AT TIME ZONE 'Asia/Karachi','YYYY-MM-DD')").strip(); year=int(today[:4])
+    coupon={"discount":"10% off","title":"All synthetic goods","terms":"One for each family","membersOnly":True,"popup":True,"startsOn":today,"endsOn":f"{year+1}-01-31","active":True}
+    put=lambda t,b,c,i="": request(api,"PUT" if i else "POST",f"/api/__proxy__businesses__{b}__coupons"+(f"__{i}" if i else ""),t,c)
+    assert put(None,best,coupon).status==401 and put(sec,best,coupon).status==403; assert put(boss,plain,coupon).status==409,"Basic has no coupons"
+    assert put(boss,best,{**coupon,"endsOn":"2020-01-01"}).status==400 and put(boss,best,{**coupon,"endsOn":f"{year+1}-02-31"}).status==400
+    made=response_ok(put(boss,best,coupon)); code=made["code"]; offers=lambda: [o["code"] for o in response_ok(request(api,"GET","/api/__proxy__businesses__offers"))["offers"]]; one=lambda: response_ok(request(api,"GET","/api/__proxy__businesses__offer__"+code.lower()))["offer"]
+    assert code in offers() and one()["state"]=="open" and "id" not in one()
+    # The fixture has no "customFields" column, which the pop-up feed reads, so it is there only for this check.
+    sql('ALTER TABLE "Member" ADD COLUMN "customFields" jsonb')
+    try:
+        context,page=new_page(browser,390); open_route(page,"/about"); expect(page.get_by_role("dialog").get_by_role("link",name="All synthetic goods")).to_be_visible(timeout=15000); context.close()
+    finally: sql('ALTER TABLE "Member" DROP COLUMN "customFields"')
+    coupon["popup"]=False
+    assert request(api,"GET","/api/__proxy__businesses__offer__AEA-ZZZZZZ").status==404
+    preview=request(api,"GET","/api/share-preview?target=/offer/"+code).text(); assert "10% off at Synthetic Coupon House" in preview
+    later={**coupon,"startsOn":f"{year+1}-01-01"}; response_ok(put(boss,best,later,made["id"])); assert one()["state"]=="not_started" and code not in offers()
+    response_ok(put(boss,best,{**coupon,"active":False},made["id"])); assert one()["state"]=="closed" and code not in offers()
+    response_ok(put(boss,best,coupon,made["id"])); sql(f"""UPDATE "Business" SET "sponsorshipPackage"='basic' WHERE id='{best}'"""); assert one()["state"]=="closed" and code not in offers(),"the package decides"
+    sql(f"""UPDATE "Business" SET "sponsorshipPackage"='vip' WHERE id='{best}'"""); assert int(sql(f"""SELECT count(*) FROM "BusinessAuditLog" WHERE "businessId"='{best}' AND action IN ('coupon_created','coupon_changed')"""))==4
+    errors=[]; context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/admin/businesses"); page.get_by_role("button",name="approved").first.click(timeout=15000); page.get_by_role("row",name="Synthetic Coupon House").get_by_role("button",name="Card and coupons").click()
+    page.get_by_role("button",name="Add coupon").click(); page.get_by_role("textbox",name="Discount").fill("Rs. 500 off"); page.get_by_role("textbox",name="On what").fill("Synthetic second coupon"); page.get_by_role("button",name="Save coupon").click()
+    expect(page.get_by_role("img",name="Synthetic second coupon")).to_be_visible(timeout=10000)
+    with page.expect_download() as saved: page.locator("li").filter(has_text="Synthetic second coupon").get_by_role("button",name="Save picture").click()
+    assert saved.value.suggested_filename.startswith("AEA-"); context.close()
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/business"); page.get_by_role("link",name="Synthetic Coupon House",exact=True).click(timeout=15000); expect(page.get_by_role("heading",name="History")).to_be_visible(timeout=15000); expect(page.get_by_role("img",name="Business card of Synthetic Coupon House")).to_be_visible()
+    assert page.locator('meta[name="robots"]').get_attribute("content")=="index, follow" and "LocalBusiness" in page.locator("#record-jsonld").text_content() and page.evaluate("document.documentElement.scrollWidth")<=390
+    open_route(page,"/offer/"+code); expect(page.get_by_text("This coupon is open today")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    open_route(page,"/updates?section=offers"); expect(page.get_by_text("All synthetic goods")).to_be_visible(timeout=15000)
+    context.close(); assert not errors,errors
+
+
+def test_every_post_has_a_code_and_share_tools(browser, api, tokens):
+    """GOV-09/14: one short code opens the right public page of a post, album, interview or business; drafts stay closed."""
+    boss=tokens["super_admin"]; ids={}
+    for n,(title,status) in enumerate([("Synthetic shared post","published"),("انجمن کی مصنوعی خبر","published"),("Synthetic hidden draft","draft")]):
+        ids[n]=response_ok(request(api,"POST","/api/content",boss,{"type":"news","title":title,"body":"<p>Synthetic body text for sharing</p>","date":"2026-12-2"+str(n),"category":"General","status":status,"images":["/og/anjuman-share.png"] if n==0 else []}))["id"]
+    for t in ("پہلا البم","دوسرا البم"): response_ok(request(api,"POST","/api/media",boss,{"type":"photo","title":t,"date":"2026-12-20","url":"/og/anjuman-share.png","caption":"Synthetic"}))
+    go=lambda code: api.get("/api/go?code="+code,max_redirects=0)
+    assert go(ids[0][:8]).headers["location"].startswith("/updates/"+ids[0]) and go(ids[0][:4].upper()+"-"+ids[0][4:8]).status==302
+    assert go(ids[2][:8]).headers["location"]=="/updates" and go("zzzzzzzz").headers["location"]=="/updates","a draft or a wrong code shows nothing"
+    assert "Synthetic shared post" in api.get("/api/share-preview?target=/p/"+ids[0][:8]).text() and "hidden" not in api.get("/api/share-preview?target=/p/"+ids[2][:8]).text()
+    errors=[]; context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/updates"); expect(page.get_by_role("button",name="Share Synthetic shared post")).to_be_visible(timeout=15000)
+    for n,want in ((0,"Save photo"),(1,None)):
+        open_route(page,"/p/"+ids[n][:8]); expect(page).to_have_url(re.compile("/updates/"+ids[n]),timeout=15000); box=page.get_by_role("region",name="Share this"); expect(box.get_by_role("img",name="Scan code")).to_be_visible(timeout=15000)
+        assert ids[n][:8] in box.get_by_role("link",name="WhatsApp").get_attribute("href") and page.evaluate("document.documentElement.scrollWidth")<=390
+        with page.expect_download() as saved: box.get_by_role("button",name="Save picture").click()
+        assert saved.value.suggested_filename=="anjuman-"+ids[n][:8]+".png"; expect(box.get_by_role("button",name="Save photo")).to_have_count(1 if want else 0)
+    seen=set()
+    for t in ("پہلا البم","دوسرا البم"):
+        open_route(page,"/media"); page.get_by_role("button",name=t).click(timeout=15000); code=page.get_by_role("img",name="Scan code").get_attribute("aria-label").split()[-1]; seen.add(code)
+        page.goto("http://127.0.0.1:43168"+go(code).headers["location"]); expect(page.get_by_role("heading",name=t)).to_be_visible(timeout=15000)
+    assert len(seen)==2,"two albums of one day stay apart"
+    context.close(); assert not errors,errors
+
+
+def test_forms_are_saved_once_and_old_fee_proposals_close(browser, api, tokens):
+    """GOV-04/05/09: a second press never makes a second record; a refused form can be sent again; older proposals stay as history only."""
+    from concurrent.futures import ThreadPoolExecutor
+    import urllib.request, urllib.error
+    boss=tokens["super_admin"]; shop={"businessName":"Synthetic Double Press","ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":"basic","paymentProofUrl":"/uploads/synthetic-proof.png"}
+    def post(path,body,token=None):
+        r=urllib.request.Request("http://127.0.0.1:43168"+path,data=json.dumps(body).encode(),headers={"Content-Type":"application/json",**({"Authorization":"Bearer "+token} if token else {})},method="POST")
+        try: return urllib.request.urlopen(r).status
+        except urllib.error.HTTPError as e: return e.code
+    with ThreadPoolExecutor(4) as pool: got=sorted(pool.map(lambda _:post("/api/__proxy__businesses__submit",shop),range(4)))
+    assert got==[201,409,409,409] and sql("""SELECT count(*) FROM "Business" WHERE "businessName"='Synthetic Double Press'""")=="1"
+    assert post("/api/__proxy__businesses__submit",{**shop,"phone":"03001234568"})==201,"a different form is a new form"
+    assert [post("/api/__proxy__businesses__submit",{**shop,"phone":"x"}) for _ in range(2)]==[400,400],"a refused form can be corrected and sent again"
+    post_news={"type":"news","title":"Synthetic single news","body":"<p>Synthetic body text</p>","date":"2026-12-24","category":"General","status":"draft"}
+    assert [post("/api/content",post_news,boss) for _ in range(2)]==[201,409] and post("/api/content",post_news,tokens["admin"])==201,"another person is another sender"
+    view=lambda: response_ok(request(api,"GET","/api/fees",boss)); state=view()["matrimonial"]; base=state["active"]["version"]
+    propose=lambda n: response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_propose","member":n,"nonMember":15000,"freeFrom":None,"freeUntil":None,"reason":"Synthetic proposal %d"%n,"baseVersion":base}))
+    before=sql("""SELECT count(*) FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1'"""); first=propose(101)["matrimonial"]["pending"]["id"]; last=propose(102)["matrimonial"]["pending"]["id"]
+    assert int(sql("""SELECT count(*) FROM "MatrimonialAuditLog" WHERE action='fee_policy_proposed_v1'"""))==int(before)+2,"nothing is removed from the history"
+    assert sql(f"""SELECT count(*) FROM "MatrimonialAuditLog" WHERE action='fee_policy_superseded_v1' AND details->>'proposalId'='{first}'""")=="1"
+    assert request(api,"POST","/api/fees",tokens["finance_secretary"],{"action":"matrimonial_fee_approve","proposalId":first,"baseVersion":base}).status==409 and view()["matrimonial"]["active"]["version"]==base
+    response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_withdraw","proposalId":last,"baseVersion":base,"reason":"Synthetic end"})); assert view()["matrimonial"]["pending"] is None

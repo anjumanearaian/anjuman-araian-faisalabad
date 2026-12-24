@@ -1,9 +1,10 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { readBusinessFees, type BusinessFee } from "../../../backend/lib/membershipFees";
+import type { Coupon, CouponState, PublicOffer } from "../../../backend/lib/businessExtras";
 import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings } from "./settingsStore";
 export type BusinessStatus = "pending" | "approved" | "rejected";
 export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected";
-export type SponsorshipPackage = "basic" | "premium" | "vip";
+export type SponsorshipPackage = string;
 
 export interface Business {
   id: string;
@@ -18,6 +19,7 @@ export interface Business {
   website: string;
   socialLinks: string;
   logoUrl: string;
+  /** Small round mark without the long name; optional. */ iconUrl?: string | null;
   description: string;
   productsServices: string;
   discountOffer: string;
@@ -26,6 +28,9 @@ export interface Business {
   additionalPhotos?: string[];
   status: BusinessStatus;
   paymentStatus: PaymentStatus;
+  /** Part of the public address of its page. */ slug?: string;
+  establishedYear?: number | null;
+  history?: string;
   createdAt: string;
   updatedAt: string;
   adminNote?: string;
@@ -61,8 +66,8 @@ export const businessCategories = [
   "Other"
 ];
 
-type PackageView = Record<SponsorshipPackage, { name: string; price: string; benefits: string }>;
-const packageView = (list: BusinessFee[]) => Object.fromEntries(list.map((p) => [p.key, p])) as unknown as PackageView;
+type PackageView = Record<SponsorshipPackage, BusinessFee>;
+const packageView = (list: BusinessFee[]): PackageView => Object.fromEntries(list.map((p) => [p.key, p]));
 /** Listing packages with the approved yearly fee (GOV-04); the same record Finance uses. */
 export const sponsorshipPackages = () => packageView(getSiteSettings().businessPackages || readBusinessFees());
 /** The same list for a screen; it updates by itself when an approved fee arrives. */
@@ -88,7 +93,7 @@ export const paymentStatusColors: Record<PaymentStatus, { bg: string; text: stri
 
 function cleanOptionalFields<T extends Record<string, any>>(data: T): T {
   const copy: Record<string, any> = { ...data };
-  for (const key of ["logoUrl", "paymentProofUrl", "paymentSenderName", "paymentMethod", "paymentReference", "website", "email", "whatsapp", "socialLinks"]) {
+  for (const key of ["logoUrl", "iconUrl", "paymentProofUrl", "paymentSenderName", "paymentMethod", "paymentReference", "website", "email", "whatsapp", "socialLinks"]) {
     if (typeof copy[key] === "string" && !copy[key].trim()) {
       if (key === "website" || key === "email" || key === "whatsapp" || key === "socialLinks") copy[key] = "";
       else delete copy[key];
@@ -152,3 +157,10 @@ export async function deleteBusiness(id: string) {
     method: "DELETE",
   });
 }
+
+export type CouponInput = Omit<Coupon, "id" | "code" | "opens">;
+export const fetchBusinessProfile = (slug: string) => apiClient<{ business: Business; offers: PublicOffer[] }>(`/businesses/profile/${encodeURIComponent(slug)}`);
+export const fetchOffers = () => apiClient<{ offers: PublicOffer[] }>("/businesses/offers");
+export const fetchOffer = (code: string) => apiClient<{ offer: PublicOffer }>(`/businesses/offer/${encodeURIComponent(code)}`, { cache: "no-store" });
+export const fetchCoupons = (id: string) => apiClient<{ ready: boolean; allowed: boolean; approved: boolean; coupons: Array<Coupon & { state: CouponState }> }>(`/businesses/${id}/coupons`, { cache: "no-store" });
+export const saveCoupon = (id: string, { id: couponId, ...body }: CouponInput & { id?: string }) => apiClient<Coupon>(`/businesses/${id}/coupons${couponId ? `/${couponId}` : ""}`, { method: couponId ? "PUT" : "POST", body: JSON.stringify(body) });

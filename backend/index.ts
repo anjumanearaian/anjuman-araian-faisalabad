@@ -18,6 +18,9 @@ import { readMembershipFees } from "./lib/membershipFees";
 import { currentBusinessFees } from "./lib/membershipFeeSchedule";
 import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
+import { shortTarget } from "./lib/shortLinks";
+import { submissionGuard } from "./middleware/submissionGuard";
+import visitsRouter from "./routes/visits";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
 import membersRouter from "./routes/members";
@@ -28,7 +31,7 @@ import matrimonialRouter from "./routes/matrimonial";
 
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
-import { loginLimiter, apiLimiter, uploadLimiter } from "./middleware/rateLimiter";
+import { loginLimiter, apiLimiter, publicReadLimiter, uploadLimiter } from "./middleware/rateLimiter";
 import { requireSuperAdmin, requireAdmin, requireMember, ADMIN_ROLE_OPTIONS, adminAuthorityOverview } from "./middleware/auth";
 
 
@@ -90,7 +93,8 @@ app.use("/api/auth", (_req, res, next) => {
 });
 
 // ─── Global Rate Limiter ─────────────────────────────────────────────────────
-app.use("/api/", apiLimiter);
+app.use("/api/", publicReadLimiter, apiLimiter);
+app.use("/api/", submissionGuard);
 
 // ─── File Upload — Vercel-safe Config ─────────────────────────────────────────
 // Vercel Functions do not provide persistent local-disk storage.
@@ -165,6 +169,7 @@ app.use("/api/data-hub", dataHubRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/fees", feesRouter);
 app.use("/api/site-content", siteContentRouter);
+app.use("/api/visits", visitsRouter);
 app.use("/api/activities", activitiesRouter);
 app.use("/api/events", eventsRouter);
 app.use("/api/homepage", homepageRouter);
@@ -352,7 +357,7 @@ async function publicSettings(settings: any) {
   return { ...settings, contactEmail: settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", membershipTiers: readMembershipFees(settings.membershipTiers), businessPackages: await currentBusinessFees(prisma), matrimonialPackages: [
     { id: "mp1", name: "Member Matrimonial Application", fee: label(true), description: "For an approved member or their son/daughter; member data is prefilled.", isFeatured: false },
     { id: "mp2", name: "Non-Member Matrimonial Application", fee: label(false), description: "For a new applicant, including verification and office processing.", isFeatured: false },
-  ], matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
+  ], matrimonialFee: { member: matrimonialQuote(feePolicy, true).fee, nonMember: matrimonialQuote(feePolicy, false).fee }, matrimonialAdvanceFee:{mandatory:feePolicy.mandatoryAdvance,stage:feePolicy.advanceStage} };
 }
 
 // ─── Settings Route (Public) ──────────────────────────────────────────────────
@@ -549,6 +554,11 @@ app.get("/api/share-preview", async (req: Request, res: Response) => {
   res.setHeader("Cache-Control", "public, max-age=300, s-maxage=600");
   res.setHeader("X-Robots-Tag", "noindex");
   res.send(previewHtml(preview || { title: "Anjuman-e-Araian Faisalabad", description: "", image: "https://anjumanearaian.org/og/anjuman-share.png", url: "https://anjumanearaian.org/", imageAlt: "Anjuman-e-Araian Faisalabad" }));
+});
+
+// GOV-14: the short address behind every scan code. Unknown or unpublished codes go to the updates page.
+app.get("/api/go", async (req: Request, res: Response, next: NextFunction) => {
+  try { const found = await shortTarget(req.query.code); res.set("Cache-Control", "no-store").redirect(302, found?.path || "/updates"); } catch (error) { next(error); }
 });
 
 // Daily birthday automation. Vercel sends CRON_SECRET as a bearer token.

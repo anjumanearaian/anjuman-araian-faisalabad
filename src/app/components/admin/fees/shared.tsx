@@ -10,7 +10,7 @@ export type FreeScope = "all" | "members" | "non_members";
 export type MatrimonialTerms = { member: number; nonMember: number; freeFrom: string | null; freeUntil: string | null; freeOpen: boolean; freeScope: FreeScope; mandatoryAdvance: boolean; advanceStage: Stage };
 export type Proposal = { id: string; reason: string; baseVersion: string; submittedBy: string; submittedRole: string; submittedAt: string | null; assignedTo: string | null; own: boolean; canApprove: boolean; requiresSingleOfficerReason: boolean };
 export type FeesView = {
-  me: { id: string | null; name: string; role: string };
+  me: { id: string | null; name: string; role: string; canApplyNow?: boolean };
   approvers: Array<{ id: string; name: string; role: string }>;
   membership: { version: string; approvedBy: string | null; approvedAt: string | null; tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[]; pending: (Proposal & { tiers: MembershipFee[]; executiveFee: number; business: BusinessFee[] }) | null };
   matrimonial: { available: boolean; active: MatrimonialTerms & { version: string; freeNow: boolean }; pending: (Proposal & MatrimonialTerms) | null };
@@ -31,7 +31,9 @@ export function useFees() {
     try {
       const next = await apiClient<FeesView>("/fees", { method: "POST", body: JSON.stringify(body) });
       setView(next);
-      setMessage(done + (next.emailed === true ? " The approver has been told by email." : next.emailed === false ? " No email was sent, so please tell the approver yourself." : ""));
+      setMessage((body.applyNow ? "Saved. The new fee is in force now." : done) + (next.emailed === true ? " The approver has been told by email." : next.emailed === false ? " No email was sent, so please tell the approver yourself." : ""));
+      // The answer is at the top of the fees; on a phone the button is far below it.
+      window.setTimeout(() => document.getElementById("fee-answer")?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
       return true;
     } catch (e: any) { setError(e?.message || "The change could not be saved."); return false; }
     finally { setBusy(false); }
@@ -46,19 +48,22 @@ export const roleText = (role: string) => plain(role).replace("admin", "Admin").
 export const today = () => new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10);
 
 /** Approver and reason, asked the same way for every fee change. */
-export function SubmitBox({ view, busy, blocked, onSubmit, children, note }: { view: FeesView; busy: boolean; blocked?: string; onSubmit: (reason: string, assignedTo: string | null) => void; children?: ReactNode; note?: string }) {
+export function SubmitBox({ view, busy, blocked, onSubmit, children, note }: { view: FeesView; busy: boolean; blocked?: string; onSubmit: (reason: string, assignedTo: string | null, applyNow: boolean) => void; children?: ReactNode; note?: string }) {
   const [reason, setReason] = useState(""), [approver, setApprover] = useState(""), [problem, setProblem] = useState("");
-  const others = view.approvers.filter((o) => o.id !== view.me.id);
+  const others = view.approvers.filter((o) => o.id !== view.me.id), alone = view.me.canApplyNow === true;
+  const go = (now: boolean) => { if (blocked) return setProblem(blocked); if (reason.trim().length < (now ? 10 : 5)) return setProblem(now ? "Write the reason in at least 10 letters." : "Please write the reason."); onSubmit(reason.trim(), now ? null : approver || null, now); };
   return <div className="fin-stack" style={{ borderTop: "1px solid #D9DFD9", paddingTop: 16 }}>
     {children}
-    {!others.length && <Notice kind="error">There is no other Finance Secretary or Super Admin account, so nobody can approve this yet. Please add a Finance Secretary in <a href="/admin/users">User accounts</a> first.</Notice>}
+    {!others.length && !alone && <Notice kind="error">There is no other Finance Secretary or Super Admin account, so nobody can approve this yet. Please add a Finance Secretary in <a href="/admin/users">User accounts</a> first.</Notice>}
     <div className="fin-filters">
-      <label className="fin-field">Who should approve?<select value={approver} onChange={(e) => setApprover(e.target.value)}><option value="">Any Finance Secretary or other Super Admin</option>{others.map((o) => <option key={o.id} value={o.id}>{roleText(o.role)}: {o.name}</option>)}</select></label>
-      <label className="fin-field fin-wide">Reason<input type="text" maxLength={500} value={reason} onChange={(e) => { setReason(e.target.value); setProblem(""); }} placeholder="For example: decided in the meeting of 20 December" /></label>
+      {!alone && <label className="fin-field">Who should approve?<select value={approver} onChange={(e) => setApprover(e.target.value)}><option value="">Any Finance Secretary or other Super Admin</option>{others.map((o) => <option key={o.id} value={o.id}>{roleText(o.role)}: {o.name}</option>)}</select></label>}
+      <label className="fin-field fin-wide" style={alone ? { gridColumn: "1 / -1" } : undefined}>Reason<input type="text" maxLength={500} value={reason} onChange={(e) => { setReason(e.target.value); setProblem(""); }} placeholder="For example: decided in the meeting of 20 December" /></label>
     </div>
     {problem && <Notice kind="error">{problem}</Notice>}
-    <div className="fin-row"><button type="button" className="fin-btn fin-main" disabled={busy} onClick={() => { if (blocked) { setProblem(blocked); return; } if (reason.trim().length < 5) { setProblem("Please write the reason."); return; } onSubmit(reason.trim(), approver || null); }}>{busy ? "Sending…" : "Submit for approval"}</button>
-      <span className="fin-muted">{note || "The current fee stays in force until it is approved."}</span></div>
+    <div className="fin-row">{alone
+      ? <button type="button" className="fin-btn fin-main" disabled={busy} onClick={() => go(true)}>{busy ? "Saving…" : "Save and use now"}</button>
+      : <button type="button" className="fin-btn fin-main" disabled={busy} onClick={() => go(false)}>{busy ? "Sending…" : "Submit for approval"}</button>}
+      <span className="fin-muted">{alone ? "The website, forms and receipts change at once. Your name and reason are kept in the fee history. Fees already given to a case do not change." : note || "The current fee stays in force until it is approved."}</span></div>
   </div>;
 }
 
@@ -116,9 +121,11 @@ export function membershipRows(before: MembershipFee[], after: MembershipFee[], 
   }
   if (execBefore !== execAfter) rows.push(["Executive Member contribution", `${rs(execBefore)} / year`, `${rs(execAfter)} / year`]);
   for (const b of businessAfter) {
-    const old = businessBefore.find((x) => x.key === b.key)!;
-    if (old.amount !== b.amount) rows.push([`Business: ${b.name}`, old.price, `${rs(b.amount)} / year`]);
-    else if (old.benefits !== b.benefits) rows.push([`Business: ${b.name}`, "Benefits", "Benefits updated"]);
+    const old = businessBefore.find((x) => x.key === b.key), name = `Business: ${b.name}`;
+    const prices = (x: BusinessFee) => `Member ${rs(x.memberAmount)}, non-member ${rs(x.amount)}${x.active ? "" : ", closed"}`;
+    if (!old || prices(old) !== prices(b)) rows.push([name, old ? prices(old) : "Not in the list", prices(b)]);
+    else if (old.name !== b.name) rows.push([`Business: ${old.name}`, "Name: " + old.name, "Name: " + b.name]);
+    else if (old.benefits !== b.benefits || old.featured !== b.featured || old.homepage !== b.homepage || (b.social !== undefined && old.social !== b.social) || (b.approvedMark !== undefined && old.approvedMark !== b.approvedMark) || (b.coupons !== undefined && old.coupons !== b.coupons) || (b.stars !== undefined && old.stars !== b.stars)) rows.push([name, "Benefits", "Benefits updated"]);
   }
   return rows;
 }

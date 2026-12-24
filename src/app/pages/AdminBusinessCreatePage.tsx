@@ -5,6 +5,7 @@ import { Briefcase, CheckCircle, ChevronDown, FileCheck2, Save, Upload } from "l
 import { useAdmin } from "../context/AdminContext";
 import { businessCategories, createBusinessAdmin, useSponsorshipPackages, BusinessStatus } from "../lib/businessStore";
 import { uploadFile } from "../lib/upload";
+import { LogoCheck } from "../components/BusinessLogo";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 
 const GREEN = "#1a4d2e";
@@ -15,8 +16,8 @@ const label: React.CSSProperties = { display: "block", color: GREEN, fontSize: 1
 
 const blankForm = () => ({
   businessName: "", ownerName: "", category: "", city: "", address: "", phone: "", whatsapp: "", email: "", website: "", socialLinks: "",
-  description: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic" as "basic" | "premium" | "vip",
-  logoUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[], status: "pending" as BusinessStatus,
+  description: "", establishedYear: "", history: "", productsServices: "", discountOffer: "", sponsorshipPackage: "basic", memberNo: "",
+  logoUrl: "", iconUrl: "", paymentProofUrl: "", additionalPhotos: [] as string[], status: "pending" as BusinessStatus,
   adminNote: "Created manually by admin.", paymentSenderName: "", paymentMethod: "", paymentReference: "",
 });
 
@@ -72,11 +73,11 @@ export function AdminBusinessCreatePage() {
     setError("");
   };
 
-  const upload = (key: "logoUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const upload = (key: "logoUrl" | "iconUrl" | "paymentProofUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploading(true); setError("");
-    try { set(key, await uploadFile(file, key === "logoUrl" ? "business-logo" : "business-payment-proof")); }
+    try { set(key, await uploadFile(file, key === "paymentProofUrl" ? "business-payment-proof" : "business-logo")); }
     catch (e: any) { setError(apiErrorText(e, "Upload failed.")); }
     finally { setUploading(false); e.target.value = ""; }
   };
@@ -106,7 +107,9 @@ export function AdminBusinessCreatePage() {
     try {
       await createBusinessAdmin({
         ...form,
+        establishedYear: Number(form.establishedYear) || null,
         paymentStatus,
+        memberNo: form.memberNo.trim() || undefined,
         paymentSenderName: form.paymentSenderName.trim() || form.ownerName.trim(),
       } as any);
       sessionStorage.removeItem(DRAFT_KEY);
@@ -156,7 +159,8 @@ export function AdminBusinessCreatePage() {
 
           <Section title="Listing & Payment Proof" subtitle="Payment review status is automatic. You do not need to choose Submitted/Received manually."/>
           <div className="admin-business-grid" style={grid}>
-            <Field title="Listing Package"><select style={input} value={form.sponsorshipPackage} onChange={(e) => set("sponsorshipPackage", e.target.value)}>{Object.entries(packages).map(([key, p]) => <option key={key} value={key}>{p.name} - {p.price}</option>)}</select></Field>
+            <Field title="Listing Package"><select style={input} value={form.sponsorshipPackage} onChange={(e) => set("sponsorshipPackage", e.target.value)}>{Object.values(packages).filter((p) => p.active).map((p) => <option key={p.key} value={p.key}>{p.name}: member Rs. {p.memberAmount.toLocaleString("en-US")}, non-member Rs. {p.amount.toLocaleString("en-US")}</option>)}</select></Field>
+            <Field title="Owner's member number (for the member price)"><input style={input} value={form.memberNo} onChange={(e) => set("memberNo", e.target.value)}/><div style={{ fontSize: 13, color: "#4a584f", marginTop: 6 }}>Fee: Rs. {(form.memberNo.trim() ? packages[form.sponsorshipPackage]?.memberAmount : packages[form.sponsorshipPackage]?.amount)?.toLocaleString("en-US")}. Leave empty for a non-member.</div></Field>
             <Field title="Business Status"><select style={input} value={form.status} onChange={(e) => set("status", e.target.value)}><option value="pending">Pending Review</option><option value="approved">Approved / Publish</option><option value="rejected">Rejected</option></select></Field>
             <UploadBox title={form.status === "approved" ? "Payment Slip / Receipt *" : "Payment Slip / Receipt (optional while pending)"} value={form.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")}/>
           </div>
@@ -167,10 +171,12 @@ export function AdminBusinessCreatePage() {
             <div className="admin-business-grid" style={grid}>
               <Field title="WhatsApp"><input style={input} value={form.whatsapp} onChange={(e) => set("whatsapp", e.target.value)}/></Field>
               <Field title="Website"><input type="url" placeholder="https://example.com" style={input} value={form.website} onChange={(e) => set("website", e.target.value)}/></Field>
-              <div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.productsServices} onChange={(e) => set("productsServices", e.target.value)}/></Field></div>
+<Field title="Established (year)"><input inputMode="numeric" maxLength={4} style={input} value={form.establishedYear} onChange={(e) => set("establishedYear", e.target.value.replace(/\D/g, ""))}/></Field><div style={{ gridColumn: "span 2" }}><Field title="History of the business"><textarea rows={4} maxLength={4000} style={{ ...input, resize: "vertical" }} placeholder="How it started and how it grew" value={form.history} onChange={(e) => set("history", e.target.value)}/></Field></div>              <div style={{ gridColumn: "span 2" }}><Field title="Products / Services"><textarea rows={2} style={{ ...input, resize: "vertical" }} value={form.productsServices} onChange={(e) => set("productsServices", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Member Discount / Offer"><input style={input} value={form.discountOffer} onChange={(e) => set("discountOffer", e.target.value)}/></Field></div>
               <div style={{ gridColumn: "span 2" }}><Field title="Social Links"><input style={input} value={form.socialLinks} onChange={(e) => set("socialLinks", e.target.value)}/></Field></div>
               <UploadBox title="Business Logo" value={form.logoUrl} loading={uploading} accept="image/*" onChange={upload("logoUrl")} previewImage/>
+              <UploadBox title="Round icon (optional)" value={form.iconUrl} loading={uploading} accept="image/*" onChange={upload("iconUrl")} previewImage/>
+              <LogoCheck name={form.businessName} logo={form.logoUrl} icon={form.iconUrl}/>
             </div>
             <MultiImageUpload label="Business Photos / Supporting Documents" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/>
           </details>

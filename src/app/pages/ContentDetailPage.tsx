@@ -5,6 +5,8 @@ import { EventItem, NewsItem, fetchPublishedContentHub } from "../lib/contentSto
 import { contentDetailPath, excerptFromHtml, stripHtml } from "../lib/contentSeo";
 import { ResponsiveImage } from "../components/ui/ResponsiveImage";
 import { LightboxGallery } from "../components/ui/LightboxGallery";
+import { ShareBox } from "../components/ShareBox";
+import { shortCode } from "../../../backend/lib/shortCodes";
 import { PageHeader } from "../components/PageHeader";
 import { fetchMediaAlbums, MediaAlbum } from "../lib/mediaStore";
 
@@ -261,7 +263,7 @@ export function ContentDetailPage() {
           </div>
         )}
 
-        <div style={{ marginTop: 38, paddingTop: 18, borderTop: "1px solid #e5e9e6", color: "#879088", fontSize: 11 }}>Post ID: {item.id}</div>
+        <ShareBox photos={images} picture={{ title: item.title, label: item.category || (event ? "Event" : "News"), date: prettyDate(item.date), place: [event?.time, event?.location].filter(Boolean).join(", "), image: images[0], code: shortCode(item.id), action: event ? "Scan for event details" : "Scan to read the full post" }} />
       </article>
 
       <style>{`.content-detail-body img{max-width:100%;height:auto;border-radius:10px}.content-detail-body a{color:${GREEN}} @media(max-width:650px){.detail-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}`}</style>

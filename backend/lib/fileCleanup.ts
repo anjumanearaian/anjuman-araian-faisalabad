@@ -24,6 +24,9 @@ async function isReferenced(url: string): Promise<boolean> {
     { logoUrl: url }, { paymentProofUrl: url }, { additionalPhotos: { contains: url } }
   ] }, select: { id: true } })) return true;
 
+  const [extra] = await prisma.$queryRaw<Array<{ ready: boolean }>>`SELECT to_regclass('public."BusinessExtra"') IS NOT NULL AS ready`;
+  if (extra?.ready && (await prisma.$queryRaw<unknown[]>`SELECT 1 FROM "BusinessExtra" WHERE "iconUrl" = ${url} LIMIT 1`).length) return true;
+
   if (await prisma.matrimonial.findFirst({ where: { OR: [
     { photoUrl: url }, { paymentProofUrl: url }, { additionalPhotos: { contains: url } }
   ] }, select: { id: true } })) return true;

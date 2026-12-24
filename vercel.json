@@ -49,6 +49,43 @@
       "destination": "/api/share-preview?target=/updates/:id"
     },
     {
+      "source": "/business/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/business/:code"
+    },
+    {
+      "source": "/offer/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/offer/:code"
+    },
+    {
+      "source": "/p/:code",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(.*)(facebookexternalhit|Facebot|WhatsApp|Twitterbot|LinkedInBot|Slackbot|TelegramBot|Discordbot|SkypeUriPreview|Pinterest|Viber|redditbot|Embedly|vkShare|Applebot)(.*)"
+        }
+      ],
+      "destination": "/api/share-preview?target=/p/:code"
+    },
+    {
+      "source": "/p/:code",
+      "destination": "/api/go?code=:code"
+    },
+    {
       "source": "/members/verify/:code",
       "destination": "/api/__proxy__member-card?code=:code"
     },
@@ -145,6 +182,10 @@
       "destination": "/seo-pages/media.html"
     },
     {
+      "source": "/interviews",
+      "destination": "/seo-pages/interviews.html"
+    },
+    {
       "source": "/overseas",
       "destination": "/seo-pages/overseas.html"
     },
@@ -185,7 +226,7 @@
       "destination": "/seo-pages/matrimonial.html"
     },
     {
-      "source": "/((?!api/|uploads/).*)",
+      "source": "/((?!api/|uploads/|flags/).*)",
       "destination": "/index.html"
     }
   ],

@@ -1,5 +1,6 @@
 import { useSearchParams } from "react-router";
 import { isAddedCategory } from "../lib/membershipCategory";
+import { MembershipBenefits } from "../components/MembershipBenefits";
 import { MemberDirectory } from "../components/MemberDirectory";
 
 export function MembersPage() {
@@ -12,6 +13,7 @@ export function MembersPage() {
   return (
     <div style={{ background: "#f8f5ef", minHeight: "70vh", padding: "54px 0 72px" }}>
       <div style={{ width: "min(1160px, calc(100% - 32px))", margin: "0 auto", background: "white", borderRadius: 14, padding: "28px", boxShadow: "0 5px 24px rgba(18,63,41,.06)" }}>
+        {!rawCell && !rawType && <MembershipBenefits />}
         <MemberDirectory initialCell={cell} initialType={membershipType} publicHeading />
       </div>
     </div>

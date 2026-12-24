@@ -1,10 +1,10 @@
 // GOV-02/14: the wording and offices saved in Admin, read once and shared by every public page.
 import { useSyncExternalStore } from "react";
-import { footerOffice, readOffices, readPage, type Office } from "../../../backend/lib/siteContent";
+import { footerOffice, readOffices, readPage, readSocial, type Interview, type Office, type SocialLink } from "../../../backend/lib/siteContent";
 import { apiClient } from "./apiClient";
 import { getSiteSettings, subscribeSiteSettings } from "./settingsStore";
 
-type Saved = { pages: Record<string, unknown>; offices: Office[] | null };
+type Saved = { pages: Record<string, unknown>; offices: Office[] | null; social?: SocialLink[] | null; interviews?: Interview[] };
 const KEY = "araian_site_content";
 const remembered = (): Saved | null => { try { const v = JSON.parse(localStorage.getItem(KEY) || "null"); return v && typeof v.pages === "object" ? v : null; } catch { return null; } };
 
@@ -32,8 +32,9 @@ export async function loadSiteContent() {
 const useRevision = () => useSyncExternalStore(subscribe, () => revision);
 export function usePageText(id: string) { useRevision(); return readPage(id, saved.pages[id]); }
 export function useOffices(): Office[] { useRevision(); return readOffices(saved.offices, getSiteSettings()).filter((office) => office.active); }
+export function useSocialLinks(): SocialLink[] { useRevision(); return readSocial(saved.social, getSiteSettings()); }
+/** Newest first. */
+export function useInterviews(): Interview[] { useRevision(); return [...(saved.interviews || [])].sort((a, b) => b.date.localeCompare(a.date)); }
 export function useFooterOffice() { return footerOffice(useOffices()); }
 /** False only on a first visit, until the saved wording arrives, so old wording never flashes. */
 export function useContentReady() { useRevision(); return ready; }
-/** A bare "https://twitter.com" is not the Anjuman's page, so it is not shown as a link. */
-export const socialLink = (url?: string) => { try { const u = new URL(String(url || "")); return u.pathname.replace(/\//g, "") ? u.href : ""; } catch { return ""; } };

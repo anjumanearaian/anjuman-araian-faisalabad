@@ -3,6 +3,8 @@
 // with a tiny HTML page that carries the right tags and then forwards people to the real page.
 // Rishta previews use the same privacy-safe card as the share panel: no name, photo or contact, ever.
 import prisma from "./prisma";
+import { shortTarget } from "./shortLinks";
+import { businessBySlug, publicOffers } from "./businessExtras";
 import { basicCard, publicShareAllowed } from "./matrimonialCard";
 
 const ORIGIN = "https://anjumanearaian.org";
@@ -58,5 +60,14 @@ export async function buildPreview(target: string): Promise<Preview> {
     const item = await prisma.content.findFirst({ where: { id: m[1], status: "published" }, select: { title: true, body: true, images: true, category: true } });
     if (item) return { ...fallback, title: `${item.title} · Anjuman-e-Araian Faisalabad`, description: plain(item.body) || item.category, image: firstImage(item.images) || DEFAULT_IMAGE, imageAlt: item.title };
   }
+  m = /^\/business\/([a-z0-9-]{8,60})$/i.exec(path);
+  const b = m && m[1] !== "submit" ? await businessBySlug(m[1]) : null;
+  if (b) return { ...fallback, title: `${b.businessName}, ${b.city} · Business Directory`, description: plain(b.description) || plain(b.productsServices) || b.category, image: firstImage([b.logoUrl]) || DEFAULT_IMAGE, imageAlt: b.businessName };
+  m = /^\/offer\/(AEA-[A-Z0-9]{6})$/i.exec(path);
+  const [o] = m ? await publicOffers({ code: m[1].toUpperCase() }) : [];
+  if (o) return { ...fallback, title: `${o.discount} at ${o.business.name}`, description: o.state === "open" ? `${o.title}. Open until ${o.endsOn}. ${o.membersOnly ? "For members of Anjuman-e-Araian Faisalabad." : "For everyone."}` : "This offer is not open now.", image: firstImage([o.business.logoUrl]) || DEFAULT_IMAGE, imageAlt: o.business.name };
+  m = /^\/p\/([0-9a-z-]{8,10})$/i.exec(path);
+  const s = m ? await shortTarget(m[1]) : null;
+  if (s) return { ...fallback, title: `${s.title} · Anjuman-e-Araian Faisalabad`, description: plain(s.text) || fallback.description, image: firstImage([s.image]) || DEFAULT_IMAGE, url: ORIGIN + s.path, imageAlt: s.title };
   return fallback;
 }

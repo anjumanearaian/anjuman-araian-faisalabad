@@ -1,7 +1,7 @@
 // GOV-02/14: Admin screens for the website wording and the offices. Both save to one record that the public pages read.
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ExternalLink, Plus, Trash2 } from "lucide-react";
-import { CONTENT_PAGES, contentPage, OFFICE_TYPES, readOffices, readPage, type ContentField, type ContentItem, type Office } from "../../../../backend/lib/siteContent";
+import { checkInterviews, checkSocial, CONTENT_PAGES, contentPage, CONTENT_LISTS, OFFICE_TYPES, readOffices, readPage, readSocial, SOCIAL_SITES, youtubeId, type ContentField, type ContentItem, type Interview, type Office, type SocialLink } from "../../../../backend/lib/siteContent";
 import { apiClient } from "../../lib/apiClient";
 import { fetchSiteSettings } from "../../lib/settingsStore";
 import { loadSiteContent } from "../../lib/siteContentStore";
@@ -36,16 +36,17 @@ export function useVersions() {
   const [versions, setVersions] = useState<Versions | null>(null);
   const [pages, setPages] = useState<Record<string, unknown>>({});
   const [offices, setOffices] = useState<Office[] | null>(null);
+  const [social, setSocial] = useState<SocialLink[]>([]);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     setError("");
     try {
       const [v, c, s] = await Promise.all([apiClient<Versions>("/site-content/versions", { cache: "no-store" }), apiClient<any>("/site-content", { cache: "no-store" }), fetchSiteSettings()]);
-      setPages(c.pages); setOffices(readOffices(c.offices, s)); setVersions(v);
+      setPages(c.pages); setOffices(readOffices(c.offices, s)); setSocial(readSocial(c.social, s)); setVersions(v);
     } catch (e: any) { setError(e?.message || "The website text could not be loaded."); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  return { versions, pages, offices, error, load };
+  return { versions, pages, offices, social, error, load };
 }
 
 const move = <T,>(list: T[], from: number, to: number) => { const next = [...list]; next.splice(to, 0, next.splice(from, 1)[0]); return next; };
@@ -76,6 +77,8 @@ function FieldEditor({ field, value, onChange }: { field: ContentField; value: a
   </fieldset>;
 }
 
+const isList = (id: string) => (CONTENT_LISTS as readonly string[]).includes(id);
+const problemOf = (fn: () => unknown) => { try { fn(); return ""; } catch (e: any) { return e?.message || "Check the form."; } };
 let unsaved = false;
 /** Asks before another part of Site Settings or another page is opened over unsaved text. */
 export const mayLeave = () => !unsaved || confirm("Your changes are not saved. Leave without saving?");
@@ -113,11 +116,11 @@ function Editor({ id, start, version, reload, children, check }: { id: string; s
     try { setHistory(await apiClient<Version[]>(`/site-content/history/${id}`, { cache: "no-store" })); } catch (e: any) { setNote({ ok: false, text: e?.message || "Earlier versions could not be loaded." }); }
   };
   return <>
-    <p className="muted">{version ? `Last saved ${when(version.savedAt)} by ${version.savedBy || "Admin"}.` : "Not changed yet. This is the first text of the website."}</p>
+    <p className="muted">{version ? `Last saved ${when(version.savedAt)} by ${version.savedBy || "Admin"}.` : isList(id) ? "Nothing has been saved here yet." : "Not changed yet. This is the first text of the website."}</p>
     {children(values, (next) => { setValues(next); setNote(null); })}
     {history && <div className="sc-item"><h4>Earlier versions</h4>{!history.length && <p>Nothing has been saved yet.</p>}
-      {history.map((row, i) => <div className="sc-between" key={row.version}><span>{when(row.savedAt)}, {row.savedBy || "Admin"}{i === 0 && " (on the website now)"}</span><button type="button" className="b" onClick={() => { setValues(id === "offices" ? row.values : readPage(id, row.values)); setNote({ ok: true, text: "This version is in the form. Save to put it on the website." }); }}>Use this version</button></div>)}
-      {id !== "offices" && <div className="sc-between"><span>First text of the website</span><button type="button" className="b" onClick={() => { setValues(readPage(id)); setNote({ ok: true, text: "The first text is in the form. Save to put it on the website." }); }}>Use this version</button></div>}</div>}
+      {history.map((row, i) => <div className="sc-between" key={row.version}><span>{when(row.savedAt)}, {row.savedBy || "Admin"}{i === 0 && " (on the website now)"}</span><button type="button" className="b" onClick={() => { setValues(isList(id) ? row.values : readPage(id, row.values)); setNote({ ok: true, text: "This version is in the form. Save to put it on the website." }); }}>Use this version</button></div>)}
+      {!isList(id) && <div className="sc-between"><span>First text of the website</span><button type="button" className="b" onClick={() => { setValues(readPage(id)); setNote({ ok: true, text: "The first text is in the form. Save to put it on the website." }); }}>Use this version</button></div>}</div>}
     <div className="sc-save"><div aria-live="polite">{note && <p className={`sc-note ${note.ok ? "ok" : "bad"}`} style={{ marginBottom: 10 }}>{note.text}</p>}</div>
       <div className="sc-row"><button type="button" className="b main" disabled={busy || !dirty} onClick={() => void save()}>{busy ? "Saving…" : "Save to website"}</button>
         <button type="button" className="b" disabled={busy || !dirty} onClick={() => { setValues(JSON.parse(first)); setNote(null); }}>Undo changes</button>
@@ -178,5 +181,49 @@ export function OfficesPanel() {
           <div><button type="button" className="b" onClick={() => { const next = blankOffice(); set([...list, next]); setOpen(next.id); }}><Plus size={17} /> Add office</button></div></>; }}
       </Editor>}
     </div>
+  </div>;
+}
+
+export function SocialPanel() {
+  const { versions, social, error, load } = useVersions();
+  return <div className="sc">
+    <div><h2>Social media</h2><p className="muted">These icons show at the top and bottom of every page. Add the YouTube channel here when it is ready.</p></div>
+    {error && <p className="sc-note bad" role="alert">{error} <button type="button" className="b" onClick={() => void load()}>Try again</button></p>}
+    <div className="sc-card">{!versions ? !error && <p role="status">Loading…</p> : <Editor id="social" start={social} version={versions.social} reload={load} check={(list) => problemOf(() => checkSocial(list))}>
+      {(list: SocialLink[], set) => { const change = (i: number, part: Partial<SocialLink>) => set(list.map((r, n) => (n === i ? { ...r, ...part } : r))); return <>
+        {!list.length && <p>No link yet.</p>}
+        {list.map((row, i) => { const name = row.label || row.site; return <div className="sc-item" key={i}><div className="sc-grid">
+          <label className="f">Social media<select value={row.site} onChange={(e) => change(i, { site: e.target.value })}>{SOCIAL_SITES.map((s) => <option key={s}>{s}</option>)}</select></label>
+          <label className="f">Name (optional)<input type="text" maxLength={60} value={row.label} onChange={(e) => change(i, { label: e.target.value })} /></label>
+          <label className="f sc-wide">Link of the Anjuman's page<input type="url" maxLength={300} placeholder="https://www.youtube.com/@…" value={row.url} onChange={(e) => change(i, { url: e.target.value.trim() })} /></label></div>
+          <RowButtons index={i} count={list.length} name={name} onMove={(to) => set(move(list, i, to))} onRemove={() => set(list.filter((_, n) => n !== i))} /></div>; })}
+        <div><button type="button" className="b" onClick={() => set([...list, { site: SOCIAL_SITES.find((s) => !list.some((r) => r.site === s)) || "Other", label: "", url: "" }])}><Plus size={17} /> Add social media</button></div></>; }}
+    </Editor>}</div>
+  </div>;
+}
+
+export function InterviewsPanel() {
+  const { versions, error, load } = useVersions();
+  const [open, setOpen] = useState("");
+  return <div className="sc">
+    <div className="sc-between"><div><h2>Interviews</h2><p className="muted">Put the video on YouTube first, then paste its link here. The Interviews page joins the website menu with the first interview.</p></div><a className="b" href="/interviews" target="_blank" rel="noreferrer"><ExternalLink size={16} /> View page</a></div>
+    {error && <p className="sc-note bad" role="alert">{error} <button type="button" className="b" onClick={() => void load()}>Try again</button></p>}
+    <div className="sc-card">{!versions ? !error && <p role="status">Loading…</p> : <Editor id="interviews" start={versions.interviews?.values || []} version={versions.interviews} reload={load} check={(list) => problemOf(() => checkInterviews(list))}>
+      {(list: Interview[], set) => { const change = (i: number, part: Partial<Interview>) => set(list.map((r, n) => (n === i ? { ...r, ...part } : r))); return <>
+        <div><button type="button" className="b" onClick={() => { const id = `i_${Date.now().toString(36)}`; set([{ id, name: "", post: "", title: "", url: "", date: new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10), summary: "", active: true }, ...list]); setOpen(id); }}><Plus size={17} /> Add interview</button></div>
+        {!list.length && <p>No interview yet.</p>}
+        {list.map((row, i) => { const shown = open === row.id, name = row.name || "New interview", video = youtubeId(row.url); return <div className="sc-item" key={row.id}>
+          <div className="sc-between"><div style={{ minWidth: 0, flex: "1 1 200px" }}><h4 dir="auto">{name}</h4><p className="muted" dir="auto">{[row.post, row.date].filter(Boolean).join(", ")}</p>{!row.active && <span className="sc-tag off">Hidden</span>}</div>
+            <span className="sc-row"><button type="button" className="b" aria-expanded={shown} aria-label={`${shown ? "Close" : "Edit"} ${name}`} onClick={() => setOpen(shown ? "" : row.id)}>{shown ? "Close" : "Edit"}</button><button type="button" className="b icon danger" aria-label={`Remove ${name}`} onClick={() => { if (confirm(`Remove ${name}? It stays in Earlier versions.`)) set(list.filter((_, n) => n !== i)); }}><Trash2 size={17} /></button></span></div>
+          {shown && <div className="sc-grid">
+            <label className="f">Name of the person<input type="text" dir="auto" maxLength={300} value={row.name} onChange={(e) => change(i, { name: e.target.value })} /></label>
+            <label className="f">Post or work<input type="text" dir="auto" maxLength={300} value={row.post} onChange={(e) => change(i, { post: e.target.value })} /></label>
+            <label className="f sc-wide">YouTube video link<input type="url" maxLength={300} value={row.url} placeholder="https://www.youtube.com/watch?v=…" onChange={(e) => change(i, { url: e.target.value.trim() })} />{row.url && <small>{video ? "Video found." : "This is not the link of one YouTube video."}</small>}</label>
+            <label className="f">Title of the interview<input type="text" dir="auto" maxLength={300} value={row.title} onChange={(e) => change(i, { title: e.target.value })} /></label>
+            <label className="f">Date<input type="date" value={row.date} onChange={(e) => change(i, { date: e.target.value })} style={{ minHeight: 44, border: "1px solid #9fb0a5", borderRadius: 8, padding: "10px 12px", font: "inherit", fontSize: 16 }} /></label>
+            <label className="f sc-wide">Short summary<textarea dir="auto" maxLength={1500} value={row.summary} onChange={(e) => change(i, { summary: e.target.value })} /><small>Two or three lines help people find it on Google.</small></label>
+            <label className="sc-check"><input type="checkbox" checked={row.active} onChange={(e) => change(i, { active: e.target.checked })} /> Show on the website</label></div>}
+        </div>; })}</>; }}
+    </Editor>}</div>
   </div>;
 }
