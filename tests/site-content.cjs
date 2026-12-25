@@ -60,7 +60,7 @@ const flags = [...read("src/app/lib/countries.ts").matchAll(/^ {2}\["([a-z]{2})"
 const pages = { about: "AboutPage", "vision-mission": "VisionMissionPage", history: "HistoryPage", constitution: "ConstitutionPage", "leadership-messages": "LeadershipMessagesPage", founders: "FoundersPage", "ex-presidents": "ExPresidentsPage", "advisory-board": "AdvisoryBoardPage", cabinet: "CabinetPage", contact: "ContactPage", overseas: "OverseasPage" };
 for (const [id, file] of Object.entries(pages)) assert.ok(read(`src/app/pages/${file}.tsx`).includes(`usePageText("${id}")`), file + " must read its text from the one record");
 // Every editable field is really used on a page, so nothing in Admin is a dead box.
-const site = ["src/app/pages", "src/app/components", "src/app/components/home"].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".tsx")).map((f) => read(path.join(d, f)))).join("\n");
+const site = ["src/app/pages", "src/app/components", "src/app/components/home", "src/app/components/matrimonial"].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".tsx")).map((f) => read(path.join(d, f)))).join("\n");
 for (const page of c.CONTENT_PAGES) for (const f of page.fields) assert.ok(new RegExp(`\\b(t|text|policy|brand)\\.${f.key}\\b`).test(site), `${page.id}.${f.key} is not shown anywhere`);
 const route = read("backend/routes/siteContent.ts");
 assert.ok(!/UPDATE "GovernanceAuditLog"|DELETE FROM/.test(route), "earlier versions are never changed");
