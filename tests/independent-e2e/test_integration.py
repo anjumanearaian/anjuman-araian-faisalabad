@@ -896,7 +896,7 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
         expect(page.locator("#case-approval")).to_be_hidden()
         choose("Education","mba","MBA");choose("Profession","teach","Education / Teaching");page.locator("summary",has_text="Family, Lifestyle").click();choose("Languages","urd","Urdu")
         page.get_by_role("radio",name=re.compile("The family told me")).check()
-        page.get_by_role("checkbox",name=re.compile("website and in WhatsApp")).check()
+        expect(page.get_by_role("checkbox",name=re.compile("basic facts are shown on the website"))).to_be_checked()  # told, not asked
         for i in range(3):
             with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
                 page.locator("form.admin-mat-form label",has_text="Click to upload").locator("input[type=file][accept^='image/*']").first.set_input_files({"name":"s.png","mimeType":"image/png","buffer":picture()}) if i==0 else page.get_by_text("CNIC front" if i==1 else "CNIC back").locator("xpath=..").locator("input[type=file]").set_input_files({"name":"s.png","mimeType":"image/png","buffer":picture()})
@@ -912,7 +912,7 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
         steps.get_by_label(re.compile("^The CNIC matches")).check();steps.get_by_role("button",name=re.compile("^Approve")).click()
         expect(steps.get_by_text("CNIC matched and the file is approved.")).to_be_attached(timeout=30000)
         # The verification list on the other tab also saves with one press, without a typed remark.
-        page.get_by_role("link",name="Verification").click()
+        page.get_by_role("navigation",name="Case sections").get_by_role("link",name="Photo and CNIC").click()
         page.locator("select",has=page.locator("option[value=committee_verified]")).select_option("committee_verified")
         page.get_by_role("button",name="Save Candidate Profile").click()
         expect(page.get_by_text("محفوظ ہو گیا")).to_be_visible(timeout=30000)
