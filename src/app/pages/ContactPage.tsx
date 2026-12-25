@@ -1,3 +1,4 @@
+import { HeardAbout } from "../components/HeardAbout";
 import { useState } from "react";
 import { PageHeader } from "../components/PageHeader";
 import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, Send, CheckCircle } from "lucide-react";
@@ -117,6 +118,7 @@ export function ContactPage() {
                     <textarea required rows={5} placeholder="How can we help you?" value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
                       style={{ width: "100%", padding: "10px 14px", border: `1px solid rgba(26,77,46,0.2)`, borderRadius: 7, fontSize: 14, resize: "vertical", boxSizing: "border-box" }} />
                   </div>
+                  <HeardAbout/>
                   <button type="submit" style={{ display: "flex", alignItems: "center", gap: 10, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "13px 28px", fontWeight: 700, fontSize: 14, cursor: "pointer", letterSpacing: "0.06em", textTransform: "uppercase" }}>
                     <Send size={16} /> Send Message
                   </button>

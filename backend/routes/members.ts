@@ -1,3 +1,4 @@
+import { heardAnswer, HEARD_HEADER, NO_ANSWER } from "../lib/heardAbout";
 import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { HISTORICAL_SOURCE_TYPES, historicalApprovalAllowed, normalizedCnic, formatCnic, validAdmissionDate } from "../lib/historicalMembershipPolicy";
@@ -337,7 +338,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     if (referrerMemberId && !referrer) return void res.status(400).json({ error: "Selected referrer is not an active approved member" });
 
     const additionalPhotosJson = additionalPhotos ? JSON.stringify(additionalPhotos) : null;
-    const cleanChildren = (children as any[]).map((child) => ({ fullName: String(child.fullName || "").trim(), dob: String(child.dob || ""), education: String(child.education || "") })).filter((child) => child.fullName);
+    const cleanChildren = (children as any[]).map((child) => ({ fullName: String(child.fullName || "").trim(), dob: String(child.dob || ""), education: String(child.education || ""), gender: child.gender || null })).filter((child) => child.fullName);
 
     const newMember = await prisma.$transaction(async (tx) => {
       const year = new Date().getFullYear();
@@ -356,6 +357,8 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, fullName: true, memberNo: true, city: true } } },
       });
 
+      const heard = heardAnswer(req.headers[HEARD_HEADER]);
+      if (heard !== NO_ANSWER) await tx.$executeRaw`UPDATE "Member" SET "customFields" = COALESCE("customFields", '{}'::jsonb) || jsonb_build_object('heardAbout', ${heard}::text) WHERE id = ${created.id}`;
       const { familyInfo: family, ...form } = req.body;
       const submission = {
         data: { form, family: family || {} }, currentStep: 5, completion: 100,
@@ -443,7 +446,7 @@ router.post("/export", requireAdmin, async (req: Request, res: Response, next: N
         city: true, district: true, province: true, education: true, occupation: true, designation: true,
         institutionName: true, businessName: true, membershipType: true, paymentStatus: true, status: true,
         referralStatus: true, referrerMember: { select: { fullName: true, memberNo: true } },
-        familyInfo: true, children: { select: { fullName: true, education: true, dob: true } },
+        familyInfo: true, children: { select: { fullName: true, education: true, dob: true, gender: true } },
         showOnPortal: true, showOnWeb: true, createdAt: true, approvedAt: true, updatedAt: true, adminNote: true,
       },
     });

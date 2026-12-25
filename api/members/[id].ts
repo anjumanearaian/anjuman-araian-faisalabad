@@ -152,7 +152,7 @@ export default async function handler(req: any, res: any) {
           referrerMemberId: String(body.referrerMemberId || "") || null,
           referralStatus: String(body.referralStatus || (body.referrerMemberId ? "pending" : "not_provided")),
           ...(familyInfo ? { familyInfo: { create: familyInfo } } : {}),
-          ...(children.length ? { children: { create: children.map((c: any) => ({ fullName: String(c.fullName).trim(), dob: String(c.dob || ""), education: String(c.education || "") })) } } : {}),
+          ...(children.length ? { children: { create: children.map((c: any) => ({ fullName: String(c.fullName).trim(), dob: String(c.dob || ""), education: String(c.education || ""), gender: ["male", "female"].includes(c.gender) ? c.gender : null })) } } : {}),
         },
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } },
       }); await queueOfficeProof(tx, saved); return saved; });

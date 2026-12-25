@@ -1,3 +1,4 @@
+import { HeardAbout } from "../components/HeardAbout";
 import { fileStatusText } from "../lib/matrimonialStatus";
 import { PhotoSet, galleryOf } from "../components/matrimonial/CandidatePhotos";
 import { SecureMatrimonialImage } from "../components/SecureMatrimonialImage";
@@ -485,6 +486,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         </div>
         {affidavitOpen&&<AffidavitDialog guardian={relative} signer={signer} onSigner={setSigner} defaultName={form.name} onCancel={()=>{submitAfterSigning.current=false;setAffidavitOpen(false)}} onSign={by=>{sign(true);setAffidavitOpen(false);if(submitAfterSigning.current){submitAfterSigning.current=false;continueSubmit(form,true,by)}}}/>}
         <SharingNotice/>
+        {!form.profileId&&<HeardAbout/>}
         <div data-field="obligation">{err("obligation")&&<p role="alert" style={{color:"#a31515",fontWeight:700,margin:"0 0 6px"}}>{err("obligation")}</p>}<Toggle label={free?"This service is free for my case. If the fee changes later, the Anjuman will ask me first. · میرے کیس کی کوئی فیس نہیں۔ فیس بدلی تو پہلے مجھ سے پوچھا جائے گا۔":"I agree to this fee. I will pay it before my case is closed. · مجھے یہ فیس منظور ہے۔ کیس مکمل ہونے سے پہلے ادا کروں گا / گی۔"} checked={obligation} onChange={acceptFee}/></div>
         <p style={{fontSize: 16,lineHeight:1.6,color:GREEN}}>After you submit, you can open your biodata and save it as a PDF. · فارم کے بعد آپ اپنا بائیو ڈیٹا دیکھ اور پی ڈی ایف میں محفوظ کر سکتے ہیں۔</p>
         <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 16, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Match scores only help you choose. They do not promise a good match. Please meet the family and check for yourself.</div>

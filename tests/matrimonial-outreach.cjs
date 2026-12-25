@@ -25,7 +25,7 @@ const r = (f) => fs.readFileSync(path.join(root, f), "utf8");
   assert.match(mat, /const served=await stampImage\(/, "rishta private files are stamped");
   assert.match(mat, /stampImage\(Buffer\.from\(f\.data\),f\.mimeType,"photo"\)/, "photo shown after mutual consent is stamped");
   assert.match(r("backend/lib/watermark.ts"), /require\("sharp"\)/, "static require so the deploy includes the library");
-  assert.match(r("package.json"), /"sharp": "0\.35\.4"/);
+  assert.match(r("package.json"), /"sharp": "0\.35\.6"/);
 
   // 2) Alerts: no personal details; WhatsApp numbers normalised; only Super Admin edits recipients
   const A = load("backend/lib/matrimonialAlerts.ts", { "./prisma": {}, "./email": { MASTER_EMAIL: "office@example.org", emailFrame: (t, b) => b, sendEmail: async () => ({ sent: true }) } });

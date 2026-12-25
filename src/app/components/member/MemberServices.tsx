@@ -1,4 +1,5 @@
 // GOV-03/09/14: one place in the member portal for a member's business and service listings.
+import { HeardAbout } from "../HeardAbout";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { Member } from "../../lib/memberStore";
@@ -90,6 +91,7 @@ export function MemberServices({ member }: { member: Member }) {
           <label className="aea-self__wide">Offer for Anjuman members (optional)<input maxLength={300} value={form.memberOffer} onChange={(e) => set("memberOffer", e.target.value)} /></label>
           <label className="aea-self__check aea-self__wide"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /><span>I agree that my name, this service and these contact numbers are shown publicly on the website.</span></label>
         </div>
+        {!editId && <HeardAbout/>}
         <div className="aea-self__actions"><button className="aea-self__button" disabled={busy}>{busy ? "Saving…" : "Send for review"}</button><button type="button" className="aea-self__button aea-self__button--plain" disabled={busy} onClick={() => { setForm(null); setError(""); }}>Cancel</button></div>
       </form>}
       {error && <p role="alert" className="aea-self__notice aea-self__notice--error">{error}</p>}

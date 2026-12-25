@@ -1,3 +1,4 @@
+import { HeardAbout } from "../components/HeardAbout";
 import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -308,6 +309,7 @@ export function BusinessSubmitVerifiedPage() {
             <div style={{ marginBottom: 16 }}><MultiImageUpload label="Business Photos / Supporting Documents" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
           </details>
 
+          <HeardAbout/>
           <div style={{ background: "#f0f7f3", padding: 12, borderRadius: 8, color: "#526159", fontSize: 12, lineHeight: 1.65, marginTop: 18 }}><strong>What happens next:</strong> the office checks your business and your payment. Then it shows on the website.</div>
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}><button type="submit" disabled={loading || uploading || saveInFlight} style={{ ...button, border: 0, cursor: "pointer", opacity: loading || uploading ? 0.6 : 1 }}>{loading ? "Submitting..." : "Submit Business for Review"}</button></div>
         </form>

@@ -259,7 +259,11 @@ def test_registration_upload_finance(api,tokens):
        "gender":"male","email":email,"phone":"03000000002","address":"Synthetic fixture address","city":"Faisalabad","district":"Faisalabad",
        "province":"Punjab","occupation":"Engineer","education":"University","membershipType":"life","photoUrl":photo,"cnicFrontUrl":front,
        "cnicBackUrl":back,"paymentProofUrl":proof,"paymentSenderName":"Synthetic Registration"}
-    member=response_ok(request(api,"POST","/api/members/register",token,body))
+    body["children"]=[{"fullName":"Synthetic Son","dob":"2010-01-01","education":"Matric","gender":"male"},{"fullName":"Synthetic Daughter","gender":"female"}]
+    assert request(api,"POST","/api/members/register",token,{**body,"children":[{"fullName":"X","gender":"other"}]}).status==400
+    member=response_ok(api.post(BASE+"/api/members/register",data=body,headers={**headers(token),"X-Heard-About":"YouTube"}))
+    assert sorted(c["gender"] for c in member["children"])==["female","male"]
+    assert sql(f"""SELECT "customFields"->>'heardAbout' FROM "Member" WHERE id='{member["id"]}'""").strip()=="YouTube"
     assert member["status"]=="pending" and member["paymentStatus"]=="submitted"
     assert request(api,"POST","/api/members/register",token,body).status==409
     assert request(api,"PATCH","/api/members/"+member["id"]+"/status",tokens["welfare_manager"],{"status":"approved"}).status in (400,409)
@@ -607,6 +611,40 @@ def test_new_message_is_saved_and_office_is_emailed(api):
     log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
     assert log.count("office@example.invalid|New website message · Synthetic <b>Sender</b>")==1
     assert sql("SELECT status FROM \"Message\" WHERE email='sender@example.invalid'")=="unread"
+
+def test_birthday_card_master_file_and_how_people_heard(browser,api,tokens):
+    """GOV-03/05/09/14: birthday card and list, the question on the forms with its report, boy or girl, and the master files."""
+    boss=tokens["super_admin"]; heard=lambda: {(h["form"],h["answer"]):h["people"] for h in response_ok(request(api,"GET","/api/visits?days=7",boss))["heard"]}
+    sql("""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"approvedAt","customFields","createdAt","updatedAt")
+      SELECT 'syn-birthday-'||n,'SYN-BDAY-'||n,'Synthetic Birthday '||n,'=Father','35202-111222'||n||'-1',to_char((now() AT TIME ZONE 'Asia/Karachi')::date+(n-1)*2,'"1980"-MM-DD'),'male','O+','synthetic-bday'||n||'@example.invalid','0300000088'||n,'0300000088'||n,'Road','Faisalabad','Faisalabad','Punjab','Other','Other','life','main','approved',now(),jsonb_build_object('announceBirthday',n=1),now(),now() FROM generate_series(1,2) n""")
+    sql("""INSERT INTO "MemberChild"(id,"memberId","fullName",gender,"createdAt","updatedAt") VALUES ('syn-child-1','syn-birthday-1','Synthetic Child One','female',now(),now())""")
+    try:
+        feed=response_ok(request(api,"GET","/api/data-hub/public/announcements")); assert "SYN-BDAY-1" in [b["memberNo"] for b in feed["birthdays"]] and "SYN-BDAY-2" not in json.dumps(feed)
+        assert request(api,"GET","/api/data-hub/cards-today").status==401
+        listed={b["memberNo"]:b for b in response_ok(request(api,"GET","/api/data-hub/cards-today",boss))["birthdays"]}
+        assert (listed["SYN-BDAY-1"]["inDays"],listed["SYN-BDAY-2"]["inDays"])==(0,2) and "1980" not in json.dumps(listed) and "md" not in listed["SYN-BDAY-1"]
+        for path in ("complete-file.csv","accounts-file.csv"): assert request(api,"GET","/api/data-hub/"+path,tokens["welfare_manager"]).status==403 and request(api,"GET","/api/data-hub/"+path).status==401
+        before=heard(); context,page=new_page(browser,390); errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
+        open_route(page,"/contact"); today=page.get_by_role("dialog",name="Today at Anjuman-e-Araian"); expect(today.get_by_text("Synthetic Birthday 1")).to_be_visible(timeout=15000); page.keyboard.press("Escape"); expect(today).to_have_count(0); form=page.locator(".contact-form"); form.locator("input").nth(0).fill("Synthetic Visitor"); form.locator("input[type=email]").fill("synthetic-visitor@example.invalid"); form.locator("textarea").fill("Synthetic question about heard")
+        page.get_by_label("How did you hear about the Anjuman").select_option("Facebook"); page.get_by_role("button",name="Send Message").click(); expect(page.get_by_text("Message Sent!")).to_be_visible(timeout=15000)
+        assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+        response_ok(request(api,"POST","/api/messages",data={"type":"contact","name":"Synthetic Quiet","email":"synthetic-quiet@example.invalid","message":"No answer given"}))
+        after=heard(); assert after[("Contact","Facebook")]==before.get(("Contact","Facebook"),0)+1 and after[("Contact","Not answered")]==before.get(("Contact","Not answered"),0)+1
+        for width in (390,1366):
+            context,page=new_page(browser,width,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin")
+            row=page.locator("section",has=page.get_by_role("heading",name="Birthdays and cards")).first; expect(row.get_by_text("Synthetic Birthday 1")).to_be_visible(timeout=15000); expect(row).to_contain_text("has not agreed to a public greeting")
+            row.get_by_role("button",name="Make card").first.click(); expect(row.get_by_role("img",name="Card: Birthday Synthetic Birthday 1")).to_be_visible(timeout=15000)
+            with page.expect_download() as got: row.get_by_role("button",name="Save card").click()
+            assert got.value.suggested_filename=="Birthday-Synthetic-Birthday-1.jpg" and Path(got.value.path()).stat().st_size>40000
+            expect(page.get_by_role("heading",name="How people heard about us")).to_be_visible(timeout=15000)
+            for title in ("All members","All accounts"):
+                with page.expect_download() as got: page.get_by_role("button",name="Download: "+title).click()
+                text=Path(got.value.path()).read_text(encoding="utf-8-sig"); assert text.startswith('"Member No","Form No"')
+                if title=="All members": assert "Synthetic Child One | Girl" in text and '"How they heard about us"' in text and "\"'=Father\"" in text
+            assert page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+        assert not errors,errors
+    finally: sql("""UPDATE "Member" SET dob='' WHERE id LIKE 'syn-birthday-%'""")  # member records are never deleted
+
 
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]

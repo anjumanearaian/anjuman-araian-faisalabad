@@ -9,6 +9,7 @@ export const ChildSchema = z.object({
   fullName: z.string().min(1).max(120),
   dob: z.string().max(30).optional().default(""),
   education: z.string().max(150).optional().default(""),
+  gender: z.enum(["male", "female", ""]).optional(),
 });
 
 export const RegisterSchema = z.object({

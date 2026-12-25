@@ -1,0 +1,22 @@
+// GOV-03/09/14: which forms count the answer, and what is never counted; the daily birthday email.
+const assert = require("node:assert/strict"), fs = require("node:fs"), ts = require("typescript"), vm = require("node:vm");
+const load = (file) => { const c = { exports: {}, require }; vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, c); return c.exports; };
+const h = load("backend/lib/heardAbout.ts");
+assert.equal(h.heardForm("POST", "/api/members/register", {}), "Membership");
+assert.equal(h.heardForm("POST", "/api/__proxy__matrimonial__submit?x=1", {}), "Matrimonial");
+assert.equal(h.heardForm("POST", "/matrimonial/submit", { profileId: "a" }), null, "a changed file is not a new person");
+assert.equal(h.heardForm("POST", "/api/__proxy__businesses__submit", {}), "Business");
+assert.equal(h.heardForm("POST", "/api/service-listings", {}), "Services");
+assert.equal(h.heardForm("POST", "/api/messages", { type: "forgot_password" }), null);
+assert.equal(h.heardForm("PUT", "/api/members/register", {}), null); assert.equal(h.heardForm("POST", "/api/auth/login", {}), null);
+assert.equal(h.heardAnswer("Facebook"), "Facebook"); assert.equal(h.heardAnswer("<script>"), h.NO_ANSWER); assert.equal(h.heardAnswer(undefined), h.NO_ANSWER);
+for (const [, form] of [["", "Membership"], ["", "Matrimonial"]]) for (const o of h.HEARD_OPTIONS) assert.ok(`${form}|${o.key}`.length <= 60, "fits the table");
+for (const page of ["src/app/pages/MemberRegisterPage.tsx", "src/app/pages/MatrimonialPage.tsx", "src/app/pages/BusinessSubmitVerifiedPage.tsx", "src/app/pages/ContactPage.tsx", "src/app/components/member/MemberServices.tsx"]) assert.match(fs.readFileSync(page, "utf8"), /<HeardAbout\/>/, page);
+for (const page of ["src/app/pages/MemberRegisterPage.tsx", "src/app/pages/AdminMemberCenterPage.tsx", "src/app/components/member/FamilyEditor.tsx"]) assert.match(fs.readFileSync(page, "utf8"), /<ChildGender /, page);
+const mail = fs.readFileSync("backend/serverless/memberAutomation.ts", "utf8");
+assert.equal((mail.match(/await birthdayAdminReport\(/g) || []).length, 1, "one office email a day, not one for each birthday");
+assert.match(mail, /"birthday_office_" \+ date/);
+assert.ok(!/~ '\^\\d/.test(fs.readFileSync("backend/routes/dataHub.ts", "utf8")), "a single backslash is lost inside a query, and then no birthday is ever found");
+const sql = fs.readFileSync("backend/prisma/migrations/20261225150000_heard_about_and_child_gender/migration.sql", "utf8");
+assert.ok(!/DELETE|TRUNCATE|DROP (TABLE|COLUMN)|UPDATE /i.test(sql), "no existing data is changed");
+console.log("PASS: how people heard about us, boy or girl, one birthday email a day.");

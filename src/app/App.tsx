@@ -90,21 +90,6 @@ function ScopedAdminRedirect() {
   return null;
 }
 
-function AdminBusinessShortcut() {
-  const { isAdmin, can } = useAdmin();
-  const path = typeof window !== "undefined" ? window.location.pathname : "";
-  const allowed = can("business", "work");
-  if (!isAdmin || !allowed || path !== "/admin") return null;
-  return <a href="/admin/businesses/add" style={{ position:"fixed",right:18,bottom:70,zIndex:9999,background:"#fffaf0",color:"#1a4d2e",border:"2px solid #c8a04a",borderRadius:10,padding:"11px 15px",textDecoration:"none",fontFamily:"Lato, sans-serif",fontSize:12,fontWeight:800,boxShadow:"0 8px 24px rgba(0,0,0,.18)" }}>+ Add Business Manually</a>;
-}
-
-function AdminMemberCenterShortcut() {
-  const { isAdmin, can } = useAdmin();
-  const path = typeof window !== "undefined" ? window.location.pathname : "";
-  if (!isAdmin || path !== "/admin" || !can("members")) return null;
-  return <a href="/admin/members" style={{ position:"fixed",right:18,bottom:18,zIndex:9999,background:"#1a4d2e",color:"white",border:"2px solid #c8a04a",borderRadius:10,padding:"11px 15px",textDecoration:"none",fontFamily:"Lato, sans-serif",fontSize:12,fontWeight:800,boxShadow:"0 8px 24px rgba(0,0,0,.22)" }}>Member & Approval Center</a>;
-}
-
 function MatrimonialMatchingShortcut() {
   const { isAdmin, can } = useAdmin();
   const path = typeof window !== "undefined" ? window.location.pathname : "";
@@ -147,8 +132,6 @@ export default function App() {
       <AdminMatrimonialIdentityReferences />
       <AdminMatrimonialSuccessCenter />
       <AdminSessionHandoff />
-      <AdminBusinessShortcut />
-      <AdminMemberCenterShortcut />
       <MatrimonialMatchingShortcut />
       <MatrimonialStructuredInputEnhancer />
       <MatrimonialPrivateImageHydrator />

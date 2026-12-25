@@ -13,6 +13,7 @@ import {
   structuredOptionForEdit,
   joinStructuredOption,
   splitStructuredOption,
+  childGender,
 } from "../lib/memberStore";
 import { getSiteSettings } from "../lib/settingsStore";
 import { apiClient } from "../lib/apiClient";
@@ -457,7 +458,7 @@ export function MemberPortalPage() {
               ) : (family && Object.entries(family).some(([key, value]) => value && !["id", "memberId"].includes(key))) || member.children?.length ? (
                 <div>
                   <Subsection title="Spouse and Children" items={[["Spouse Name", family?.spouseName], ["Number of Children", family?.childrenCount], ["Children Details", family?.childrenDetails]]} />
-                  {!!member.children?.length && <Subsection title="Children" items={member.children.map((child, i) => [`Child ${i + 1}`, [child.fullName, child.dob && new Date(child.dob).toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" }), child.education].filter(Boolean).join(", ")])} />}
+                  {!!member.children?.length && <Subsection title="Children" items={member.children.map((child, i) => [`Child ${i + 1}`, [child.fullName, childGender(child.gender), child.dob && new Date(child.dob).toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" }), child.education].filter(Boolean).join(", ")])} />}
                   <Subsection title="Family / Branch" items={[["Family Branch", family?.familyBranch], ["Family City / Area", family?.familyCity], ["Family Contact Person", family?.familyContactName], ["Family Contact Number", family?.familyContactNumber]]} />
                   <Subsection title="Emergency Contact" items={[["Emergency Contact Name", family?.emergencyContactName], ["Emergency Contact Number", family?.emergencyContactNumber], ["Relationship", family?.emergencyRelationship]]} />
                 </div>

@@ -5,7 +5,8 @@ export type MemberStatus = "pending" | "approved" | "expired" | "rejected" | "in
 export type MemberVisibility = "public" | "private";
 export type MembershipType = "ordinary" | "life" | "patron" | "overseas" | "overseas_life" | (string & {});
 
-export interface MemberChild { id?: string; fullName: string; dob: string; education: string; }
+export interface MemberChild { id?: string; fullName: string; dob: string; education: string; gender?: string | null; }
+export const childGender = (value?: string | null) => value === "male" ? "Boy" : value === "female" ? "Girl" : "";
 export interface FamilyInfo {
   fatherName: string; familyBranch: string; caste: string; religiousSect: string; spouseName: string; childrenCount: string; childrenDetails: string;
   familyContactName: string; familyContactNumber: string; familyCity: string; emergencyContactName: string; emergencyContactNumber: string; emergencyRelationship: string;

@@ -20,6 +20,7 @@ import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
 import { shortTarget } from "./lib/shortLinks";
 import { submissionGuard } from "./middleware/submissionGuard";
+import { heardAbout } from "./middleware/heardAbout";
 import visitsRouter from "./routes/visits";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
@@ -70,7 +71,7 @@ app.use(
       }
     },
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Heard-About"],
     credentials: true,
   })
 );
@@ -95,6 +96,7 @@ app.use("/api/auth", (_req, res, next) => {
 // ─── Global Rate Limiter ─────────────────────────────────────────────────────
 app.use("/api/", publicReadLimiter, apiLimiter);
 app.use("/api/", submissionGuard);
+app.use("/api/", heardAbout);
 
 // ─── File Upload — Vercel-safe Config ─────────────────────────────────────────
 // Vercel Functions do not provide persistent local-disk storage.
@@ -511,23 +513,6 @@ app.get("/api/share-preview", async (req: Request, res: Response) => {
 // GOV-14: the short address behind every scan code. Unknown or unpublished codes go to the updates page.
 app.get("/api/go", async (req: Request, res: Response, next: NextFunction) => {
   try { const found = await shortTarget(req.query.code); res.set("Cache-Control", "no-store").redirect(302, found?.path || "/updates"); } catch (error) { next(error); }
-});
-
-// Daily birthday automation. Vercel sends CRON_SECRET as a bearer token.
-app.get("/api/automation/birthdays", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const expected = process.env.CRON_SECRET;
-    if (!expected || req.headers.authorization !== `Bearer ${expected}`) return void res.status(401).json({ error: "Unauthorized" });
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-    const today = `${parts.find(p => p.type === "month")?.value}-${parts.find(p => p.type === "day")?.value}`;
-    const members = await prisma.member.findMany({ where: { status: "approved", email: { not: "" } }, select: { fullName: true, email: true, dob: true } });
-    const birthdays = members.filter((m) => {
-      const match = String(m.dob || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
-      return match ? `${match[2]}-${match[3]}` === today : false;
-    }).slice(0, 100);
-    const results = await Promise.allSettled(birthdays.map((member) => sendEmail(member.email, "Happy Birthday from Anjuman-e-Araian Faisalabad", emailFrame("Happy Birthday!", `<p>Dear ${member.fullName},</p><p>Anjuman-e-Araian Faisalabad wishes you a very happy birthday. May the coming year bring health, happiness and success to you and your family.</p>`))));
-    res.json({ matched: birthdays.length, sent: results.filter((r) => r.status === "fulfilled" && r.value.sent).length });
-  } catch (error) { next(error); }
 });
 
 // ─── 404 Handler ──────────────────────────────────────────────────────────────

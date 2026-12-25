@@ -20,6 +20,8 @@ import { RichTextEditor } from "../components/ui/RichTextEditor";
 import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { InterviewsPanel, mayLeave, OfficesPanel, SITE_CSS, SocialPanel, WebsiteTextPanel } from "../components/admin/siteContent";
 import { VisitorsPanel } from "../components/admin/VisitorsPanel";
+import { CardsToday } from "../components/admin/CardsToday";
+import { MasterFiles } from "../components/admin/MasterFiles";
 import { Flag } from "../components/Flag";
 import { COUNTRIES, countryCode, flagEmoji } from "../lib/countries";
 import { ImageModal } from "../components/ui/ImageModal";
@@ -930,6 +932,13 @@ return (
         
         {tabPart && can(tabPart) && !can(tabPart, "work") && <p role="status" style={{ margin: "0 0 20px", padding: "12px 18px", borderRadius: 10, background: "#fdeccd", color: "#5c3500", fontSize: 16, fontWeight: 700 }}>You can see this part, but not change it.</p>}
         {/* ── DASHBOARD TAB ── */}
+        {/* These two stood over the page and covered its buttons, most of all on a phone. */}
+        {tab === "dashboard" && <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 22 }}>
+          {can("members") && <a href="/admin/members" style={{ display: "inline-flex", alignItems: "center", minHeight: 46, padding: "0 18px", borderRadius: 8, background: "#1a4d2e", color: "white", fontSize: 16, fontWeight: 700, textDecoration: "none" }}>Member & Approval Center</a>}
+          {can("business", "work") && <a href="/admin/businesses/add" style={{ display: "inline-flex", alignItems: "center", minHeight: 46, padding: "0 18px", borderRadius: 8, background: "white", border: "1px solid #1a4d2e", color: "#1a4d2e", fontSize: 16, fontWeight: 700, textDecoration: "none" }}>+ Add Business Manually</a>}
+        </div>}
+        {tab === "dashboard" && can("members") && <CardsToday />}
+        {tab === "dashboard" && role==="super_admin" && <MasterFiles />}
         {tab === "dashboard" && can("website") && <VisitorsPanel />}
         {tab === "dashboard" && role==="super_admin" && <CentralAdminOverview/>}
         {tab === "dashboard" && role!=="super_admin" && (

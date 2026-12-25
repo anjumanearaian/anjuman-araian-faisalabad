@@ -1,4 +1,5 @@
 // GOV-03/09: the member keeps their own private family record up to date. Uses the existing audited member save.
+import { ChildGender } from "../ChildGender";
 import { useState } from "react";
 import { apiClient } from "../../lib/apiClient";
 import { childEducationLevels, type FamilyInfo, type Member, type MemberChild } from "../../lib/memberStore";
@@ -12,12 +13,12 @@ const MAX_CHILDREN = 20;
 export function FamilyEditor({ member, onSaved, onCancel }: { member: Member; onSaved: () => Promise<void> | void; onCancel: () => void }) {
   const saved = (member.family || member.familyInfo || {}) as Partial<FamilyInfo>;
   const [family, setFamily] = useState(() => Object.fromEntries(FIELDS.map((key) => [key, String(saved[key] ?? "")])) as Record<FamilyField, string>);
-  const [children, setChildren] = useState<MemberChild[]>(() => (member.children || []).map(({ id, fullName, dob, education }) => ({ id, fullName: fullName || "", dob: dob || "", education: education || "" })));
+  const [children, setChildren] = useState<MemberChild[]>(() => (member.children || []).map(({ id, fullName, dob, education, gender }) => ({ id, fullName: fullName || "", dob: dob || "", education: education || "", gender: gender || "" })));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const set = (key: FamilyField, value: string) => setFamily((old) => ({ ...old, [key]: value }));
-  const setChild = (index: number, key: "fullName" | "dob" | "education", value: string) => setChildren((old) => old.map((child, i) => (i === index ? { ...child, [key]: value } : child)));
+  const setChild = (index: number, key: "fullName" | "dob" | "education" | "gender", value: string) => setChildren((old) => old.map((child, i) => (i === index ? { ...child, [key]: value } : child)));
   // The first click opens one row per child already counted, so the saved number does not drop by accident.
   const addChild = () => setChildren((old) => {
     const rows = old.length ? 1 : Math.min(MAX_CHILDREN, Math.max(1, Math.floor(Number(family.childrenCount)) || 1));
@@ -36,7 +37,7 @@ export function FamilyEditor({ member, onSaved, onCancel }: { member: Member; on
         body: JSON.stringify({
           familyInfo: Object.fromEntries(FIELDS.map((key) => [key, family[key].trim()])),
           // Without child rows the number typed above is kept; with rows the server counts them.
-          ...(children.length ? { children: children.map((child) => ({ ...(child.id ? { id: child.id } : {}), fullName: child.fullName.trim(), dob: child.dob, education: child.education })) } : {}),
+          ...(children.length ? { children: children.map((child) => ({ ...(child.id ? { id: child.id } : {}), fullName: child.fullName.trim(), dob: child.dob, education: child.education, gender: child.gender || "" })) } : {}),
         }),
       });
       await onSaved();
@@ -55,6 +56,7 @@ export function FamilyEditor({ member, onSaved, onCancel }: { member: Member; on
         <legend style={{ fontWeight: 700, color: "#1a4d2e" }}>Child {index + 1}</legend>
         <div className="aea-self__grid" style={{ marginTop: 0 }}>
           <label className="aea-self__wide">Name<input value={child.fullName} maxLength={120} onChange={(e) => setChild(index, "fullName", e.target.value)} /></label>
+          <div className="aea-self__wide"><ChildGender name={`child-gender-${index}`} value={child.gender} onChange={(v) => setChild(index, "gender", v)}/></div>
           <label>Date of birth (optional)<input type="date" value={child.dob} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setChild(index, "dob", e.target.value)} /></label>
           <label>Education (optional)<select value={child.education} onChange={(e) => setChild(index, "education", e.target.value)}>
             <option value="">Select</option>{child.education && !childEducationLevels.includes(child.education) && <option>{child.education}</option>}{childEducationLevels.map((level) => <option key={level}>{level}</option>)}

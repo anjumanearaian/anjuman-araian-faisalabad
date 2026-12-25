@@ -1,5 +1,5 @@
 import { apiClient } from "./apiClient";
-import { Member, blankFamily } from "./memberStore";
+import { Member, blankFamily, childGender } from "./memberStore";
 import { normalizeMemberDisplay } from "./displayFormat";
 import { membershipLabel } from "./membershipCategory";
 
@@ -53,7 +53,7 @@ function memberRow(member: Member) {
     "Emergency Contact Name": family.emergencyContactName || "",
     "Emergency Contact Number": family.emergencyContactNumber || "",
     "Children Count": children.length,
-    "Children": children.map((c) => [c.fullName, c.dob, c.education].filter(Boolean).join(" | ")).join(" ; "),
+    "Children": children.map((c) => [c.fullName, childGender(c.gender), c.dob, c.education].filter(Boolean).join(" | ")).join(" ; "),
     "Show on Portal": m.showOnPortal ? "Yes" : "No",
     "Show on Public Web": m.showOnWeb ? "Yes" : "No",
     "Created At": cleanDate(m.createdAt),

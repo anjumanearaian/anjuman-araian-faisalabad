@@ -67,7 +67,7 @@ export function decides(body: any, before: Record<string, unknown> | null): bool
 // First match wins.
 const RULES: Array<{ path: RegExp; areas: AreaKey[] }> = [
   { path: /^(members|member-changes|forms)(\/|$)/, areas: ["members"] },
-  { path: /^data-hub\/(health|executive-dues|complete-file)/, areas: ["members"] },
+  { path: /^data-hub\/(health|executive-dues|complete-file|cards-today)/, areas: ["members"] },
   { path: /^matrimonial(-lifecycle)?(\/|$)/, areas: ["matrimonial"] },
   { path: /^(businesses|service-listings)(\/|$)/, areas: ["business"] },
   { path: /^coupons\/office\//, areas: ["business"] },
@@ -78,6 +78,7 @@ const RULES: Array<{ path: RegExp; areas: AreaKey[] }> = [
   { path: /^(content|media)(\/|$)/, areas: ["content"] },
   { path: /^(site-parts|members\/import|site-content|leadership|overseas|visits|settings)(\/|$)/, areas: ["website"] },
   { path: /^(finance|fees|revenue)(\/|$)/, areas: ["finance"] },
+  { path: /^data-hub\/accounts-file/, areas: ["finance"] },
   { path: /^governance(\/|$)/, areas: ["governance"] },
   { path: /^messages(\/|$)/, areas: ["messages"] },
 ];

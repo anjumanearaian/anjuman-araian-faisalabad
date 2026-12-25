@@ -100,12 +100,15 @@ async function birthdaySendOnce(memberId: string, action: string, to: string, su
   await logAutomation(memberId, action + "_failed", "Birthday email outcome not confirmed; review before retrying");
   return "failed";
 }
-async function birthdayAdminReport(member: {id:string;memberNo:string;fullName:string}, action: string, date: string, child: boolean) {
-  return birthdaySendOnce(member.id, action + "_admin_report", MASTER_EMAIL,
-    "Birthday greeting confirmation - " + date,
-    emailFrame("Birthday Email Confirmation", "<p>A " + (child ? "family" : "member") + " birthday greeting was accepted by the outgoing mail service.</p><p>Member: " + escapeBirthdayHtml(member.fullName) + "<br>Registration: " + escapeBirthdayHtml(member.memberNo) + "<br>Date: " + date + " (Pakistan time)</p><p>Inbox delivery or reading is not confirmed. See the member audit trail.</p>"),
-    "Birthday confirmation email submitted to admin for " + date);
+type BirthdayLine = { memberId: string; text: string; mail: string };
+/** One email a day for the office, only on a day with a birthday, also when the member has no email address. */
+async function birthdayAdminReport(lines: BirthdayLine[], date: string) {
+  return birthdaySendOnce(lines[0].memberId, "birthday_office_" + date, MASTER_EMAIL, `Birthdays today: ${lines.length}`,
+    emailFrame("Birthdays today", `<ul style="padding-left:20px;font-size:16px;line-height:1.8">${lines.map((l) => `<li><strong>${l.text}</strong><br><span style="font-size:14px">${l.mail}</span></li>`).join("")}</ul><p style="text-align:center;margin:24px 0"><a href="https://anjumanearaian.org/admin/members" style="display:inline-block;background:#194b35;color:#ffffff;border-radius:7px;padding:13px 20px;font-size:16px;font-weight:bold;text-decoration:none">Make the birthday card</a></p><p style="font-size:14px">Open it, save the card and send it to your WhatsApp group.</p>`),
+    "Birthday list sent to the office for " + date);
 }
+const MAIL_TEXT = { sent: "Greeting email sent.", already_sent: "Greeting email sent.", failed: "The greeting email could not be confirmed.", skipped: "No greeting email: no email address is saved." } as const;
+const greeting = (name: string, line: string) => `<div style="background:#123f29;border-radius:12px;padding:30px 20px;text-align:center;color:#ffffff"><div style="font-size:30px;font-weight:bold;color:#f0d58c">Happy Birthday</div><div lang="ur" dir="rtl" style="font-size:22px;line-height:2">سالگرہ مبارک</div><div style="font-size:24px;font-weight:bold;margin-top:8px">${name}</div></div><p style="font-size:16px;line-height:1.7">${line}</p><p lang="ur" dir="rtl" style="font-size:17px;line-height:2">اللہ تعالیٰ آپ کو صحت، خوشی اور کامیابی عطا فرمائے۔ آمین</p>`;
 function authorized(req: any) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return process.env.NODE_ENV !== "production";
@@ -136,6 +139,7 @@ export async function memberAutomation(req: any, res: any) {
 
     const fees = await currentMembershipFees(prisma);
     const adminLines: string[] = [];
+    const birthdayLines: BirthdayLine[] = [];
 
     for (const member of members) {
       if (member.status === "approved" && dobMonthDay(member.dob) === today.md) {
@@ -145,17 +149,13 @@ export async function memberAutomation(req: any, res: any) {
           action,
           member.email,
           "Happy Birthday from Anjuman-e-Araian Faisalabad",
-          emailFrame("Happy Birthday!", `<p>Dear ${escapeBirthdayHtml(member.fullName)},</p><p>Anjuman-e-Araian Faisalabad wishes you a very happy birthday and a year filled with health, happiness and success.</p><p>Member No: <strong>${escapeBirthdayHtml(member.memberNo)}</strong></p>`),
+          emailFrame("Happy Birthday", greeting(escapeBirthdayHtml(member.fullName), "Anjuman-e-Araian Faisalabad wishes you a very happy birthday and a year of health, happiness and success.")),
           `Birthday greeting sent for ${today.iso}`,
         );
         if (sent === "sent") stats.birthdayEmails++;
         if (sent === "failed") stats.birthdayUnconfirmed++;
         if (sent === "skipped") stats.birthdaySkipped++;
-        if (sent === "sent" || sent === "already_sent") {
-          const report = await birthdayAdminReport(member, action, today.iso, false);
-          if (report === "sent") stats.birthdayAdminEmails++;
-          if (report === "failed") stats.birthdayUnconfirmed++;
-        }
+        birthdayLines.push({ memberId: member.id, text: `${escapeBirthdayHtml(member.fullName)} (${escapeBirthdayHtml(member.memberNo)})`, mail: MAIL_TEXT[sent] });
       }
 
       if (member.status === "approved") {
@@ -167,17 +167,13 @@ export async function memberAutomation(req: any, res: any) {
             action,
             member.email,
             "Family birthday wishes from Anjuman-e-Araian Faisalabad",
-            emailFrame("Family Birthday Greetings", `<p>Dear ${escapeBirthdayHtml(member.fullName)},</p><p>Anjuman-e-Araian Faisalabad warmly wishes <strong>${escapeBirthdayHtml(child.fullName)}</strong> a very happy birthday. May the year ahead bring health, happiness and success to your family.</p>`),
+            emailFrame("Birthday wishes for your family", greeting(escapeBirthdayHtml(child.fullName), `Dear ${escapeBirthdayHtml(member.fullName)}, Anjuman-e-Araian Faisalabad wishes your child a very happy birthday.`)),
             `Family birthday greeting sent on ${today.iso}`,
           );
           if (sent === "sent") stats.childBirthdayEmails++;
           if (sent === "failed") stats.birthdayUnconfirmed++;
           if (sent === "skipped") stats.birthdaySkipped++;
-          if (sent === "sent" || sent === "already_sent") {
-            const report = await birthdayAdminReport(member, action, today.iso, true);
-            if (report === "sent") stats.birthdayAdminEmails++;
-            if (report === "failed") stats.birthdayUnconfirmed++;
-          }
+          birthdayLines.push({ memberId: member.id, text: `${escapeBirthdayHtml(child.fullName)}, child of ${escapeBirthdayHtml(member.fullName)} (${escapeBirthdayHtml(member.memberNo)})`, mail: MAIL_TEXT[sent] });
         }
       }
 
@@ -219,6 +215,12 @@ export async function memberAutomation(req: any, res: any) {
       );
       if (sent) stats.expiryReminders++;
       adminLines.push(`${member.memberNo} - ${member.fullName}: ${days === 0 ? "expires today" : `${days} days remaining`}`);
+    }
+
+    if (birthdayLines.length) {
+      const report = await birthdayAdminReport(birthdayLines, today.iso);
+      if (report === "sent") stats.birthdayAdminEmails++;
+      if (report === "failed") stats.birthdayUnconfirmed++;
     }
 
     if (adminLines.length) {
