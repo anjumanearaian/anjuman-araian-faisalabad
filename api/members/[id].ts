@@ -42,13 +42,13 @@ function verifyToken(req: any) {
   return jwt.verify(authHeader.slice(7), process.env.JWT_SECRET) as any;
 }
 
-async function requireAdminUser(user: any, method: string) {
+async function requireAdminUser(user: any, req: any, id: string) {
   if (!["admin", "super_admin", "welfare_manager"].includes(String(user?.role || "")) || !(await hasCurrentRole(user))) {
     const error: any = new Error("Admin access required");
     error.statusCode = 403;
     throw error;
   }
-  const refused = officeRefusal(user, method, "members/office");
+  const refused = await officeRefusal(user, String(req.method || "GET"), "members/" + encodeURIComponent(id), readBody(req));
   if (refused) { const error: any = new Error(refused); error.statusCode = 403; throw error; }
 }
 
@@ -72,7 +72,7 @@ export default async function handler(req: any, res: any) {
   if (method === "GET" && id === "admin-center") {
     try {
       const user = verifyToken(req);
-      await requireAdminUser(user, method);
+      await requireAdminUser(user, req, id);
       const members = await prisma.member.findMany({
         orderBy: { createdAt: "desc" },
         take: 2000,
@@ -97,7 +97,7 @@ export default async function handler(req: any, res: any) {
   if (method === "POST" && id === "admin-create") {
     try {
       const user = verifyToken(req);
-      await requireAdminUser(user, method);
+      await requireAdminUser(user, req, id);
       const body = readBody(req);
       const fullName = String(body.fullName || "").trim();
       const fatherName = String(body.fatherName || "").trim();

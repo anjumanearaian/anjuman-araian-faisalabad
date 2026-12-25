@@ -363,7 +363,7 @@ export default async function handler(req: any, res: any) {
     if (!actor) return res.status(401).json({ error: "Authentication required" });
     const { hasCurrentRole } = require("../backend/dist/middleware/auth.js");
     if (!await hasCurrentRole(actor)) return res.status(403).json({ error: "Access denied" });
-    const refused = require("../backend/dist/lib/officeAccess.js").officeRefusal(actor, method, pathname);
+    const refused = await require("../backend/dist/lib/officeAccess.js").officeRefusal(actor, method, pathname, req.body);
     if (refused) return res.status(403).json({ error: refused });
   }
 

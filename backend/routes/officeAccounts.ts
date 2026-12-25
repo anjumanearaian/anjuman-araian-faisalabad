@@ -18,12 +18,12 @@ const run = (job: (req: Request, res: Response) => Promise<unknown>) => async (r
   }
 };
 const Password = z.string().min(12, "The password needs at least 12 letters or numbers.").max(128, "The password is too long.");
-const Rights = { name: z.string().trim().max(100), role: z.enum(ADMIN_ROLE_OPTIONS), access: z.record(z.string(), z.string()).nullable() };
+const Rights = { name: z.string().trim().max(100), role: z.enum(ADMIN_ROLE_OPTIONS), access: z.record(z.string(), z.array(z.string()).max(8)).nullable() };
 /** Limits are only for the role "admin"; without any part the account could do nothing. */
 function limits(v: { role: string; access: unknown }): Access | null {
   if (v.role !== "admin" || v.access === null) return null;
   const access = cleanAccess(v.access);
-  if (!Object.keys(access).length) throw no(400, "Choose at least one part of the office for this account.");
+  if (!Object.keys(access).length) throw no(400, "Switch on at least one power for this account.");
   return access;
 }
 type Account = { id: string; username: string; role: string; createdAt: Date; name: string; access: Access | null; active: boolean };

@@ -44,7 +44,7 @@ export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "
   return [
     ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
     (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
-    ...(c.verified ? [] : [ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
+    ...(c.verified ? [] : [c.memberFile ? (ur ? "👤 انجمن کے ممبر کی بھیجی ہوئی فائل" : "👤 Sent by an Anjuman member") : ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
     ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
     ...(c.photo ? ["🖼️ " + PHOTO_NOTE[c.photo][lang]] : []),
     ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both families agree.",
@@ -80,7 +80,7 @@ export async function alertNewProfile(id: string) {
   const c = basicCard(p), { emails } = await recipients(), live = p.showOnPortal === true, shareable = publicShareAllowed(p);
   const caseUrl = `${PUBLIC_SITE}/admin/matrimonial/edit/${encodeURIComponent(id)}`;
   const forward = [`New rishta profile ${profileCode(id)} registered on anjumanearaian.org`, `${c.gender === "female" ? "Girl" : "Boy"}${c.age ? ", " + c.age + " years" : ""}${c.city ? ", " + c.city : ""}`, `${c.education || ""}${c.profession ? " · " + c.profession : ""}`, `Review: ${caseUrl}`].filter(Boolean).join("\n");
-  const html = emailFrame("New rishta profile · نیا رشتہ", `<p>${shareable ? "A new small profile is open on the website now, without name, photo or number. It is marked “not verified yet”." : live ? "A new small profile is open for matching inside the service. The family did not allow sharing in groups or on the public list." : "A new profile has been submitted and is waiting for the office."}</p><p>When you have time, check the identity papers and the photo and press Approve. If something looks wrong, open the case and press Hide.</p>
+  const html = emailFrame("New rishta profile · نیا رشتہ", `<p>${shareable ? `A new small profile is open on the website now, without name, photo or number.${c.memberFile ? " It was sent by an Anjuman member, so it needs no approval." : ""}` : live ? "A new small profile is open for matching inside the service. The family did not allow sharing in groups or on the public list." : "A new profile has been submitted. It is hidden and waits for the approval of the office."}</p><p>${live ? "You do not have to do anything. If something looks wrong, open the case and press Hide." : "Please check the identity papers, the photo and the two references, then press Approve."}</p>
     <table style="border-collapse:collapse;font-size:14px">${row("Profile code", profileCode(id))}${row("Gender", c.gender === "female" ? "Girl" : "Boy")}${row("Age", c.age)}${row("City", c.city)}${row("Education", c.education)}${row("Profession", c.profession)}${row("Marital status", c.maritalStatus)}</table>
     <p style="margin-top:14px">${button(caseUrl, "Open the case", "#174a35")}${shareable ? button(waShare(shareText(c, "ur")), "Share in WhatsApp groups", "#16a34a") : ""}${button(waShare(forward), "Forward to team on WhatsApp", "#15803d")}</p>
     <p style="color:#6b7280;font-size:13px">Name, phone, CNIC and photos are not included in this email.</p>`);

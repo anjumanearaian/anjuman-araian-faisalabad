@@ -57,7 +57,7 @@ export function MatrimonialMatchesPage() {
   const selected = profiles.find((p) => p.id === selectedId);
   const request = async (target: MatrimonialProfile) => {
     if (!selectedId) return;
-    if (!confirm(`Send a private interest to ${target.profileCode}? They will see your anonymized basics and the compatibility score first. Your photo and contact remain locked until consent.`)) return;
+    if (!confirm(`Send a private interest to ${target.profileCode}? They see only basic facts, not your name. Your photo and number stay private until both say yes.`)) return;
     setBusyId(target.id); setError(""); setSuccess("");
     try {
       const result=await requestMatrimonialMatch(selectedId, target.id, `Interested based on ${target.mutualScore || 0}% compatibility.`);
@@ -66,30 +66,30 @@ export function MatrimonialMatchesPage() {
     finally { setBusyId(null); }
   };
 
-  if (!authenticated) return <div><PageHeader title="Private Match Finder" subtitle="Two-way compatibility matching" breadcrumb={["Home", "Matrimonial", "Matches"]}/><MatrimonialTabs/><section style={{ maxWidth: 540, margin: "45px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={36} color={GOLD}/><h2 style={title}>Verified sign-in required</h2><p style={muted}>Match results are private. Verify the same email account used for your candidate profile.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
+  if (!authenticated) return <div><PageHeader title="Private Match Finder" subtitle="Profiles that fit both families" breadcrumb={["Home", "Matrimonial", "Matches"]}/><MatrimonialTabs/><section style={{ maxWidth: 540, margin: "45px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={36} color={GOLD}/><h2 style={title}>Please sign in</h2><p style={muted}>Your matches are private. Use the same email as in your form.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
 
   const flow = [
     ["1","See Match %","Review safe basics",BLUE],
     ["2","Show Interest","Send private request","#7c3aed"],
     ["3","Other Side Reviews","They see basics + %",TEAL],
-    ["4","Consent","Accept or decline",GOLD],
-    ["5","Connect","Permitted contact opens",GREEN],
+    ["4","Answer","Yes or no",GOLD],
+    ["5","Connect","You get the number",GREEN],
   ] as const;
 
   return <div>
-    <PageHeader title="Private Match Finder" subtitle="See the percentage first, then decide whether to send a private interest" breadcrumb={["Home", "Matrimonial", "Matches"]}/>
+    <PageHeader title="Private Match Finder" subtitle="See how well a profile fits, then send your interest if you like" breadcrumb={["Home", "Matrimonial", "Matches"]}/>
     <MatrimonialTabs/>
     <section style={{ maxWidth: 1160, margin: "0 auto", padding: "30px 20px 70px" }}>
       <Link to="/matrimonial" style={backLink}><ArrowLeft size={14}/> Matrimonial Dashboard</Link>
 
-      <details style={{marginBottom:16}}><summary style={{cursor:"pointer",color:GREEN,fontWeight:700,fontSize:16,minHeight:44,display:"flex",alignItems:"center"}}>How it works · طریقہ کار</summary><div className="match-flow" style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:16}}>{flow.map(([n,t,d,c])=><div key={n} style={{background:"white",border:"1px solid #e5e8e5",borderTop:`4px solid ${c}`,borderRadius:11,padding:11}}><span style={{display:"grid",placeItems:"center",width:27,height:27,borderRadius:"50%",background:c,color:"white",fontWeight:900,fontSize: 15}}>{n}</span><strong style={{display:"block",color:"#304238",fontSize: 15,marginTop:7}}>{t}</strong><span style={{display:"block",color:"#7a847e",fontSize: 15,marginTop:2}}>{d}</span></div>)}</div><div style={privacyBox}><ShieldCheck size={19}/><div><strong>What you can see now:</strong> profile code, age, broad location, education, profession and permitted match factors. <strong>Name, photo and contact remain private.</strong> After the other side accepts, only privacy-permitted details are released.</div></div></details>
+      <details style={{marginBottom:16}}><summary style={{cursor:"pointer",color:GREEN,fontWeight:700,fontSize:16,minHeight:44,display:"flex",alignItems:"center"}}>How it works · طریقہ کار</summary><div className="match-flow" style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8,marginBottom:16}}>{flow.map(([n,t,d,c])=><div key={n} style={{background:"white",border:"1px solid #e5e8e5",borderTop:`4px solid ${c}`,borderRadius:11,padding:11}}><span style={{display:"grid",placeItems:"center",width:27,height:27,borderRadius:"50%",background:c,color:"white",fontWeight:900,fontSize: 15}}>{n}</span><strong style={{display:"block",color:"#304238",fontSize: 15,marginTop:7}}>{t}</strong><span style={{display:"block",color:"#7a847e",fontSize: 15,marginTop:2}}>{d}</span></div>)}</div><div style={privacyBox}><ShieldCheck size={19}/><div><strong>What you can see now:</strong> profile code, age, broad location, education, profession and what you have in common. <strong>Name, photo and contact remain private.</strong> After both sides say yes, only what each family allowed is shown.</div></div></details>
 
       <div style={{ ...card, padding: 18, marginBottom: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
-          <div><strong style={{ color: GREEN, fontSize:14 }}>Your candidate profile</strong><p style={{ ...muted, margin: "4px 0 0" }}>The score compares both sides. You remain in control of whether an interest is sent.</p></div>
+          <div><strong style={{ color: GREEN, fontSize:14 }}>Your candidate profile</strong><p style={{ ...muted, margin: "4px 0 0" }}>The number shows how well both sides fit. Nothing is sent unless you press the button.</p></div>
           <select value={selectedId} onChange={(e) => { setSelectedId(e.target.value); setParams({ profileId: e.target.value }); }} style={selectStyle}>{profiles.map((p) => <option key={p.id} value={p.id}>{p.profileCode} · {p.name || "Candidate"} · {p.status}</option>)}</select>
         </div>
-        {selected && !(selected.status === "approved" && selected.showOnPortal) && <div style={warning}>Matching opens after the candidate profile has been approved and enabled for private matching.</div>}
+        {selected && !(selected.status === "approved" && selected.showOnPortal) && <div style={warning}>Your file is not open yet. Matches show after it opens.</div>}
       </div>
 
       {error && <Notice bg="#fee2e2" color="#b91c1c">{error}</Notice>}
@@ -98,10 +98,10 @@ export function MatrimonialMatchesPage() {
       {!loading && matches.length > 0 && <MatchDistribution scores={matches.map((m) => Number(m.mutualScore || 0))}/>} 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 18 }}>{(["all","excellent","strong","good","broader"] as const).map((b) => <button key={b} onClick={() => setFilter(b)} style={filterButton(filter===b)}>{b === "all" ? `All (${matches.length})` : `${b} (${matches.filter((m) => bandFor(m.mutualScore || 0) === b).length})`}</button>)}</div>
 
-      {loading ? <div style={{ padding: 55, textAlign: "center", color: "#3d4c44" }}><Loader2 className="spin"/> Calculating private matches...</div> : visible.length ? <div className="match-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 15 }}>{visible.map((m) => <MatchCard key={m.id} match={m} busy={busyId === m.id} onRequest={() => void request(m)} onDetails={() => setDetail(m)}/>)}</div> : <div style={{ ...card, textAlign: "center" }}><Sparkles size={34} color={GOLD}/><h3 style={{ color: GREEN }}>No matches of 50% or above yet</h3><p style={muted}>Only candidates with a two-way compatibility of 50% or more are shown, and you will receive an email when a new one appears. Adding structured partner preferences, marriage timing and optional lifestyle answers can improve results.</p></div>}
+      {loading ? <div style={{ padding: 55, textAlign: "center", color: "#3d4c44" }}><Loader2 className="spin"/> Looking for matches...</div> : visible.length ? <div className="match-grid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 15 }}>{visible.map((m) => <MatchCard key={m.id} match={m} busy={busyId === m.id} onRequest={() => void request(m)} onDetails={() => setDetail(m)}/>)}</div> : <div style={{ ...card, textAlign: "center" }}><Sparkles size={34} color={GOLD}/><h3 style={{ color: GREEN }}>No matches of 50% or above yet</h3><p style={muted}>You get an email when a new match appears. Tip: write more about the match you want.</p></div>}
     </section>
 
-    {detail && <div style={modalBackdrop}><div style={modal}><button onClick={() => setDetail(null)} style={closeBtn}>×</button><div style={{display:"flex",gap:13,alignItems:"center",paddingRight:28}}><ScoreRing value={detail.mutualScore||0} size={82}/><div><h2 style={{ ...title, margin: 0 }}>{detail.profileCode}</h2><p style={{...muted,margin:"4px 0 0"}}>Detailed two-way compatibility</p></div></div><Common items={(detail as any).inCommon}/><MatchScoreGraph mutual={detail.mutualScore||0} forward={detail.requesterToTargetScore||0} reverse={detail.targetToRequesterScore||0} confidence={detail.scoreConfidence||0} categories={detail.breakdown?.categoryScores}/><div style={explainBox}>This score helps you compare profiles. It is not a guarantee of suitability. Final verification and marriage decisions remain with the candidates/families.</div>{detail.breakdown && <Breakdown data={detail.breakdown}/>}<ReportConcern key={detail.id} about={detail.profileCode}/><div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}><button disabled={busyId === detail.id} onClick={() => void request(detail)} style={primaryBtn}><Send size={14}/> Send Private Interest</button></div></div></div>}
+    {detail && <div style={modalBackdrop}><div style={modal}><button onClick={() => setDetail(null)} style={closeBtn}>×</button><div style={{display:"flex",gap:13,alignItems:"center",paddingRight:28}}><ScoreRing value={detail.mutualScore||0} size={82}/><div><h2 style={{ ...title, margin: 0 }}>{detail.profileCode}</h2><p style={{...muted,margin:"4px 0 0"}}>How both sides fit</p></div></div><Common items={(detail as any).inCommon}/><MatchScoreGraph mutual={detail.mutualScore||0} forward={detail.requesterToTargetScore||0} reverse={detail.targetToRequesterScore||0} confidence={detail.scoreConfidence||0} categories={detail.breakdown?.categoryScores}/><div style={explainBox}>This number only helps you compare. Please meet the family and decide for yourself.</div>{detail.breakdown && <Breakdown data={detail.breakdown}/>}<ReportConcern key={detail.id} about={detail.profileCode}/><div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}><button disabled={busyId === detail.id} onClick={() => void request(detail)} style={primaryBtn}><Send size={14}/> Send Private Interest</button></div></div></div>}
     <style>{`@keyframes spin{to{transform:rotate(360deg)}}.spin{animation:spin .9s linear infinite}@media(max-width:800px){.match-grid{grid-template-columns:1fr!important}.match-flow{grid-template-columns:1fr 1fr!important}.break-grid{grid-template-columns:1fr!important}}@media(max-width:480px){.match-flow{grid-template-columns:1fr!important}}`}</style>
   </div>;
 }

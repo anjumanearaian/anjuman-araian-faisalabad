@@ -13,6 +13,7 @@ import { usePageText } from "../lib/siteContentStore";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
 import {LegacyConsentAcknowledgement} from "../components/admin/LegacyConsentEvidence";
 import { fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatrimonialProfile, MatrimonialPublicStats, paymentLabel } from "../lib/matrimonialStore";
+import { fileStatusText } from "../lib/matrimonialStatus";
 
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
@@ -66,16 +67,16 @@ export function MatrimonialMemberOnlyPage() {
           <div className="mat-gate" style={{ display: "grid", gridTemplateColumns: "1.05fr .95fr", gap: 24, alignItems: "stretch" }}>
             <div style={card}>
               <LockKeyhole size={34} color={GOLD}/>
-              <h2 style={heading}>Verified sign-in before profile access</h2>
-              <p style={body}>Pakistan-based and overseas applicants may use the service. A verified email account is required before creating a candidate profile or viewing anonymized matches. Anjuman membership can be linked where available, but it is not required simply to start a matrimonial application.</p>
+              <h2 style={heading}>Please sign in first</h2>
+              <p style={body}>Families in Pakistan and abroad can use this service. Members of the Anjuman: your file opens as soon as you send it. Others: the office approves your file first. You need an email address to sign in.</p>
               <div style={{ display: "grid", gap: 9, marginTop: 18 }}>
-                <Step n="1" text="Verify email or Google account"/>
+                <Step n="1" text="Sign in with your email or Google"/>
                 <Step n="2" text="Fill the form for yourself or for your son, daughter, brother or sister"/>
-                <Step n="3" text="Set layered partner preferences and privacy controls"/>
-                <Step n="4" text="Receive compatibility scores and send interest without exposing contact details"/>
+                <Step n="3" text="Write what kind of match you want, and what may be shown"/>
+                <Step n="4" text="See matching profiles and send your interest. Your number stays private"/>
               </div>
             </div>
-            <div style={card}><LogIn size={30} color={GREEN}/><h2 style={heading}>Sign in securely</h2><p style={body}>Use a verified email account. Your private profile remains separate from the public website.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div>
+            <div style={card}><LogIn size={30} color={GREEN}/><h2 style={heading}>Sign in securely</h2><p style={body}>Your file is private. It is not shown on the public website without your permission.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div>
           </div>
         ) : (
           <>
@@ -90,9 +91,16 @@ export function MatrimonialMemberOnlyPage() {
                 {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
                     <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#3d4c44", fontSize: 15, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status==="approved"?"Verified":p.status==="rejected"?"Not accepted":p.showOnPortal?"Open · not verified yet":"Hidden"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={paymentLabel(p)}/></div>
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status==="approved"?(p.showOnPortal?"Open":"Approved · hidden"):p.status==="rejected"?"Not accepted":"Waiting for approval"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={paymentLabel(p)}/></div>
                   </div>
-                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{p.status==="approved"?"Verified by the office. · دفتر نے تصدیق کر دی ہے۔":p.status==="rejected"?"The office did not accept this file. Please contact the office.":(p.showOnPortal?"Your small profile is open now, without name, photo or number. It says “not verified yet”. ":"Your profile is hidden now. ")+(!p.photoUrl||!p.profileData?.cnicFrontUrl||!p.profileData?.cnicBackUrl?"To get “Verified”, press Edit Profile and add a photo and both sides of the CNIC.":"The office will check your CNIC and photo.")}</p><p style={{...body,margin:"6px 0 0"}}>If an older office record is missing from this account, contact the office for verified reconciliation. Do not create a duplicate application.</p></div>
+                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{fileStatusText(p)}</p><p style={{...body,margin:"6px 0 0"}}>Is an older file missing here? Please contact the office. Do not send a second form.</p></div>
+                  <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
+                    <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
+                    {p.status !== "rejected" && p.showOnPortal ? <Link to={`/matrimonial/matches?profileId=${encodeURIComponent(p.id)}`} style={primaryLink}>View Matches <ArrowRight size={14}/></Link> : <span style={{ ...secondaryLink, opacity: .7, cursor: "default" }}>Matches are off while the profile is hidden</span>}
+                    <Link to="/matrimonial/requests" style={secondaryLink}>Interests & Requests</Link>
+                  </div>
+                  {/* The daily buttons stay in sight; everything else opens on demand. */}
+                  <details style={{ marginTop: 14, borderTop: "1px solid #dfe8e2" }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 17, minHeight: 48, paddingTop: 12, boxSizing: "border-box" }}>More for this file: photos, PDF, QR code, hide or close · مزید</summary>
                   <ServiceBalance id={p.id}/>
                   <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
                   {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
@@ -100,15 +108,11 @@ export function MatrimonialMemberOnlyPage() {
                   <PhotoControls profile={p}/>
                   {p.profileCode&&<div style={{display:"flex",gap:14,alignItems:"center",flexWrap:"wrap",marginTop:12,border:"1px solid #c9d8ce",borderRadius:10,padding:12}}><ProfileQr url={"https://anjumanearaian.org/rishta/"+p.profileCode} code={p.profileCode} size={110}/><div style={{flex:"1 1 180px"}}><strong style={{color:GREEN,fontSize:17}}>Your QR code · آپ کا کیو آر کوڈ</strong>{p.showOnPortal&&p.privacyData?.shareGroup===true?<><p style={{...body,margin:"4px 0 8px"}}>Scanning it opens your card. · اسکین کرنے پر آپ کا کارڈ کھلتا ہے۔</p><Link to={"/rishta/"+p.profileCode} style={secondaryLink}>Open my card · میرا کارڈ</Link></>:<p style={{...body,margin:"4px 0 0"}}>It works when your profile is shown and you allow sharing. · پروفائل کھلا ہو اور آپ کی اجازت ہو تو کام کرے گا۔</p>}</div></div>}
                   <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)} canResume={Boolean(p.privacyData?.pausedAt)&&!p.privacyData?.officeHold&&p.status!=="rejected"} onChanged={()=>window.location.reload()}/>
-                  <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
-                    <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
-                    {p.status !== "rejected" && p.showOnPortal ? <Link to={`/matrimonial/matches?profileId=${encodeURIComponent(p.id)}`} style={primaryLink}>View Matches <ArrowRight size={14}/></Link> : <span style={{ ...secondaryLink, opacity: .7, cursor: "default" }}>Matches are off while the profile is hidden</span>}
-                    <Link to="/matrimonial/requests" style={secondaryLink}>Interests & Requests</Link>
-                  </div>
+                  </details>
                 </article>)}
               </div>
             ) : (
-              <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={32} color={GOLD}/><h3 style={{ color: GREEN, marginBottom: 7 }}>No candidate profile yet</h3><p style={body}>Fill the form. Your small profile opens at once, without name, photo or number.</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Start Profile</Link></div>
+              <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={32} color={GOLD}/><h3 style={{ color: GREEN, marginBottom: 7 }}>No file yet</h3><p style={body}>Fill the form. The public never sees the name, photo or number.</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Make a file</Link></div>
             )}
             <LegacyConsentAcknowledgement/>
             <ReportConcern/>

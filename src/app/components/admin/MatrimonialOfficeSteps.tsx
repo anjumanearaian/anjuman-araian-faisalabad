@@ -25,7 +25,7 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
   const identity = ["identity_checked", "committee_verified"].includes(profile.verificationStatus || "");
   const office = profile.applicationSource === "admin_manual";
   const consentOk = office ? consent?.agreed === true && profile.candidateConsent === true : guardian ? consent?.agreed !== false && (data.familyConsent?.agreed === true || consent?.agreed === true) && profile.candidateConsent === true : profile.applicationSource === "self_service" && profile.candidateConsent === true;
-  const paid = profile.feeAmount === 0 || ["verified", "received"].includes(profile.paymentStatus || ""), approved = profile.status === "approved";
+  const member = data.noApproval?.kind === "member", paid = profile.feeAmount === 0 || ["verified", "received"].includes(profile.paymentStatus || ""), approved = profile.status === "approved";
   const run = async (work: () => Promise<unknown>) => {
     if (unsaved) { setError("Save your changes first. · پہلے تبدیلیاں محفوظ کریں۔"); return; }
     setBusy(true); setError("");
@@ -57,7 +57,8 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
 
     {office && !consentOk && profile.isActive !== false && <div style={{ ...text, border: "2px solid #e0c476", background: "#fff8e6", borderRadius: 10, padding: 14 }}><strong>First: does the candidate agree? · پہلے: کیا امیدوار راضی ہے؟</strong><br/>Until you answer, this file stays hidden and cannot be approved.<OfficeConsent busy={busy} onSave={(told, share) => run(() => apiClient("/matrimonial/" + encodeURIComponent(profile.id) + "/candidate-consent", { method: "POST", body: JSON.stringify({ method: "in_person", answer: "agreed", spokeToCandidate: told === "candidate", shareIntroduction: share, note: told === "candidate" ? "The officer asked the candidate." : "The family told the officer that the candidate agrees.", expectedUpdatedAt: profile.updatedAt }) }))}/></div>}
 
-    <Step n={1} done={identity && approved} title="Match CNIC and approve · شناختی کارڈ ملائیں اور منظور کریں">
+    <Step n={1} done={approved && (identity || member)} title="Match CNIC and approve · شناختی کارڈ ملائیں اور منظور کریں">
+      {member && approved && !identity && <p style={{ ...text, background: "#e6f1ea", borderRadius: 8, padding: 12 }}><strong>This file is from an Anjuman member. It needs no approval and is open already.</strong> Match the CNIC only if you want to give it the “Verified” mark. · یہ ممبر کی فائل ہے، منظوری کی ضرورت نہیں۔</p>}
       {approved && identity ? <p style={text}>CNIC matched and the file is approved.</p> : <>
         <p style={text}>Compare the <strong>name, photo and age</strong> on the CNIC with this form: <strong>{profile.name}</strong>, {profile.age} years. <Link to={`/admin/matrimonial/print/${profile.id}`} style={{ color: GREEN, fontWeight: 700 }}>Open CNIC and office file</Link></p>
         <p style={text}>Filled by: <strong>{office ? "the office" : guardian ? `${data.familyConsent?.relation || "family"} of the candidate` : "the candidate"}</strong>. {office ? "" : <>Declaration accepted: <strong>{data.declaration?.affidavit?.signerName || "not recorded"}</strong>.</>} References given: <strong>{refs.length}</strong>.</p>
@@ -66,8 +67,8 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
     </Step>
 
     <Step n={2} done={profile.showOnPortal === true} title="Small profile: show or hide · دکھائیں یا چھپائیں">
-      <p style={text}>{profile.showOnPortal ? `Families can find this file as a small profile without name, photo or phone number.${approved ? "" : " It says “not verified yet”."}` : "This file is hidden. No other family can find it."} {profile.privacyData?.shareGroup === true ? "Sharing in WhatsApp groups and on the website is allowed." : "Sharing in groups and on the website is not allowed."}</p>
-      {(approved || consentOk) && profile.status !== "rejected" && profile.isActive !== false && <button type="button" disabled={busy} style={profile.showOnPortal ? plain : main} onClick={() => run(() => updateMatrimonial(profile.id, { showOnPortal: !profile.showOnPortal, expectedUpdatedAt: profile.updatedAt }))}>{profile.showOnPortal ? "Hide this file · چھپائیں" : "Show for matching · دکھائیں"}</button>}
+      <p style={text}>{profile.showOnPortal ? `Families can find this file as a small profile without name, photo or phone number.` : "This file is hidden. No other family can find it."} {profile.privacyData?.shareGroup === true ? "Sharing in WhatsApp groups and on the website is allowed." : "Sharing in groups and on the website is not allowed."}</p>
+      {!approved && profile.status !== "rejected" && <p style={text}>First approve the file in step 1. Then you can show it.</p>}{approved && profile.isActive !== false && <button type="button" disabled={busy} style={profile.showOnPortal ? plain : main} onClick={() => run(() => updateMatrimonial(profile.id, { showOnPortal: !profile.showOnPortal, expectedUpdatedAt: profile.updatedAt }))}>{profile.showOnPortal ? "Hide this file · چھپائیں" : "Show for matching · دکھائیں"}</button>}
     </Step>
 
     <Step n={3} done={paid} title="Fee (separate) · فیس الگ معاملہ ہے">

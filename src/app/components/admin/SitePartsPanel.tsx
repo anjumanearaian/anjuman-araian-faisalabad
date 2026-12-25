@@ -8,7 +8,7 @@ import { fetchSiteSettings } from "../../lib/settingsStore";
 import "../../../styles/member-self-service.css";
 
 export function PartSwitch({ part }: { part: PartKey }) {
-  const { role, can } = useAdmin(), { known, parts, open } = useParts(), [busy, setBusy] = useState(false), [error, setError] = useState(""), p = partInfo(part), on = parts[part], may = (role === "super_admin" || role === "admin") && can("website", "work");
+  const { role, can } = useAdmin(), { known, parts, open } = useParts(), [busy, setBusy] = useState(false), [error, setError] = useState(""), p = partInfo(part), on = parts[part], may = (role === "super_admin" || role === "admin") && can("website", "approve");
   useEffect(() => { if (!known) void fetchSiteSettings(); }, [known]);
   const change = async () => { if (on && !window.confirm(`Close ${p.name} for visitors? Nothing is deleted, and you can open it again at any time.`)) return; setBusy(true); setError(""); try { await setPart(part, !on); } catch (e: any) { setError(e?.message || "This did not work. Please try again."); } finally { setBusy(false); } };
   return <div className="aea-self__card" style={{ display: "flex", flexWrap: "wrap", gap: "12px 20px", alignItems: "center", justifyContent: "space-between" }}>

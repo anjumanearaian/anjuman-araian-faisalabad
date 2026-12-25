@@ -701,7 +701,7 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
     finally:
         ctx.close()
     row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}','extra',jsonb_array_length("profileData"->'gallery'),'work',"profileData"#>>'{work,businessName}','want',"preferenceData"->'partnerWork','tall',"preferenceData"#>'{height,max}','land',"preferenceData"#>>'{country,primary,0}','main',"privacyData"->>'photoVisibility') FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
-    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":True,"work":"Synthetic Cloth House","want":"home","tall":173,"land":"Pakistan","kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only"}
+    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"work":"Synthetic Cloth House","want":"home","tall":173,"land":"Pakistan","kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only"}
     assert sql("SELECT count(*) FROM \"FormDraft\" WHERE \"formType\"='matrimonial:new' AND status='incomplete'")=="0"
     log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
     assert log.count("office@example.invalid|Lawyer request")==1 and "LEAK" not in log
@@ -729,22 +729,17 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     call={"answer":"agreed","method":"phone","spokeToCandidate":True,"shareIntroduction":True,"note":"Synthetic call"}
     assert request(api,"POST",f"/api/matrimonial/{pid}/candidate-consent",token,{**call,"expectedUpdatedAt":case()["updatedAt"]}).status in (401,403)
     assert request(api,"POST",f"/api/matrimonial/{pid}/candidate-consent",office,{**call,"spokeToCandidate":False,"expectedUpdatedAt":case()["updatedAt"]}).status==400
-    # Open at once without any office step, marked as not verified. Private details stay private.
-    card=[c for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"] if c["profileCode"]==code][0]
-    assert card["verified"] is False and "Synthetic" not in json.dumps(card) and "0300" not in json.dumps(card)
-    # The family can hide it and show it again. The office can hold it, and then the family cannot open it.
+    # This family is not a member: nobody sees the file before the office approves it, and neither side can show it early.
     hide=lambda action:request(api,"POST",f"/api/matrimonial/mine/{pid}/visibility",token,{"action":action})
-    response_ok(hide("pause"));assert code not in listed();response_ok(hide("resume"));assert code in listed()
-    hold=lambda show:response_ok(request(api,"PUT","/api/matrimonial/"+pid,office,{"showOnPortal":show,"expectedUpdatedAt":case()["updatedAt"]}))
-    hold(False);assert code not in listed() and hide("resume").status==409
-    response_ok(submit(profileId=pid));assert code not in listed(),"sending the form again does not lift an office hold"
-    hold(True);assert code in listed()
+    show=lambda on:request(api,"PUT","/api/matrimonial/"+pid,office,{"showOnPortal":on,"expectedUpdatedAt":case()["updatedAt"]})
+    assert saved["status"]=="pending" and saved["showOnPortal"] is False and code not in listed()
+    assert hide("resume").status==409 and show(True).status==409 and code not in listed()
     # The office adds the photo and the CNIC the family brought. The consent record stays.
     def paper(kind):
         pace();return response_ok(api.post(BASE+"/api/matrimonial/private-upload",headers=headers(office),multipart={"category":kind,"file":{"name":"p.png","mimeType":"image/png","buffer":picture()}}))["url"]
     assert "Add the front and back of the CNIC first." in case()["approvalBlockers"]
     response_ok(request(api,"PUT","/api/matrimonial/"+pid,office,{"photoUrl":paper("matrimonial-photo"),"cnicFrontUrl":paper("matrimonial-cnic"),"cnicBackUrl":paper("matrimonial-cnic"),"expectedUpdatedAt":case()["updatedAt"]}))
-    assert case()["candidateConsent"] is True and code in listed()
+    assert case()["candidateConsent"] is True and code not in listed()
     assert case()["approvalBlockers"]==["Complete official identity verification first.","Add two references (name and mobile number) first."]
     sql(f"""UPDATE "Matrimonial" SET "profileData"="profileData"||'{{"references":[{{"name":"Ref A","phone":"03000000061"}},{{"name":"Ref B","phone":"03000000062"}}]}}'::jsonb WHERE id='{pid}'""")
     # The office does every step from one screen on a phone.
@@ -768,6 +763,10 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     finally:
         ctx.close()
     assert case()["candidateConsent"] is True and code in listed()
+    # The family can hide it and show it again. The office can hold it, and then the family cannot open it.
+    response_ok(hide("pause"));assert code not in listed();response_ok(hide("resume"));assert code in listed()
+    response_ok(show(False));assert code not in listed() and hide("resume").status==409
+    response_ok(show(True));assert code in listed()
     public=json.dumps(response_ok(request(api,"GET","/api/matrimonial/cards")))
     for secret in ("Synthetic Sister","03000000030","03000000031",pid):assert secret not in public
     ctx,page=new_page(browser,390)
@@ -858,7 +857,7 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     assert "rishta_saved" not in json.dumps(response_ok(request(api,"GET","/api/forms/admin/all",office)))
 
 def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
-    """GOV-03/04/09: the office types a family's form; it opens at once, and the verification stays saved."""
+    """GOV-03/04/09: the office types a family's form; it opens after the approval, and the verification stays saved."""
     office=tokens["super_admin"];ctx,page=new_page(browser,1366,office,"super_admin")
     page.on("dialog",lambda d:d.accept())
     errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
@@ -880,9 +879,9 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
             ref=page.locator("#admin-matrimonial-email-references fieldset").nth(i).locator("input");ref.nth(0).fill(f"Synthetic Office Ref {i}");ref.nth(1).fill(f"0300000008{i}")
         page.get_by_role("button",name="Save Candidate Profile").click()
         page.wait_for_url(re.compile("/admin/matrimonial/edit/"),timeout=30000);pid=page.url.split("/edit/")[1].split("#")[0]
-        expect(page.get_by_text("Its small profile is open now")).to_be_visible(timeout=30000)
+        expect(page.get_by_text("It is hidden until you approve it below.")).to_be_visible(timeout=30000)
         code="AAF-MAT-"+pid.replace("-","")[:8].upper()
-        assert code in [c["profileCode"] for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]]
+        assert code not in [c["profileCode"] for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]]
         steps=page.get_by_role("region",name="Office steps");expect(steps.get_by_text("References given: 2")).to_be_visible(timeout=30000)
         steps.get_by_label(re.compile("^The CNIC matches")).check();steps.get_by_role("button",name=re.compile("^Approve")).click()
         expect(steps.get_by_text("CNIC matched and the file is approved.")).to_be_attached(timeout=30000)
@@ -903,7 +902,7 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
     assert made["showOnPortal"] is False and "officeConsent" not in made["profileData"]
     say=lambda **c:request(api,"POST",f"/api/matrimonial/{made['id']}/candidate-consent",office,{"answer":"agreed","method":"in_person","spokeToCandidate":False,"shareIntroduction":False,"note":"The family said yes","expectedUpdatedAt":made["updatedAt"],**c})
     assert say(answer="refused").status==400
-    done=response_ok(say());assert done["showOnPortal"] is True and done["profileData"]["officeConsent"]["told"]=="family"
+    done=response_ok(say());assert done["showOnPortal"] is False and done["status"]=="pending" and done["profileData"]["officeConsent"]["told"]=="family"
 
 def test_free_file_never_reaches_finance(api,tokens):
     """GOV-04/09: members free and others pay. A free file asks for no receipt and leaves no finance task."""
@@ -920,17 +919,65 @@ def test_free_file_never_reaches_finance(api,tokens):
     try:
         policy(0);free=send(0,"Synthetic Free File")
         tasks=lambda i:sql(f"SELECT count(*) FROM \"PaymentSubmission\" WHERE \"sourceRecordId\"='{i}'")
-        assert free["feeAmount"]==0 and free["paymentStatus"]=="pending" and free["showOnPortal"] is True and not free["paymentProofUrl"] and tasks(free["id"])=="0"
+        assert free["feeAmount"]==0 and free["paymentStatus"]=="pending" and free["showOnPortal"] is False and not free["paymentProofUrl"] and tasks(free["id"])=="0"
         assert free["id"] not in json.dumps(response_ok(request(api,"GET","/api/finance/matrimonial-balances",sec)))
         assert sql(f"SELECT details->>'recipient' FROM \"MatrimonialAuditLog\" WHERE \"profileId\"='{free['id']}' AND action='application_notification'")=="admin"
         assert response_ok(request(api,"GET","/api/matrimonial?id="+free["id"],boss))["profiles"][0]["feeAmount"]==0
-        # With a fee the file also opens at once; the payment goes to Finance and contacts wait for it.
+        # With a fee the payment goes to Finance; this person is not a member, so the file waits for the office.
         policy(2000);paid=send(2000,"Synthetic Paying File")
-        assert paid["feeAmount"]==2000 and paid["paymentStatus"]=="submitted" and paid["showOnPortal"] is True and paid["paymentProofUrl"]
+        assert paid["feeAmount"]==2000 and paid["paymentStatus"]=="submitted" and paid["showOnPortal"] is False and paid["paymentProofUrl"]
         assert sql(f"SELECT \"feeAmount\" FROM \"Matrimonial\" WHERE id='{free['id']}'")=="0","an old quote does not change"
     finally:
         now=fees()["active"];p=response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_propose","member":5000,"nonMember":15000,"mandatoryAdvance":False,"reason":"Synthetic restore","baseVersion":now["version"]}))["matrimonial"]["pending"]
         response_ok(request(api,"POST","/api/fees",sec,{"action":"matrimonial_fee_approve","proposalId":p["id"],"baseVersion":p["baseVersion"]}))
+
+def test_member_file_opens_without_approval(browser,api,tokens):
+    """GOV-02/03/09: a member's rishta file needs no approval, other files do, and the Super Admin can change the rule."""
+    boss,office=tokens["super_admin"],tokens["admin"];member=candidate_session(api,"synthetic-rishta-member@example.invalid");other=candidate_session(api,"synthetic-rishta-guest@example.invalid")
+    sql("""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt") VALUES('synthetic-rishta-member','SYN-RISHTA-1','Synthetic Rishta Member','Synthetic Father','35202-8888888-1',DATE '1970-01-01','male','O+','synthetic-rishta-member@example.invalid','03008888888','','Synthetic','Faisalabad','Faisalabad','Punjab','Test','Test','annual','male','approved',now(),now())""")
+    fee=lambda t:5000 if t==member else 15000
+    def send(token,name,gender,**extra):
+        body={"name":name,"gender":gender,"age":"27","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000095","relationToCandidate":"Self","candidateConsent":True,"applicationSource":"self_service",
+          "profileData":{"noApproval":{"kind":"member","memberId":"forged","at":"x"},"declaration":{"timing":"later","fee":fee(token),"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}},**extra}
+        return response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
+    cards=lambda:{c["profileCode"]:c for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]}
+    rule=lambda t,**b:request(api,"PUT","/api/matrimonial/approval-rule",t,b)
+    assert response_ok(request(api,"GET","/api/matrimonial/approval-rule",office))=={"member":False,"nonMember":True}
+    mine,guest=send(member,"Synthetic Member Daughter","female"),send(other,"Synthetic Guest Groom","male")
+    assert mine["status"]=="approved" and mine["showOnPortal"] is True and mine["profileData"]["noApproval"]["memberId"]=="synthetic-rishta-member"
+    assert guest["status"]=="pending" and guest["showOnPortal"] is False and "noApproval" not in guest["profileData"],"a browser cannot say that it is a member"
+    card=cards()[mine["profileCode"]];assert card["memberFile"] is True and card["verified"] is False and guest["profileCode"] not in cards()
+    assert "Synthetic" not in json.dumps(card) and "0300" not in json.dumps(card) and "SYN-RISHTA" not in json.dumps(card)
+    # The family edits it: still open. The office can hide it, and a rejected file does not come back by itself.
+    again=send(member,"Synthetic Member Daughter","female",profileId=mine["id"]);assert again["status"]=="approved" and again["showOnPortal"] is True
+    case=lambda:response_ok(request(api,"GET","/api/matrimonial?id="+mine["id"],office))["profiles"][0]
+    pause=lambda a:request(api,"POST",f"/api/matrimonial/mine/{mine['id']}/visibility",member,{"action":a})
+    response_ok(pause("pause"));paused=send(member,"Synthetic Member Daughter","female",profileId=mine["id"],familyBackground="Synthetic change");assert paused["showOnPortal"] is False and paused["status"]=="approved";response_ok(pause("resume"));assert mine["profileCode"] in cards()
+    ctx,page=new_page(browser,390,boss,"super_admin");page.on("dialog",lambda d:d.accept())
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(member)+")")
+    try:
+        open_route(page,"/admin/matrimonial/edit/"+mine["id"]);expect(page.get_by_text("It needs no approval and is open already.")).to_be_attached(timeout=30000)
+        open_route(page,"/matrimonial");expect(page.get_by_text("You are a member, so it needs no approval.")).to_be_visible(timeout=30000)
+        open_route(page,"/rishtas");expect(page.get_by_text("Sent by an Anjuman member").first).to_be_visible(timeout=30000)
+        # Both sides open their details only after both say yes; the member's file needs no office step for that.
+        sql(f"UPDATE \"Matrimonial\" SET status='approved',\"verificationStatus\"='identity_checked',\"showOnPortal\"=true WHERE id='{guest['id']}'")
+        ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",other,{"requesterProfileId":guest["id"],"targetProfileCode":mine["profileCode"]}))
+        response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/admin",boss,{"action":"forward"}))
+        assert response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",member,{"decision":"accept"}))["status"]=="accepted"
+        # The rule is the Super Admin's own switch.
+        assert rule(office,member=True,nonMember=True).status==403 and rule(boss,member="yes",nonMember=True).status==400
+        open_route(page,"/admin/matrimonial");box=page.get_by_role("region",name="Who needs approval");expect(box.get_by_label("Office approves first").nth(1)).to_be_checked(timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth")<=390
+        box.get_by_label("Office approves first").first.click();expect(box.get_by_text("Saved. It counts for files that are sent from now on.")).to_be_visible(timeout=15000)
+        later=send(member,"Synthetic Member Son","male");assert later["status"]=="pending" and later["showOnPortal"] is False
+        assert mine["profileCode"] in cards(),"files that are open stay open"
+    finally:
+        ctx.close();response_ok(rule(boss,member=False,nonMember=True))
+    response_ok(request(api,"PATCH",f"/api/matrimonial/{mine['id']}/status",office,{"status":"rejected","adminNote":"Synthetic wrong file","expectedUpdatedAt":case()["updatedAt"]}));assert mine["profileCode"] not in cards()
+    back=send(member,"Synthetic Member Daughter","female",profileId=mine["id"],familyBackground="Synthetic second change");assert back["status"]=="pending" and back["showOnPortal"] is False
+    # An archived member counts as any other person.
+    sql("UPDATE \"Member\" SET \"isArchived\"=true WHERE id='synthetic-rishta-member'");late=send(member,"Synthetic Archived Member","male");assert late["status"]=="pending" and late["showOnPortal"] is False
+
 
 def test_candidate_who_refuses_is_never_listed(api,tokens):
     token=candidate_session(api,"synthetic-father@example.invalid");office=tokens["super_admin"]
@@ -1175,21 +1222,35 @@ def test_parts_of_the_website_close_and_open_again(browser, api, tokens):
     assert rows()==before and int(sql("""SELECT count(*) FROM "GovernanceAuditLog" WHERE module='website_parts'"""))>=10 and not errors,errors
 
 
+def test_business_doors_on_the_home_page_follow_the_switches(browser, api, tokens):
+    """GOV-02/14: the home page has a button for each business part; a closed part loses its button, and the office still works on it."""
+    boss=tokens["super_admin"]; put=lambda key,on:response_ok(request(api,"PUT","/api/__proxy__site-parts",boss,{"key":key,"open":on})); before=response_ok(request(api,"GET","/api/settings"))["parts"]
+    try:
+        for on in (True,False):
+            put("bazaar",on); put("coupons",on); context,page=new_page(browser,390)
+            open_route(page,"/"); doors=page.get_by_role("navigation",name="Business pages"); expect(doors.get_by_role("link",name="Go to Business directory")).to_be_visible(timeout=20000)
+            for name in ("Go to Discount coupons","Go to Araian Bazaar"): expect(doors.get_by_role("link",name=name)).to_have_count(1 if on else 0,timeout=15000)
+            assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+        assert request(api,"GET","/api/__proxy__shop__admin",boss).status==200
+    finally:
+        for key in ("bazaar","coupons"): put(key,before[key])
+
+
 def test_office_accounts_open_only_their_parts(browser, api, tokens):
     """GOV-01/05/09/14: the Super Admin gives each person only the chosen parts, and every change counts at once."""
     boss=tokens["super_admin"]; A=lambda m,p,t,b=None: request(api,m,"/api/__proxy__"+p,t,b); word="Synthetic-Office-2026"; errors=[]
     login=lambda mail,pw=word: request(api,"POST","/api/auth/admin/login",data={"username":mail,"password":pw})
     for t in (tokens["admin"],tokens["finance_secretary"],None): assert A("GET","office-accounts",t).status in (401,403)
     mk=lambda mail,role,access,pw=word: A("POST","office-accounts",boss,{"username":mail,"password":pw,"name":"Synthetic "+mail[:6],"role":role,"access":access})
-    assert mk("rishta@example.invalid","admin",{}).status==400 and mk("rishta@example.invalid","admin",{"matrimonial":"work"},"short").status==400
+    assert mk("rishta@example.invalid","admin",{}).status==400 and mk("rishta@example.invalid","admin",{"matrimonial":["see"]},"short").status==400
     # The Super Admin makes the account on a phone.
     context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
     open_route(page,"/admin/users"); page.get_by_role("button",name="Add a person").click(timeout=15000); page.get_by_label("Name and post").fill("Synthetic Rishta Officer"); page.get_by_label("Email for signing in").fill("Rishta@Example.invalid"); page.get_by_label("First password").fill(word)
-    page.get_by_role("button",name="Make the account").click(); expect(page.get_by_role("alert")).to_contain_text("at least one part")
-    page.get_by_role("button",name="Rishta office").click(); page.get_by_role("radiogroup",name="Members",exact=True).get_by_label("See only").check(); page.get_by_role("button",name="Make the account").click()
-    expect(page.get_by_text("Works in: Matrimonial. Sees only: Members")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
-    assert mk("rishta@example.invalid","admin",{"content":"work"}).status==409
-    rows=response_ok(A("GET","office-accounts",boss)); me=rows["me"]; acc=next(a for a in rows["accounts"] if a["username"]=="rishta@example.invalid"); rid=acc["id"]; assert acc["access"]=={"matrimonial":"work","members":"see"}
+    page.get_by_role("button",name="Make the account").click(); expect(page.get_by_role("alert")).to_contain_text("at least one power")
+    page.get_by_role("button",name="Rishta office").click(); page.get_by_role("group",name="Members",exact=True).get_by_role("switch",name="See records, CNIC and saved forms").click();page.get_by_role("group",name="Matrimonial",exact=True).get_by_role("switch",name="Remove files").click(); page.get_by_role("button",name="Make the account").click()
+    expect(page.get_by_text("Members: see. Matrimonial: see, correct, approve")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    assert mk("rishta@example.invalid","admin",{"content":["see"]}).status==409
+    rows=response_ok(A("GET","office-accounts",boss)); me=rows["me"]; acc=next(a for a in rows["accounts"] if a["username"]=="rishta@example.invalid"); rid=acc["id"]; assert acc["access"]=={"matrimonial":["see","edit","approve"],"members":["see"]}
     tok=response_ok(login("rishta@example.invalid"))["token"]
     # The server: own parts work, see-only cannot change, the rest is closed.
     for p in ("matrimonial","members__admin__all","matrimonial-lifecycle?action=status","forms__admin__all"): r=A("GET",p,tok); assert r.status not in (401,403),(p,r.status)
@@ -1197,17 +1258,25 @@ def test_office_accounts_open_only_their_parts(browser, api, tokens):
     mid="synthetic-office-access-member"
     sql(f"""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt") VALUES('{mid}','SYN-OFFICE-1','Synthetic Office Member','Synthetic Father','35202-7777777-1',DATE '1980-01-01','male','O+','office.member@example.invalid','03007777777','','Synthetic','Faisalabad','Faisalabad','Punjab','Test','Test','annual','male','pending',now(),now()) ON CONFLICT DO NOTHING""")
     seen=response_ok(A("GET","members?limit=100",tok))["members"]; assert next(m for m in seen if m["id"]==mid)["cnic"]=="35202-7777777-1"; before=sql(f"""SELECT "fullName" FROM "Member" WHERE id='{mid}'""")
-    for r in (request(api,"PUT","/api/members/"+mid,tok,{"fullName":"Changed"}),A("PUT","members__"+mid,tok,{"fullName":"Changed"})): assert r.status==403 and "only see" in r.json()["error"]
+    for r in (request(api,"PUT","/api/members/"+mid,tok,{"fullName":"Changed"}),A("PUT","members__"+mid,tok,{"fullName":"Changed"})): assert r.status==403 and "power is off" in r.json()["error"]
     assert sql(f"""SELECT "fullName" FROM "Member" WHERE id='{mid}'""")==before
     assert A("PUT","site-parts",tok,{"key":"bazaar","open":False}).status==403 and A("PUT","settings",tok,{"siteName":"x"}).status==403 and A("POST","content",tok,{"title":"x"}).status==403
+    # Each power is a switch of its own: this officer corrects files, but cannot approve, show or remove one.
+    fid="00000000-0000-4000-8000-00000000acce"; sql(f"""INSERT INTO "Matrimonial"(id,name,gender,age,city,education,profession,"familyBackground",requirements,contact,status,"createdAt","updatedAt") VALUES('{fid}','Synthetic Power File','male','30','Lahore','MBA','Teacher','','','03000000099','pending',now(),now()) ON CONFLICT DO NOTHING""")
+    powers=lambda *on:response_ok(A("PUT","office-accounts__"+rid,boss,{"name":"Synthetic Rishta Officer","role":"admin","access":{"matrimonial":list(on),"members":["see"]},"active":True}))
+    stamp=lambda:response_ok(A("GET","matrimonial?id="+fid,boss))["profiles"][0]["updatedAt"]
+    powers("see","edit"); response_ok(A("PUT","matrimonial__"+fid,tok,{"city":"Faisalabad","status":"pending","expectedUpdatedAt":stamp()}))
+    for m,p,b in (("PATCH","matrimonial__"+fid+"__status",{"status":"rejected","adminNote":"Synthetic no"}),("PUT","matrimonial__"+fid,{"status":"rejected"}),("PUT","matrimonial__"+fid,{"showOnPortal":True}),("DELETE","matrimonial__"+fid,None)): r=A(m,p,tok,b); assert r.status==403 and "power is off" in r.json()["error"],(m,p,r.status)
+    powers("see","edit","approve"); response_ok(A("PATCH","matrimonial__"+fid+"__status",tok,{"status":"rejected","adminNote":"Synthetic decision","expectedUpdatedAt":stamp()})); assert A("DELETE","matrimonial__"+fid,tok).status==403
+    powers("see","remove"); response_ok(A("DELETE","matrimonial__"+fid,tok)); powers("see","edit","approve")
     # The screens follow.
     c2,p2=new_page(browser,1280,tok,"admin"); p2.on("pageerror",lambda e:errors.append(str(e))); open_route(p2,"/admin"); nav=p2.locator(".admin-sidebar nav"); expect(nav.get_by_text("Matrimonial")).to_be_visible(timeout=15000)
     for name in ("Finance & Accounts","Content Hub","Site Settings","Araian Bazaar","People and access","Governance & Operations"): expect(nav.get_by_text(name)).to_have_count(0,timeout=10000)
     for path in ("/admin/finance","/admin/businesses","/admin/operations","/admin/settings","/admin/content","/admin/bazaar"): open_route(p2,path); expect(p2.get_by_role("heading",name="This part is not in your account")).to_be_visible(timeout=15000)
     open_route(p2,"/admin/members"); expect(p2.get_by_text("You can see this part, but not change it.")).to_be_visible(timeout=15000); open_route(p2,"/admin/matrimonial"); expect(p2.get_by_text("Private Matching Desk").first).to_be_visible(timeout=15000); expect(p2.get_by_text("not change it")).to_have_count(0)
     # A change of rights counts at once, without a new sign-in.
-    rights=lambda i,**k: A("PUT","office-accounts__"+i,boss,{"name":"Synthetic Officer","role":"admin","access":{"governance":"work"},"active":True,**k})
-    assert response_ok(rights(rid))["access"]=={"governance":"work","members":"see"} and A("GET","matrimonial",tok).status==403 and A("GET","governance__summary",tok).status==200
+    rights=lambda i,**k: A("PUT","office-accounts__"+i,boss,{"name":"Synthetic Officer","role":"admin","access":{"governance":["see","edit"]},"active":True,**k})
+    assert response_ok(rights(rid))["access"]=={"governance":["see","edit"],"members":["see"]} and A("GET","matrimonial",tok).status==403 and A("GET","governance__summary",tok).status==200
     open_route(p2,"/admin/operations"); expect(p2.get_by_role("button",name="Meetings & Minutes").first).to_be_visible(timeout=15000); expect(p2.get_by_role("button",name="Finance Ledger")).to_have_count(0); expect(p2.locator("body")).not_to_contain_text("does not have access"); c2.close()
     # Sign out everywhere, a new password and switching off end the old sign-in.
     time.sleep(1.1); response_ok(A("POST","office-accounts__"+rid+"__sign-out",boss,{})); assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401; tok=response_ok(login("rishta@example.invalid"))["token"]; assert A("GET","governance__summary",tok).status==200

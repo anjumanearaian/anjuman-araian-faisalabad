@@ -40,6 +40,8 @@ export function basicCard(p:any){
     familySetup:safeWord(profile.familySetup),
     preferredCity:privacy.sharePreferences===true&&namedInNotice(privacy)?list(pref.city):undefined,
     verified:checked,
+    // Sent by an Anjuman member. It does not say that the CNIC was checked.
+    memberFile:profile.noApproval?.kind==="member",
     verification:checked?scopedVerificationLabel(p.verificationStatus):null,
     preferredAge:privacy.shareAgeRange===true&&Number.isInteger(age?.min)&&Number.isInteger(age?.max)&&age.min>=18&&age.min<=age.max&&age.max<=110?`${age.min}–${age.max}`:undefined,
     preferredEducation:privacy.sharePreferences===true?list(pref.education):undefined,

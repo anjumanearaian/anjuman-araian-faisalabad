@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
-import { can as allowed, type Access, type AreaKey, type Level } from "../../../backend/lib/officeAreas";
+import { can as allowed, type Access, type AreaKey, type Power } from "../../../backend/lib/officeAreas";
 
 export type AdminRole = "admin" | "super_admin" | "content_manager" | "welfare_manager" | "matrimonial_manager" | "finance_secretary" | "assistant_finance_secretary";
 
@@ -7,7 +7,7 @@ interface AdminContextType {
   isAdmin: boolean;
   role: AdminRole | null;
   /** Null: everything the role allows. Otherwise only the chosen parts. */ access: Access | null;
-  /** For the menu and the pages. The server checks every request again. */ can: (area: AreaKey, level?: Level) => boolean;
+  /** For the menu and the pages. The server checks every request again. */ can: (area: AreaKey, power?: Power | "work") => boolean;
   /** Null when it worked, otherwise what to tell the officer. */ login: (email: string, password: string) => Promise<string | null>;
   logout: () => void;
 }
@@ -72,7 +72,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AdminRole | null>(() => restoreAdminRole());
   const [access, setAccess] = useState<Access | null>(savedAccess);
   const isAdmin = !!role;
-  const can = useCallback((area: AreaKey, level?: Level) => Boolean(role) && (ROLE_AREAS[role!] ? ROLE_AREAS[role!]!.includes(area) : allowed(access, area, level)), [role, access]);
+  const can = useCallback((area: AreaKey, power?: Power | "work") => Boolean(role) && (ROLE_AREAS[role!] ? ROLE_AREAS[role!]!.includes(area) : allowed(access, area, power)), [role, access]);
 
   // A change of rights, a switched-off account or an ended sign-in shows on the next page load or when the officer comes back to the window.
   useEffect(() => {

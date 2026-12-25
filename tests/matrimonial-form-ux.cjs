@@ -33,7 +33,7 @@ for (const bad of [{ ...good, agreed: false }, { ...good, topic: "x" }, { ...goo
 const G = load("backend/lib/matrimonialGuardian.ts");
 assert.ok(G.GuardianSchema.safeParse({ candidatePhone: "03001234567", candidateInformed: true, noticeVersion: "v" }).success);
 for (const bad of [{ candidatePhone: "0300", candidateInformed: true, noticeVersion: "v" }, { candidatePhone: "03001234567", candidateInformed: false, noticeVersion: "v" }]) assert.equal(G.GuardianSchema.safeParse(bad).success, false);
-assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["familyConsent", "officeConsent", "outcomeReport", "closure", "gallery"]);
+assert.deepEqual([...G.SERVER_OWNED_PROFILE_KEYS], ["familyConsent", "officeConsent", "outcomeReport", "closure", "gallery", "noApproval"]);
 assert.equal(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_anjuman" }).success, false, "marriage through the Anjuman needs a rating");
 assert.ok(G.OutcomeReportSchema.safeParse({ accepted: true, result: "married_other" }).success);
 assert.equal(G.OutcomeReportSchema.safeParse({ result: "married_other" }).success, false, "the closing note must be accepted");

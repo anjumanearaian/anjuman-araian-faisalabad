@@ -451,7 +451,7 @@ export function MemberPortalPage() {
                 {!familyEdit && <button type="button" onClick={() => { setFamilySaved(false); setFamilyEdit(true); }} style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer" }}><Edit2 size={14} /> {family?.spouseName || family?.familyCity || family?.familyContactName || member.children?.length ? "Edit" : "Add"} family information</button>}
               </div>
               {familySaved && <Notice type="success" text="Family information saved." />}
-              <div style={{ backgroundColor: "#fef9c3", border: "1px solid #fde047", borderRadius: 8, padding: "12px 16px", marginBottom: 24 }}><p style={{ color: "#854d0e", fontSize: 13, margin: 0, lineHeight: 1.7 }}>🔒 <strong>Private:</strong> This information is visible only to you and authorized Anjuman administrators. It is not published in the public directory.</p></div>
+              <div style={{ backgroundColor: "#fef9c3", border: "1px solid #fde047", borderRadius: 8, padding: "12px 16px", marginBottom: 24 }}><p style={{ color: "#854d0e", fontSize: 13, margin: 0, lineHeight: 1.7 }}>🔒 <strong>Private:</strong> Only you and the Anjuman office can see this. It is not shown in the public directory.</p></div>
               {familyEdit ? (
                 <FamilyEditor member={member} onCancel={() => setFamilyEdit(false)} onSaved={async () => { await refresh(); setFamilyEdit(false); setFamilySaved(true); }} />
               ) : (family && Object.entries(family).some(([key, value]) => value && !["id", "memberId"].includes(key))) || member.children?.length ? (

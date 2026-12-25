@@ -5,7 +5,7 @@ export const SITE_PARTS: Array<{ key: PartKey; name: string; text: string; page:
   { key: "matrimonial", name: "Matrimonial", text: "Rishta forms, profiles, matches and requests.", page: "/matrimonial", start: true },
   { key: "business", name: "Business directory", text: "Companies, their pages, packages and the registration form.", page: "/business", start: true },
   { key: "coupons", name: "Discount coupons", text: "Offers, the pop-up, coupon numbers and the counter of the shop. Needs the business directory.", page: "/updates?section=offers", start: false },
-  { key: "bazaar", name: "Araian Bazaar", text: "Products, sellers and messages from buyers.", page: "/bazaar", start: false },
+  { key: "bazaar", name: "Araian Bazaar", text: "Products, sellers and messages from buyers. When it is open, its button shows in the business part of the home page.", page: "/bazaar", start: false },
   { key: "services", name: "Services directory", text: "Doctors, lawyers, teachers and other services of members.", page: "/services", start: true },
 ];
 export type Parts = Record<PartKey, boolean>;

@@ -22,7 +22,7 @@ export const CandidateConsentSchema = z.object({
   expectedUpdatedAt: z.string(),
 }).strict();
 // Facts written only by the server. A browser can never supply or change them.
-export const SERVER_OWNED_PROFILE_KEYS = ["familyConsent", "officeConsent", "outcomeReport", "closure", "gallery"] as const;
+export const SERVER_OWNED_PROFILE_KEYS = ["familyConsent", "officeConsent", "outcomeReport", "closure", "gallery", "noApproval"] as const;
 
 export const SOURCES = ["anjuman", "other"] as const;
 // Closing note shown to the family with their final answer.

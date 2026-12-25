@@ -43,19 +43,19 @@ export function MatrimonialRequestsPage() {
     finally { setBusyId(null); }
   };
 
-  if (!authenticated) return <div><PageHeader title="Matrimonial Interests" subtitle="Private, consent-based introductions" breadcrumb={["Home", "Matrimonial", "Interests"]}/><MatrimonialTabs/><section style={{ maxWidth: 520, margin: "48px auto", padding: "0 24px" }}><div style={card}><ShieldCheck size={32} color={GREEN}/><h2 style={heading}>Verify your account</h2><p style={muted}>Use the same verified email used for your candidate profile. Requests and released details are visible only to the relevant account and authorized matrimonial managers.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
+  if (!authenticated) return <div><PageHeader title="Matrimonial Interests" subtitle="See who is interested, and answer" breadcrumb={["Home", "Matrimonial", "Interests"]}/><MatrimonialTabs/><section style={{ maxWidth: 520, margin: "48px auto", padding: "0 24px" }}><div style={card}><ShieldCheck size={32} color={GREEN}/><h2 style={heading}>Please sign in</h2><p style={muted}>Use the same email as in your form. Only you and the matrimonial office can see these requests.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
 
   const incoming = requests.filter((r) => r.direction === "incoming");
   const outgoing = requests.filter((r) => r.direction === "outgoing");
   const flow=[
-    {icon:<Send size={18}/>,title:"Interest Sent",text:"Anonymous request",color:BLUE},
+    {icon:<Send size={18}/>,title:"Interest Sent",text:"Without your name",color:BLUE},
     {icon:<Eye size={18}/>,title:"Safe Review",text:"Basics + match %",color:TEAL},
-    {icon:<CheckCircle size={18}/>,title:"Consent",text:"Accept / decline",color:GOLD},
-    {icon:<MessageCircleMore size={18}/>,title:"Connect",text:"Permitted details",color:GREEN},
+    {icon:<CheckCircle size={18}/>,title:"Answer",text:"Yes or no",color:GOLD},
+    {icon:<MessageCircleMore size={18}/>,title:"Connect",text:"You get the number",color:GREEN},
   ];
 
   return <div>
-    <PageHeader title="Matrimonial Interests" subtitle="Review requests, give consent and connect only when both sides agree" breadcrumb={["Home", "Matrimonial", "Interests"]}/>
+    <PageHeader title="Matrimonial Interests" subtitle="See who is interested, and answer yes or no" breadcrumb={["Home", "Matrimonial", "Interests"]}/>
     <MatrimonialTabs/>
     <section style={{ maxWidth: 1100, margin: "0 auto", padding: "34px 20px 64px" }}>
       <Link to="/matrimonial" style={backLink}><ArrowLeft size={14}/> Matrimonial Dashboard</Link>
