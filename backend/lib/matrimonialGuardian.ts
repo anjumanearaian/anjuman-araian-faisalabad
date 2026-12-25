@@ -4,7 +4,7 @@
 // The record always says which of the two it is: "familyConsent" (declared) or "officeConsent" (asked by the office).
 // If the office does ask and the candidate refuses, the refusal wins and the family cannot resubmit over it.
 import { z } from "zod";
-export const GUARDIAN_RELATIONS = ["Son", "Daughter", "Brother", "Sister", "Other family member"] as const;
+export const GUARDIAN_RELATIONS = ["Son", "Daughter", "Brother", "Sister", "Nephew", "Niece", "Other family member"] as const;
 export const isGuardianRelation = (v: unknown) => GUARDIAN_RELATIONS.some(r => r.toLowerCase() === String(v ?? "").trim().toLowerCase());
 /** One spelling for "who is this form for", whatever capitals were sent. */
 export const relationName = (v: unknown) => ["Self", ...GUARDIAN_RELATIONS].find(r => r.toLowerCase() === String(v ?? "").trim().toLowerCase());

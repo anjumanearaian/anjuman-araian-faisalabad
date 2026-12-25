@@ -1,7 +1,7 @@
 // GOV-02/03/04/09/11: candidate form rules that can be checked without a browser.
 const fs = require("fs"), path = require("path"), assert = require("node:assert/strict"), esbuild = require("esbuild");
 const root = path.join(__dirname, "..");
-const load = (file) => { const code = esbuild.buildSync({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: "cjs", platform: "node", jsx: "automatic", external: ["react", "react/jsx-runtime", "zod"] }).outputFiles[0].text; const m = { exports: {} }; new Function("module", "exports", "require", code)(m, m.exports, require); return m.exports; };
+const load = (file) => { const code = esbuild.buildSync({ entryPoints: [path.join(root, file)], bundle: true, write: false, format: "cjs", platform: "node", jsx: "automatic", external: ["react", "react/jsx-runtime", "zod", "lucide-react", "react-router"] }).outputFiles[0].text; const m = { exports: {} }; new Function("module", "exports", "require", code)(m, m.exports, require); return m.exports; };
 
 // Cities: A to Z, and one to five letters find the city that starts with them first.
 const { citiesForProvince, pakistanCitiesByProvince } = load("src/app/lib/pakistanLocations.ts");
@@ -62,6 +62,7 @@ assert.ok(!Gal.GallerySchema.safeParse([{ url: "https://example.invalid/a.png", 
 assert.ok(!Gal.GallerySchema.safeParse([1, 2, 3, 4, 5].map(n => ({ url: fileUrl(n), show: "both" }))).success);
 assert.deepEqual(Gal.mergeGallery([{ url: fileUrl(1), show: "hold" }, { url: fileUrl(2), show: "both" }], [{ url: fileUrl(1), show: "both", checked: true }]).map(x => x.checked), [true, false]);
 assert.deepEqual(Gal.releasablePhotos({ photoUrl: fileUrl(9), profileData: { gallery: [{ url: fileUrl(1), show: "both", checked: true }, { url: fileUrl(2), show: "hold", checked: true }, { url: fileUrl(3), show: "both" }] } }), [fileUrl(9), fileUrl(1)]);
+assert.deepEqual(Gal.releasablePhotos({ profileData: { noApproval: { kind: "member" }, gallery: [{ url: fileUrl(1), show: "both" }, { url: fileUrl(2), show: "hold" }] } }), [fileUrl(1)], "a member's file needs no office look at each photo");
 
 // One marriage counts once, also when both families had a file.
 const { countMarriages } = load("backend/lib/matrimonialMarriages.ts");
@@ -80,10 +81,18 @@ assert.deepEqual(plan.map(x => [x.person.id, x.count, x.best]), [["me", 3, 90], 
 assert.equal(planMatchMail(person("me", hoursAgo(1)), Array.from({ length: 200 }, (_, i) => ({ target: person("t" + i), score: 60 })), now).length, 20);
 assert.deepEqual(planMatchMail(person("me"), [], now), []);
 
-// Sharing is a question the candidate answers: nothing is on before the answer.
+// Sharing is told, not asked: the signed declaration authorises the Anjuman (owner decision, 25 Dec 2026).
 const page = fs.readFileSync(path.join(root, "src/app/pages/MatrimonialPage.tsx"), "utf8");
-assert.ok(!/shareGroup:\s*true/.test(page) && !/shareChoice:\s*"yes"\s*,\s*references/.test(page));
-assert.ok(page.includes("if(!next.shareChoice){setShareOpen(true);return}"));
+assert.ok(page.includes("<SharingNotice/>") && !page.includes("SharingDialog"));
+assert.ok(fs.readFileSync(path.join(root, "backend/routes/matrimonial.ts"), "utf8").includes('basis:"declaration",noticeVersion:LISTING_NOTICE_VERSIONS[0]'), "the server records the authorisation from the signed declaration");
+// The photo keeps the face near the middle and never leaves an empty edge.
+const { placePhoto } = load("src/app/components/matrimonial/PhotoFrame.tsx");
+for (const ratio of [0.5, 0.8, 1, 1.8]) for (const f of [undefined, { x: 0, y: 0, z: 1 }, { x: 100, y: 100, z: 3 }, { x: 40, y: 20, z: 2 }]) { const p = placePhoto(ratio, f); assert.ok(p.width >= 100 && p.height >= 100 && p.left <= 0 && p.top <= 0 && p.left + p.width >= 99.99 && p.top + p.height >= 99.99); }
+{ const p = placePhoto(1, { x: 40, y: 50, z: 2.5 }); assert.ok(Math.abs(p.left + .4 * p.width - 50) < .01 && Math.abs(p.top + .5 * p.height - 43) < .01, "the marked face is in the middle"); }
+// What another family gets after both said yes is a fixed list.
+const { biodataDetails } = load("backend/lib/matrimonialBiodata.ts");
+const shownDetails = JSON.stringify(biodataDetails({ contact: "SECRET", email: "SECRET", adminNote: "SECRET", incomeBand: "SECRET", profileData: { cnicFrontUrl: "SECRET", cvUrl: "SECRET", incomeBand: "SECRET", guardian: { candidatePhone: "SECRET" }, references: [{ name: "SECRET" }], declaration: "SECRET", family: { fatherName: "Father", address: "SECRET" } } }));
+assert.ok(shownDetails.includes("Father") && !shownDetails.includes("SECRET"));
 assert.ok(!page.includes("sign(false);acceptFee(false)},[form,quote]"), "changing page must not remove a signature");
 console.log("PASS: candidate form rules (cities, references, lawyer request, sharing answer)");
 

@@ -123,6 +123,8 @@ export const router = createBrowserRouter([
       { path: "matrimonial/new", lazy: lazyPage(() => import("./pages/MatrimonialPage"), "MatrimonialPage") },
       { path: "matrimonial/matches", lazy: lazyPage(() => import("./pages/MatrimonialMatchesPage"), "MatrimonialMatchesPage") },
       { path: "matrimonial/requests", lazy: lazyPage(() => import("./pages/MatrimonialRequestsPage"), "MatrimonialRequestsPage") },
+      { path: "matrimonial/requests/:requestId", lazy: lazyPage(() => import("./pages/MatrimonialBiodataPage"), "MatrimonialBiodataPage") },
+      { path: "matrimonial/biodata/:id", lazy: lazyPage(() => import("./pages/MatrimonialBiodataPage"), "MatrimonialBiodataPage") },
       // Everything about rishtas is one service, Matrimonial. The old address still opens the same list.
       { path: "matrimonial/profiles", lazy: lazyPage(() => import("./pages/RishtaListPage"), "RishtaListPage") },
       { path: "rishtas", loader: () => redirect("/matrimonial/profiles") },

@@ -1,6 +1,7 @@
 // GOV-03/09: after scanning a card, sign in and send interest to exactly that profile.
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { Heart } from "lucide-react";
 import { fetchMyMatrimonialProfiles, type MatrimonialProfile } from "../../lib/matrimonialStore";
 import { apiClient } from "../../lib/apiClient";
 import { PasswordlessSignIn } from "../PasswordlessSignIn";
@@ -21,16 +22,16 @@ export function SendInterest({ code, gender, ur }: { code: string; gender: strin
     catch (e: any) { setBad(true); setMsg(e?.message || say("Interest could not be sent.", "دلچسپی نہیں بھیجی جا سکی۔")); }
     finally { setBusy(false); }
   };
-  if (done) return <div role="status" style={box}><strong style={{ color: GREEN, fontSize: 18 }}>{say("Your interest was sent.", "آپ کی دلچسپی بھیج دی گئی۔")}</strong><p style={txt}>{say("The office checks it and sends it to the other family. You will get an email when they answer.", "دفتر اسے دیکھ کر دوسری فیملی کو بھیجے گا۔ جواب آنے پر آپ کو ای میل آئے گی۔")}</p><Link to="/matrimonial/requests" style={btn}>{say("My requests", "میری درخواستیں")}</Link></div>;
-  return <div style={{ margin: "14px 0" }}>{!open && <button type="button" style={{ ...btn, fontSize: 19, minHeight: 54, width: "100%", justifyContent: "center" }} onClick={() => setOpen(true)}>{say("I am interested", "مجھے اس رشتے میں دلچسپی ہے")}</button>}
+  if (done) return <div role="status" style={box}><strong style={{ color: GREEN, fontSize: 18 }}>{say("Your request was sent.", "آپ کی درخواست بھیج دی گئی۔")}</strong><p style={txt}>{say("It is on the other family's page now. When they say yes, both of you can see each other's profile. You will get an email.", "یہ دوسری فیملی کے ڈیش بورڈ پر پہنچ گئی ہے۔ وہ ہاں کریں گے تو دونوں ایک دوسرے کی پروفائل دیکھ سکیں گے۔ آپ کو ای میل بھی آئے گی۔")}</p><Link to="/matrimonial/requests" style={btn}>{say("My requests", "میری درخواستیں")}</Link></div>;
+  return <div style={{ margin: "14px 0" }}>{!open && <button type="button" style={{ ...btn, fontSize: 19, minHeight: 56, width: "100%", justifyContent: "center", gap: 10 }} onClick={() => setOpen(true)}><Heart size={22} fill="#ffd9d9" color="#ffd9d9" aria-hidden="true"/>{say("I am interested", "مجھے اس رشتے میں دلچسپی ہے")}</button>}
     {open && <div style={box}>
       {!signedIn ? <><strong style={{ color: GREEN, fontSize: 18 }}>{say("Sign in to send your interest", "دلچسپی بھیجنے کے لیے لاگ اِن کریں")}</strong><div dir="ltr"><PasswordlessSignIn compact onAuthenticated={() => setSignedIn(true)}/></div></>
         : mine === null ? <p role="status" style={txt}>{say("Loading your files…", "آپ کی فائلیں کھل رہی ہیں…")}</p>
         : own ? <p style={txt}>{say("This is your own file.", "یہ آپ کی اپنی فائل ہے۔")}</p>
         : !ready.length ? <><p style={txt}>{mine.some(p => p.gender !== gender) ? say("Your file is not approved yet. You can send interest after the office approves it.", "آپ کی فائل ابھی منظور نہیں ہوئی۔ دفتر کی منظوری کے بعد آپ دلچسپی بھیج سکیں گے۔") : say("First make a file for your son, daughter, brother, sister or yourself.", "پہلے اپنی، یا اپنے بیٹے، بیٹی، بھائی یا بہن کی فائل بنائیں۔")}</p><Link to={mine.some(p => p.gender !== gender) ? "/matrimonial" : "/matrimonial/new"} style={btn}>{mine.some(p => p.gender !== gender) ? say("My file", "میری فائل") : say("Make a file", "فائل بنائیں")}</Link></>
         : <>{ready.length > 1 ? <label style={{ ...txt, display: "block", fontWeight: 700 }}>{say("Who is this for?", "یہ کس کے لیے ہے؟")}<select value={from} onChange={e => setFrom(e.target.value)} style={{ display: "block", width: "100%", minHeight: 48, fontSize: 17, borderRadius: 9, border: "1px solid #8fa698", padding: 10, marginTop: 6, background: "white" }}>{ready.map(p => <option key={p.id} value={p.id}>{p.name} · {p.profileCode}</option>)}</select></label> : <p style={txt}>{say("Sending for:", "یہ دلچسپی ان کی طرف سے جائے گی:")} <strong>{ready[0].name}</strong></p>}
-          <p style={txt}>{say("They will see only basic details. Name, photo and number open after both agree.", "انہیں صرف بنیادی معلومات نظر آئیں گی۔ نام، تصویر اور نمبر دونوں کی رضامندی کے بعد کھلتے ہیں۔")}</p>
-          <button type="button" disabled={busy || !from} style={{ ...btn, opacity: busy ? .6 : 1 }} onClick={() => void send()}>{busy ? "…" : say("Send interest", "دلچسپی بھیجیں")}</button></>}
+          <p style={txt}>{say("They see only your basic facts first. When they say yes, both profiles open.", "پہلے انہیں صرف بنیادی معلومات نظر آئیں گی۔ وہ ہاں کریں تو دونوں پروفائل کھل جائیں گی۔")}</p>
+          <button type="button" disabled={busy || !from} style={{ ...btn, opacity: busy ? .6 : 1 }} onClick={() => void send()}>{busy ? "…" : say("Send request", "درخواست بھیجیں")}</button></>}
     </div>}
     {msg && <p role={bad ? "alert" : "status"} style={{ ...txt, color: bad ? "#8f1d12" : GREEN, fontWeight: 700 }}>{msg}</p>}</div>;
 }

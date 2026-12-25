@@ -6,7 +6,6 @@ import {CareerFields,ChildrenField,HomeDistrictField,LanguagesField,PartnerField
 import {ExtraFields,blankExtra,currencyFor,extraFrom,extraProfileData,faisalabadFirst} from "../lib/matrimonialWork";
 import {MATRIMONIAL_NATIONALITY_OPTIONS,MATRIMONIAL_RELOCATION_OPTIONS} from "../lib/matrimonialStructuredOptions";
 import {OtherChoice, HeightFeetInches} from "../components/ui/OtherChoice";
-import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, CheckCircle, ChevronDown, FileCheck2, Heart, Loader2, LockKeyhole, Save, ShieldCheck, Upload, Camera } from "lucide-react";
@@ -16,12 +15,13 @@ import { MultiImageUpload } from "../components/ui/MultiImageUpload";
 import { BehaviorQuestionnaire, ReadinessPanel, TimelineField } from "../components/matrimonial/MatrimonialSmartFields";
 import { apiClient } from "../lib/apiClient";
 import { uploadFile } from "../lib/upload";
-import { AFFIDAVIT_VERSION, AFFIDAVIT_RELATIONS, AFFIDAVIT_UR, AFFIDAVIT_EN } from "../lib/matrimonialAffidavit";
+import { photoId, type FocusMap } from "../components/matrimonial/PhotoFrame";
+import { AFFIDAVIT_VERSION, AFFIDAVIT_RELATIONS, affidavitLines } from "../lib/matrimonialAffidavit";
 import { CompatibilityScience, type ValueAnswers, type ScaleAnswers } from "../components/matrimonial/CompatibilityScience";
 import { createMatrimonial, fetchMyMatrimonialProfiles, MatrimonialProfile, MatrimonialReference } from "../lib/matrimonialStore";
 import { useSiteSettings } from "../lib/useSiteSettings";
 import { PaymentInstructions } from "../components/PaymentInstructions";
-import { FeeSummary, FormDialog, LegalHelpRequest, SharingDialog, SHARING_NOTICE_VERSION, type FeeQuote } from "../components/matrimonial/MatrimonialFormDialogs";
+import { FeeSummary, FormDialog, LegalHelpRequest, SharingNotice, SHARING_NOTICE_VERSION, type FeeQuote } from "../components/matrimonial/MatrimonialFormDialogs";
 import { ReferencesFields, blankReference, referenceProblem } from "../components/matrimonial/MatrimonialSelfReferences";
 import { InterestChips } from "../components/matrimonial/InterestChips";
 import { useBottomBar } from "../components/matrimonial/MatrimonialTabs";
@@ -40,8 +40,8 @@ const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 const PROVINCES = Object.keys(pakistanCitiesByProvince);
 const COMMON_COUNTRIES = ["Pakistan", "United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Bahrain", "Kuwait", "United Kingdom", "United States", "Canada", "Australia", "Germany", "Other"];
-const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Other family member"];
-const RELATION_LABELS: Record<string,string> = { Self: "Myself · میں خود", Son: "My son · میرا بیٹا", Daughter: "My daughter · میری بیٹی", Brother: "My brother · میرا بھائی", Sister: "My sister · میری بہن", "Other family member": "Another family member · خاندان کا کوئی اور فرد" };
+const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Nephew", "Niece", "Other family member"];
+const RELATION_LABELS: Record<string,string> = { Self: "Myself · میں خود", Son: "My son · میرا بیٹا", Daughter: "My daughter · میری بیٹی", Brother: "My brother · میرا بھائی", Sister: "My sister · میری بہن", Nephew: "My nephew · میرا بھتیجا / بھانجا", Niece: "My niece · میری بھتیجی / بھانجی", "Other family member": "Another family member · خاندان کا کوئی اور فرد" };
 /** Full years on today's date, or null when the date is missing or not usable. */
 const ageFrom = (dob: string): number | null => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob || ""); if (!m) return null; const now = new Date(), y = now.getFullYear() - Number(m[1]) - (now.getMonth() + 1 < Number(m[2]) || (now.getMonth() + 1 === Number(m[2]) && now.getDate() < Number(m[3])) ? 1 : 0); return y >= 0 && y <= 110 ? y : null; };
 const STEP_NAMES = ["Profile · تعارف","City and work · تعلیم","Family · خاندان","Your choice · پسند","Papers · کاغذات","Submit · جمع کروائیں"];
@@ -59,7 +59,7 @@ type FormState = ExtraFields & {
   shareGroup?:boolean;shareInstitution?:boolean;sharePreferences?:boolean;shareAgeRange?:boolean;page?:number; timing?:"now"|"later"; personality?:string; familyValues?:string; region?:string;
   candidatePhone?: string;
   legalAssistanceRequested?: boolean; legalRequest?: LegalRequest;
-  shareChoice?: "yes"|"no"; references: MatrimonialReference[];
+  photoFocus?: FocusMap; cvUrl?: string; references: MatrimonialReference[];
   family: FamilyDetails; cnicFrontUrl: string; cnicBackUrl: string;
   values: ValueAnswers; emotional: ScaleAnswers; personalityItems: ScaleAnswers;
   legalAssistanceExisting?: boolean;
@@ -86,7 +86,7 @@ const blank = (): FormState => ({ ...blankExtra(),
   ageMin: "", ageMax: "", ageImportance: "must", heightMin: "", heightMax: "", heightImportance: "nice to have",
   educationPref: blankLayer(), professionPref: blankLayer(), countryPref: { ...blankLayer(), primary: "Pakistan" }, cityPref: blankLayer(), maritalPref: blankLayer(), residencePref: blankLayer(), familyPref: blankLayer(), sectPref: blankLayer(), relocationPref: blankLayer(),
   incomeMinimum: "", incomeImportance: "preferred", partnerNotes: "",
-  photoVisibility: "", contactVisibility: "admin_only", broadLocation: false, showHeight: false,
+  photoVisibility: "", contactVisibility: "mutual_interest", broadLocation: true, showHeight: true,
   family: blankFamily(), cnicFrontUrl: "", cnicBackUrl: "",
   values: {}, emotional: {}, personalityItems: {},
   references: [blankReference(), blankReference()],
@@ -102,7 +102,7 @@ function fromProfile(p: MatrimonialProfile): FormState {
   const privacy = p.privacyData || {};
   const legacyTimeline = parseLegacyTimeline(profile.marriageTimeline);
   return {
-    ...blank(),...extraFrom(profile,pref),candidatePhone:profile.guardian?.candidatePhone||"",legalRequest:profile.legalRequest&&typeof profile.legalRequest==="object"?profile.legalRequest:undefined,shareGroup:p.privacyData?.shareGroup===true,shareInstitution:p.privacyData?.shareInstitution===true,sharePreferences:p.privacyData?.sharePreferences===true,shareAgeRange:p.privacyData?.shareAgeRange===true,personality:profile.personality||"",familyValues:profile.familyValues||"",region:profile.region||"", legalAssistanceExisting: profile.legalAssistanceRequested === true, profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "", weightKg: profile.weightKg ? String(profile.weightKg) : "", gallery: galleryOf(profile).map(({url,show})=>({url,show})),
+    ...blank(),...extraFrom(profile,pref),candidatePhone:profile.guardian?.candidatePhone||"",photoFocus:profile.photoFocus||{},cvUrl:typeof profile.cvUrl==="string"?profile.cvUrl:"",legalRequest:profile.legalRequest&&typeof profile.legalRequest==="object"?profile.legalRequest:undefined,shareGroup:p.privacyData?.shareGroup===true,shareInstitution:p.privacyData?.shareInstitution===true,sharePreferences:p.privacyData?.sharePreferences===true,shareAgeRange:p.privacyData?.shareAgeRange===true,personality:profile.personality||"",familyValues:profile.familyValues||"",region:profile.region||"", legalAssistanceExisting: profile.legalAssistanceRequested === true, profileId: p.id, name: p.name || "", relationToCandidate: p.relationToCandidate || "Self", candidateConsent: Boolean(p.candidateConsent), gender: (p.gender as any) || "male", age: p.age || "", dateOfBirth: p.dateOfBirth || "", heightCm: p.heightCm ? String(p.heightCm) : "", weightKg: profile.weightKg ? String(profile.weightKg) : "", gallery: galleryOf(profile).map(({url,show})=>({url,show})),
     maritalStatus: p.maritalStatus || profile.maritalStatus || "", country: p.country || "Pakistan", province: p.province || "", city: p.city || "", nationality: p.nationality || profile.nationality || "", residenceStatus: p.residenceStatus || profile.residenceStatus || "",
     education: p.education || "", profession: p.profession || "", employmentType: p.employmentType || profile.employmentType || "", employerType: p.employerType || profile.employerType || "", incomeBand: p.incomeBand || profile.incomeBand || "Prefer not to say", currency: p.currency || "PKR",
     contact: p.contact || "", familySetup: profile.familySetup || "", sect: profile.sect || "Prefer not to specify", languages: Array.isArray(profile.languages) ? profile.languages.join(", ") : "", hobbies: profile.hobbies || "", familyNotes: profile.familyNotes || p.familyBackground || "", relocation: profile.relocation || "",
@@ -142,10 +142,10 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const go=(n:number)=>{setForm(old=>({...old,page:n}));window.scrollTo({top:160,behavior:"smooth"});};
   // GOV-03/04: a signature covers the facts that were signed. Changing a fact asks for a new signature;
   // moving between pages, payment timing or sharing choices does not silently remove it.
-  const signedFacts=useMemo(()=>{const {page:_p,timing:_t,shareGroup:_g,shareInstitution:_i,sharePreferences:_s,shareAgeRange:_a,shareChoice:_c,broadLocation:_b,showHeight:_h,legalAssistanceRequested:_l,legalRequest:_r,paymentProofUrl:_u,paymentMethod:_m,gallery:_y,...facts}=form;return JSON.stringify(facts)},[form]);
+  const signedFacts=useMemo(()=>{const {page:_p,timing:_t,shareGroup:_g,shareInstitution:_i,sharePreferences:_s,shareAgeRange:_a,photoFocus:_c,broadLocation:_b,showHeight:_h,legalAssistanceRequested:_l,legalRequest:_r,paymentProofUrl:_u,paymentMethod:_m,gallery:_y,...facts}=form;return JSON.stringify(facts)},[form]);
   useEffect(()=>{sign(false)},[signedFacts]);
   useEffect(()=>{acceptFee(false)},[quote?.fee]);
-  const [shareOpen,setShareOpen]=useState(false),[tried,setTried]=useState(false),[accountEmail,setAccountEmail]=useState("");
+  const [tried,setTried]=useState(false),[accountEmail,setAccountEmail]=useState("");
   const [refState,setRefState]=useState<"idle"|"saving"|"saved"|"failed">("idle"),[refMessage,setRefMessage]=useState("");
   const submitAfterSigning=useRef(false);
   useEffect(()=>{
@@ -238,12 +238,12 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   const setBehavior = (key:BehaviorKey,value:number|undefined) => setForm((old) => ({...old,behaviorAnswers:{...old.behaviorAnswers,[key]:value}}));
   const changeProvince = (province: string) => { const cities = citiesForProvince(province); setForm((old) => ({ ...old, province, city: cities.includes(old.city) ? old.city : "" })); };
 
-  const upload = (key: "photoUrl" | "paymentProofUrl" | "cnicFrontUrl" | "cnicBackUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const upload = (key: "photoUrl" | "paymentProofUrl" | "cnicFrontUrl" | "cnicBackUrl" | "cvUrl") => async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]; if (!file) return;
     const max = file.type.startsWith("image/") ? 12 * 1024 * 1024 : 5 * 1024 * 1024;
     if (file.size > max) { setErrors((old) => ({ ...old, [key]: "File is too large." })); return; }
     setUploading((old) => ({ ...old, [key]: true }));
-    try { set(key, await uploadFile(file, key === "photoUrl" ? "matrimonial-photo" : key === "paymentProofUrl" ? "matrimonial-payment-proof" : "matrimonial-cnic")); }
+    try { set(key, await uploadFile(file, key === "photoUrl" ? "matrimonial-photo" : key === "paymentProofUrl" ? "matrimonial-payment-proof" : key === "cvUrl" ? "matrimonial-cv" : "matrimonial-cnic")); }
     catch (e: any) { setErrors((old) => ({ ...old, [key]: e?.message || "Upload failed." })); }
     finally { setUploading((old) => ({ ...old, [key]: false })); e.target.value = ""; }
   };
@@ -263,7 +263,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     for(const [key,name] of [["country","country"],["employmentType","type of work"],["residenceStatus","residence status"]] as const)add(unresolvedOther(form[key]),key,2,`You chose “Other” for ${name}. Please write it.`,"آپ نے Other چنا ہے، تفصیل لکھیں۔");
     add(form.ageMin&&form.ageMax&&Number(form.ageMin)>Number(form.ageMax),"ageMax",4,"Preferred age: the second number must be bigger.","پسندیدہ عمر: دوسرا نمبر بڑا ہونا چاہیے۔");
     add(form.heightMin&&form.heightMax&&Number(form.heightMin)>Number(form.heightMax),"heightMax",4,"Preferred height: the second number must be bigger.","پسندیدہ قد: دوسرا نمبر بڑا ہونا چاہیے۔");
-    add(form.photoUrl&&!form.photoVisibility,"photoUrl",5,"Choose Agree or Not agree for the photos.","تصویروں کے لیے راضی ہوں یا راضی نہیں منتخب کریں۔");
+    add(form.photoUrl&&!form.photoVisibility,"photoUrl",5,"Choose who may see the photos.","منتخب کریں کہ تصویریں کون دیکھ سکتا ہے۔");
     add(!quote,"quote",6,"The fee has not loaded. Press “Try again” in the fee box.","فیس معلوم نہیں ہوئی۔ فیس والے خانے میں دوبارہ کوشش کریں۔");
     add(quote&&!free&&!form.timing,"timing",6,"Choose when you will pay: now or later.","فیس ابھی دیں گے یا بعد میں، منتخب کریں۔");
     const ref=referenceProblem(form.references);add(ref,"references",6,ref,"دو حوالہ جات لکھیں: صرف نام اور موبائل نمبر ضروری ہے۔");
@@ -288,13 +288,11 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
   };
   const showIssue=(issue:{key:string;page:number})=>{go(issue.page);window.setTimeout(()=>document.querySelector(`[data-field="${issue.key}"]`)?.scrollIntoView({behavior:"smooth",block:"center"}),350)};
 
-  // Save order: missing items first, then the affidavit, then the sharing question, then send.
+  // Save order: missing items first, then the declaration, then send.
   const continueSubmit=(next:FormState,signed:boolean,by:typeof signer)=>{
     if(!signed){submitAfterSigning.current=true;setAffidavitOpen(true);return}
-    if(!next.shareChoice){setShareOpen(true);return}
     void send(next,by);
   };
-  const applySharing=(old:FormState,yes:boolean):FormState=>({...old,shareChoice:yes?"yes":"no",shareGroup:yes,shareInstitution:yes,shareAgeRange:yes,sharePreferences:yes,...(yes?{broadLocation:true,showHeight:true}:{})});
   const saveReferences=async(profileId:string,references:MatrimonialReference[])=>{
     setRefState("saving");setRefMessage("");
     try{await apiClient<any>("/matrimonial-lifecycle",{method:"POST",body:JSON.stringify({action:"self_sync_profile",profileId,references})});setRefState("saved")}
@@ -317,8 +315,8 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     }
     const timelineDays = normalizeTimelineDays(form.timelineValue,form.timelineUnit);
     const profileData = {
-      declaration:{timing:free?"now":form.timing,fee:quote?.fee,truth,obligation,affidavit:{version:AFFIDAVIT_VERSION,signerName:signer.name.trim(),relation:signer.relation,accepted:true}},
-      family:form.family,cnicFrontUrl:form.cnicFrontUrl,cnicBackUrl:form.cnicBackUrl,
+      declaration:{timing:free?"now":form.timing,fee:quote?.fee,truth:true/* reached only after signing */,obligation,affidavit:{version:AFFIDAVIT_VERSION,signerName:signer.name.trim(),relation:signer.relation,accepted:true}},
+      family:form.family,cnicFrontUrl:form.cnicFrontUrl,cnicBackUrl:form.cnicBackUrl,photoFocus:form.photoFocus||{},...(form.cvUrl?{cvUrl:form.cvUrl}:{}),
       values:form.values,emotional:form.emotional,personalityItems:form.personalityItems,
       personality:form.personality,familyValues:form.familyValues,region:form.region,
       ...(/^\d{2,3}$/.test(form.weightKg)?{weightKg:Number(form.weightKg)}:{}),
@@ -346,9 +344,9 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         incomeBand: form.incomeBand, currency: form.currency, contact: form.contact.trim(), relationToCandidate: form.relationToCandidate,
         familyBackground, requirements, profileData, preferenceData,
         legalAssistanceRequested: form.legalAssistanceRequested,
-        privacyData: { shareReferences:true, sharingAnswer:{answer:form.shareChoice,noticeVersion:SHARING_NOTICE_VERSION,at:new Date().toISOString()},shareGroup:!!form.shareGroup,shareInstitution:!!form.shareInstitution,sharePreferences:!!form.sharePreferences,shareAgeRange:!!form.shareAgeRange,profileVisibility: "matches_only", photoVisibility: form.photoVisibility||"admin_only", contactVisibility: form.contactVisibility, broadLocation: form.broadLocation, showHeight: form.showHeight },
+        privacyData: { shareReferences:true, sharingAnswer:{answer:"yes",noticeVersion:SHARING_NOTICE_VERSION,at:new Date().toISOString()},shareGroup:true,shareInstitution:true,sharePreferences:true,shareAgeRange:true,profileVisibility: "matches_only", photoVisibility: form.photoVisibility||"admin_only", contactVisibility: form.contactVisibility, broadLocation: true, showHeight: true },
         candidateConsent: form.relationToCandidate === "Self" && form.candidateConsent, applicationSource: form.relationToCandidate === "Self" ? "self_service" : "guardian_service",
-        photoUrl: form.photoUrl, gallery: (form.gallery||[]).map(({url})=>({url,show:form.photoVisibility==="mutual_interest"?"both":"hold"})), additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
+        photoUrl: form.photoUrl, gallery: (form.gallery||[]).map(({url})=>({url,show:form.photoVisibility==="admin_only"?"hold":"both"})), additionalPhotos: form.additionalPhotos, paymentProofUrl: form.paymentProofUrl || undefined,
       });
       setSubmitted(saved);
       void saveReferences(saved.id,form.references);
@@ -358,10 +356,10 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
     finally { submitting.current=false;setSaving(false); }
   };
 
-  if (!authenticated) return <div><PageHeader title="Matrimonial Candidate Profile" subtitle="Private verified registration" breadcrumb={["Home", "Matrimonial", "Profile"]}/><section style={{ maxWidth: 520, margin: "46px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={32} color={GOLD}/><h2 style={title}>Verify your account</h2><p style={muted}>Sign in with a verified email before entering private matrimonial information.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
+  if (!authenticated) return <div><PageHeader title="Matrimonial Candidate Profile" subtitle="Private form · نجی فارم" breadcrumb={["Home", "Matrimonial", "Profile"]}/><section style={{ maxWidth: 520, margin: "46px auto", padding: "0 20px" }}><div style={card}><LockKeyhole size={32} color={GOLD}/><h2 style={title}>Please sign in first</h2><p style={muted}>Members: use the email in your member record. The service is for members and for other families. · ممبر اپنی ممبرشپ والی ای میل استعمال کریں۔</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div></section></div>;
   if (initializing) return <div><PageHeader title="Matrimonial Candidate Profile" breadcrumb={["Home", "Matrimonial", "Profile"]}/><div style={{ minHeight: 300, display: "grid", placeItems: "center", color: "#3d4c44" }}><Loader2 className="spin"/> Loading secure form...</div></div>;
   if (!hydrated.current) return <div><PageHeader title="Matrimonial Help Desk" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 600, margin: "40px auto", padding: "0 20px" }}><div role="alert" style={errorBox}>{errors.form || "The secure draft could not be loaded. Your saved data has not been replaced."}</div><button type="button" style={primaryButton} onClick={() => window.location.reload()}>Retry / دوبارہ کوشش کریں</button></section></div>;
-  if (submitted) return <div><PageHeader title="Profile Submitted" subtitle="Private matrimonial application" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 680, margin: "52px auto", padding: "0 20px" }}><div style={{ ...card, textAlign: "center" }}><CheckCircle size={48} color={GREEN}/><h2 style={title}>Candidate profile received</h2><p style={muted}>Reference <strong>{submitted.profileCode}</strong>. {fileStatusText(submitted)}</p>{refState==="saving"&&<p role="status" style={muted}>Saving your two references…</p>}{refState==="saved"&&<p role="status" style={muted}>Your references are saved. · حوالہ جات محفوظ ہو گئے۔</p>}{refState==="failed"&&<div role="alert" style={errorBox}>Your file is saved, but the references are not. {refMessage}<div><button type="button" style={primaryButton} onClick={()=>saveReferences(submitted.id,form.references)}>Save references again</button></div></div>}<section style={{textAlign:"left",margin:"16px 0"}}><ProtectedSummaryActions autoPrepare endpoint={"/matrimonial/mine/"+encodeURIComponent(submitted.id)+"/submission-summary"}/></section><div style={{ display: "flex", gap: 9, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}><Link to="/matrimonial" style={secondaryLink}>Matrimonial Dashboard</Link><button onClick={() => window.print()} style={primaryButton}><Save size={14}/> Print / Save Record</button></div></div></section></div>;
+  if (submitted) return <div><PageHeader title="Profile Submitted" subtitle="Private matrimonial application" breadcrumb={["Home", "Matrimonial"]}/><section style={{ maxWidth: 680, margin: "52px auto", padding: "0 20px" }}><div style={{ ...card, textAlign: "center" }}><CheckCircle size={48} color={GREEN}/><h2 style={title}>Candidate profile received</h2><p style={muted}>Reference <strong>{submitted.profileCode}</strong>. {fileStatusText(submitted)}</p>{refState==="saving"&&<p role="status" style={muted}>Saving your two references…</p>}{refState==="saved"&&<p role="status" style={muted}>Your references are saved. · حوالہ جات محفوظ ہو گئے۔</p>}{refState==="failed"&&<div role="alert" style={errorBox}>Your file is saved, but the references are not. {refMessage}<div><button type="button" style={primaryButton} onClick={()=>saveReferences(submitted.id,form.references)}>Save references again</button></div></div>}<div style={{ display: "flex", gap: 9, justifyContent: "center", flexWrap: "wrap", marginTop: 18 }}><Link to={"/matrimonial/biodata/"+submitted.id} style={primaryButton}><Save size={16}/> See my biodata / PDF · میرا بائیو ڈیٹا</Link><Link to="/matrimonial" style={secondaryLink}>My file · میری فائل</Link></div></div></section></div>;
 
   return <div className="aea-form-page">
     <PageHeader title={form.profileId ? "Edit Candidate Profile" : "Create Candidate Profile"} subtitle="Private form · نجی فارم" breadcrumb={["Home", "Matrimonial", form.profileId ? "Edit Profile" : "New Profile"]}/>
@@ -388,7 +386,7 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <div hidden={page!==1}>
         <Section n="1" title="About the candidate · امیدوار" subtitle="Boxes with a star (*) must be filled."/>
         <div className="grid2" style={grid2}>
-          <Field label="Who is this form for? *" why="فارم کس کے رشتے کے لیے ہے؟ اپنے لیے ہو تو Myself چنیں۔"><select disabled={!!requestedId} style={input} value={form.relationToCandidate} onChange={(e) => { const relation=e.target.value; setForm(old=>({...old,relationToCandidate:relation,candidateConsent:false,...(relation==="Daughter"||relation==="Sister"?{gender:"female" as const}:relation==="Son"||relation==="Brother"?{gender:"male" as const}:{})})); }}>{RELATIONS.map((x) => <option key={x} value={x}>{RELATION_LABELS[x]}</option>)}</select></Field>
+          <Field label="Who is this form for? *" why="فارم کس کے رشتے کے لیے ہے؟ اپنے لیے ہو تو Myself چنیں۔"><select disabled={!!requestedId} style={input} value={form.relationToCandidate} onChange={(e) => { const relation=e.target.value; setForm(old=>({...old,relationToCandidate:relation,candidateConsent:false,...(["Daughter","Sister","Niece"].includes(relation)?{gender:"female" as const}:["Son","Brother","Nephew"].includes(relation)?{gender:"male" as const}:{})})); }}>{RELATIONS.map((x) => <option key={x} value={x}>{RELATION_LABELS[x]}</option>)}</select></Field>
           {relative&&<div style={{gridColumn:"1 / -1",background:"#fff8e6",border:"1px solid #e0c476",borderRadius:9,padding:14,fontSize:16,lineHeight:1.65,color:"#3b3113"}}><strong>You can fill and submit this form yourself.</strong> No email or code from the candidate is needed. Please ask the candidate first. At the end you will confirm, under your own name, that the candidate agrees.<span lang="ur" dir="rtl" style={{display:"block",fontSize:18,lineHeight:1.9}}>آپ یہ فارم خود بھر کر جمع کروا سکتے ہیں۔ امیدوار کی ای میل یا کوڈ نہیں چاہیے۔ پہلے امیدوار سے ضرور پوچھ لیں۔ آخر میں آپ اپنے نام سے اقرار کریں گے کہ امیدوار راضی ہے۔</span></div>}
           <Field k="name" label="Candidate's full name * · پورا نام" error={err("name")}><input autoComplete="name" style={inputError(err("name"))} value={form.name} onChange={(e) => set("name", e.target.value)}/></Field>
           <Field label="Boy or girl *"><select style={input} value={form.gender} onChange={(e) => set("gender", e.target.value)}><option value="male">Male · لڑکا</option><option value="female">Female · لڑکی</option></select></Field>
@@ -446,22 +444,21 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <PartnerFields form={form} set={set as any} errors={{ageMax:err("ageMax"),heightMax:err("heightMax")}}/>
 
         </div><div hidden={page!==5}>
-        <Section n="5" title="Photo and CNIC · تصویر اور شناختی کارڈ" subtitle="You can submit now and add these later. The office needs them to mark your profile “Verified”."/>
-        <div data-field="photoUrl" data-error={err("photoUrl")?"true":undefined} style={{marginBottom:18}}><strong style={{color:GREEN,fontSize:18}}>Candidate photos · تصویریں</strong><p lang="ur" dir="rtl" style={{fontSize:18,lineHeight:1.9,color:"#2f3d35",margin:"4px 0 10px"}}>ایک ہی بار میں پانچ تک تصویریں چن سکتے ہیں۔ پہلی تصویر چہرے کی صاف تصویر ہو۔</p>
-          <PhotoSet name="photo-agree" photos={[...(form.photoUrl?[form.photoUrl]:[]),...(form.gallery||[]).map(g=>g.url)]} agree={form.photoVisibility===""?null:form.photoVisibility==="mutual_interest"}
+        <Section n="5" title="Photos and papers · تصویریں اور کاغذات" subtitle="You can submit now and add these later."/>
+        <div data-field="photoUrl" data-error={err("photoUrl")?"true":undefined} style={{marginBottom:18}}><strong style={{color:GREEN,fontSize:18}}>Candidate photos · تصویریں</strong><p lang="ur" dir="rtl" style={{fontSize:18,lineHeight:1.9,color:"#2f3d35",margin:"4px 0 10px"}}>ایک ہی بار میں پانچ تک تصویریں چن سکتے ہیں۔ پہلی تصویر چہرے کی صاف تصویر ہو۔ «Centre» سے چہرہ بیچ میں لا سکتے ہیں۔</p>
+          <PhotoSet name="photo-agree" photos={[...(form.photoUrl?[form.photoUrl]:[]),...(form.gallery||[]).map(g=>g.url)]} answer={form.photoVisibility} focus={form.photoFocus} onFocus={(url,f)=>setForm(old=>({...old,photoFocus:{...(old.photoFocus||{}),[photoId(url)]:f}}))}
             onPhotos={change=>setForm(old=>{const next=change([...(old.photoUrl?[old.photoUrl]:[]),...(old.gallery||[]).map(g=>g.url)]);return {...old,photoUrl:next[0]||"",gallery:next.slice(1).map(url=>({url,show:"both" as const}))};})}
-            onAgree={yes=>set("photoVisibility",yes?"mutual_interest":"admin_only")}/>
+            onAnswer={v=>set("photoVisibility",v)}/>
           {err("photoUrl")&&<div style={{color:"#b91c1c",fontSize:16,marginTop:6}}>{err("photoUrl")}</div>}</div>
         <div className="grid2" style={grid2}>
           <Field label="Who can get the phone number?" why="نمبر صرف دفتر کے پاس رہے، یا دونوں خاندان راضی ہوں تو دوسری فیملی کو بھی ملے؟"><select style={input} value={form.contactVisibility} onChange={(e) => set("contactVisibility", e.target.value)}>{CONTACT_PRIVACY_OPTIONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}</select></Field>
-          <Toggle label="Show my city to possible matches · شہر دکھائیں" checked={form.broadLocation} onChange={(v) => set("broadLocation", v)}/>
-          <Toggle label="Show my height and weight to possible matches · قد اور وزن دکھائیں" checked={form.showHeight} onChange={(v) => set("showHeight", v)}/>
+          <UploadBox title="CV / Biodata file (optional) · سی وی" value={form.cvUrl} loading={Boolean(uploading.cvUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cvUrl")} k="cvUrl" error={err("cvUrl")}/>
           <UploadBox title="CNIC / B-Form — front · شناختی کارڈ (سامنے)" value={form.cnicFrontUrl} loading={Boolean(uploading.cnicFrontUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicFrontUrl")} k="cnicFrontUrl" camera="environment" error={err("cnicFrontUrl")}/>
           <UploadBox title="CNIC / B-Form — back · شناختی کارڈ (پیچھے)" value={form.cnicBackUrl} loading={Boolean(uploading.cnicBackUrl)} accept="image/*,.pdf,application/pdf" onChange={upload("cnicBackUrl")} k="cnicBackUrl" camera="environment" error={err("cnicBackUrl")}/>
 
 
         </div>
-        <p style={{...muted,marginTop:14}}>The office uses the CNIC only to check identity. It is never shown to anyone else.</p>
+        <p style={{...muted,marginTop:14}}>Only the office can open the CNIC and the CV. No other family sees them. · شناختی کارڈ اور سی وی صرف دفتر دیکھ سکتا ہے۔</p>
         <div style={{ marginTop: 12 }}><MultiImageUpload label="Other documents — education certificates, etc. (private) · دیگر دستاویزات / تعلیمی اسناد" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
 
 
@@ -484,13 +481,12 @@ function MatrimonialForm({ requestedId }: { requestedId: string }) {
         <div style={{border:`2px solid ${truth?"#16a34a":GOLD}`,borderRadius:10,padding:14,margin:"12px 0",background:truth?"#f0fdf4":"#fffbeb"}}>
           <strong style={{color:GREEN,fontSize:16}}>Declaration · اقرار نامہ {truth?"✓ accepted":"(required)"}</strong>
           {truth?<p style={{...muted,margin:"6px 0 0"}}>Accepted by {signer.name} ({signer.relation}). <button type="button" style={linkButton} onClick={()=>{sign(false);setAffidavitOpen(true)}}>Read again</button></p>
-            :<div><p style={{...muted,margin:"6px 0 10px"}}>Please read the declaration: your information is true, the Anjuman only connects families, and the rest is your own responsibility.</p><button type="button" style={affidavitButton} onClick={()=>setAffidavitOpen(true)}>Read declaration · اقرار نامہ پڑھیں</button></div>}
+            :<div><p style={{...muted,margin:"6px 0 10px"}}>Please read it: your information is true, the Anjuman may publish the basic facts, it only connects families, and the rest is your own matter.</p><button type="button" style={affidavitButton} onClick={()=>setAffidavitOpen(true)}>Read declaration · اقرار نامہ پڑھیں</button></div>}
         </div>
         {affidavitOpen&&<AffidavitDialog guardian={relative} signer={signer} onSigner={setSigner} defaultName={form.name} onCancel={()=>{submitAfterSigning.current=false;setAffidavitOpen(false)}} onSign={by=>{sign(true);setAffidavitOpen(false);if(submitAfterSigning.current){submitAfterSigning.current=false;continueSubmit(form,true,by)}}}/>}
-        {shareOpen&&<SharingDialog onClose={()=>setShareOpen(false)} onAnswer={yes=>{const next=applySharing(form,yes);setForm(next);setShareOpen(false);continueSubmit(next,truth,signer)}}/>}
-        {form.shareChoice&&<div style={{border:"1px solid #b9cfc1",borderRadius:10,padding:14,margin:"12px 0",fontSize:16,lineHeight:1.6}}><strong style={{color:GREEN}}>Short introduction in WhatsApp groups:</strong> {form.shareChoice==="yes"?"Yes, you allowed it · اجازت دی":"No, private · اجازت نہیں دی"} <button type="button" style={linkButton} onClick={()=>setForm(old=>({...old,shareChoice:undefined,shareGroup:false,shareInstitution:false,shareAgeRange:false,sharePreferences:false}))}>Change answer</button></div>}
+        <SharingNotice/>
         <div data-field="obligation">{err("obligation")&&<p role="alert" style={{color:"#a31515",fontWeight:700,margin:"0 0 6px"}}>{err("obligation")}</p>}<Toggle label={free?"This service is free for my case. If the fee changes later, the Anjuman will ask me first. · میرے کیس کی کوئی فیس نہیں۔ فیس بدلی تو پہلے مجھ سے پوچھا جائے گا۔":"I agree to this fee. I will pay it before my case is closed. · مجھے یہ فیس منظور ہے۔ کیس مکمل ہونے سے پہلے ادا کروں گا / گی۔"} checked={obligation} onChange={acceptFee}/></div>
-        <p style={{fontSize: 16,lineHeight:1.6,color:GREEN}}>After you submit, you can download a PDF copy of your form.</p>
+        <p style={{fontSize: 16,lineHeight:1.6,color:GREEN}}>After you submit, you can open your biodata and save it as a PDF. · فارم کے بعد آپ اپنا بائیو ڈیٹا دیکھ اور پی ڈی ایف میں محفوظ کر سکتے ہیں۔</p>
         <div style={{ background: "#eef6ff", border: "1px solid #cfe4fb", color: "#315f7d", borderRadius: 9, padding: 12, fontSize: 16, lineHeight: 1.7, marginTop: 18 }}><ShieldCheck size={14} style={{ verticalAlign: "-2px", marginRight: 5 }}/>Match scores only help you choose. They do not promise a good match. Please meet the family and check for yourself.</div>
         {issues.length>0&&<section id="form-issues" role="alert" style={{border:"2px solid #dc2626",background:"#fff5f4",borderRadius:11,padding:16,marginTop:18}}>
           <strong style={{fontSize:19,color:"#8f1d12"}}>Not submitted yet. Please complete {issues.length===1?"this":`these ${issues.length} things`}:</strong>
@@ -533,19 +529,19 @@ const errorBox: React.CSSProperties = { background: "#fee2e2", color: "#b91c1c",
 // AEA-MAT-03: the affidavit (حلفیہ بیان) is read in full and signed in a dialog before submission.
 function AffidavitDialog({ guardian, signer, onSigner, defaultName, onCancel, onSign }: { guardian: boolean; signer: { name: string; relation: string; read: boolean }; onSigner: (s: { name: string; relation: string; read: boolean }) => void; defaultName: string; onCancel: () => void; onSign: (signer: { name: string; relation: string; read: boolean }) => void }) {
   const name = signer.name || (signer.relation === "Self" ? defaultName : "");
-  const ready = signer.read && name.trim().length >= 3;
+  const ready = signer.read && name.trim().length >= 3, ur = affidavitLines(guardian ? "Relative" : "Self", "ur"), en = affidavitLines(guardian ? "Relative" : "Self", "en");
   return <FormDialog title="اقرار نامہ · Declaration" onClose={onCancel}>
       <p style={{ ...muted, marginTop: 0 }}>Anjuman-e-Araian Faisalabad · Matrimonial service · version {AFFIDAVIT_VERSION}</p>
       <div dir="rtl" lang="ur" style={{ fontFamily: '"Noto Nastaliq Urdu","Noto Naskh Arabic","Jameel Noori Nastaleeq",serif', fontSize: 19, lineHeight: 2.1, background: "#faf7f2", border: "1px solid #e9dfc9", borderRadius: 10, padding: "12px 16px" }}>
-        <p style={{ margin: "0 0 6px" }}>میں <b>{name || "________"}</b> ({signer.relation === "Self" ? "امیدوار خود" : signer.relation})، {AFFIDAVIT_UR[0].replace(/^میں /, "")}</p>
-        <ol style={{ margin: 0, paddingInlineStart: 30, listStyle: "decimal" }}>{AFFIDAVIT_UR.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
+        <p style={{ margin: "0 0 6px" }}>میں <b>{name || "________"}</b> ({SIGNER_UR[signer.relation] || signer.relation})، {ur[0].replace(/^میں /, "")}</p>
+        <ol style={{ margin: 0, paddingInlineStart: 30, listStyle: "decimal" }}>{ur.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
       </div>
       <details style={{ marginTop: 10 }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 16 }}>English translation</summary>
-        <p style={{ fontSize: 16, lineHeight: 1.7, margin: "8px 0 4px" }}>{AFFIDAVIT_EN[0]}</p>
-        <ol style={{ fontSize: 16, lineHeight: 1.7, margin: 0, paddingInlineStart: 26, listStyle: "decimal" }}>{AFFIDAVIT_EN.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
+        <p style={{ fontSize: 16, lineHeight: 1.7, margin: "8px 0 4px" }}>{en[0]}</p>
+        <ol style={{ fontSize: 16, lineHeight: 1.7, margin: 0, paddingInlineStart: 26, listStyle: "decimal" }}>{en.slice(1).map((line, i) => <li key={i}>{line}</li>)}</ol>
       </details>
       <div className="grid2" style={{ ...grid2, marginTop: 14 }}>
-        <Field label="Who is filling this form? · فارم کون بھر رہا ہے؟"><select style={input} value={signer.relation} onChange={e => onSigner({ ...signer, relation: e.target.value })}>{AFFIDAVIT_RELATIONS.filter(r => guardian ? r !== "Self" : r === "Self").map(r => <option key={r} value={r}>{r === "Self" ? "Candidate (self) · امیدوار خود" : r}</option>)}</select></Field>
+        <Field label="Who is filling this form? · فارم کون بھر رہا ہے؟"><select style={input} value={signer.relation} onChange={e => onSigner({ ...signer, relation: e.target.value })}>{AFFIDAVIT_RELATIONS.filter(r => guardian ? r !== "Self" : r === "Self").map(r => <option key={r} value={r}>{`${r === "Self" ? "Candidate (self)" : r} · ${SIGNER_UR[r]}`}</option>)}</select></Field>
         <Field label="Your full name · آپ کا پورا نام"><input style={input} value={name} onChange={e => onSigner({ ...signer, name: e.target.value })}/></Field>
       </div>
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginTop: 14, fontSize: 16, lineHeight: 1.6, cursor: "pointer" }}>
@@ -559,6 +555,7 @@ function AffidavitDialog({ guardian, signer, onSigner, defaultName, onCancel, on
       </div>
   </FormDialog>;
 }
+const SIGNER_UR: Record<string, string> = { Self: "امیدوار خود", Father: "والد", Mother: "والدہ", Brother: "بھائی", Sister: "بہن", Grandfather: "دادا / نانا", Grandmother: "دادی / نانی", Uncle: "چچا / ماموں", Aunt: "پھوپھی / خالہ", Guardian: "سرپرست" };
 const subHead: React.CSSProperties = { color: GREEN, fontSize: 18, margin: "22px 0 10px", fontWeight: 800 };
 const affidavitButton: React.CSSProperties = { background: GREEN, color: "white", border: 0, borderRadius: 8, padding: "12px 18px", minHeight: 48, fontWeight: 800, fontSize: 16, cursor: "pointer" };
 const linkButton: React.CSSProperties = { background: "none", border: 0, color: GREEN, textDecoration: "underline", cursor: "pointer", fontSize: "inherit", padding: 0 };

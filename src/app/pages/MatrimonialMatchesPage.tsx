@@ -57,11 +57,11 @@ export function MatrimonialMatchesPage() {
   const selected = profiles.find((p) => p.id === selectedId);
   const request = async (target: MatrimonialProfile) => {
     if (!selectedId) return;
-    if (!confirm(`Send a private interest to ${target.profileCode}? They see only basic facts, not your name. Your photo and number stay private until both say yes.`)) return;
+    if (!confirm(`Send a private interest to ${target.profileCode}? They see only basic facts first. When they say yes, both profiles open.`)) return;
     setBusyId(target.id); setError(""); setSuccess("");
     try {
       const result=await requestMatrimonialMatch(selectedId, target.id, `Interested based on ${target.mutualScore || 0}% compatibility.`);
-      setSuccess((result as {mailFailed?:boolean})?.mailFailed?"Request saved. Some email alerts failed.":result.status==="pending_admin"?"Interest submitted for review.":"Invitation recorded. Account email remains hidden until both agree.");
+      setSuccess((result as {mailFailed?:boolean})?.mailFailed?"Request saved. Some email alerts failed.":result.status==="pending_admin"?"Request saved. The office will tell the other family.":"Request sent to the other family. · درخواست بھیج دی گئی۔");
     } catch (e: any) { setError(e?.message || "Interest could not be sent."); }
     finally { setBusyId(null); }
   };
@@ -70,10 +70,10 @@ export function MatrimonialMatchesPage() {
 
   const flow = [
     ["1","See Match %","Review safe basics",BLUE],
-    ["2","Show Interest","Send private request","#7c3aed"],
-    ["3","Other Side Reviews","They see basics + %",TEAL],
+    ["2","Send request","It goes straight to them","#7c3aed"],
+    ["3","They look at it","Basic facts first",TEAL],
     ["4","Answer","Yes or no",GOLD],
-    ["5","Connect","You get the number",GREEN],
+    ["5","Both profiles open","You can talk to each other",GREEN],
   ] as const;
 
   return <div>
@@ -110,10 +110,10 @@ function MatchCard({ match: m, busy, onRequest, onDetails }: { match: Matrimonia
   const category = m.breakdown?.categoryScores || {};
   return <article style={{ ...card, padding: 18, background:"linear-gradient(145deg,#fff,#fbfcfb)" }}>
     <div style={{display:"grid",gridTemplateColumns:"88px minmax(0,1fr) auto",gap:13,alignItems:"center"}}><CandidateAvatar gender={m.gender} size={84}/><div><div style={{ color: GREEN, fontWeight: 900, fontSize: 15 }}>{m.profileCode}</div><div style={{ color: "#69766e", fontSize: 15, marginTop: 4, textTransform: "capitalize" }}>{m.gender} · {m.age} years · {m.city || m.province || m.country}</div><div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:8}}>{m.eligible !== false ? <Tag good text="No Must-Have Conflict"/> : <Tag text="Broader Match"/>}</div></div><ScoreRing value={m.mutualScore||0} size={70}/></div><Wishes yours={(m as any).yourRequirements} theirs={(m as any).theirRequirements}/><Common items={(m as any).inCommon}/>
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}><Fact label="Education" value={m.education}/><Fact label="Profession" value={m.profession}/><Fact label="Marital Status" value={m.maritalStatus || "Not specified"}/>{(m.heightCm||(m as any).weightKg)&&<Fact label="Height / Weight" value={[m.heightCm&&`${Math.floor(Math.round(m.heightCm/2.54)/12)} ft ${Math.round(m.heightCm/2.54)%12} in`,(m as any).weightKg&&`${(m as any).weightKg} kg`].filter(Boolean).join(" · ")}/>}<Fact label="Verification" value={(m.verificationStatus || "unverified").replace(/_/g," ")}/></div>
-    <div style={{ marginTop: 11, display: "flex", gap: 7, flexWrap: "wrap" }}>{typeof category.marriageTiming === "number" && <Tag text={`Timing ${category.marriageTiming}%`}/>} {typeof category.behaviorLifestyle === "number" && <Tag text={`Lifestyle ${category.behaviorLifestyle}%`}/>} {m.verificationStatus && m.verificationStatus !== "unverified" && <Tag good text="Verified" icon/>}</div>
-    <div style={{ background:"#f4f8f5",borderRadius:8,padding:9,marginTop:12,color:"#587063",fontSize: 15,lineHeight:1.5 }}><UserCheck size={12} style={{verticalAlign:"-2px",marginRight:4}}/>If you send interest, the other side sees safe basics and this match score first. Contact is not released at this stage.</div>
-    <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button onClick={onDetails} style={secondaryBtn}><ChevronDown size={13}/> Why this score?</button><button disabled={busy||m.eligible===false} onClick={onRequest} style={{...primaryBtn,opacity:m.eligible===false?.5:1}}><Heart size={14}/>{busy ? "Sending..." : "Show Interest"}</button></div>
+    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 14 }}><Fact label="Education" value={m.education}/><Fact label="Profession" value={m.profession}/><Fact label="Marital Status" value={m.maritalStatus || "Not specified"}/>{(m.heightCm||(m as any).weightKg)&&<Fact label="Height / Weight" value={[m.heightCm&&`${Math.floor(Math.round(m.heightCm/2.54)/12)} ft ${Math.round(m.heightCm/2.54)%12} in`,(m as any).weightKg&&`${(m as any).weightKg} kg`].filter(Boolean).join(" · ")}/>}</div>
+    <div style={{ marginTop: 11, display: "flex", gap: 7, flexWrap: "wrap" }}>{typeof category.marriageTiming === "number" && <Tag text={`Timing ${category.marriageTiming}%`}/>} {typeof category.behaviorLifestyle === "number" && <Tag text={`Lifestyle ${category.behaviorLifestyle}%`}/>}</div>
+    <div style={{ background:"#f4f8f5",borderRadius:8,padding:9,marginTop:12,color:"#587063",fontSize: 15,lineHeight:1.5 }}><UserCheck size={12} style={{verticalAlign:"-2px",marginRight:4}}/>The other family sees basic facts first. When they say yes, both profiles open.</div>
+    <div style={{ display: "flex", gap: 8, marginTop: 14 }}><button onClick={onDetails} style={secondaryBtn}><ChevronDown size={13}/> Why this score?</button><button disabled={busy||m.eligible===false} onClick={onRequest} style={{...primaryBtn,opacity:m.eligible===false?.5:1}}><Heart size={14}/>{busy ? "Sending..." : "Send request · درخواست"}</button></div>
   </article>;
 }
 type Wish = { met:number; total:number; matched:string[]; missed:string[] };

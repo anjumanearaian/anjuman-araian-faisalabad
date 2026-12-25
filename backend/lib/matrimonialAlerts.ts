@@ -3,7 +3,7 @@
 //   Matrimonial Manager) plus the official office email. Stored as extra rows of the existing
 //   MatrimonialManagerSetting table (ids "alert-1".."alert-5"); no schema change.
 // - Content never includes the candidate's name, phone, address, CNIC or photo.
-// - The WhatsApp group text is offered only when the profile is approved, verified and the adult
+// - The WhatsApp group text is offered only when the profile is approved and the adult
 //   candidate allowed group sharing (publicShareAllowed) — the same rule as the staff share panel.
 import prisma from "./prisma";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "./email";
@@ -44,7 +44,7 @@ export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "
   return [
     ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
     (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
-    ...(c.verified ? [] : [c.memberFile ? (ur ? "👤 انجمن کے ممبر کی بھیجی ہوئی فائل" : "👤 Sent by an Anjuman member") : ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
+    ...(c.memberFile ? [ur ? "👤 انجمن کے ممبر کی بھیجی ہوئی فائل" : "👤 Sent by an Anjuman member"] : []),
     ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
     ...(c.photo ? ["🖼️ " + PHOTO_NOTE[c.photo][lang]] : []),
     ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both families agree.",

@@ -9,12 +9,13 @@ const jsonValue = (value: any) => value && typeof value === "object" && !Array.i
 export const PUBLIC_SITE="https://anjumanearaian.org";
 export const publicCardUrl=(id:string)=>PUBLIC_SITE+"/rishta/"+profileCode(id);
 // The website list is wider than a shared link, so it needs the answer to the question that names the website.
-export const LISTING_NOTICE_VERSIONS=["2026-12-24-v4","2026-12-23-v3","2026-12-23-v2"];
-// Version 4 of the question says that the small profile opens at once, before the office check. Older answers wait for approval.
-const agreedToOpenAtOnce=(p:any)=>{const a=jsonValue(jsonValue(p?.privacyData).sharingAnswer);return a.answer==="yes"&&a.noticeVersion===LISTING_NOTICE_VERSIONS[0];};
+export const LISTING_NOTICE_VERSIONS=["2026-12-25-v5","2026-12-24-v4","2026-12-23-v3","2026-12-23-v2"];
+// Version 5 is no longer a question: the signed declaration authorises the Anjuman to publish the basic facts (owner decision, 25 Dec 2026).
+// Versions 4 and 5 say that the small profile opens at once, before the office check. Older answers wait for approval.
+const agreedToOpenAtOnce=(p:any)=>{const a=jsonValue(jsonValue(p?.privacyData).sharingAnswer);return a.answer==="yes"&&LISTING_NOTICE_VERSIONS.slice(0,2).includes(a.noticeVersion);};
 export const publicShareAllowed=(p:any)=>Boolean(p&&(adultMatchReviewAllowed(p)||(openForMatching(p)&&agreedToOpenAtOnce(p)))&&jsonValue(p.privacyData).shareGroup===true);
 // Weight and the wanted city were first named in version 3 of the question.
-const namedInNotice=(privacy:any)=>jsonValue(privacy.sharingAnswer).answer==="yes"&&["2026-12-23-v3",LISTING_NOTICE_VERSIONS[0]].includes(jsonValue(privacy.sharingAnswer).noticeVersion);
+const namedInNotice=(privacy:any)=>jsonValue(privacy.sharingAnswer).answer==="yes"&&LISTING_NOTICE_VERSIONS.slice(0,3).includes(jsonValue(privacy.sharingAnswer).noticeVersion);
 export const publicListAllowed=(p:any)=>{const a=jsonValue(jsonValue(p?.privacyData).sharingAnswer);return publicShareAllowed(p)&&a.answer==="yes"&&LISTING_NOTICE_VERSIONS.includes(a.noticeVersion);};
 // Public text must never carry contact details: drop any value with a phone number, email or link.
 const CONTACT_LIKE=/\d[\d\s().-]{5,}\d|@|https?:|www\.|\.(com|pk|net|org)\b/i;
@@ -36,7 +37,7 @@ export function basicCard(p:any){
     heightCm:privacy.showHeight===false?undefined:(Number.isInteger(p.heightCm)?p.heightCm:undefined),
     weightKg:privacy.showHeight!==false&&namedInNotice(privacy)&&Number.isInteger(profile.weightKg)&&profile.weightKg>=30&&profile.weightKg<=250?profile.weightKg:undefined,
     // Only the family's answer about the photo. The photo itself and its address never leave the private part.
-    photo:(!p.photoUrl?"none":privacy.photoVisibility==="mutual_interest"?"after_agreement":"hidden") as "none"|"after_agreement"|"hidden",
+    photo:(!p.photoUrl?"none":["mutual_interest","ask_each"].includes(privacy.photoVisibility)?"after_agreement":"hidden") as "none"|"after_agreement"|"hidden",
     familySetup:safeWord(profile.familySetup),
     preferredCity:privacy.sharePreferences===true&&namedInNotice(privacy)?list(pref.city):undefined,
     verified:checked,

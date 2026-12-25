@@ -15,7 +15,8 @@ import {stampImage,stampKindFor} from "../lib/watermark";
 import {alertLegalRequest,alertNewProfile,alertShareReady,readAlertRecipients,writeAlertRecipients,shareText,waTo} from "../lib/matrimonialAlerts";
 import {countMarriages} from "../lib/matrimonialMarriages";
 import {whatIsCommon,requirementsMet} from "../lib/matrimonialCommon";
-import {GallerySchema,mergeGallery,readGallery,releasableGallery,releasablePhotos} from "../lib/matrimonialGallery";
+import {biodataDetails} from "../lib/matrimonialBiodata";
+import {PHOTO_URL,FocusSchema,readFocus,GallerySchema,mergeGallery,readGallery,releasableGallery,releasablePhotos} from "../lib/matrimonialGallery";
 import {LegalRequestSchema,type LegalTopic} from "../lib/matrimonialLegalRequest";
 import {VISIBILITY_ACTIONS,CONCERN_CATEGORIES,CONCERN_STATES,REFERENCE_OUTCOMES,concernTransitionAllowed} from "../lib/matrimonialSafeguards";
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
@@ -107,9 +108,9 @@ function anonymizedProfile(p: any) {
   const privacy = jsonValue(p.privacyData), profile = jsonValue(p.profileData);
   return { id:p.id, profileCode:profileCode(p.id), gender:p.gender, age:p.age, country:p.country||"Pakistan", province:p.province||undefined, city:privacy.broadLocation===false?undefined:p.city, education:p.education, profession:p.profession, maritalStatus:p.maritalStatus||profile.maritalStatus||undefined, heightCm:privacy.showHeight===false?undefined:(p.heightCm||profile.heightCm||undefined), weightKg:privacy.showHeight===false?undefined:weightOf(profile), residenceStatus:p.residenceStatus||profile.residenceStatus||undefined, isFeatured:Boolean(p.isFeatured), verificationStatus:p.status==="approved"?p.verificationStatus||"unverified":"unverified", profileCompleteness:Number(p.profileCompleteness||0), createdAt:p.createdAt };
 }
-function expandedProfile(p: any, opts: { photo?: boolean; contact?: boolean; references?: boolean } = {}) {
+function expandedProfile(p: any, opts: { photo?: boolean; contact?: boolean; references?: boolean; details?: boolean } = {}) {
   const privacy = jsonValue(p.privacyData);
-  return { ...anonymizedProfile(p), name:p.name, familyBackground:p.familyBackground, profileData:{familySetup:jsonValue(p.profileData).familySetup}, relationToCandidate:p.relationToCandidate, references:opts.references&&privacy.shareReferences===true?(Array.isArray(jsonValue(p.profileData).references)?jsonValue(p.profileData).references:[]).slice(0,8).map((r:any)=>({name:cleanText(r?.name),phone:cleanText(r?.phone),profession:cleanText(r?.profession),city:cleanText(r?.city)})).filter((r:any)=>r.name&&r.phone):undefined, photoUrl:opts.photo&&privacy.photoVisibility==="mutual_interest"?p.photoUrl:undefined, additionalPhotos:undefined, gallery:opts.photo&&privacy.photoVisibility==="mutual_interest"?releasableGallery(p):undefined, contact:opts.contact&&privacy.contactVisibility==="mutual_interest"?p.contact:undefined };
+  return { ...anonymizedProfile(p), name:p.name, familyBackground:p.familyBackground, profileData:{familySetup:jsonValue(p.profileData).familySetup}, relationToCandidate:p.relationToCandidate, references:opts.references&&privacy.shareReferences===true?(Array.isArray(jsonValue(p.profileData).references)?jsonValue(p.profileData).references:[]).slice(0,8).map((r:any)=>({name:cleanText(r?.name),phone:cleanText(r?.phone),profession:cleanText(r?.profession),city:cleanText(r?.city)})).filter((r:any)=>r.name&&r.phone):undefined, photoUrl:opts.photo&&PHOTO_CHOICES.includes(privacy.photoVisibility)?p.photoUrl:undefined, additionalPhotos:undefined, gallery:opts.photo&&PHOTO_CHOICES.includes(privacy.photoVisibility)?releasableGallery(p):undefined,details:opts.details?biodataDetails(p):undefined,photoFocus:opts.photo?readFocus(p.profileData):undefined, contact:opts.contact&&privacy.contactVisibility==="mutual_interest"?p.contact:undefined };
 }
 function clientIp(req: Request) { const x=req.headers["x-forwarded-for"]; if(Array.isArray(x)) return x[0]?.split(",")[0]?.trim()||req.ip||null; if(typeof x==="string") return x.split(",")[0]?.trim()||req.ip||null; return req.ip||null; }
 function appOrigin(req: Request) { const configured=cleanText(process.env.PUBLIC_SITE_URL||process.env.SITE_URL).replace(/\/$/,""); if(configured)return configured; const proto=cleanText(req.headers["x-forwarded-proto"]||req.protocol||"https").split(",")[0]; const host=cleanText(req.headers["x-forwarded-host"]||req.get("host")); return host?`${proto}://${host}`:""; }
@@ -128,19 +129,33 @@ async function writeExtendedProfile(id: string, body: any, req: Request, admin=f
 }
 async function linkedMemberForUser(user:any){if(!user?.id)return null;return prisma.member.findFirst({where:{OR:[{authUserId:user.id},...(user.email?[{email:{equals:user.email,mode:"insensitive" as const}}]:[])],status:"approved"}});}
 
-router.post("/private-upload", requireMember, privateUpload.single("file"), async(req:Request,res:Response,next:NextFunction)=>{try{if(!req.file)return void res.status(400).json({error:"No file uploaded"});if(!validSignature(req.file))return void res.status(400).json({error:"Uploaded file content does not match its declared type."});const category=String(req.body?.category||"matrimonial-document").slice(0,40);if(!category.startsWith("matrimonial-"))return void res.status(400).json({error:"Invalid private matrimonial file category."});const stored=await prisma.storedFile.create({data:{originalName:req.file.originalname,mimeType:req.file.mimetype,size:req.file.size,category,data:req.file.buffer}});await audit(req,"private_file_uploaded",null,null,{fileId:stored.id,category,size:stored.size});res.status(201).json({url:`${PRIVATE_FILE_PREFIX}${stored.id}`});}catch(err){next(err);}});
+// A member who signs in with the member password is stored under the linked account, the same one that owns the file.
+const accountOf=async(user:any):Promise<string>=>user?.role==="member"?(await prisma.member.findUnique({where:{id:user.id},select:{authUserId:true}}))?.authUserId||user.id:user?.id;
+router.post("/private-upload", requireMember, privateUpload.single("file"), async(req:Request,res:Response,next:NextFunction)=>{try{if(!req.file)return void res.status(400).json({error:"No file uploaded"});if(!validSignature(req.file))return void res.status(400).json({error:"Uploaded file content does not match its declared type."});const category=String(req.body?.category||"matrimonial-document").slice(0,40);if(!category.startsWith("matrimonial-"))return void res.status(400).json({error:"Invalid private matrimonial file category."});const stored=await prisma.storedFile.create({data:{originalName:req.file.originalname,mimeType:req.file.mimetype,size:req.file.size,category,data:req.file.buffer}});(req as any).user={...(req as any).user,id:await accountOf((req as any).user)};await audit(req,"private_file_uploaded",null,null,{fileId:stored.id,category,size:stored.size});res.status(201).json({url:`${PRIVATE_FILE_PREFIX}${stored.id}`});}catch(err){next(err);}});
 // The person who uploaded a photo can look at it, also before the form is sent.
 const uploadedBy=async(userId:string,fileId:string)=>(await prisma.$queryRaw<any[]>`SELECT 1 AS ok FROM "MatrimonialAuditLog" WHERE action='private_file_uploaded' AND "actorId"=${userId} AND details->>'fileId'=${fileId} LIMIT 1`).length>0;
+// Photos open together, when both families allow it. A family allows it for every family it approves ("mutual_interest"),
+// or decides for each family ("ask_each"). Either side can close the photos for one family again. The decision is a dated event.
+export const PHOTO_CHOICES=["mutual_interest","ask_each"];
+async function photoEvents(requestId:string,db:Prisma.TransactionClient=prisma){
+  const rows=await db.$queryRaw<{actorId:string;action:string}[]>`SELECT DISTINCT ON ("actorId") "actorId",action FROM "FamilyIntroEvent" WHERE "requestId"=${requestId} AND action IN ('photoOn','photoOff') ORDER BY "actorId",id DESC`;
+  return new Map(rows.map(r=>[r.actorId,r.action]));
+}
+const photoYes=(p:any,events:Map<string,string>)=>{const said=events.get(p.authUserId),rule=p.privacyData?.photoVisibility;return said!=="photoOff"&&(rule==="mutual_interest"||(rule==="ask_each"&&said==="photoOn"));};
+async function photosAgreed(requestId:string,a:any,b:any,db:Prisma.TransactionClient=prisma){
+  if(!adultPairReviewAllowed(a,b)||a.privacyData?.privateIntro||b.privacyData?.privateIntro)return false;
+  const events=await photoEvents(requestId,db);return photoYes(a,events)&&photoYes(b,events);
+}
 // One rule for every introduction photo: accepted request, photo access released, and the same pair consent used elsewhere.
 async function photoReleasedTo(userId:string,url:string):Promise<boolean>{
-  const rows=await prisma.$queryRaw<any[]>`SELECT mr."requesterProfileId",mr."targetProfileId",mine.id AS "mineId",other.id AS "otherId" FROM "Matrimonial" other JOIN "MatrimonialMatchRequest" mr ON other.id IN (mr."requesterProfileId",mr."targetProfileId") JOIN "Matrimonial" mine ON mine.id IN (mr."requesterProfileId",mr."targetProfileId") AND mine.id<>other.id WHERE (other."photoUrl"=${url} OR other."profileData"->'gallery' @> ${JSON.stringify([{url}])}::jsonb) AND mine."authUserId"=${userId} AND mr.status='accepted' AND mr."photoAccessStatus"='released' LIMIT 20`;
+  const rows=await prisma.$queryRaw<any[]>`SELECT mr.id,mr."requesterProfileId",mr."targetProfileId",mine.id AS "mineId",other.id AS "otherId" FROM "Matrimonial" other JOIN "MatrimonialMatchRequest" mr ON other.id IN (mr."requesterProfileId",mr."targetProfileId") JOIN "Matrimonial" mine ON mine.id IN (mr."requesterProfileId",mr."targetProfileId") AND mine.id<>other.id WHERE (other."photoUrl"=${url} OR other."profileData"->'gallery' @> ${JSON.stringify([{url}])}::jsonb) AND mine."authUserId"=${userId} AND mr.status='accepted' AND mr."photoAccessStatus"='released' LIMIT 20`;
   for(const r of rows){
     const mine=await rawProfile(r.mineId),other=await rawProfile(r.otherId);
-    if(mine&&other&&!mine.privacyData?.privateIntro&&!other.privacyData?.privateIntro&&fieldReleaseAllowed(mine,other,"photo")&&releasablePhotos(other).includes(url))return true;
+    if(mine&&other&&releasablePhotos(other).includes(url)&&await photosAgreed(r.id,mine,other))return true;
   }
   return false;
 }
-router.get("/private-file/:id", requireMember, async(req:Request,res:Response,next:NextFunction)=>{try{const user=(req as any).user||{},id=String(req.params.id),file=await prisma.storedFile.findUnique({where:{id}});if(!file||!String(file.category).startsWith("matrimonial-"))return void res.status(404).json({error:"Private file not found"});const url=`${PRIVATE_FILE_PREFIX}${id}`,role=String(user.role||"");let allowed=MATRIMONIAL_ADMIN_ROLES.has(role)||(file.category==="matrimonial-payment-proof"&&FINANCE_ROLES.has(role));if(!allowed&&user.id){const owned=await prisma.$queryRaw<any[]>`SELECT "id" FROM "Matrimonial" WHERE "authUserId"=${user.id} AND ("photoUrl"=${url} OR "paymentProofUrl"=${url} OR COALESCE("additionalPhotos",'') LIKE ${`%${url}%`} OR "profileData"->'gallery' @> ${JSON.stringify([{url}])}::jsonb OR "profileData"->>'cnicFrontUrl'=${url} OR "profileData"->>'cnicBackUrl'=${url}) LIMIT 1`;allowed=owned.length>0;}if(!allowed&&user.id&&file.category==="matrimonial-photo"){allowed=await uploadedBy(user.id,id)||await photoReleasedTo(user.id,url);}if(!allowed)return void res.status(403).json({error:"This private matrimonial file is not available to your account."});const served=await stampImage(Buffer.from(file.data),file.mimeType,stampKindFor(file.category)||"document");res.setHeader("Content-Type",served.mimeType);res.setHeader("Content-Length",String(served.data.length));res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Robots-Tag","noindex, noarchive, nosnippet");res.setHeader("Content-Disposition",`inline; filename="${file.originalName.replace(/[\"\r\n]/g,"")}"`);res.send(served.data);}catch(err){next(err);}});
+router.get("/private-file/:id", requireMember, async(req:Request,res:Response,next:NextFunction)=>{try{const user=(req as any).user||{},id=String(req.params.id),file=await prisma.storedFile.findUnique({where:{id}});if(!file||!String(file.category).startsWith("matrimonial-"))return void res.status(404).json({error:"Private file not found"});const url=`${PRIVATE_FILE_PREFIX}${id}`,role=String(user.role||"");let allowed=MATRIMONIAL_ADMIN_ROLES.has(role)||(file.category==="matrimonial-payment-proof"&&FINANCE_ROLES.has(role));if(!allowed&&user.id){const owned=await prisma.$queryRaw<any[]>`SELECT "id" FROM "Matrimonial" WHERE "authUserId"=${user.id} AND ("photoUrl"=${url} OR "paymentProofUrl"=${url} OR COALESCE("additionalPhotos",'') LIKE ${`%${url}%`} OR "profileData"->'gallery' @> ${JSON.stringify([{url}])}::jsonb OR "profileData"->>'cnicFrontUrl'=${url} OR "profileData"->>'cnicBackUrl'=${url} OR "profileData"->>'cvUrl'=${url}) LIMIT 1`;allowed=owned.length>0;}if(!allowed&&user.id&&["matrimonial-photo","matrimonial-cv"].includes(file.category)){const who=await accountOf(user);allowed=await uploadedBy(who,id)||(file.category==="matrimonial-photo"&&await photoReleasedTo(who,url));}if(!allowed)return void res.status(403).json({error:"This private matrimonial file is not available to your account."});const served=await stampImage(Buffer.from(file.data),file.mimeType,stampKindFor(file.category)||"document");res.setHeader("Content-Type",served.mimeType);res.setHeader("Content-Length",String(served.data.length));res.setHeader("Cache-Control","private, no-store");res.setHeader("X-Robots-Tag","noindex, noarchive, nosnippet");res.setHeader("Content-Disposition",`inline; filename="${file.originalName.replace(/[\"\r\n]/g,"")}"`);res.send(served.data);}catch(err){next(err);}});
 function normalized(value: any) {
   return String(value ?? "").trim().toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -323,7 +338,7 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
     if(["lawyer_propose","lawyer_approve","lawyer_suspend"].includes(req.body?.action)){
       if(req.params.id!=="lawyer-directory")return void res.sendStatus(400);
       const schema=z.union([
-        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),evidenceRef:z.string().trim().min(3).max(100).regex(/^[A-Za-z0-9 _/-]+$/),credentialChecked:z.literal(true),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
+        z.object({action:z.literal("lawyer_propose"),version:z.string().max(100),name:z.string().trim().min(3).max(150),authority:z.string().trim().min(3).max(150),registration:z.string().trim().min(2).max(80),phone:z.string().trim().regex(/^(\+?[0-9\s-]{10,20})?$/).optional(),city:z.string().trim().max(80).optional(),evidenceRef:z.string().trim().min(3).max(100).regex(/^[A-Za-z0-9 _/-]+$/),credentialChecked:z.literal(true),checkedOn:z.string().length(10),reviewBy:z.string().length(10)}).strict(),
         z.object({action:z.enum(["lawyer_approve","lawyer_suspend"]),version:z.string().max(100),entryId:z.string().uuid(),entryVersion:z.string().max(100),reason:z.string().trim().min(5).max(500)}).strict()
       ]);
       const input=schema.safeParse(req.body);if(!input.success)return void res.status(400).json({error:"Invalid credential record."});
@@ -395,7 +410,7 @@ router.post("/:id/reviews",requireMatrimonialAdmin,async(req,res,next)=>{
     res.json({saved:true});
   }catch(e){next(e);}
 });
-router.get("/public-stats",async(_req,res,next)=>{try{const rows=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))='pakistan')::int pakistan,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))<>'pakistan')::int overseas,COUNT(*) FILTER(WHERE "status"='approved' AND "verificationStatus" IN('verified','committee_verified','identity_checked'))::int verified FROM "Matrimonial" WHERE "isActive"=true AND "status" IN ('approved','pending') AND "showOnPortal"=true`;const r=rows[0]||{};res.json({total:Number(r.total||0),pakistan:Number(r.pakistan||0),overseas:Number(r.overseas||0),verified:Number(r.verified||0),privacy:"Individual profiles, names, photos and contacts are never public."});}catch(e){next(e);}});
+router.get("/public-stats",async(_req,res,next)=>{try{const rows=await prisma.$queryRaw<any[]>`SELECT COUNT(*)::int total,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))='pakistan')::int pakistan,COUNT(*) FILTER(WHERE lower(COALESCE("country",'Pakistan'))<>'pakistan')::int overseas,COUNT(*) FILTER(WHERE "status"='approved' AND "verificationStatus" IN('verified','committee_verified','identity_checked'))::int verified FROM "Matrimonial" WHERE "isActive"=true AND "status" IN ('approved','pending') AND "showOnPortal"=true`;const r=rows[0]||{};res.json({total:Number(r.total||0),pakistan:Number(r.pakistan||0),overseas:Number(r.overseas||0),verified:Number(r.verified||0),privacy:"Individual profiles, names, photos and contacts are never public.",fees:await readMatrimonialRates(prisma).then(r=>({member:matrimonialQuote(r,true).fee,nonMember:matrimonialQuote(r,false).fee})).catch(()=>null)});}catch(e){next(e);}});
 // Office alert recipients (up to 5): who receives new-profile and ready-to-share emails.
 router.get("/alert-recipients",requireMatrimonialAdmin,async(_req,res,next)=>{res.set("Cache-Control","private, no-store");try{res.json({recipients:await readAlertRecipients()});}catch(e){next(e);}});
 router.put("/alert-recipients",requireMatrimonialAdmin,async(req,res,next)=>{
@@ -422,7 +437,7 @@ router.get("/:id/team-share",requireMatrimonialAdmin,async(req,res,next)=>{
   try{
     const rows:any[]=await prisma.$queryRaw`SELECT * FROM "Matrimonial" WHERE "id"=${String(req.params.id)} LIMIT 1`;
     const p=rows[0]?fullProfile(rows[0]):null;
-    if(!p||!publicShareAllowed(p))return void res.status(409).json({error:"Share is available after approval, verification and the candidate's permission for group sharing."});
+    if(!p||!publicShareAllowed(p))return void res.status(409).json({error:"Share is available after the file is open and the declaration is signed."});
     const c=basicCard(p),text=shareText(c,"ur"),list=await readAlertRecipients();
     res.json({text,textEn:shareText(c,"en"),url:c.url,team:list.map(r=>({name:r.name,whatsapp:r.phone?waTo(r.phone,text):null}))});
   }catch(e){next(e);}
@@ -488,7 +503,7 @@ async function submissionDocument(req:Request,res:Response,next:NextFunction,off
   if(!p?.isActive||!isAdultCandidateAge(p.age)||(!office&&p.authUserId!==actor.id))return void res.sendStatus(404);
   const [signed]=await prisma.$queryRaw<any[]>`SELECT "createdAt",details,"actorId" FROM "MatrimonialAuditLog" WHERE "profileId"=${id} AND action='candidate_declaration' ORDER BY "createdAt" DESC,id DESC LIMIT 1`;
   const actual=Boolean(signed&&signed.actorId===p.authUserId&&signed.details?.truth===true&&signed.details?.obligation===true);
-  const rows:[string,string][]=[["Case reference",profileCode(id)],["Application status",String(p.status)],["Verification",String(p.verificationStatus||"unverified")],["Finance status",String(p.paymentStatus)],["Current service fee",Number.isFinite(Number(p.feeAmount))?"PKR "+p.feeAmount:"Not recorded"],["Candidate",String(p.name||"")],["City / country",[p.city,p.country].filter(Boolean).join(", ")],["Education",String(p.education||"")],["Profession",String(p.profession||"")],["Employment",String(p.employmentType||"")],["Declaration record",actual?"Historical signed declaration recorded":"No matching signed declaration found"],["Declaration date",actual?new Date(signed.createdAt).toISOString():"Not recorded"],["Fee acknowledged",actual?"PKR "+String(signed.details.fee):"Not recorded"],["Payment timing declared",actual?String(signed.details.timing):"Not recorded"],["Declaration text",actual?"Candidate declared information accurate and agreed to settle the balance before closure.":"Not recorded. No declaration is inferred."],["Notice","Historical declaration evidence is not certification of current details, identity, consent, payment or approval."]];
+  const rows:[string,string][]=[["Case reference",profileCode(id)],["Application status",String(p.status)],["Finance status",String(p.paymentStatus)],["Current service fee",Number.isFinite(Number(p.feeAmount))?"PKR "+p.feeAmount:"Not recorded"],["Candidate",String(p.name||"")],["City / country",[p.city,p.country].filter(Boolean).join(", ")],["Education",String(p.education||"")],["Profession",String(p.profession||"")],["Employment",String(p.employmentType||"")],["Declaration record",actual?"Historical signed declaration recorded":"No matching signed declaration found"],["Declaration date",actual?new Date(signed.createdAt).toISOString():"Not recorded"],["Fee acknowledged",actual?"PKR "+String(signed.details.fee):"Not recorded"],["Payment timing declared",actual?String(signed.details.timing):"Not recorded"],["Declaration text",actual?"Candidate declared information accurate and agreed to settle the balance before closure.":"Not recorded. No declaration is inferred."],["Notice","Historical declaration evidence is not certification of current details, identity, consent, payment or approval."]];
   const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Private application summary / درخواست کا خلاصہ",rows.map(([label,value])=>({kind:"row" as const,label,value})), "Private copy. No identity documents, contact number, photo or exact address included. Not a receipt.");
   const pdf=await renderOfficeUnicodePdf(html);
   const current=await rawProfile(id);
@@ -503,7 +518,7 @@ router.get("/:id/submission-summary",requireMatrimonialAdmin,(req,res,next)=>sub
 
 router.get("/mine",requireMember,candidateAccount,async(req,res,next)=>{try{const userId=(req as any).user.id,profiles=await rawProfilesByUser(userId);
   const done=await prisma.$queryRaw<any[]>`SELECT id,name,"profileData","updatedAt" FROM "Matrimonial" WHERE "authUserId"=${userId} AND "isActive"=false AND "profileData" ? 'closure' ORDER BY "updatedAt" DESC LIMIT 20`;
-  res.json({profiles,profile:profiles[0]||null,closed:done.map(p=>({id:p.id,profileCode:profileCode(p.id),name:p.name,closure:jsonValue(p.profileData).closure,outcomeReport:jsonValue(p.profileData).outcomeReport||null}))});}catch(e){next(e);}});
+  res.json({profiles:profiles.map(p=>({...p,details:biodataDetails(p)})),profile:profiles[0]||null,closed:done.map(p=>({id:p.id,profileCode:profileCode(p.id),name:p.name,closure:jsonValue(p.profileData).closure,outcomeReport:jsonValue(p.profileData).outcomeReport||null}))});}catch(e){next(e);}});
 
 // AEA-MAT-02 (owner decision): show every compatible candidate at 50% or above, with no fixed count.
 const MATCH_DISPLAY_THRESHOLD=50;
@@ -514,11 +529,11 @@ router.get("/matches",requireMember,candidateAccount,async(req,res,next)=>{try{c
 
 // GOV-03/04/09. Quote before signature, never trust a browser-supplied rate.
 // GOV-03/09. One-time draft handoff. No permission to submit or read a candidate's account.
-// GOV-03/09. A request to speak to the office never releases applicant records.
+// GOV-03/09. The Anjuman only shows the list of its lawyers. Everything after that is between the lawyer and the family; no applicant record is released.
 router.get("/referral-options",requireMember,candidateAccount,async(req,res,next)=>{
   try{
     const data=await legalDirectory(prisma);
-    res.set("Cache-Control","private, no-store").json(data.entries.filter(e=>e.current).map(({name,id,version})=>({name,id,version})));
+    res.set("Cache-Control","private, no-store").json(data.entries.filter(e=>e.current).map(({name,id,version,phone,city,authority,registration})=>({name,id,version,phone,city,authority,registration})));
   }catch(e){next(e)}
 });
 router.post("/referral-choice",requireMember,candidateAccount,async(req,res,next)=>{
@@ -626,7 +641,7 @@ router.post("/family-draft",requireMember,candidateAccount,async(req,res,next)=>
         if(email===input.email.toLowerCase())throw unavailable();
         const draft=await tx.formDraft.findUnique({where:{authUserId_formType:{authUserId:actor,formType:"matrimonial:new"}}});
         const data=draft?.data as any;
-        if(!draft||draft.status!=="incomplete"||data?.profileId||!["Son","Daughter","Sister","Brother","Other family member"].includes(data?.relationToCandidate)||!isAdultCandidateAge(data.age))throw unavailable();
+        if(!draft||draft.status!=="incomplete"||data?.profileId||!isGuardianRelation(data?.relationToCandidate)||!isAdultCandidateAge(data.age))throw unavailable();
         await audit(req,"family_offer",null,null,{key,recipient:digest(code+input.email.toLowerCase()),revision:draft.updatedAt.toISOString(),relation:data.relationToCandidate},tx);
         return {code};
       }
@@ -821,7 +836,7 @@ async function saveGallery(tx:Prisma.TransactionClient,id:string,userId:string,n
   await tx.$executeRaw`UPDATE "Matrimonial" SET "profileData"=COALESCE("profileData",'{}'::jsonb)||jsonb_build_object('gallery',${JSON.stringify(gallery)}::jsonb) WHERE id=${id}`;
   return gallery;
 }
-const PhotosSchema=z.object({main:z.enum(["both","hold"]),gallery:GallerySchema}).strict();
+const PhotosSchema=z.object({main:z.enum(["both","hold","ask"]),gallery:GallerySchema,focus:FocusSchema.optional()}).strict();
 router.post("/mine/:id/photos",requireMember,candidateAccount,async(req,res,next)=>{
   try{
     const user=(req as any).user,id=String(req.params.id),input=PhotosSchema.safeParse(req.body);
@@ -829,14 +844,15 @@ router.post("/mine/:id/photos",requireMember,candidateAccount,async(req,res,next
     const gallery=await prisma.$transaction(async tx=>{
       const p=await rawProfile(id,tx,true);
       if(!p||p.authUserId!==user.id||!p.isActive)throw Object.assign(new Error("Candidate profile not found for this account."),{status:404});
-      const saved=await saveGallery(tx,id,user.id,input.data.gallery),photoVisibility=input.data.main==="both"?"mutual_interest":"admin_only";
+      const saved=await saveGallery(tx,id,user.id,input.data.gallery),photoVisibility={both:"mutual_interest",ask:"ask_each",hold:"admin_only"}[input.data.main];
       await tx.$executeRaw`UPDATE "Matrimonial" SET "privacyData"=COALESCE("privacyData",'{}'::jsonb)||jsonb_build_object('photoVisibility',${photoVisibility}::text),"updatedAt"=now() WHERE id=${id}`;
+      if(input.data.focus)await tx.$executeRaw`UPDATE "Matrimonial" SET "profileData"=COALESCE("profileData",'{}'::jsonb)||jsonb_build_object('photoFocus',${JSON.stringify(input.data.focus)}::jsonb) WHERE id=${id}`;
       // "Later" becomes "now": open the photo in introductions both families already accepted, if the other side allows photos too.
       if(input.data.main==="both"){
         const me=await rawProfile(id,tx),open=await tx.$queryRaw<any[]>`SELECT id,"requesterProfileId","targetProfileId" FROM "MatrimonialMatchRequest" WHERE status='accepted' AND ("requesterProfileId"=${id} OR "targetProfileId"=${id}) AND "photoAccessStatus" IS DISTINCT FROM 'released'`;
         for(const r of open){
           const other=await rawProfile(r.requesterProfileId===id?r.targetProfileId:r.requesterProfileId,tx);
-          if(me&&other&&!me.privacyData?.privateIntro&&!other.privacyData?.privateIntro&&fieldReleaseAllowed(me,other,"photo"))await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "photoAccessStatus"='released',"photoReleasedAt"=now(),"updatedAt"=now() WHERE id=${r.id}`;
+          if(me&&other&&await photosAgreed(r.id,me,other,tx))await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "photoAccessStatus"='released',"photoReleasedAt"=now(),"updatedAt"=now() WHERE id=${r.id}`;
         }
       }
       await audit(req,"candidate_photos_updated",id,null,{main:input.data.main,count:saved.length,shown:saved.filter(x=>x.show==="both").length},tx);
@@ -918,6 +934,12 @@ if(guardian){
   if(body.candidateConsent!==true)return void res.status(409).json({error:"The candidate must tick the consent box."});
 }
 body.applicationSource=source;
+// The signed declaration (version 3) authorises the Anjuman to publish the basic facts, so the browser does not decide this.
+Object.assign(body.privacyData,{shareGroup:true,shareInstitution:true,shareAgeRange:true,sharePreferences:true,broadLocation:true,showHeight:true,sharingAnswer:{answer:"yes",basis:"declaration",noticeVersion:LISTING_NOTICE_VERSIONS[0],at:new Date().toISOString()}});
+body.profileData.photoFocus=readFocus(body.profileData);
+const cv=body.profileData.cvUrl;
+if(!cv)delete body.profileData.cvUrl;
+else if(!PHOTO_URL.test(String(cv))||(cv!==jsonValue(existing?.profileData).cvUrl&&!await uploadedBy(user.id,String(cv).slice(PRIVATE_FILE_PREFIX.length))))return void res.status(400).json({error:"Please upload the CV again."});
 const photos=(body.additionalPhotos||[]).filter((s:string)=>s&&!s.startsWith("data:"));const feePolicy=existing?null:await readMatrimonialRates(prisma);const feeAmount=existing?.feeAmount??matrimonialQuote(feePolicy!,Boolean(member)).fee;const signed=declaration.safeParse(body.profileData?.declaration);
 const unspecified=unspecifiedOther(body);if(unspecified)return void res.status(400).json({error:"Specify the Other value for "+unspecified+"."});
 if(signed.success&&guardian===(signed.data.affidavit.relation==="Self"))return void res.status(400).json({error:guardian?"Sign the affidavit as father, mother, brother, sister or guardian.":"The candidate must sign the affidavit personally."});
@@ -993,7 +1015,9 @@ router.post("/match-requests",requireMember,candidateAccount,validate(MatchReque
   const c=matrimonialCompatibility(own,target);
   if(c.eligible===false)return void res.status(409).json({error:"This match has a must-have conflict and cannot be sent as an interest."});
   const automatic=own.privacyData?.privateIntro===true||target.privacyData?.privateIntro===true;
-  if(automatic&&(!ready(own)||!ready(target)))return void res.status(409).json({error:"Both profiles must be verified, linked and opted in to private introductions."});
+  if(automatic&&(!ready(own)||!ready(target)))return void res.status(409).json({error:"Both files must be open and ready for private introductions."});
+  // The request goes straight to the other family (owner decision, 25 Dec 2026). The office sees it in its list by itself.
+  const direct=Boolean(target.authUserId);
   const created=await prisma.$transaction(async tx=>{
     {
       const locked=await tx.$queryRaw<any[]>`SELECT * FROM "Matrimonial" WHERE id IN (${own.id},${target.id}) ORDER BY id FOR UPDATE`;
@@ -1001,7 +1025,7 @@ router.post("/match-requests",requireMember,candidateAccount,validate(MatchReque
       const existing=await tx.matrimonialMatchRequest.findFirst({where:{OR:[{requesterProfileId:target.id,targetProfileId:own.id},{requesterProfileId:own.id,targetProfileId:target.id}],status:{in:["pending_admin","awaiting_target","accepted"]}}});
       if(existing)return null;
     }
-    const created=await tx.matrimonialMatchRequest.create({data:{requesterAuthUserId:user.id,requesterProfileId:own.id,targetProfileId:target.id,requesterMessage:automatic?null:req.body.requesterMessage||null,status:automatic?"awaiting_target":"pending_admin",adminApprovedAt:null,adminNote:automatic?"Private introduction":"Self-service interest scored automatically and queued for admin/manager review before target contact."}});
+    const created=await tx.matrimonialMatchRequest.create({data:{requesterAuthUserId:user.id,requesterProfileId:own.id,targetProfileId:target.id,requesterMessage:automatic?null:req.body.requesterMessage||null,status:automatic||direct?"awaiting_target":"pending_admin",adminApprovedAt:null,adminNote:automatic?"Private introduction":direct?"Sent by one family to the other. The office is not a step in between.":"The other family has no account. The office tells them about this request."}});
   await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "requesterToTargetScore"=${c.requesterToTargetScore},"targetToRequesterScore"=${c.targetToRequesterScore},"mutualScore"=${c.mutualScore},"scoreConfidence"=${c.scoreConfidence},"scoreBreakdown"=${JSON.stringify(c.breakdown)}::jsonb WHERE "id"=${created.id}`;
     if(automatic)await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "privateIntro"=true WHERE id=${created.id}`;
     return created;
@@ -1012,8 +1036,14 @@ router.post("/match-requests",requireMember,candidateAccount,validate(MatchReque
     const delivered=await Promise.all([notifyIntro(await authEmail(target.authUserId)),notifyIntro(MASTER_EMAIL)]);
     return void res.status(201).json({id:created.id,status:created.status,target:anonymizedProfile(target),mailFailed:delivered.includes(false)});
   }
+  if(direct){
+    await audit(req,"interest_sent_to_family",own.id,created.id,{targetProfileId:target.id,mutualScore:c.mutualScore,categoryScores:c.breakdown.categoryScores});
+    const to=await authEmail(target.authUserId);
+    if(to)await sendEmail(to,"A family is interested in your matrimonial file",emailFrame("New request",`<p>A family is interested in your file <strong>${profileCode(target.id)}</strong>. Their file number is <strong>${profileCode(own.id)}</strong>.</p><p>Please sign in and answer yes or no. If you say yes, both families can see each other's profile. If you say no, nothing private is shown.</p><p><a href="${portal}">See the request</a></p>`)).catch(console.error);
+    return void res.status(201).json({id:created.id,status:created.status,target:anonymizedProfile(target),...c});
+  }
   await audit(req,"interest_requested_pending_admin",own.id,created.id,{targetProfileId:target.id,mutualScore:c.mutualScore,categoryScores:c.breakdown.categoryScores,targetHasPortal:Boolean(target.authUserId)});
-  await sendEmail(MASTER_EMAIL,`Matrimonial match review required: ${profileCode(own.id)} → ${profileCode(target.id)}`,emailFrame("Matrimonial match awaiting approval",`<p>A private match request has been scored and is waiting for admin/manager review before the target side is contacted.</p><p><strong>${profileCode(own.id)} → ${profileCode(target.id)}</strong> · mutual compatibility <strong>${c.mutualScore}%</strong> · confidence <strong>${c.scoreConfidence}</strong>.</p><p>Review the requirements, family/profile background, score breakdown and consent controls in the Matrimonial Control Center. Forward only after administrative review.</p>`)).catch(console.error);
+  await sendEmail(MASTER_EMAIL,`Please tell the family: ${profileCode(own.id)} → ${profileCode(target.id)}`,emailFrame("The other family has no account",`<p>A family sent a request to a file that the office entered. That family has no account, so the office must tell them.</p><p><strong>${profileCode(own.id)} → ${profileCode(target.id)}</strong> · mutual compatibility <strong>${c.mutualScore}%</strong> · confidence <strong>${c.scoreConfidence}</strong>.</p><p>Open Matrimonial, Interests.</p>`)).catch(console.error);
   res.status(201).json({id:created.id,status:created.status,target:anonymizedProfile(target),...c});
 }catch(e:any){if(e?.code==="P2002")return void res.status(409).json({error:"This match request already exists."});next(e);}});
 
@@ -1078,11 +1108,44 @@ router.post("/match-requests/:id/family",requireMember,candidateAccount,async(re
     res.json({...result.view,mailFailed:sent.includes(false)});
   }catch(e){next(e);}
 });
+// History: what happened stays visible to both families, also after a file is hidden or closed. Nothing private is repeated here.
+function pastRequest(r:any,mine:string[],requester:any,target:any){
+  if(["pending_admin","awaiting_target"].includes(r.status))return null;
+  const incoming=mine.includes(r.targetProfileId),other=incoming?requester:target;
+  return {id:r.id,past:true,direction:incoming?"incoming":"outgoing",status:r.status,requesterProfileId:r.requesterProfileId,targetProfileId:r.targetProfileId,counterpart:{profileCode:profileCode(other.id),gender:other.gender},createdAt:r.createdAt,targetRespondedAt:r.targetRespondedAt,openedAt:r.status==="accepted"||r.contactReleasedAt?r.targetRespondedAt:undefined};
+}
+async function photoState(id:string,own:any,other:any){
+  const events=await photoEvents(id);
+  return {hasPhoto:Boolean(own.photoUrl),mine:photoYes(own,events),theirs:photoYes(other,events),officeOnly:!PHOTO_CHOICES.includes(own.privacyData?.photoVisibility)};
+}
+// GOV-03/09: one family opens or closes its photos for one other family. Both must allow it before any photo opens.
+router.post("/match-requests/:id/photos",requireMember,candidateAccount,async(req,res,next)=>{
+  res.set("Cache-Control","private, no-store");
+  try{
+    const input=z.object({show:z.boolean()}).strict().safeParse(req.body),id=String(req.params.id),me=(req as any).user.id;
+    if(!input.success)return void res.status(400).json({error:"Choose show or hide."});
+    const state=await prisma.$transaction(async tx=>{
+      const [r]=await tx.$queryRaw<any[]>`SELECT * FROM "MatrimonialMatchRequest" WHERE id=${id} AND status='accepted' AND NOT COALESCE("privateIntro",false) FOR UPDATE`;
+      const a=r&&await rawProfile(r.requesterProfileId,tx),b=r&&await rawProfile(r.targetProfileId,tx);
+      const own=[a,b].find(p=>p?.authUserId===me),other=[a,b].find(p=>p&&p.authUserId!==me);
+      if(!own||!other)throw caseConflict("Request not found.",404);
+      if(input.data.show&&!adultPairReviewAllowed(a,b))throw caseConflict("One of the two files is not open now.");
+      if(input.data.show&&!own.photoUrl)throw caseConflict("Add a photo to your file first. · پہلے اپنی فائل میں تصویر لگائیں۔");
+      if(input.data.show&&!PHOTO_CHOICES.includes(own.privacyData?.photoVisibility))throw caseConflict("Your file says that only the office sees the photos. Change it under Photos first. · پہلے Photos میں اپنا انتخاب بدلیں۔");
+      await tx.$executeRaw`INSERT INTO "FamilyIntroEvent" ("requestId","actorId",action,payload) VALUES (${id},${me},${input.data.show?"photoOn":"photoOff"},'')`;
+      const open=await photosAgreed(id,a,b,tx);
+      await tx.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "photoAccessStatus"=${open?"released":"locked"},"photoReleasedAt"=CASE WHEN ${open}::boolean THEN now() ELSE "photoReleasedAt" END,"updatedAt"=now() WHERE id=${id}`;
+      await audit(req,input.data.show?"family_photo_opened":"family_photo_closed",own.id,id,{open},tx);
+      return open;
+    });
+    res.json({saved:true,open:state});
+  }catch(e){next(e);}
+});
 router.get("/match-requests/mine",requireMember,candidateAccount,async(req,res,next)=>{try{
   const user=(req as any).user,mine=await rawProfilesByUser(user.id),ids=mine.map(p=>p.id),rows=await prisma.matrimonialMatchRequest.findMany({where:{OR:[{requesterAuthUserId:user.id},{targetProfileId:{in:ids.length?ids:["__none__"]}}]},include:{requesterProfile:true,targetProfile:true},orderBy:{createdAt:"desc"}}),out:any[]=[];
   res.set("Cache-Control","private, no-store");
   const feeRate=await readMatrimonialRates(prisma);
-  for(const r of rows){const requester=await rawProfile(r.requesterProfileId),target=await rawProfile(r.targetProfileId);if(!requester||!target||!openPair(requester,target))continue;const checked=adultPairReviewAllowed(requester,target);const feeHold=contactHeldForFee(feeRate,requester,target);const incoming=ids.includes(r.targetProfileId),consented=r.status==="accepted",counterpart=incoming?requester:target,meta=(await prisma.$queryRaw<any[]>`SELECT * FROM "MatrimonialMatchRequest" WHERE "id"=${r.id} LIMIT 1`)[0]||{};out.push({id:r.id,privateIntro:meta.privateIntro===true,direction:incoming?"incoming":"outgoing",status:r.status,requesterProfileId:r.requesterProfileId,targetProfileId:r.targetProfileId,requesterMessage:incoming&&["awaiting_target","accepted"].includes(r.status)?r.requesterMessage:undefined,needsCheck:r.status==="awaiting_target"&&!checked,counterpart:consented&&checked&&!meta.privateIntro&&!requester.privacyData?.privateIntro&&!target.privacyData?.privateIntro?expandedProfile(counterpart,{references:!feeHold,photo:meta.photoAccessStatus==="released"&&fieldReleaseAllowed(requester,target,"photo"),contact:!feeHold&&meta.contactAccessStatus==="released"&&fieldReleaseAllowed(requester,target,"contact")}):anonymizedProfile(counterpart),contactHeldForFee:consented&&feeHold?CONTACT_FEE_MESSAGE:undefined,mutualScore:meta.mutualScore,requesterToTargetScore:meta.requesterToTargetScore,targetToRequesterScore:meta.targetToRequesterScore,scoreConfidence:meta.scoreConfidence,breakdown:meta.scoreBreakdown,createdAt:r.createdAt,adminApprovedAt:r.adminApprovedAt,targetRespondedAt:r.targetRespondedAt,contactReleasedAt:r.contactReleasedAt,photoReleasedAt:meta.photoReleasedAt});}
+  for(const r of rows){const requester=await rawProfile(r.requesterProfileId),target=await rawProfile(r.targetProfileId);if(!requester||!target)continue;if(!openPair(requester,target)){const gone=pastRequest(r,ids,requester,target);if(gone)out.push(gone);continue;}const checked=adultPairReviewAllowed(requester,target);const feeHold=contactHeldForFee(feeRate,requester,target);const incoming=ids.includes(r.targetProfileId),consented=r.status==="accepted",counterpart=incoming?requester:target,meta=(await prisma.$queryRaw<any[]>`SELECT * FROM "MatrimonialMatchRequest" WHERE "id"=${r.id} LIMIT 1`)[0]||{};out.push({id:r.id,privateIntro:meta.privateIntro===true,direction:incoming?"incoming":"outgoing",status:r.status,requesterProfileId:r.requesterProfileId,targetProfileId:r.targetProfileId,requesterMessage:incoming&&["awaiting_target","accepted"].includes(r.status)?r.requesterMessage:undefined,needsCheck:r.status==="awaiting_target"&&!checked,counterpart:consented&&checked&&!meta.privateIntro&&!requester.privacyData?.privateIntro&&!target.privacyData?.privateIntro?expandedProfile(counterpart,{details:true,references:!feeHold,photo:meta.photoAccessStatus==="released"&&await photosAgreed(r.id,requester,target),contact:!feeHold&&meta.contactAccessStatus==="released"&&fieldReleaseAllowed(requester,target,"contact")}):anonymizedProfile(counterpart),contactHeldForFee:consented&&feeHold?CONTACT_FEE_MESSAGE:undefined,photoState:consented&&checked&&!meta.privateIntro?await photoState(r.id,incoming?target:requester,counterpart):undefined,openedAt:meta.fullProfileReleasedAt||undefined,mutualScore:meta.mutualScore,requesterToTargetScore:meta.requesterToTargetScore,targetToRequesterScore:meta.targetToRequesterScore,scoreConfidence:meta.scoreConfidence,breakdown:meta.scoreBreakdown,createdAt:r.createdAt,adminApprovedAt:r.adminApprovedAt,targetRespondedAt:r.targetRespondedAt,contactReleasedAt:r.contactReleasedAt,photoReleasedAt:meta.photoReleasedAt});}
   res.json({requests:out});
 }catch(e){next(e);}});
 
@@ -1105,21 +1168,21 @@ router.patch("/match-requests/:id/respond",requireMember,candidateAccount,async(
     const sent=await Promise.all([notifyIntro(await authEmail(requester.authUserId)),notifyIntro(MASTER_EMAIL)]);
     return void res.json({id:row.id,status,mailFailed:sent.includes(false)});
   }
-  if(decision==="accept"&&openPair(requester,target)&&!adultPairReviewAllowed(requester,target))return void res.status(409).json({error:(adultMatchReviewAllowed(target)?"The office is still checking the other profile. You can accept after it is verified.":"Your profile must be verified first. Please add the CNIC and a photo in Edit Profile. The office checks them, then you can accept.")+" · منظوری سے پہلے دونوں پروفائل کی تصدیق ضروری ہے۔"});
+  if(decision==="accept"&&openPair(requester,target)&&!adultPairReviewAllowed(requester,target))return void res.status(409).json({error:(adultMatchReviewAllowed(target)?"The other family's file is still waiting for the office. You can approve after it opens.":"Your own file is still waiting for the office. You can approve after it opens.")+" · دونوں فائلیں کھلی ہوں تب منظوری دی جا سکتی ہے۔"});
   if(decision==="accept"&&(!adultPairReviewAllowed(requester,target)||requester.authUserId!==row.requesterAuthUserId))return void res.status(409).json({error:"Candidate eligibility or consent changed."});
   if(decision==="accept"&&(requester.privacyData?.privateIntro||target.privacyData?.privateIntro))
     return void res.status(409).json({error:"Privacy changed. Please contact the matching desk."});
   const accepted=decision==="accept";
-  const photoRelease=accepted&&fieldReleaseAllowed(requester,target,"photo");
+  const photoRelease=accepted&&await photosAgreed(row.id,requester,target);
   const contactRelease=accepted&&fieldReleaseAllowed(requester,target,"contact");
   const updated=await prisma.matrimonialMatchRequest.update({where:{id:row.id},data:{status:accepted?"accepted":"declined",targetRespondedAt:new Date(),contactReleasedAt:contactRelease?new Date():null}});
   await prisma.$executeRaw`UPDATE "MatrimonialMatchRequest" SET "fullProfileReleasedAt"=${accepted?new Date():null},"photoReleasedAt"=${photoRelease?new Date():null},"photoAccessStatus"=${photoRelease?"released":"locked"},"contactAccessStatus"=${contactRelease?"released":"locked"} WHERE "id"=${row.id}`;
   await audit(req,accepted?"interest_accepted":"interest_declined",target.id,row.id,{requesterProfileId:requester.id,photoReleased:photoRelease,contactReleased:contactRelease});
   const origin=appOrigin(req),interestsUrl=origin?`${origin}/matrimonial/requests`:"",requesterEmail=await authEmail(requester.authUserId);
-  if(requesterEmail)await sendEmail(requesterEmail,accepted?"Your matrimonial interest was accepted":"Update on your matrimonial interest",emailFrame(accepted?"Introduction accepted":"Interest declined",accepted?`<p><strong>${profileCode(target.id)}</strong> accepted the private introduction.</p><p>Return to Matrimonial Interests to view any details released under both profiles' privacy settings.</p>${interestsUrl?`<p><a href="${interestsUrl}">Open Matrimonial Interests</a></p>`:""}`:`<p><strong>${profileCode(target.id)}</strong> declined the private introduction. No private details were released.</p>`)).catch(console.error);
+  if(requesterEmail)await sendEmail(requesterEmail,accepted?"Your matrimonial interest was accepted":"Update on your matrimonial interest",emailFrame(accepted?"Introduction accepted":"Interest declined",accepted?`<p><strong>${profileCode(target.id)}</strong> approved your request.</p><p>Both families can now see each other's profile. Open your requests to see it.</p>${interestsUrl?`<p><a href="${interestsUrl}">Open Matrimonial Interests</a></p>`:""}`:`<p><strong>${profileCode(target.id)}</strong> declined the private introduction. No private details were released.</p>`)).catch(console.error);
   // No copy to the office mailbox: the answer is in the admin list and the audit log.
   const feeHoldNow=accepted&&contactHeldForFee(await readMatrimonialRates(prisma),requester,target);
-  res.json({id:updated.id,status:updated.status,counterpart:accepted?expandedProfile(requester,{photo:photoRelease,contact:contactRelease&&!feeHoldNow}):anonymizedProfile(requester),contactHeldForFee:feeHoldNow?CONTACT_FEE_MESSAGE:undefined});
+  res.json({id:updated.id,status:updated.status,counterpart:accepted?expandedProfile(requester,{details:true,photo:photoRelease,contact:contactRelease&&!feeHoldNow}):anonymizedProfile(requester),contactHeldForFee:feeHoldNow?CONTACT_FEE_MESSAGE:undefined});
 }catch(e){next(e);}});
 
 router.get("/match-requests/admin/all",requireMatrimonialAdmin,async(_req,res,next)=>{try{const rows=await prisma.$queryRaw<any[]>`SELECT * FROM "MatrimonialMatchRequest" ORDER BY "createdAt" DESC LIMIT 500`,out:any[]=[];for(const r of rows){const requester=await rawProfile(r.requesterProfileId),target=await rawProfile(r.targetProfileId);if(requester&&target)out.push({...r,requester:expandedProfile(requester,{photo:true,contact:true}),target:expandedProfile(target,{photo:true,contact:true})});}res.json({requests:out});}catch(e){next(e);}});
@@ -1363,7 +1426,7 @@ router.post("/:id/summary",requireMatrimonialAdmin,async(req,res,next)=>{
     if(p.privacyData?.shareAgeRange===true&&Number.isInteger(age?.min)&&Number.isInteger(age?.max)&&age.min>=18&&age.min<=age.max&&age.max<=110){
       lines.push((ur?"مطلوبہ عمر":"Preferred age")+" · "+age.min+"–"+age.max);
     }
-    if(!basicCard(p).verified)lines.push(basicCard(p).memberFile?(ur?"انجمن کے ممبر کی بھیجی ہوئی فائل۔":"Sent by an Anjuman member."):(ur?"ابھی تصدیق نہیں ہوئی۔":"Not verified yet."));
+    if(basicCard(p).memberFile)lines.push(ur?"انجمن کے ممبر کی بھیجی ہوئی فائل۔":"Sent by an Anjuman member.");
     lines.push(ur?"تصویر اور ذاتی رابطے کی معلومات شامل نہیں ہیں۔":"Photo and personal contact details withheld.");
     lines.push(ur?"دلچسپی کی صورت میں پروفائل نمبر کے ساتھ انجمن سے رابطہ کریں۔":"Contact the Anjuman with this profile code.",channel==="group"?publicCardUrl(p.id):"https://anjumanearaian.org");
     await audit(req,"summary_"+action+"_requested",p.id,null,{channel,lang});

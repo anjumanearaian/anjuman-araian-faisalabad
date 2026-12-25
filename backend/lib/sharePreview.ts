@@ -60,7 +60,7 @@ export async function buildPreview(target: string): Promise<Preview> {
     const c = basicCard({ ...p, privacyData: p.privacyData || {}, preferenceData: p.preferenceData || {}, profileData: p.profileData || {} });
     const who = [c.gender === "female" ? "Girl" : "Boy", c.age ? c.age + " years" : "", c.city || ""].filter(Boolean).join(", ");
     const what = [c.education, c.profession].filter(Boolean).join(" · ");
-    return { ...base, title: `Rishta: ${who} · ${code}`, description: `${what ? what + ". " : ""}${c.verified ? "CNIC checked by the office." : c.memberFile ? "Sent by an Anjuman member." : "Not verified yet."} Name, photo and contact are shared only after both families agree.` };
+    return { ...base, title: `Rishta: ${who} · ${code}`, description: `${what ? what + ". " : ""}${c.memberFile ? "Sent by an Anjuman member. " : ""}Name, photo and contact are shared only after both families agree.` };
   }
 
   m = /^\/updates\/([0-9a-f-]{36})(?:\/[^/]*)?$/i.exec(path);

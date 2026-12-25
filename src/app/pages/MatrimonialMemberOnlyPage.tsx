@@ -1,18 +1,21 @@
 import { ProfileQr } from "../components/matrimonial/ProfileQr";
-import { PhotoControls } from "../components/matrimonial/CandidatePhotos";
+import { galleryOf, PhotoControls } from "../components/matrimonial/CandidatePhotos";
+import { focusOf, PhotoFrame } from "../components/matrimonial/PhotoFrame";
+import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
+import { LawyerList } from "../components/matrimonial/LawyerList";
+import type { FeeQuote } from "../components/matrimonial/MatrimonialFormDialogs";
 import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { OutcomeForm, Stars } from "../components/matrimonial/OutcomeForm";
 import { CandidatePrivacyControls, ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
-import {ProtectedSummaryActions} from "../components/admin/ProtectedSummaryActions";
 import {apiClient} from "../lib/apiClient";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Heart, LockKeyhole, ShieldCheck, UserPlus, Users, Globe2, BadgeCheck, ArrowRight, LogIn } from "lucide-react";
+import { ArrowRight, ChevronDown, FileText, Gift, Globe2, Heart, HeartHandshake, MapPin, Pencil, Search, UserPlus, UserRound, Users } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
 import {LegacyConsentAcknowledgement} from "../components/admin/LegacyConsentEvidence";
-import { fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatrimonialProfile, MatrimonialPublicStats, paymentLabel } from "../lib/matrimonialStore";
+import { fetchMyMatchRequests, fetchMyMatrimonialProfiles, fetchPublicMatrimonialStats, MatchRequestView, MatrimonialProfile, MatrimonialPublicStats } from "../lib/matrimonialStore";
 import { fileStatusText } from "../lib/matrimonialStatus";
 
 const GREEN = "#1a4d2e";
@@ -23,6 +26,7 @@ export function MatrimonialMemberOnlyPage() {
   const [authenticated, setAuthenticated] = useState(() => Boolean(localStorage.getItem("araian_member_token")));
   const [profiles, setProfiles] = useState<MatrimonialProfile[]>([]);
   const [stats, setStats] = useState<MatrimonialPublicStats>({ total: 0, pakistan: 0, overseas: 0, verified: 0, privacy: "" });
+  const [requests, setRequests] = useState<MatchRequestView[]>([]), [quote, setQuote] = useState<FeeQuote | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -32,7 +36,12 @@ export function MatrimonialMemberOnlyPage() {
       const publicStats = await fetchPublicMatrimonialStats();
       setStats(publicStats);
       if (authenticated) {
-        try { setProfiles(await fetchMyMatrimonialProfiles()); }
+        try {
+          setProfiles(await fetchMyMatrimonialProfiles());
+          // Extra lines on the page; the files are shown also when these cannot be loaded.
+          fetchMyMatchRequests().then(setRequests).catch(() => undefined);
+          apiClient<FeeQuote>("/matrimonial/service-quote").then(setQuote).catch(() => undefined);
+        }
         catch (e: any) {
           if (e?.status === 401) { localStorage.removeItem("araian_member_token"); setAuthenticated(false); setProfiles([]); }
           else throw e;
@@ -44,94 +53,117 @@ export function MatrimonialMemberOnlyPage() {
 
   useEffect(() => { void load(); }, [authenticated]);
 
+  const waiting = requests.filter(r => r.direction === "incoming" && r.status === "awaiting_target" && !r.past).length;
+  const fees = quote ? { member: quote.schedule?.member, nonMember: quote.schedule?.nonMember } : stats.fees || null, member = quote?.isMember;
   return (
     <div>
       <PageHeader title={t.matrimonial_title} subtitle={t.matrimonial_subtitle} breadcrumb={["Home", "Matrimonial"]}/>
       <MatrimonialTabs/>
-      <section style={{ maxWidth: 1120, margin: "0 auto", padding: "36px 20px 74px" }}>
-        <div style={{ background: "#f0f7f3", border: "1px solid rgba(26,77,46,.15)", borderRadius: 14, padding: 18, display: "flex", gap: 12, marginBottom: 22 }}>
-          <ShieldCheck size={22} color={GREEN} style={{ flexShrink: 0 }}/>
-          <div><strong style={{ color: GREEN }}>Your privacy</strong><p style={{ margin: "5px 0 0", color: "#56625a", fontSize: 15, lineHeight: 1.7 }}>No name, photo, phone number or family detail is shown to the public. Others see only a code and general facts. More is shared only when both families say yes.</p></div>
-        </div>
-
-        <div className="mat-stats" style={{ display: "grid", gridTemplateColumns: "repeat(4,minmax(0,1fr))", gap: 12, marginBottom: 26 }}>
-          <Stat icon={<Users size={18}/>} title="Active Profiles" value={stats.total}/>
-          <Stat icon={<Heart size={18}/>} title="Pakistan" value={stats.pakistan}/>
-          <Stat icon={<Globe2 size={18}/>} title="Overseas" value={stats.overseas}/>
-          <Stat icon={<BadgeCheck size={18}/>} title="Verified" value={stats.verified}/>
-        </div>
-
-        {error && <div style={{ background: "#fee2e2", color: "#b91c1c", borderRadius: 9, padding: 12, marginBottom: 18 }}>{error}</div>}
-
-        {!authenticated ? (
-          <div className="mat-gate" style={{ display: "grid", gridTemplateColumns: "1.05fr .95fr", gap: 24, alignItems: "stretch" }}>
+      <section className="my-file" style={{ maxWidth: 1040, margin: "0 auto", padding: "26px 16px 70px" }}>
+        {error && <div role="alert" style={{ background: "#fee2e2", color: "#8f1d12", borderRadius: 10, padding: 14, marginBottom: 18, fontSize: 16 }}>{error}</div>}
+        {!authenticated ? <>
+          <div className="mat-gate">
             <div style={card}>
-              <LockKeyhole size={34} color={GOLD}/>
-              <h2 style={heading}>Please sign in first</h2>
-              <p style={body}>Families in Pakistan and abroad can use this service. Members of the Anjuman: your file opens as soon as you send it. Others: the office approves your file first. You need an email address to sign in.</p>
-              <div style={{ display: "grid", gap: 9, marginTop: 18 }}>
-                <Step n="1" text="Sign in with your email or Google"/>
-                <Step n="2" text="Fill the form for yourself or for your son, daughter, brother or sister"/>
-                <Step n="3" text="Write what kind of match you want, and what may be shown"/>
-                <Step n="4" text="See matching profiles and send your interest. Your number stays private"/>
-              </div>
+              <h2 style={{ ...heading, marginTop: 0 }}>How it works · طریقہ</h2>
+              <ol className="how-list">
+                <li><FileText size={24} aria-hidden="true"/><span><b>Fill the form</b> for yourself or a grown-up relative<em lang="ur" dir="rtl">اپنے یا بالغ عزیز کے لیے فارم بھریں</em></span></li>
+                <li><Heart size={24} aria-hidden="true"/><span><b>Send a request</b> to a profile you like<em lang="ur" dir="rtl">پسند آنے والی پروفائل کو درخواست بھیجیں</em></span></li>
+                <li><UserRound size={24} aria-hidden="true"/><span><b>They say yes</b> and both profiles open<em lang="ur" dir="rtl">وہ ہاں کریں تو دونوں پروفائل کھل جاتی ہیں</em></span></li>
+              </ol>
+              <p style={body}>Name, photo and number are never public. · نام، تصویر اور نمبر کبھی عام نہیں ہوتے۔</p>
+              <FeeLine fees={fees}/>
             </div>
-            <div style={card}><LogIn size={30} color={GREEN}/><h2 style={heading}>Sign in securely</h2><p style={body}>Your file is private. It is not shown on the public website without your permission.</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/></div>
+            <div style={card}><h2 style={{ ...heading, marginTop: 0 }}>Sign in · لاگ اِن</h2><p style={body}>Members: use the email in your member record. · ممبر اپنی ممبرشپ والی ای میل لکھیں۔</p><PasswordlessSignIn onAuthenticated={() => setAuthenticated(true)} compact/>
+              <JoinBox free={fees?.member === 0}/></div>
           </div>
-        ) : (
-          <>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 18 }}>
-              <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>See your files and their status. The Anjuman only connects families. Please check the other family yourself before you decide.</p></div>
-              <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link><Link to="/matrimonial/profiles" style={secondaryLink}>See profiles · رشتے دیکھیں</Link>
-            </div>
-
-            <ClosedFiles/>
-            {loading ? <div style={{ padding: 36, textAlign: "center", color: "#3d4c44" }}>Loading candidate records...</div> : profiles.length ? (
-              <div style={{ display: "grid", gap: 14 }}>
-                {profiles.map((p) => <article key={p.id} style={{ ...card, padding: 20 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 14, flexWrap: "wrap", alignItems: "flex-start" }}>
-                    <div><div style={{ color: GREEN, fontWeight: 900, fontSize: 14 }}>{p.profileCode}</div><h3 style={{ margin: "4px 0 3px", color: "#26382d" }}>{p.name || "Candidate"}</h3><div style={{ color: "#3d4c44", fontSize: 15, textTransform: "capitalize" }}>{p.relationToCandidate || "Self"} · {p.gender} · {p.age} years · {p.city}{p.country && p.country !== "Pakistan" ? `, ${p.country}` : ""}</div></div>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}><Badge text={p.status==="approved"?(p.showOnPortal?"Open":"Approved · hidden"):p.status==="rejected"?"Not accepted":"Waiting for approval"}/><Badge text={`Profile ${p.profileCompleteness || 0}%`}/><Badge text={paymentLabel(p)}/></div>
-                  </div>
-                  <div style={{background:"#f6f8f6",padding:12,borderRadius:8,marginTop:12}}><strong style={{color:GREEN}}>Application status</strong><p style={{...body,margin:"6px 0 0"}}>{fileStatusText(p)}</p><p style={{...body,margin:"6px 0 0"}}>Is an older file missing here? Please contact the office. Do not send a second form.</p></div>
-                  <div style={{ display: "flex", gap: 9, flexWrap: "wrap", marginTop: 16 }}>
-                    <Link to={`/matrimonial/new?profileId=${encodeURIComponent(p.id)}`} style={secondaryLink}>Edit Profile</Link>
-                    {p.status !== "rejected" && p.showOnPortal ? <Link to={`/matrimonial/matches?profileId=${encodeURIComponent(p.id)}`} style={primaryLink}>View Matches <ArrowRight size={14}/></Link> : <span style={{ ...secondaryLink, opacity: .7, cursor: "default" }}>Matches are off while the profile is hidden</span>}
-                    <Link to="/matrimonial/requests" style={secondaryLink}>Interests & Requests</Link>
-                  </div>
-                  {/* The daily buttons stay in sight; everything else opens on demand. */}
-                  <details style={{ marginTop: 14, borderTop: "1px solid #dfe8e2" }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 17, minHeight: 48, paddingTop: 12, boxSizing: "border-box" }}>More for this file: photos, PDF, QR code, hide or close · مزید</summary>
-                  <ServiceBalance id={p.id}/>
-                  <ProtectedSummaryActions endpoint={"/matrimonial/mine/"+encodeURIComponent(p.id)+"/submission-summary"}/>
-                  {p.profileData?.legalAssistanceRequested===true&&<ReferralChoice id={p.id}/>}
-                  {p.profileData?.outcomeReport?<p role="status" style={{...body,background:"#fff8e6",padding:12,borderRadius:8}}>You told us: <strong>{REPORTS[p.profileData.outcomeReport.result]}</strong>. The office will confirm and close this file.</p>:<OutcomeForm id={p.id} onSaved={()=>window.location.reload()}/>}
-                  <PhotoControls profile={p}/>
-                  {p.profileCode&&<div style={{display:"flex",gap:14,alignItems:"center",flexWrap:"wrap",marginTop:12,border:"1px solid #c9d8ce",borderRadius:10,padding:12}}><ProfileQr url={"https://anjumanearaian.org/rishta/"+p.profileCode} code={p.profileCode} size={110}/><div style={{flex:"1 1 180px"}}><strong style={{color:GREEN,fontSize:17}}>Your QR code · آپ کا کیو آر کوڈ</strong>{p.showOnPortal&&p.privacyData?.shareGroup===true?<><p style={{...body,margin:"4px 0 8px"}}>Scanning it opens your card. · اسکین کرنے پر آپ کا کارڈ کھلتا ہے۔</p><Link to={"/rishta/"+p.profileCode} style={secondaryLink}>Open my card · میرا کارڈ</Link></>:<p style={{...body,margin:"4px 0 0"}}>It works when your profile is shown and you allow sharing. · پروفائل کھلا ہو اور آپ کی اجازت ہو تو کام کرے گا۔</p>}</div></div>}
-                  <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)} canResume={Boolean(p.privacyData?.pausedAt)&&!p.privacyData?.officeHold&&p.status!=="rejected"} onChanged={()=>window.location.reload()}/>
-                  </details>
-                </article>)}
-              </div>
-            ) : (
-              <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={32} color={GOLD}/><h3 style={{ color: GREEN, marginBottom: 7 }}>No file yet</h3><p style={body}>Fill the form. The public never sees the name, photo or number.</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Make a file</Link></div>
-            )}
-            <LegacyConsentAcknowledgement/>
-            <ReportConcern/>
-          </>
-        )}
+          <div className="mat-stats"><Stat icon={<Users size={22}/>} title="Open profiles · کھلی پروفائلیں" value={stats.total}/><Stat icon={<MapPin size={22}/>} title="Pakistan · پاکستان" value={stats.pakistan}/><Stat icon={<Globe2 size={22}/>} title="Abroad · بیرونِ ملک" value={stats.overseas}/></div>
+        </> : <>
+          {member === true && fees?.member === 0 && <p role="note" className="free-line"><Gift size={22} aria-hidden="true"/><span><b>You are a member. This service is free for you for now.</b><em lang="ur" dir="rtl">آپ ممبر ہیں۔ یہ سروس آپ کے لیے فی الحال مفت ہے۔</em></span></p>}
+          {member === false && <JoinBox free={fees?.member === 0}/>}
+          {waiting > 0 && <Link to="/matrimonial/requests" className="wait-line"><Heart size={26} aria-hidden="true"/><span><b>{waiting} {waiting === 1 ? "family is" : "families are"} waiting for your answer</b><em lang="ur" dir="rtl">{waiting} خاندان آپ کے جواب کے منتظر ہیں</em></span><ArrowRight size={24} aria-hidden="true"/></Link>}
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "0 0 18px" }}>
+            <Link to="/matrimonial/new" style={profiles.length ? secondaryLink : primaryLink}><UserPlus size={19}/> New file · نئی فائل</Link>
+            <Link to="/matrimonial/profiles" style={profiles.length ? primaryLink : secondaryLink}><Search size={19}/> See profiles · رشتے دیکھیں</Link>
+          </div>
+          <ClosedFiles/>
+          {loading ? <div role="status" style={{ padding: 36, textAlign: "center", color: "#3d4c44", fontSize: 17 }}>Loading your files…</div> : profiles.length ? <div style={{ display: "grid", gap: 20 }}>{profiles.map(p => <FileCard key={p.id} p={p} count={requests.filter(r => !r.past && (r.requesterProfileId === p.id || r.targetProfileId === p.id)).length}/>)}</div>
+            : <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={36} color={GOLD}/><h2 style={heading}>No file yet · ابھی کوئی فائل نہیں</h2><p style={body}>Fill the form once. You can change it at any time. Is an older file missing here? Please contact the office. Do not send a second form. · پرانی فائل نظر نہ آئے تو دفتر سے بات کریں، دوسرا فارم نہ بھیجیں۔</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={19}/> Fill the form · فارم بھریں</Link></div>}
+          <LegacyConsentAcknowledgement/>
+          <ReportConcern/>
+        </>}
       </section>
-      <style>{`@media(max-width:820px){.mat-stats{grid-template-columns:repeat(2,1fr)!important}.mat-gate{grid-template-columns:1fr!important}}`}</style>
+      <style>{CSS}</style>
     </div>
   );
 }
 
-function Stat({ icon, title, value }: { icon: React.ReactNode; title: string; value: number }) { return <div style={{ background: "white", border: "1px solid #ebe5dc", borderRadius: 12, padding: 15, boxShadow: "0 2px 10px rgba(0,0,0,.035)" }}><div style={{ color: GOLD }}>{icon}</div><div style={{ color: "#3d4c44", fontSize: 15, marginTop: 7 }}>{title}</div><strong style={{ display: "block", color: GREEN, fontSize: 26, marginTop: 2 }}>{value}</strong></div>; }
-function Step({ n, text }: { n: string; text: string }) { return <div style={{ display: "flex", gap: 9, alignItems: "center", color: "#4b5563", fontSize: 15 }}><span style={{ width: 23, height: 23, borderRadius: "50%", display: "grid", placeItems: "center", background: "#eef5f0", color: GREEN, fontWeight: 900, fontSize: 15 }}>{n}</span>{text}</div>; }
-function Badge({ text }: { text: string }) { return <span style={{ background: "#f4f5f4", color: "#4b5563", borderRadius: 20, padding: "5px 9px", fontSize: 15, fontWeight: 800, textTransform: "capitalize" }}>{text.replace(/_/g, " ")}</span>; }
-const card: React.CSSProperties = { background: "white", border: "1px solid #ebe5dc", borderRadius: 15, padding: 28, boxShadow: "0 6px 25px rgba(0,0,0,.055)" };
-const heading: React.CSSProperties = { color: GREEN, fontFamily: "'Playfair Display', serif", margin: "12px 0 8px", fontSize: 22 };
-const body: React.CSSProperties = { color: "#3d4c44", fontSize: 15, lineHeight: 1.75 };
-const primaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: GREEN, color: "white", borderRadius: 8, padding: "10px 14px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
-const secondaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 6, background: "white", color: GREEN, border: "1px solid #d4ded7", borderRadius: 8, padding: "9px 13px", textDecoration: "none", fontSize: 15, fontWeight: 800 };
+function FileCard({ p, count }: { p: MatrimonialProfile; count: number }) {
+  const open = p.status === "approved" && p.showOnPortal, tone = open ? ["#dcfce7", "#14532d", "Open · کھلی ہے"] : p.status === "rejected" ? ["#fee2e2", "#8f1d12", "Not accepted · قبول نہیں"] : p.status === "approved" ? ["#e8ecea", "#33463a", "Hidden · چھپی ہوئی"] : ["#fff3cf", "#5c4300", "Waiting for the office · دفتر میں"];
+  const id = encodeURIComponent(p.id), photos = (p.photoUrl ? 1 : 0) + galleryOf(p.profileData).length;
+  return <article style={{ ...card, padding: 0, overflow: "hidden" }} aria-label={`File of ${p.name || "candidate"}`}>
+    <div className="file-top">
+      {p.photoUrl ? <PhotoFrame src={p.photoUrl} alt={p.name || "Candidate"} width={132} focus={focusOf(p.profileData?.photoFocus, p.photoUrl)}/> : <CandidateAvatar gender={p.gender} size={116} locked={false}/>}
+      <div style={{ minWidth: 0 }}>
+        <span style={{ display: "inline-block", background: tone[0], color: tone[1], borderRadius: 20, padding: "4px 14px", fontSize: 16, fontWeight: 700 }}>{tone[2]}</span>
+        <h2 style={{ margin: "8px 0 2px", color: "#17301f", fontSize: 26, fontWeight: 800, lineHeight: 1.3, overflowWrap: "anywhere" }}><bdi>{p.name || "Candidate"}</bdi></h2>
+        <p style={{ ...body, margin: 0 }}>{[`${p.age} years`, p.education, p.city].filter(Boolean).join(" · ")}</p>
+        <p style={{ ...body, margin: 0, fontSize: 16 }}>{p.profileCode}</p>
+      </div>
+    </div>
+    <p style={{ ...body, margin: 0, padding: "0 20px 16px" }}>{fileStatusText(p)}</p>
+    <nav className="file-tiles" aria-label="Main actions">
+      <Link to={"/matrimonial/requests"}><Heart size={26} aria-hidden="true"/><b>Requests{count ? ` (${count})` : ""}</b><span lang="ur">درخواستیں</span></Link>
+      {open ? <Link to={`/matrimonial/matches?profileId=${id}`}><HeartHandshake size={26} aria-hidden="true"/><b>Matches</b><span lang="ur">میچ</span></Link> : <span className="off" aria-disabled="true"><HeartHandshake size={26} aria-hidden="true"/><b>Matches</b><span>when open</span></span>}
+      <Link to={"/matrimonial/biodata/" + id}><FileText size={26} aria-hidden="true"/><b>Biodata, PDF</b><span lang="ur">بائیو ڈیٹا</span></Link>
+      <Link to={`/matrimonial/new?profileId=${id}`}><Pencil size={26} aria-hidden="true"/><b>Edit</b><span lang="ur">تبدیلی</span></Link>
+    </nav>
+    <div className="file-more">
+      <More title={`Photos · تصویریں (${photos})`}><PhotoControls profile={p}/></More>
+      {p.profileCode && <More title="My card and QR code · میرا کارڈ"><div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}><ProfileQr url={"https://anjumanearaian.org/rishta/" + p.profileCode} code={p.profileCode} size={120}/><div style={{ flex: "1 1 200px" }}>{open ? <><p style={{ ...body, margin: "0 0 10px" }}>Scanning it opens your card with the basic facts. · اسکین کرنے پر آپ کا کارڈ کھلتا ہے۔</p><Link to={"/rishta/" + p.profileCode} style={secondaryLink}>Open my card · میرا کارڈ</Link></> : <p style={{ ...body, margin: 0 }}>It works when your file is open. · فائل کھلی ہو تو کام کرے گا۔</p>}</div></div></More>}
+      <More title="Lawyers · وکلا کی فہرست"><LawyerList/></More>
+      {p.feeAmount !== 0 && <More title="Fee · فیس"><ServiceBalance id={p.id}/></More>}
+      <More title="Hide or close this file · چھپائیں یا بند کریں">{p.profileData?.outcomeReport ? <p role="status" style={{ ...body, background: "#fff8e6", padding: 12, borderRadius: 8 }}>You told us: <strong>{REPORTS[p.profileData.outcomeReport.result]}</strong>. The office will close this file.</p> : <OutcomeForm id={p.id} onSaved={() => window.location.reload()}/>}
+        <CandidatePrivacyControls id={p.id} visible={Boolean(p.showOnPortal)} canResume={Boolean(p.privacyData?.pausedAt) && !p.privacyData?.officeHold && p.status !== "rejected"} onChanged={() => window.location.reload()}/></More>
+    </div>
+  </article>;
+}
+/** Opens on demand, so the page stays short and nothing inside is loaded before it is wanted. */
+function More({ title, children }: { title: string; children: React.ReactNode }) { const [open, setOpen] = useState(false); return <details onToggle={e => { if (e.currentTarget.open) setOpen(true); }}><summary>{title}<ChevronDown size={22} aria-hidden="true"/></summary><div style={{ padding: "4px 0 18px" }}>{open && children}</div></details>; }
+function FeeLine({ fees }: { fees?: { member?: number; nonMember?: number } | null }) {
+  if (!fees || typeof fees.member !== "number" || typeof fees.nonMember !== "number") return null;
+  const say = (n: number, en: string, ur: string) => <li><b>{en} · {ur}</b><span>{n === 0 ? "Free for now · فی الحال مفت" : `PKR ${n.toLocaleString("en-PK")}`}</span></li>;
+  return <ul className="fee-line">{say(fees.member, "Members", "ممبر")}{say(fees.nonMember, "Not members", "غیر ممبر")}</ul>;
+}
+function JoinBox({ free }: { free: boolean }) {
+  return <div className="join-box"><span><b>Not a member yet? · ابھی ممبر نہیں؟</b><em>{free ? "For members this service is free for now, and the file opens at once. · ممبران کے لیے یہ سروس فی الحال مفت ہے۔" : "The file of a member opens at once. · ممبر کی فائل فوراً کھل جاتی ہے۔"}</em></span><Link to="/member/register" style={{ ...primaryLink, background: "#8a6118" }}><UserPlus size={19}/> Become a member · ممبر بنیں</Link></div>;
+}
+function Stat({ icon, title, value }: { icon: React.ReactNode; title: string; value: number }) { return <div style={{ background: "white", border: "1px solid #dbe5de", borderRadius: 14, padding: 16, display: "flex", gap: 12, alignItems: "center" }}><span style={{ color: "#a87c1f" }}>{icon}</span><span><strong style={{ display: "block", color: GREEN, fontSize: 26, lineHeight: 1.2 }}>{value}</strong><span style={{ color: "#3d4c44", fontSize: 16 }}>{title}</span></span></div>; }
+const card: React.CSSProperties = { background: "white", border: "1px solid #dbe5de", borderRadius: 18, padding: 26, boxShadow: "0 10px 30px rgba(20,60,38,.08)", boxSizing: "border-box" };
+const heading: React.CSSProperties = { color: GREEN, margin: "12px 0 8px", fontSize: 23, fontWeight: 700, lineHeight: 1.4 };
+const body: React.CSSProperties = { color: "#2f3d35", fontSize: 17, lineHeight: 1.7 };
+const primaryLink: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 8, background: GREEN, color: "white", borderRadius: 10, padding: "11px 18px", minHeight: 50, boxSizing: "border-box", textDecoration: "none", fontSize: 17, fontWeight: 700 };
+const secondaryLink: React.CSSProperties = { ...primaryLink, background: "white", color: GREEN, border: `1px solid ${GREEN}` };
+const CSS = `
+.my-file a svg,.my-file summary svg{flex-shrink:0}.my-file em{display:block;font-style:normal;font-size:17px;line-height:1.8;font-weight:400}
+.mat-gate{display:grid;grid-template-columns:1.1fr .9fr;gap:20px;align-items:start}
+.how-list{list-style:none;margin:0 0 10px;padding:0}.how-list li{display:flex;gap:14px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #e6ede8;font-size:18px;line-height:1.5;color:#1f2b24}.how-list svg{color:#a87c1f;flex-shrink:0;margin-top:3px}.how-list li>span{flex:1}
+.fee-line{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}.fee-line li{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#eef7f1;border-radius:10px;padding:11px 14px;font-size:17px;color:#1f2b24}.fee-line li+li{background:#f6f1e4}
+.mat-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.free-line,.wait-line,.join-box{display:flex;gap:14px;align-items:center;border-radius:14px;padding:14px 18px;margin:0 0 16px;font-size:18px;line-height:1.5}
+.free-line{background:#e3f3e9;color:#123f29}.free-line svg{flex-shrink:0;color:#a87c1f}
+.wait-line{background:#123f29;color:white;text-decoration:none}.wait-line>span{flex:1}.wait-line svg{flex-shrink:0;color:#f0d58d}
+.join-box{background:#fff6de;border:1px solid #e3cf98;color:#3b3113;flex-wrap:wrap}.join-box>span{flex:1 1 260px}.mat-gate .join-box{margin:18px 0 0}
+.file-top{display:flex;gap:20px;align-items:center;padding:22px 20px 14px;background:linear-gradient(180deg,#f1f7f3,#fff)}
+.file-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 20px 18px}
+.file-tiles>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;min-height:98px;border-radius:14px;background:#123f29;color:white;text-decoration:none;font-size:17px;padding:8px;box-sizing:border-box}.file-tiles svg{color:#f0d58d}.file-tiles span[lang]{font-size:16px;color:#d5e5db}
+.file-tiles>a:nth-child(n+3){background:#eef5f0;color:#123f29;border:1px solid #c4dccd}.file-tiles>a:nth-child(n+3) svg{color:#8a6118}.file-tiles>a:nth-child(n+3) span[lang]{color:#3d4c44}
+.file-tiles>.off{background:#e8ecea;color:#4a5a51}.file-tiles>.off svg{color:#7d8c83}
+.file-tiles a:hover{filter:brightness(1.08)}.file-tiles a:focus-visible,.wait-line:focus-visible{outline:3px solid #c8a04a;outline-offset:2px}
+.file-more{border-top:1px solid #dbe5de;padding:0 20px}.file-more>details{border-bottom:1px solid #e6ede8}.file-more>details:last-child{border-bottom:0}
+.file-more>details>summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:54px;padding:6px 0;box-sizing:border-box;font-size:18px;font-weight:700;color:#1a4d2e}.file-more>details>summary::-webkit-details-marker{display:none}.file-more>details[open]>summary svg{transform:rotate(180deg)}
+@media(max-width:820px){.mat-gate{grid-template-columns:1fr}.mat-stats{grid-template-columns:1fr}.file-tiles{grid-template-columns:1fr 1fr}}
+@media(max-width:480px){.mat-stats{display:none}.file-top{gap:14px;padding:18px 14px 12px}.file-tiles,.file-more{padding-inline:14px}.join-box a{width:100%;justify-content:center}}
+`;
 
 const REPORTS:Record<string,string>={married_anjuman:"marriage through the Anjuman · انجمن کے ذریعے شادی",married_other:"marriage from another source · کسی اور ذریعے سے شادی",stop_searching:"you are no longer looking · تلاش بند"};
 function ClosedFiles(){
@@ -144,34 +176,9 @@ function ServiceBalance({id}:{id:string}){
   useEffect(()=>{
     let active=true;
     apiClient<{fee:number;paid:number;due:number}>("/matrimonial/service-quote?id="+encodeURIComponent(id))
-      .then(x=>{if(active)setLabel("PKR "+x.fee+" · Verified / وصول "+x.paid+" · Due / بقایا "+x.due)})
+      .then(x=>{if(active)setLabel("PKR "+x.fee+" · Received / وصول "+x.paid+" · Due / بقایا "+x.due)})
       .catch(()=>{if(active)setLabel("Contact Finance to confirm the balance.")});
     return ()=>{active=false};
   },[id]);
-  return <p role="status">{label}</p>
-}
-function ReferralChoice({id}:{id:string}){
-  const [options,show]=useState<{id:string;name:string;version:string}[]|null>(null);
-  const [msg,report]=useState("");
-  const [choice,pick]=useState("");
-  const [busy,setBusy]=useState(false);
-  async function save(revoke:boolean){
-    const lawyer=options?.find(o=>o.id===choice);
-    if(!revoke&&(!lawyer||!window.confirm("Allow the office to share only your contact number with "+lawyer.name+"? Professional fees are separate. No profile or document will be sent.")))return;
-    setBusy(true);
-    try{
-      const body=revoke?{action:"revoke",id}:{action:"allow",id,entry:lawyer?.id,version:lawyer?.version,separateFees:true,contactOnly:true};
-      await apiClient("/matrimonial/referral-choice",{method:"POST",body:JSON.stringify(body)});
-      report(revoke?"Permission withdrawn.":"Permission recorded. The office will review your request. No information was automatically sent.");
-    }catch{report("Unable to save. Check the request and reload the directory.")}
-    finally{setBusy(false)}
-  }
-  return <details onToggle={e=>{if(e.currentTarget.open)apiClient<NonNullable<typeof options>>("/matrimonial/referral-options").then(show).catch(()=>report("Directory unavailable."))}}>
-    <summary>Legal support · قانونی معاونت</summary>
-    <p dir="rtl">وکیل کی فیس الگ ہے۔ الگ اجازت پر صرف رابطہ نمبر دیا جا سکتا ہے۔</p>
-    {options?.length===0?<p>No verified lawyer is currently listed. Contact the office.</p>:<select aria-label="Verified lawyer" value={choice} onChange={e=>pick(e.target.value)}><option value="">Select a verified lawyer</option>{options?.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select>}
-    <button type="button" disabled={busy||!choice} onClick={()=>save(false)}>Allow contact only</button>
-    <button type="button" disabled={busy} onClick={()=>save(true)}>Withdraw permission</button>
-    <p role="status">{msg}</p>
-  </details>
+  return <p role="status" style={body}>{label}</p>
 }

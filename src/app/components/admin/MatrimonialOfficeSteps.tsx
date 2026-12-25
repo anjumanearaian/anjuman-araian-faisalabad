@@ -51,14 +51,14 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
     {data.outcomeReport && profile.isActive !== false && <div role="status" style={{ ...text, background: "#fff8e6", border: "1px solid #e0c476", padding: 12, borderRadius: 8 }}><strong>The family sent an update:</strong> {REPORTS[data.outcomeReport.result]}{data.outcomeReport.rating ? <> <Stars value={data.outcomeReport.rating}/></> : null}{data.outcomeReport.comment ? <><br/>“{String(data.outcomeReport.comment)}”</> : null}<br/>Please check it and close the file in step 4.</div>}
 
     {galleryOf(data).length > 0 && <div style={{ borderTop: "1px solid #dfe8e2", padding: "10px 0" }}><strong style={{ fontSize: 18, color: GREEN }}>Extra photos · مزید تصویریں</strong><p style={text}>Look at the photos once. Approving the file also marks them as checked.</p>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>{galleryOf(data).map((g, i) => <div key={g.url} style={{ width: 170, border: "1px solid #c9d8ce", borderRadius: 10, padding: 10 }}><SecureMatrimonialImage src={g.url} alt={`Extra photo ${i + 1}`} style={{ width: 150, height: 170, objectFit: "cover", borderRadius: 8 }}/><div style={{ fontSize: 15, marginTop: 6 }}>{g.show === "both" ? "Family agrees to show it" : "Family does not agree"}</div>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>{galleryOf(data).map((g, i) => <div key={g.url} style={{ width: 170, border: "1px solid #c9d8ce", borderRadius: 10, padding: 10 }}><SecureMatrimonialImage src={g.url} alt={`Extra photo ${i + 1}`} style={{ width: 150, height: 170, objectFit: "cover", borderRadius: 8 }}/><div style={{ fontSize: 15, marginTop: 6 }}>{g.show === "both" ? "For families they approve" : "Office only"}</div>
         {g.checked && <div style={{ fontSize: 16, fontWeight: 700, color: GREEN }}>✓ Checked</div>}
         <button type="button" disabled={busy} style={{ ...plain, color: "#8f1d12", borderColor: "#8f1d12" }} onClick={() => { if (window.confirm("Remove this photo from the file?")) void run(() => checkPhoto(profile.id, g.url, false)); }}>Remove · ہٹائیں</button></div>)}</div>{newPhotos.length > 0 && <button type="button" disabled={busy} style={main} onClick={() => run(checkAll)}>All photos are fine · سب تصویریں ٹھیک ہیں</button>}</div>}
 
     {office && !consentOk && profile.isActive !== false && <div style={{ ...text, border: "2px solid #e0c476", background: "#fff8e6", borderRadius: 10, padding: 14 }}><strong>First: does the candidate agree? · پہلے: کیا امیدوار راضی ہے؟</strong><br/>Until you answer, this file stays hidden and cannot be approved.<OfficeConsent busy={busy} onSave={(told, share) => run(() => apiClient("/matrimonial/" + encodeURIComponent(profile.id) + "/candidate-consent", { method: "POST", body: JSON.stringify({ method: "in_person", answer: "agreed", spokeToCandidate: told === "candidate", shareIntroduction: share, note: told === "candidate" ? "The officer asked the candidate." : "The family told the officer that the candidate agrees.", expectedUpdatedAt: profile.updatedAt }) }))}/></div>}
 
     <Step n={1} done={approved && (identity || member)} title="Match CNIC and approve · شناختی کارڈ ملائیں اور منظور کریں">
-      {member && approved && !identity && <p style={{ ...text, background: "#e6f1ea", borderRadius: 8, padding: 12 }}><strong>This file is from an Anjuman member. It needs no approval and is open already.</strong> Match the CNIC only if you want to give it the “Verified” mark. · یہ ممبر کی فائل ہے، منظوری کی ضرورت نہیں۔</p>}
+      {member && approved && !identity && <p style={{ ...text, background: "#e6f1ea", borderRadius: 8, padding: 12 }}><strong>This file is from an Anjuman member. It needs no approval and is open already.</strong> Nothing has to be done here. · یہ ممبر کی فائل ہے، منظوری کی ضرورت نہیں۔</p>}
       {approved && identity ? <p style={text}>CNIC matched and the file is approved.</p> : <>
         <p style={text}>Compare the <strong>name, photo and age</strong> on the CNIC with this form: <strong>{profile.name}</strong>, {profile.age} years. <Link to={`/admin/matrimonial/print/${profile.id}`} style={{ color: GREEN, fontWeight: 700 }}>Open CNIC and office file</Link></p>
         <p style={text}>Filled by: <strong>{office ? "the office" : guardian ? `${data.familyConsent?.relation || "family"} of the candidate` : "the candidate"}</strong>. {office ? "" : <>Declaration accepted: <strong>{data.declaration?.affidavit?.signerName || "not recorded"}</strong>.</>} References given: <strong>{refs.length}</strong>.</p>
@@ -92,27 +92,27 @@ export function MatrimonialOfficeSteps({ profile, role, unsaved }: { profile: Ma
 export const closingLabel = (c: any) => (CLOSINGS.find(x => x.outcome === c?.outcome && (x.source || null) === (c?.source || null)) || CLOSINGS.find(x => x.outcome === c?.outcome))?.label || String(c?.outcome || "Closed").replace(/_/g, " ");
 
 function ConsentCall({ profile, busy, onSave }: { profile: MatrimonialProfile; busy: boolean; onSave: (b: Record<string, unknown>) => void }) {
-  const [method, setMethod] = useState("phone"), [answer, setAnswer] = useState(""), [share, setShare] = useState(""), [note, setNote] = useState(""), [spoke, setSpoke] = useState(false);
-  const phone = String(profile.profileData?.guardian?.candidatePhone || profile.contact || ""), ready = spoke && answer && (answer === "refused" || share) && note.trim().length >= 5;
+  const [method, setMethod] = useState("phone"), [answer, setAnswer] = useState(""), [note, setNote] = useState(""), [spoke, setSpoke] = useState(false);
+  const phone = String(profile.profileData?.guardian?.candidatePhone || profile.contact || ""), ready = spoke && answer && note.trim().length >= 5;
   return <div>
     <p style={text}>If you want to ask the candidate yourself, call <strong>{profile.name}</strong>: <a href={"tel:" + phone.replace(/[^\d+]/g, "")} style={{ color: GREEN, fontWeight: 800 }}>{phone}</a></p>
-    <p lang="ur" dir="rtl" style={ur}>یہ لازمی نہیں۔ اگر بات کریں تو پوچھیں: کیا آپ کی عمر ۱۸ سال یا زیادہ ہے؟ کیا آپ اپنی مرضی سے یہ رشتہ تلاش کروانا چاہتے / چاہتی ہیں؟ کیا آپ کا مختصر تعارف، نام اور تصویر کے بغیر، گروپس اور ویب سائٹ پر دے سکتے ہیں؟</p>
+    <p lang="ur" dir="rtl" style={ur}>یہ لازمی نہیں۔ اگر بات کریں تو پوچھیں: کیا آپ کی عمر ۱۸ سال یا زیادہ ہے؟ کیا آپ اپنی مرضی سے یہ رشتہ تلاش کروانا چاہتے / چاہتی ہیں؟ </p>
     <Choice name="method" label="How did you speak? · بات کیسے ہوئی؟" value={method} onChange={setMethod} options={[["phone", "By phone · فون پر"], ["in_person", "In person · سامنے"]]}/>
     <Choice name="answer" label="Candidate's answer · امیدوار کا جواب" value={answer} onChange={setAnswer} options={[["agreed", "Agrees · راضی ہے"], ["refused", "Does not agree · راضی نہیں"]]}/>
-    {answer === "agreed" && <Choice name="share" label="May we share the short introduction? · کیا مختصر تعارف دے سکتے ہیں؟" value={share} onChange={setShare} options={[["yes", "Yes · جی ہاں"], ["no", "No · جی نہیں"]]}/>}
+    {answer === "agreed" && <p style={text}>Tell the candidate: the basic facts, without name and photo, are shown on the website, WhatsApp, groups and social media. · امیدوار کو بتا دیں کہ بنیادی معلومات، نام اور تصویر کے بغیر، شائع ہوں گی۔</p>}
     {answer === "refused" && <p style={{ ...text, color: "#8f1d12", fontWeight: 700 }}>The file will be rejected and will not be shown to anyone.</p>}
     <label style={lab}>Short note · مختصر نوٹ<input style={field} maxLength={500} value={note} onChange={e => setNote(e.target.value)}/></label>
     <label style={tick}><input type="checkbox" style={box} checked={spoke} onChange={e => setSpoke(e.target.checked)}/><span>I spoke to the candidate, not only to the family. · میں نے خود امیدوار سے بات کی ہے، صرف گھر والوں سے نہیں۔</span></label>
-    <button type="button" disabled={busy || !ready} style={{ ...main, opacity: busy || !ready ? .5 : 1 }} onClick={() => onSave({ method, answer, spokeToCandidate: true, shareIntroduction: answer === "agreed" && share === "yes", note: note.trim() })}>Save answer · جواب محفوظ کریں</button>
+    <button type="button" disabled={busy || !ready} style={{ ...main, opacity: busy || !ready ? .5 : 1 }} onClick={() => onSave({ method, answer, spokeToCandidate: true, shareIntroduction: answer === "agreed", note: note.trim() })}>Save answer · جواب محفوظ کریں</button>
   </div>;
 }
 
 function OfficeConsent({ busy, onSave }: { busy: boolean; onSave: (told: string, share: boolean) => void }) {
-  const [told, setTold] = useState(""), [share, setShare] = useState("");
+  const [told, setTold] = useState("");
   return <div>
     <Choice name="told" label="Who told you? · کس نے بتایا؟" value={told} onChange={setTold} options={[["candidate", "The candidate · امیدوار نے خود"], ["family", "The family · گھر والوں نے"]]}/>
-    <Choice name="office-share" label="May we show the small profile on the website and in groups? · کیا مختصر تعارف دکھا سکتے ہیں؟" value={share} onChange={setShare} options={[["yes", "Yes · جی ہاں"], ["no", "No · جی نہیں"]]}/>
-    <button type="button" disabled={busy || !told || !share} style={{ ...main, opacity: busy || !told || !share ? .5 : 1 }} onClick={() => onSave(told, share === "yes")}>Yes, the candidate agrees · امیدوار راضی ہے</button>
+    <p style={text}>Tell them: the basic facts, without name and photo, are shown on the website, WhatsApp, groups and social media. · انہیں بتا دیں کہ بنیادی معلومات، نام اور تصویر کے بغیر، شائع ہوں گی۔</p>
+    <button type="button" disabled={busy || !told} style={{ ...main, opacity: busy || !told ? .5 : 1 }} onClick={() => onSave(told, true)}>Yes, the candidate agrees · امیدوار راضی ہے</button>
   </div>;
 }
 

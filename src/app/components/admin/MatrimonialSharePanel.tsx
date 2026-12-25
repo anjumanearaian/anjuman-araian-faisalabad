@@ -27,7 +27,7 @@ export function MatrimonialSharePanel() {
       {(["all", "male", "female"] as const).map(g => <button key={g} type="button" aria-pressed={gender === g} onClick={() => setGender(g)} style={pill(gender === g)}>{g === "all" ? "All" : g === "male" ? "Boys" : "Girls"}</button>)}
       <button type="button" onClick={() => setLang(lang === "ur" ? "en" : "ur")} style={pill(false)}>{lang === "ur" ? "English text" : "اردو متن"}</button>
     </div>
-    {list.length === 0 ? <p style={{ fontSize: 16 }}>No share-ready candidates yet. Approve verified profiles, enable them for matching, and ask candidates to allow group sharing in their privacy settings.</p> :
+    {list.length === 0 ? <p style={{ fontSize: 16 }}>No open files yet. A member's file appears here when it is sent. Other files appear after you approve them.</p> :
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 14 }}>{list.map(c => { const text = cardText(c, lang); return <article key={c.id} style={{ border: "1px solid #e3e8e4", borderRadius: 12, padding: 14 }}>
         <pre dir={lang === "ur" ? "rtl" : "ltr"} style={{ whiteSpace: "pre-wrap", fontFamily: '"Noto Naskh Arabic","Segoe UI",sans-serif', fontSize: 15, lineHeight: 1.8, margin: "0 0 10px", background: "#faf9f6", borderRadius: 8, padding: 10 }}>{text}</pre>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

@@ -160,7 +160,7 @@ const businessChoiceRoute=fs.readFileSync("backend/routes/businesses.ts","utf8")
 // GOV-03/09/11: focused admin workspaces and visible document actions.
 assert.ok(editor.includes('hidden={editing&&(caseTab==="review"||caseTab==="documents")}'));
 assert.ok(editor.includes('id="case-documents"'));
-assert.ok(page.includes('<ProtectedSummaryActions autoPrepare'));
+assert.ok(page.includes('"/matrimonial/biodata/"+submitted.id'));
 const documentActions=fs.readFileSync("src/app/components/admin/ProtectedSummaryActions.tsx","utf8");
 assert.ok(documentActions.includes('disabled={!file||busy}'));
 assert.ok(documentActions.includes('if(!file||!allowShare)return'));

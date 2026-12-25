@@ -98,6 +98,9 @@ export interface MatchRequestView {
   targetRespondedAt?: string | null;
   contactReleasedAt?: string | null;
   photoReleasedAt?: string | null;
+  /** What happened earlier; the file of the other family is not open now. */ past?: boolean;
+  openedAt?: string | null;
+  photoState?: { hasPhoto: boolean; mine: boolean; theirs: boolean; officeOnly: boolean };
 }
 
 export interface MatrimonialPublicStats {
@@ -105,6 +108,7 @@ export interface MatrimonialPublicStats {
   pakistan: number;
   overseas: number;
   verified: number;
+  fees?: { member: number; nonMember: number } | null;
   privacy: string;
 }
 

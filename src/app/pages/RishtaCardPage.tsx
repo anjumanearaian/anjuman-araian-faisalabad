@@ -4,10 +4,10 @@ import { SendInterest } from "../components/matrimonial/SendInterest";
 import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ShieldCheck, Lock, Share2, MessageCircle } from "lucide-react";
+import { Lock, Share2, MessageCircle } from "lucide-react";
 import { BasicCard, cardText, PHOTO_NOTE, whatsappLink, facebookLink } from "../lib/rishtaShare";
 
-// AEA-MAT-03: public basic rishta card (/rishta/AAF-MAT-XXXXXXXX). Shown only when the verified adult
+// AEA-MAT-03: public basic rishta card (/rishta/AAF-MAT-XXXXXXXX). Shown only when the adult
 // candidate allowed group sharing; withdrawals take effect immediately (no caching).
 const GREEN = "#1a4a2e", GOLD = "#c9a84c";
 export function RishtaCardPage() {
@@ -37,8 +37,7 @@ export function RishtaCardPage() {
         <div><div style={{ color: GOLD, fontWeight: 800, fontSize: 14, letterSpacing: .5 }}>ANJUMAN-E-ARAIAN FAISALABAD</div><h1 style={{ color: GREEN, margin: "4px 0", fontSize: 26 }}>{ur ? (card.gender === "female" ? "رشتہ برائے لڑکی" : "رشتہ برائے لڑکا") : (card.gender === "female" ? "Rishta for a girl" : "Rishta for a boy")}</h1><div style={{ fontSize: 16, color: "#555" }}>{card.profileCode}</div></div>
         <button type="button" onClick={() => setLang(ur ? "en" : "ur")} style={{ ...btn, background: "white", color: GREEN, border: `1px solid ${GREEN}` }}>{ur ? "English" : "اردو"}</button>
       </div>
-      {card.verification && <div style={{ marginTop: 10 }}><div style={{ display: "inline-flex", gap: 6, alignItems: "center", background: "#dcfce7", color: "#166534", borderRadius: 20, padding: "6px 12px", fontWeight: 800, fontSize: 15 }}><ShieldCheck size={18} />{ur ? card.verification.ur : card.verification.en}</div><div style={{ fontSize: 13, color: "#667", marginTop: 4 }}>{ur ? "یہ صرف درج شدہ جانچ کی نشاندہی کرتا ہے؛ کسی کے کردار یا غیر جانچی گئی معلومات کی ضمانت نہیں۔" : "Shows only the check listed; not a guarantee of character or of information not checked."}</div></div>}
-      {!card.verification && <div role="note" style={{ marginTop: 10, background: "#fff8e6", border: "1px solid #e0c476", color: "#5c4300", borderRadius: 10, padding: "8px 12px", fontSize: 16, lineHeight: 1.6 }}>{card.memberFile ? (ur ? "یہ فائل انجمن کے ممبر نے بھیجی ہے۔ دفتر نے شناختی کارڈ نہیں ملایا۔ خود بھی تسلی کریں۔" : "Sent by an Anjuman member. The office has not matched the CNIC. Please check for yourself too.") : ur ? "ابھی تصدیق نہیں ہوئی۔ دفتر کی جانچ باقی ہے۔" : "Not verified yet. The office has not checked this profile."}</div>}
+      <p role="note" style={{ margin: "12px 0 0", background: "#f6f1e4", borderRadius: 10, padding: "9px 13px", fontSize: 16, lineHeight: 1.7, color: "#3b3113" }}>{card.memberFile ? (ur ? "یہ فائل انجمن کے ممبر نے بھیجی ہے۔ " : "Sent by an Anjuman member. ") : ""}{ur ? "انجمن صرف خاندانوں کو ملاتی ہے۔ چھان بین خود کریں۔" : "The Anjuman only connects families. Please check for yourself."}</p>
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", marginTop: 16, flexWrap: "wrap" }}>
         <div aria-hidden="true" style={{ width: 120, height: 140, borderRadius: 12, background: "linear-gradient(160deg,#eef3ef,#dfe8e1)", display: "grid", placeItems: "center", color: GREEN, flexShrink: 0 }}><CandidateAvatar gender={card.gender} size={112}/></div>
         <dl dir={ur ? "rtl" : "ltr"} style={{ flex: 1, minWidth: 220, margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "8px 14px", fontSize: 18, lineHeight: 1.6 }}>
@@ -46,7 +45,7 @@ export function RishtaCardPage() {
         </dl>
       </div>
       {card.photo && <p style={{ ...p, fontWeight: 700, margin: "14px 0 0" }}>{PHOTO_NOTE[card.photo][ur ? "ur" : "en"]}</p>}
-      <p style={{ ...p, background: "#f6f9f7", borderRadius: 10, padding: 12, marginTop: 16 }}><Lock size={15} style={{ verticalAlign: "-2px" }} /> {ur ? "تصویر، نام اور رابطہ نمبر صرف اس وقت دیا جاتا ہے جب دونوں خاندان دلچسپی کی تصدیق کر دیں۔" : "Photo, name and contact details are shared only after both families confirm interest."}</p>
+      <p style={{ ...p, background: "#f6f9f7", borderRadius: 10, padding: 12, marginTop: 16 }}><Lock size={15} style={{ verticalAlign: "-2px" }} /> {ur ? "نام، تصویر اور نمبر دونوں خاندانوں کی ہاں کے بعد کھلتے ہیں۔" : "Name, photo and number open after both families say yes."}</p>
       <SendInterest key={card.profileCode} code={card.profileCode} gender={card.gender} ur={ur}/>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
         <SaveCardButton card={card} style={{ ...btn, background: "#7a5a16" }}/>

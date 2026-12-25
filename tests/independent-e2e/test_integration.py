@@ -673,12 +673,13 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         # Three photos in one go, then one answer for all of them.
         field("photoUrl").locator("input[type=file]").first.set_input_files([{"name":f"p{i}.png","mimeType":"image/png","buffer":picture()} for i in range(3)])
         expect(field("photoUrl").locator("img")).to_have_count(3,timeout=60000)
-        field("photoUrl").get_by_role("radio",name=re.compile("^Not agree")).check()
-        page.get_by_role("button",name=re.compile("Ask for a lawyer")).click()
-        dialog=page.get_by_role("dialog")
-        dialog.locator("select").first.select_option("advice");dialog.locator("textarea").fill("Synthetic private note")
-        expect(dialog.get_by_role("button",name=re.compile("Add request"))).to_be_disabled()
-        dialog.locator("input[type=checkbox]").check();dialog.get_by_role("button",name=re.compile("Add request")).click()
+        field("photoUrl").get_by_role("button",name=re.compile("^Centre")).first.click()
+        page.get_by_role("button",name="Tap the face").click(position={"x":30,"y":30});page.get_by_role("dialog").get_by_role("button",name=re.compile("^Done")).click()
+        field("photoUrl").get_by_role("radio",name=re.compile("^Only the office")).check()
+        with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000):
+            field("cvUrl").locator("input[type=file]").first.set_input_files({"name":"cv.png","mimeType":"image/png","buffer":picture()})
+        page.get_by_label(re.compile("give me the list of lawyers")).check()
+        expect(page.get_by_text("The list is being prepared.")).to_be_visible(timeout=20000)
         step(6)
         # References sit on the last page, before the declaration. Name and mobile number are enough.
         for i in range(2):
@@ -689,19 +690,19 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         step(3);step(6)
         expect(field("obligation").locator("input")).to_be_checked()
         expect(page.locator(".mat-progress")).to_contain_text("100%")
+        # The Anjuman tells, it does not ask: the notice is on the page and the declaration says it again.
+        expect(page.get_by_role("region",name="What the Anjuman publishes")).to_be_visible()
         submit.click()
+        assert sql("SELECT count(*) FROM \"Matrimonial\" WHERE name='Synthetic Candidate'")=="0"
         page.get_by_role("dialog").locator("input[type=checkbox]").check()
         page.get_by_role("dialog").get_by_role("button",name=re.compile("I accept")).click()
-        expect(page.get_by_role("dialog")).to_contain_text("May we share a short introduction?")
-        assert sql("SELECT count(*) FROM \"Matrimonial\" WHERE name='Synthetic Candidate'")=="0"
-        page.get_by_role("dialog").get_by_role("button",name=re.compile("Yes, share")).click()
         expect(page.get_by_text("Candidate profile received")).to_be_visible(timeout=60000)
         expect(page.get_by_text("Your references are saved.")).to_be_visible(timeout=60000)
         assert not errors
     finally:
         ctx.close()
-    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}','extra',jsonb_array_length("profileData"->'gallery'),'work',"profileData"#>>'{work,businessName}','want',"preferenceData"->'partnerWork','tall',"preferenceData"#>'{height,max}','land',"preferenceData"#>>'{country,primary,0}','main',"privacyData"->>'photoVisibility') FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
-    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"work":"Synthetic Cloth House","want":"home","tall":173,"land":"Pakistan","kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only"}
+    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}','extra',jsonb_array_length("profileData"->'gallery'),'work',"profileData"#>>'{work,businessName}','want',"preferenceData"->'partnerWork','tall',"preferenceData"#>'{height,max}','land',"preferenceData"#>>'{country,primary,0}','main',"privacyData"->>'photoVisibility','cv',("profileData"->>'cvUrl') LIKE '/api/matrimonial/private-file/%','faces',(SELECT count(*) FROM jsonb_object_keys("profileData"->'photoFocus'))) FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
+    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"work":"Synthetic Cloth House","want":"home","tall":173,"land":"Pakistan","kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only","cv":True,"faces":1}
     assert sql("SELECT count(*) FROM \"FormDraft\" WHERE \"formType\"='matrimonial:new' AND status='incomplete'")=="0"
     log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
     assert log.count("office@example.invalid|Lawyer request")==1 and "LEAK" not in log
@@ -712,8 +713,8 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     def body(**changes):
         guardian=changes.pop("guardian",{"candidatePhone":"03000000031","candidateInformed":True,"noticeVersion":"t"});signer=changes.pop("signer","Brother")
         return {"name":"Synthetic Sister","gender":"female","age":"25","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000030","relationToCandidate":"Sister","candidateConsent":True,"applicationSource":"guardian_service",
-          "profileData":{"guardian":guardian,"familyConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"officeConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":"Synthetic Brother","relation":signer,"accepted":True}}},
-          "privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}},**changes}
+          "profileData":{"guardian":guardian,"familyConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"officeConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":"Synthetic Brother","relation":signer,"accepted":True}}},
+          "privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-25-v5"}},**changes}
     submit=lambda **c:request(api,"POST","/api/matrimonial/submit",token,body(**c))
     assert submit(guardian={}).status==400
     assert submit(signer="Self").status==400
@@ -799,7 +800,7 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
         pace();return response_ok(api.post(BASE+"/api/matrimonial/private-upload",headers=headers(token),multipart={"category":"matrimonial-photo","file":{"name":"p.png","mimeType":"image/png","buffer":picture()}}))["url"]
     a1,a2,a3,b1=photo(sister),photo(sister),photo(sister),photo(groom)
     def form(name,gender,relation,signer,main,gallery,**extra):
-        data={"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":signer,"accepted":True}},"gallery":[{"url":a3,"show":"both","checked":True}]}
+        data={"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":signer,"accepted":True}},"gallery":[{"url":a3,"show":"both","checked":True}]}
         if relation!="Self":data["guardian"]={"candidatePhone":"03000000051","candidateInformed":True,"noticeVersion":"t"}
         return {"name":name,"gender":gender,"age":"26","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000050","relationToCandidate":relation,"candidateConsent":True,"photoUrl":main,"gallery":gallery,"profileData":data,
           "privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","broadLocation":True},**extra}
@@ -814,6 +815,7 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     found=[m for m in response_ok(request(api,"GET","/api/matrimonial/matches?profileId="+him["id"],groom))["matches"] if m["id"]==her["id"]][0]
     assert found["yourRequirements"]["matched"]==["City"] and found["yourRequirements"]["missed"]==["Education"] and "private-file" not in json.dumps(found) and "Synthetic" not in json.dumps(found)
     # The QR code on a card carries the profile's own number. It works only while the card is public.
+    sql(f"UPDATE \"Matrimonial\" SET \"privacyData\"=\"privacyData\"||'{{\"shareGroup\":false}}'::jsonb WHERE id='{her['id']}'")
     scan=lambda code:request(api,"POST","/api/matrimonial/match-requests",groom,{"requesterProfileId":him["id"],"targetProfileCode":code})
     assert scan(her["profileCode"]).status==403 and scan("AAF-MAT-00000000").status==403 and scan("x").status==400
     sql(f"UPDATE \"Matrimonial\" SET \"privacyData\"=\"privacyData\"||'{{\"shareGroup\":true}}'::jsonb WHERE id='{her['id']}'")
@@ -825,13 +827,15 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         with page.expect_download(timeout=30000) as card:page.get_by_role("button",name=re.compile("Card with QR")).click()
         assert card.value.suggested_filename==her["profileCode"]+".jpg"
-        page.get_by_role("button",name="مجھے اس رشتے میں دلچسپی ہے").click();page.get_by_role("button",name="دلچسپی بھیجیں").click()
-        expect(page.get_by_text("آپ کی دلچسپی بھیج دی گئی۔")).to_be_visible(timeout=30000)
+        page.get_by_role("button",name="مجھے اس رشتے میں دلچسپی ہے").click();page.get_by_role("button",name="درخواست بھیجیں").click()
+        expect(page.get_by_text("آپ کی درخواست بھیج دی گئی۔")).to_be_visible(timeout=30000)
     finally:
         ctx.close()
     ask={"id":sql(f"SELECT id FROM \"MatrimonialMatchRequest\" WHERE \"requesterProfileId\"='{him['id']}' AND \"targetProfileId\"='{her['id']}'")}
     assert ask["id"] and scan(her["profileCode"]).status==409
-    response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/admin",office,{"action":"forward"}));assert sees(a1)==403
+    # It is with the other family at once. The office only sees it in its list.
+    assert sql(f"SELECT status FROM \"MatrimonialMatchRequest\" WHERE id='{ask['id']}'")=="awaiting_target" and sees(a1)==403
+    assert any(x["id"]==ask["id"] for x in response_ok(request(api,"GET","/api/matrimonial/match-requests/admin/all",office))["requests"])
     response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",sister,{"decision":"accept"}))
     assert (sees(a1),sees(a2),sees(a3),sees(b1,sister))==(200,403,403,200)
     assert request(api,"POST",f"/api/matrimonial/{her['id']}/photo-check",sister,{"url":a2,"ok":True}).status in (401,403)
@@ -848,6 +852,28 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     assert timing("both","hold",groom).status==404
     response_ok(timing("both","hold"));assert (sees(a1),sees(a2))==(200,403)
     response_ok(timing("hold","both"));assert sees(a1)==sees(a2)==403 and not peer().get("photoUrl")
+    # "We decide for each family": closed until this family presses the button, for this request only. Either side can close again.
+    one=lambda show,token=sister:request(api,"POST",f"/api/matrimonial/match-requests/{ask['id']}/photos",token,{"show":show})
+    assert one(True).status==409
+    response_ok(timing("ask","both"));assert sees(a1)==403
+    assert response_ok(one(True))["open"] is True and (sees(a1),sees(b1,sister))==(200,200) and peer()["photoUrl"]==a1
+    assert response_ok(one(False,groom))["open"] is False and sees(a1)==sees(b1,sister)==403
+    assert response_ok(one(True,groom))["open"] is True and sees(a1)==200
+    assert one(True,candidate_session(api,"synthetic-photo-stranger@example.invalid")).status==404
+    seen=peer();assert seen["name"]=="Synthetic Photo Sister" and seen["contact"]=="03000000050" and "family" in seen["details"] and "cvUrl" not in json.dumps(seen) and "cnic" not in json.dumps(seen).lower()
+    ctx,page=new_page(browser,390)
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(groom)+")")
+    try:
+        open_route(page,"/matrimonial/requests");expect(page.get_by_text(re.compile("Both families opened each other's profile"))).to_be_visible(timeout=30000)
+        page.get_by_role("link",name=re.compile("See full profile")).click();expect(page.get_by_role("article",name="Biodata")).to_contain_text("Synthetic Photo Sister",timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    finally:
+        ctx.close()
+    # History: both families keep it, also when a file is hidden later. Nothing private is repeated.
+    sql(f"UPDATE \"Matrimonial\" SET \"showOnPortal\"=false WHERE id='{her['id']}'")
+    for t in (groom,sister):
+        old=response_ok(request(api,"GET","/api/matrimonial/match-requests/mine",t))["requests"][0];assert old["past"] is True and old["openedAt"] and "Synthetic" not in json.dumps(old) and "0300" not in json.dumps(old)
+    sql(f"UPDATE \"Matrimonial\" SET \"showOnPortal\"=true WHERE id='{her['id']}'")
     response_ok(timing("both","both"));assert sees(a1)==sees(a2)==200
     # Saved profiles: this account only, and never in the office list of forms.
     code=her["profileCode"]
@@ -914,7 +940,7 @@ def test_free_file_never_reaches_finance(api,tokens):
     token=candidate_session(api,"synthetic-free@example.invalid")
     def send(fee,name):
         body={"name":name,"gender":"male","age":"28","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000090","relationToCandidate":"Self","candidateConsent":True,"applicationSource":"self_service",
-          "paymentProofUrl":"/api/matrimonial/private-file/00000000-0000-4000-8000-000000000009","profileData":{"declaration":{"timing":"now","fee":fee,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}}}
+          "paymentProofUrl":"/api/matrimonial/private-file/00000000-0000-4000-8000-000000000009","profileData":{"declaration":{"timing":"now","fee":fee,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-25-v5"}}}
         return response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
     try:
         policy(0);free=send(0,"Synthetic Free File")
@@ -938,7 +964,7 @@ def test_member_file_opens_without_approval(browser,api,tokens):
     fee=lambda t:5000 if t==member else 15000
     def send(token,name,gender,**extra):
         body={"name":name,"gender":gender,"age":"27","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000095","relationToCandidate":"Self","candidateConsent":True,"applicationSource":"self_service",
-          "profileData":{"noApproval":{"kind":"member","memberId":"forged","at":"x"},"declaration":{"timing":"later","fee":fee(token),"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}},**extra}
+          "profileData":{"noApproval":{"kind":"member","memberId":"forged","at":"x"},"declaration":{"timing":"later","fee":fee(token),"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-25-v5"}},**extra}
         return response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
     cards=lambda:{c["profileCode"]:c for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]}
     rule=lambda t,**b:request(api,"PUT","/api/matrimonial/approval-rule",t,b)
@@ -958,11 +984,11 @@ def test_member_file_opens_without_approval(browser,api,tokens):
     try:
         open_route(page,"/admin/matrimonial/edit/"+mine["id"]);expect(page.get_by_text("It needs no approval and is open already.")).to_be_attached(timeout=30000)
         open_route(page,"/matrimonial");expect(page.get_by_text("You are a member, so it needs no approval.")).to_be_visible(timeout=30000)
-        open_route(page,"/rishtas");expect(page.get_by_text("Sent by an Anjuman member").first).to_be_visible(timeout=30000)
+        open_route(page,"/rishtas");expect(page.get_by_text(re.compile("^Anjuman member")).first).to_be_visible(timeout=30000)
         # Both sides open their details only after both say yes; the member's file needs no office step for that.
         sql(f"UPDATE \"Matrimonial\" SET status='approved',\"verificationStatus\"='identity_checked',\"showOnPortal\"=true WHERE id='{guest['id']}'")
         ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",other,{"requesterProfileId":guest["id"],"targetProfileCode":mine["profileCode"]}))
-        response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/admin",boss,{"action":"forward"}))
+        assert ask["status"]=="awaiting_target","straight to the other family"
         assert response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",member,{"decision":"accept"}))["status"]=="accepted"
         # The rule is the Super Admin's own switch.
         assert rule(office,member=True,nonMember=True).status==403 and rule(boss,member="yes",nonMember=True).status==400
@@ -981,7 +1007,7 @@ def test_member_file_opens_without_approval(browser,api,tokens):
 
 def test_candidate_who_refuses_is_never_listed(api,tokens):
     token=candidate_session(api,"synthetic-father@example.invalid");office=tokens["super_admin"]
-    body={"name":"Synthetic Daughter","gender":"female","age":"22","city":"Lahore","education":"MBA","profession":"Student","contact":"03000000040","relationToCandidate":"Daughter","profileData":{"guardian":{"candidatePhone":"03000000041","candidateInformed":True,"noticeVersion":"t"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":"Synthetic Father","relation":"Father","accepted":True}}},"privacyData":{"shareGroup":True}}
+    body={"name":"Synthetic Daughter","gender":"female","age":"22","city":"Lahore","education":"MBA","profession":"Student","contact":"03000000040","relationToCandidate":"Daughter","profileData":{"guardian":{"candidatePhone":"03000000041","candidateInformed":True,"noticeVersion":"t"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":"Synthetic Father","relation":"Father","accepted":True}}},"privacyData":{"shareGroup":True}}
     saved=response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
     done=response_ok(request(api,"POST",f"/api/matrimonial/{saved['id']}/candidate-consent",office,{"answer":"refused","method":"phone","spokeToCandidate":True,"shareIntroduction":True,"note":"Synthetic refusal","expectedUpdatedAt":saved["updatedAt"]}))
     assert done["status"]=="rejected" and done["candidateConsent"] is False and done["privacyData"]["shareGroup"] is False and done["showOnPortal"] is False

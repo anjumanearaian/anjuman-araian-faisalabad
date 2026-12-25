@@ -21,19 +21,8 @@ function authToken() {
   return isAdminPage ? (admin || member) : (member || admin);
 }
 
-export function SecureMatrimonialImage({
-  src,
-  alt,
-  style,
-  className,
-  placeholder = "Private image",
-}: {
-  src?: string | null;
-  alt: string;
-  style?: CSSProperties;
-  className?: string;
-  placeholder?: string;
-}) {
+/** Loads a private photo with the sign-in of this person. */
+export function usePrivateImage(src?: string | null) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false), [pdf, setPdf] = useState(false);
   const privateFile = isPrivateMatrimonialFile(src);
@@ -68,7 +57,24 @@ export function SecureMatrimonialImage({
     };
   }, [src, privateFile]);
 
-  if (!src || failed || (privateFile && !objectUrl)) {
+  return { url: privateFile ? objectUrl : src || null, failed, pdf, privateFile };
+}
+
+export function SecureMatrimonialImage({
+  src,
+  alt,
+  style,
+  className,
+  placeholder = "Private image",
+}: {
+  src?: string | null;
+  alt: string;
+  style?: CSSProperties;
+  className?: string;
+  placeholder?: string;
+}) {
+  const { url, failed, pdf, privateFile } = usePrivateImage(src);
+  if (!src || failed || (privateFile && !url)) {
     return (
       <div className={className} style={{ ...style, display: "grid", placeItems: "center", background: "#f3f6f4", color: "#6b756e", textAlign: "center", overflow: "hidden" }} title={failed ? "Private image is not available to this session" : placeholder}>
         <div><LockKeyhole size={18}/><div style={{ fontSize: 12, marginTop: 3 }}>{failed ? "Private / locked" : placeholder}</div></div>
@@ -76,6 +82,6 @@ export function SecureMatrimonialImage({
     );
   }
 
-  if (pdf && objectUrl) return <a className={className} href={objectUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ ...style, display: "grid", placeItems: "center", minHeight: 60, padding: 10, boxSizing: "border-box", background: "#f3f6f4", color: "#1a4d2e", fontWeight: 700 }}>Open PDF</a>;
-  return <img className={className} src={privateFile ? objectUrl || undefined : src} alt={alt} style={style}/>;
+  if (pdf && url) return <a className={className} href={url} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} style={{ ...style, display: "grid", placeItems: "center", minHeight: 60, padding: 10, boxSizing: "border-box", background: "#f3f6f4", color: "#1a4d2e", fontWeight: 700 }}>Open PDF</a>;
+  return <img className={className} src={url || undefined} alt={alt} style={style}/>;
 }
