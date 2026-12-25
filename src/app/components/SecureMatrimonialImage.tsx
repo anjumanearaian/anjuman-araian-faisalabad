@@ -21,6 +21,13 @@ function authToken() {
   return isAdminPage ? (admin || member) : (member || admin);
 }
 
+/** The private photo itself, for a PDF that the family makes from its own file. */
+export async function privateImageBlob(src: string) {
+  const token = authToken(); if (!isPrivateMatrimonialFile(src) || !token) throw new Error("Photo not available");
+  const r = await fetch(requestUrl(src), { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+  const blob = r.ok ? await r.blob() : null; if (!blob?.type.startsWith("image/")) throw new Error("Photo not available"); return blob;
+}
+
 /** Loads a private photo with the sign-in of this person. */
 export function usePrivateImage(src?: string | null) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null);

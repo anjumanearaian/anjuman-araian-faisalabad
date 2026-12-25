@@ -23,7 +23,7 @@ for(const r of ["Uncle","Aunt","Grandfather"])assert.ok(aff.AFFIDAVIT_RELATIONS.
 // Owner decision, 25 Dec 2026: families never read that a candidate is "verified".
 process.env.DATABASE_URL||="postgresql://none@127.0.0.1:1/none"; // never contacted here
 const {shareText}=require("../backend/dist/lib/matrimonialAlerts.js");
-for(const f of ["src/app/pages/RishtaListPage.tsx","src/app/pages/RishtaCardPage.tsx","src/app/pages/MatrimonialMemberOnlyPage.tsx","src/app/pages/MatrimonialRequestsPage.tsx","src/app/pages/MatrimonialMatchesPage.tsx","src/app/pages/MatrimonialPage.tsx","src/app/components/matrimonial/Biodata.tsx","src/app/lib/rishtaShare.ts"]){
+for(const f of ["src/app/components/matrimonial/RishtaList.tsx","src/app/pages/RishtaCardPage.tsx","src/app/pages/MatrimonialMemberOnlyPage.tsx","src/app/pages/MatrimonialRequestsPage.tsx","src/app/pages/MatrimonialMatchesPage.tsx","src/app/pages/MatrimonialPage.tsx","src/app/components/matrimonial/Biodata.tsx","src/app/lib/rishtaShare.ts"]){
   const words=[...fs.readFileSync(path.join(root,f),"utf8").replace(/^\s*\/\/.*$/gm,"").matchAll(/(["'`>])([^"'`<>{}]*\b(?:not )?verified\b[^"'`<>{}]*)/gi)].map(m=>m[2].trim()).filter(t=>!t.includes(";")&&/\s|^V/.test(t));
   assert.deepEqual(words,[],f+" shows the word verified");
 }

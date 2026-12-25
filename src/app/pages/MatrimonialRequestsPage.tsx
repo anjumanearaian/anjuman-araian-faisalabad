@@ -64,7 +64,7 @@ export function MatrimonialRequestsPage() {
 }
 
 function RequestColumn({ title, requests, busyId, onRespond, onChanged }: { title:string; requests:MatchRequestView[]; busyId:string|null; onRespond:(id:string, decision:"accept"|"decline")=>void; onChanged:()=>void }) {
-  return <div><h2 style={{ color: GREEN, fontSize: 21, fontWeight: 700, margin: "0 0 12px" }}>{title}</h2><div style={{ display: "grid", gap: 14 }}>{requests.map((r) => <RequestCard key={r.id} r={r} busy={busyId === r.id} onRespond={onRespond} onChanged={onChanged}/>)}{!requests.length && <div style={{ ...card, textAlign: "center", color: "#3d4c44", padding: 28 }}><Heart size={28} color={GOLD}/><p style={{ fontSize: 17 }}>No requests here yet.<br/>ابھی کوئی درخواست نہیں۔</p><Link to="/matrimonial/profiles" style={{...backLink,marginBottom:0,minHeight:44}}>See profiles · رشتے دیکھیں</Link></div>}</div></div>;
+  return <div><h2 style={{ color: GREEN, fontSize: 21, fontWeight: 700, margin: "0 0 12px" }}>{title}</h2><div style={{ display: "grid", gap: 14 }}>{requests.map((r) => <RequestCard key={r.id} r={r} busy={busyId === r.id} onRespond={onRespond} onChanged={onChanged}/>)}{!requests.length && <div style={{ ...card, textAlign: "center", color: "#3d4c44", padding: 28 }}><Heart size={28} color={GOLD}/><p style={{ fontSize: 17 }}>No requests here yet.<br/>ابھی کوئی درخواست نہیں۔</p><Link to="/matrimonial#profiles" style={{...backLink,marginBottom:0,minHeight:44}}>See profiles · رشتے دیکھیں</Link></div>}</div></div>;
 }
 const onDay = (d?: string | null) => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
 

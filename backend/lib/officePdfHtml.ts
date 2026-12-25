@@ -7,6 +7,7 @@ function direction(value:unknown):"rtl"|"ltr"{
  const first=String(value??"").match(/\p{L}/u)?.[0]||"";
  return /\p{Script=Arabic}/u.test(first)?"rtl":"ltr";
 }
+export const officeSheet=(title:string,subtitle:string,rows:PdfRow[],notice:string)=>({title,subtitle,rows,notice});
 export function officePdfHtml(title:string,subtitle:string,rows:PdfRow[],notice:string):string{
  if(rows.length>500||[title,subtitle,notice].some(v=>String(v??"").length>20000)||rows.some(r=>String(r.value??"").length>20000||String(r.label??"").length>20000))throw Error("Document exceeds the safe rendering limit.");
  const body=rows.map(r=>r.kind==="annexure"?'<h2 class="annexure">'+escapePdfText(r.value)+'</h2>':r.kind==="line"?'<div class="signature"><span>'+escapePdfText(r.label)+'</span></div>':r.kind==="section"?'<h2>'+escapePdfText(r.value)+'</h2>':'<div class="record"><b>'+escapePdfText(r.label)+'</b><div dir="'+direction(r.value)+'">'+escapePdfText(r.value)+'</div></div>').join("");

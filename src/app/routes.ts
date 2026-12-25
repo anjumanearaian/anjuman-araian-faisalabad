@@ -125,9 +125,9 @@ export const router = createBrowserRouter([
       { path: "matrimonial/requests", lazy: lazyPage(() => import("./pages/MatrimonialRequestsPage"), "MatrimonialRequestsPage") },
       { path: "matrimonial/requests/:requestId", lazy: lazyPage(() => import("./pages/MatrimonialBiodataPage"), "MatrimonialBiodataPage") },
       { path: "matrimonial/biodata/:id", lazy: lazyPage(() => import("./pages/MatrimonialBiodataPage"), "MatrimonialBiodataPage") },
-      // Everything about rishtas is one service, Matrimonial. The old address still opens the same list.
-      { path: "matrimonial/profiles", lazy: lazyPage(() => import("./pages/RishtaListPage"), "RishtaListPage") },
-      { path: "rishtas", loader: () => redirect("/matrimonial/profiles") },
+      // Everything about rishtas is one service, Matrimonial. Files and profiles are on one page; the old addresses open that page.
+      { path: "matrimonial/profiles", loader: () => redirect("/matrimonial#profiles") },
+      { path: "rishtas", loader: () => redirect("/matrimonial#profiles") },
       { path: "rishta/:code", lazy: lazyPage(() => import("./pages/RishtaCardPage"), "RishtaCardPage") },
       { path: "services", lazy: lazyPage(() => import("./pages/ServicesDirectoryPage"), "ServicesDirectoryPage") },
       { path: "business", lazy: lazyPage(() => import("./pages/BusinessPage"), "BusinessPage") },

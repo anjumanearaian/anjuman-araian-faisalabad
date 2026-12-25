@@ -8,8 +8,25 @@ type Row = [string, unknown];
 const feet = (cm?: number) => { if (!cm) return ""; const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)} ft ${inches % 12} in`; };
 const count = (total?: string, married?: string) => total ? `${total}${married ? ` (${married} married)` : ""}` : "";
 
+/** The same words and order for the page and for the PDF file. */
+export function biodataSections(p: any) {
+  const d = p.details || {}, f = d.family || {}, w = d.work || {}, want = d.wishes || {}, r = (rows: Row[]) => rows.map(([k, v]) => [k, String(v ?? "").trim()] as [string, string]).filter(([, v]) => v);
+  return {
+    line: [p.profession, p.education, [p.city, p.country].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
+    chips: [p.age && `${p.age} years`, feet(p.heightCm), p.weightKg && `${p.weightKg} kg`, p.maritalStatus, p.gender === "female" ? "Female" : "Male"].filter(Boolean).map(String),
+    sections: [
+      { title: "About · تعارف", text: f.aboutMe as string | undefined },
+      { title: "Education and work · تعلیم اور کام", rows: r([["Education", p.education], ["Degree", d.degree], ["Work", p.profession], ["Type", w.type], ["Position", w.designation], ["Business", [w.businessName, w.businessNature].filter(Boolean).join(", ")]]) },
+      { title: "Family · خاندان", rows: r([["Father", [f.fatherName, f.fatherOccupation].filter(Boolean).join(", ")], ["Mother's work", f.motherOccupation], ["Brothers", count(f.brothers, f.brothersMarried)], ["Sisters", count(f.sisters, f.sistersMarried)], ["Biradari", f.biradari], ["Family type", d.familySetup], ["House", f.houseStatus], ["Mother tongue", f.motherTongue], ["Children", d.children]]) },
+      { title: "About the family · خاندان کے بارے میں", text: f.aboutFamily as string | undefined },
+      { title: "Personal · ذاتی", rows: r([["Home district", d.homeDistrict], ["Nationality", d.nationality], ["Sect", d.sect], ["Languages", d.languages], ["Interests", d.hobbies], ["After marriage", d.relocation], ["When to marry", d.timeline]]) },
+      { title: "Looking for · کیسا رشتہ چاہیے", rows: r([["Age", want.age], ["Education", want.education], ["Work", want.profession], ["City", want.city], ["Country", want.country], ["Marital status", want.maritalStatus], ["More", want.notes]]) },
+    ],
+  };
+}
+
 export function Biodata({ person: p, photos, contact, references, own = false }: { person: any; photos: string[]; contact?: string; references?: any[]; own?: boolean }) {
-  const d = p.details || {}, f = d.family || {}, w = d.work || {}, want = d.wishes || {}, focus = p.photoFocus || p.profileData?.photoFocus;
+  const { chips, sections } = biodataSections(p), focus = p.photoFocus || p.profileData?.photoFocus;
   return <article className="biodata" aria-label="Biodata">
     <header className="bio-top">
       <div className="bio-photo">{photos[0] ? <PhotoFrame src={photos[0]} alt={p.name || "Candidate"} width="100%" focus={focusOf(focus, photos[0])}/> : <CandidateAvatar gender={p.gender} size={150} locked={!own}/>}</div>
@@ -18,17 +35,12 @@ export function Biodata({ person: p, photos, contact, references, own = false }:
         <h1><bdi>{p.name || p.profileCode}</bdi></h1>
         <p className="bio-line"><bdi>{[p.profession, p.education].filter(Boolean).join(" · ")}</bdi></p>
         <p className="bio-line"><MapPin size={18} aria-hidden="true"/> <bdi>{[p.city, p.country].filter(Boolean).join(", ")}</bdi></p>
-        <ul className="bio-chips">{[p.age && `${p.age} years`, feet(p.heightCm), p.weightKg && `${p.weightKg} kg`, p.maritalStatus, p.gender === "female" ? "Female" : "Male"].filter(Boolean).map(x => <li key={String(x)}>{x}</li>)}</ul>
+        <ul className="bio-chips">{chips.map(x => <li key={x}>{x}</li>)}</ul>
       </div>
     </header>
     <div className="bio-body">
       {contact && <Part title="Contact · رابطہ"><p className="bio-contact"><Phone size={20} aria-hidden="true"/><a dir="ltr" href={"tel:" + contact.replace(/[^\d+]/g, "")}>{contact}</a></p></Part>}
-      {f.aboutMe && <Part title="About · تعارف"><p dir="auto">{f.aboutMe}</p></Part>}
-      <Rows title="Education and work · تعلیم اور کام" rows={[["Education", p.education], ["Degree", d.degree], ["Work", p.profession], ["Type", w.type], ["Position", w.designation], ["Business", [w.businessName, w.businessNature].filter(Boolean).join(", ")]]}/>
-      <Rows title="Family · خاندان" rows={[["Father", [f.fatherName, f.fatherOccupation].filter(Boolean).join(", ")], ["Mother's work", f.motherOccupation], ["Brothers", count(f.brothers, f.brothersMarried)], ["Sisters", count(f.sisters, f.sistersMarried)], ["Biradari", f.biradari], ["Family type", d.familySetup], ["House", f.houseStatus], ["Mother tongue", f.motherTongue], ["Children", d.children]]}/>
-      {f.aboutFamily && <Part title="About the family · خاندان کے بارے میں"><p dir="auto">{f.aboutFamily}</p></Part>}
-      <Rows title="Personal · ذاتی" rows={[["Home district", d.homeDistrict], ["Nationality", d.nationality], ["Sect", d.sect], ["Languages", d.languages], ["Interests", d.hobbies], ["After marriage", d.relocation], ["When to marry", d.timeline]]}/>
-      <Rows title="Looking for · کیسا رشتہ چاہیے" rows={[["Age", want.age], ["Education", want.education], ["Work", want.profession], ["City", want.city], ["Country", want.country], ["Marital status", want.maritalStatus], ["More", want.notes]]}/>
+      {sections.map(x => x.text ? <Part key={x.title} title={x.title}><p dir="auto">{x.text}</p></Part> : x.rows ? <Rows key={x.title} title={x.title} rows={x.rows}/> : null)}
       {references && references.length > 0 && <Part title="References · حوالہ جات"><ul className="bio-refs">{references.map((r, i) => <li key={i}><strong><bdi>{r.name}</bdi></strong> <span>{[r.profession, r.city].filter(Boolean).join(", ")}</span> <a dir="ltr" href={"tel:" + String(r.phone || "").replace(/[^\d+]/g, "")}>{r.phone}</a></li>)}</ul></Part>}
       {photos.length > 1 && <Part title="More photos · مزید تصویریں"><div className="bio-gallery">{photos.slice(1).map((u, i) => <PhotoFrame key={u} src={u} alt={`Photo ${i + 2}`} width={150} focus={focusOf(focus, u)}/>)}</div></Part>}
     </div>

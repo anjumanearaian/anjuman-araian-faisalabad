@@ -22,8 +22,8 @@ import {VISIBILITY_ACTIONS,CONCERN_CATEGORIES,CONCERN_STATES,REFERENCE_OUTCOMES,
 import {verificationRegistry,saveVerificationLabel,assignVerificationLabel} from "../lib/verificationRegistry";
 import {legalDirectory,updateLegalDirectory} from "../lib/legalDirectory";
 import {buildOfficePacketRows} from "../lib/officePacketRows";
-import {officePdfHtml} from "../lib/officePdfHtml";
-import {renderOfficeUnicodePdf} from "../lib/officeUnicodePdf";
+import {officeSheet,officePdfHtml} from "../lib/officePdfHtml";
+import {renderOfficeUnicodePdf,pdfRendererReady} from "../lib/officeUnicodePdf";
 import {renderOfficeUnicodeDocx} from "../lib/officeUnicodeDocx";
 import {buildCaseMinutesRows,cleanMinuteText,minuteChannels} from "../lib/caseReviewMinutes";
 import {verificationChangeError,sameCandidateRevision,storedApprovalBlockers} from "../lib/matrimonialReleaseGuards";
@@ -273,28 +273,31 @@ router.get("/case-report",requireMatrimonialAdmin,async(req,res,next)=>{
       if(!packet)return void res.sendStatus(404);const {p,files,reviews}=packet;
       const concise=String(req.query.view).startsWith("closure_"),word=String(req.query.view).endsWith("_docx");
       const rows=concise?buildCaseMinutesRows(p,reviews):buildOfficePacketRows(p,files,reviews);
-      const html=officePdfHtml("Anjuman-e-Araian Faisalabad",(concise?"Case review and closure / کیس کا جائزہ":"Confidential office file")+" / "+profileCode(p.id),rows,"Authorized office use only / صرف مجاز دفتری استعمال۔ Do not share externally. Identity documents and images are excluded. Editable copies are not certified originals.");
-      const document=word?await renderOfficeUnicodeDocx(html):await renderOfficeUnicodePdf(html);
+      const sheet=officeSheet("Anjuman-e-Araian Faisalabad",(concise?"Case review and closure / کیس کا جائزہ":"Confidential office file")+" / "+profileCode(p.id),rows,"Authorized office use only / صرف مجاز دفتری استعمال۔ Do not share externally. Identity documents and images are excluded. Editable copies are not certified originals.");
+      const html=officePdfHtml(sheet.title,sheet.subtitle,sheet.rows,sheet.notice);
+      const document=word?await renderOfficeUnicodeDocx(html):pdfRendererReady()?await renderOfficeUnicodePdf(html):null;
       const filename=(concise?"case-closure":"office-file")+(word?".docx":".pdf");
       const actor=(req as any).user;
       if(!officeExportSessionValid(actor)||!await hasCurrentRole(actor))return void res.sendStatus(403);
       const [current]=await prisma.$queryRaw<any[]>`SELECT m."updatedAt",(SELECT rv.id::text FROM "MatrimonialCaseReview" rv WHERE rv."profileId"=m.id ORDER BY rv.id DESC LIMIT 1) AS version FROM "Matrimonial" m WHERE m.id=${p.id}`;
       if(!current||!officeExportSnapshotValid(p.updatedAt,current.updatedAt,reviews[0]?.version,current.version))return void res.status(409).json({error:"Office record changed. Generate a fresh copy."});
       await audit(req,word?"office_unicode_docx_exported":"office_unicode_pdf_exported",p.id,null,{view:concise?"closure":"detailed"});
+      if(!document)return void res.set("Cache-Control","private, no-store").json({filename,sheet});
       return void res.set({"Cache-Control":"private, no-store","Content-Type":word?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"application/pdf","Content-Disposition":'attachment; filename="'+filename+'"',"X-Content-Type-Options":"nosniff"}).send(document);
     }
     if(req.query.view==="committee_pdf"){
       // No individual profile codes, names, contacts, reference records, or case details in shareable document.
       const [totals]=await prisma.$queryRaw<{total:number;active:number;inactive:number}[]>`SELECT count(*)::int total,count(*) FILTER (WHERE "isActive")::int active,count(*) FILTER (WHERE NOT "isActive")::int inactive FROM "Matrimonial"`;
-      const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Administrative aggregate report / "+new Date(Date.now()+18000000).toISOString().slice(0,10)+" PKT",[
+      const sheet=officeSheet("Anjuman-e-Araian Faisalabad","Administrative aggregate report / "+new Date(Date.now()+18000000).toISOString().slice(0,10)+" PKT",[
         {kind:"section",value:"Office totals / دفتری مجموعہ"},
         {kind:"row",label:"Total records / کل ریکارڈ",value:String(totals?.total??0)},
         {kind:"row",label:"Active records / فعال ریکارڈ",value:String(totals?.active??0)},
         {kind:"row",label:"Inactive records / غیر فعال ریکارڈ",value:String(totals?.inactive??0)}
       ],"Authorized committee use only. Counts may include synthetic or historical records. No individual data. Share only with authorized recipients.");
-      const pdf=await renderOfficeUnicodePdf(html);
+      const pdf=pdfRendererReady()?await renderOfficeUnicodePdf(officePdfHtml(sheet.title,sheet.subtitle,sheet.rows,sheet.notice)):null;
       const actor=(req as any).user;if(!officeExportSessionValid(actor)||!await hasCurrentRole(actor))return void res.sendStatus(403);
       await audit(req,"committee_unicode_pdf_exported");
+      if(!pdf)return void res.set("Cache-Control","private, no-store").json({filename:"committee-report.pdf",sheet});
       return void res.set({"Cache-Control":"private, no-store","Content-Type":"application/pdf","Content-Disposition":'attachment; filename="committee-report.pdf"',"X-Content-Type-Options":"nosniff"}).send(pdf);
     }
     if(req.query.view==="lawyer_directory"){if(!["admin","super_admin"].includes((req as any).user.role))return void res.sendStatus(403);return void res.set("Cache-Control","private, no-store").json(await legalDirectory(prisma));}
@@ -504,13 +507,13 @@ async function submissionDocument(req:Request,res:Response,next:NextFunction,off
   const [signed]=await prisma.$queryRaw<any[]>`SELECT "createdAt",details,"actorId" FROM "MatrimonialAuditLog" WHERE "profileId"=${id} AND action='candidate_declaration' ORDER BY "createdAt" DESC,id DESC LIMIT 1`;
   const actual=Boolean(signed&&signed.actorId===p.authUserId&&signed.details?.truth===true&&signed.details?.obligation===true);
   const rows:[string,string][]=[["Case reference",profileCode(id)],["Application status",String(p.status)],["Finance status",String(p.paymentStatus)],["Current service fee",Number.isFinite(Number(p.feeAmount))?"PKR "+p.feeAmount:"Not recorded"],["Candidate",String(p.name||"")],["City / country",[p.city,p.country].filter(Boolean).join(", ")],["Education",String(p.education||"")],["Profession",String(p.profession||"")],["Employment",String(p.employmentType||"")],["Declaration record",actual?"Historical signed declaration recorded":"No matching signed declaration found"],["Declaration date",actual?new Date(signed.createdAt).toISOString():"Not recorded"],["Fee acknowledged",actual?"PKR "+String(signed.details.fee):"Not recorded"],["Payment timing declared",actual?String(signed.details.timing):"Not recorded"],["Declaration text",actual?"Candidate declared information accurate and agreed to settle the balance before closure.":"Not recorded. No declaration is inferred."],["Notice","Historical declaration evidence is not certification of current details, identity, consent, payment or approval."]];
-  const html=officePdfHtml("Anjuman-e-Araian Faisalabad","Private application summary / درخواست کا خلاصہ",rows.map(([label,value])=>({kind:"row" as const,label,value})), "Private copy. No identity documents, contact number, photo or exact address included. Not a receipt.");
-  const pdf=await renderOfficeUnicodePdf(html);
+  const sheet=officeSheet("Anjuman-e-Araian Faisalabad","Private application summary / درخواست کا خلاصہ",rows.map(([label,value])=>({kind:"row" as const,label,value})), "Private copy. No identity documents, contact number, photo or exact address included. Not a receipt.");
+  const pdf=pdfRendererReady()?await renderOfficeUnicodePdf(officePdfHtml(sheet.title,sheet.subtitle,sheet.rows,sheet.notice)):null;
   const current=await rawProfile(id);
   if(!current?.isActive||!sameCandidateRevision(new Date(p.updatedAt).toISOString(),current.updatedAt)||(!office&&current.authUserId!==actor.id))return void res.status(409).json({error:"Record changed. Reopen and prepare a fresh document."});
   if(office&&!await hasCurrentRole(actor))return void res.sendStatus(403);
   await audit(req,"submission_summary_exported",id,null,{office,limited:true,document:"application_summary"});
-  res.json({filename:"Application-summary.pdf",pdfBase64:pdf.toString("base64")});
+  res.json(pdf?{filename:"Application-summary.pdf",pdfBase64:pdf.toString("base64")}:{filename:"Application-summary.pdf",sheet});
  }catch(e:any){if(e?.status===503)return void res.status(503).json({error:"Unicode PDF renderer unavailable. Use browser Print / Save PDF."});next(e)}
 }
 router.get("/mine/:id/submission-summary",requireMember,candidateAccount,(req,res,next)=>submissionDocument(req,res,next,false));

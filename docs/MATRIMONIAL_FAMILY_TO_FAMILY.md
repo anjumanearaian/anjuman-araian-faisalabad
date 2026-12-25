@@ -17,5 +17,7 @@ GOV-02/03/06/09/14. Replaces the office step between two families and the Yes/No
 | Lawyers | The Anjuman only shows its list (name, city, phone). No file goes to a lawyer. | `LawyerList.tsx`, `referral-options` |
 | Words | No candidate is called "verified" on pages for families, cards or shared text. A test checks it. | `tests/matrimonial-affidavit-card-fee.cjs` |
 | Biodata and PDF | `/matrimonial/biodata/:id` for the family, `/matrimonial/requests/:requestId` for an approved family. Print or save as PDF, 14 pt. Office PDFs are larger too. | `Biodata.tsx`, `matrimonialPdf.ts`, `officePdfHtml.ts` |
+| One page | `/matrimonial` holds the family's files and the list of profiles. `/rishtas` and `/matrimonial/profiles` open the same page. With more than one file, each closed file is one line. | `MatrimonialMemberOnlyPage.tsx`, `RishtaList.tsx` |
+| PDF file, WhatsApp | The live host has no PDF program, so the old buttons could never become active. The browser now makes the file itself (`sheetPdf.ts`), also for the office documents. Photo and number are on it only when the family ticks that. References are never on it. | `BiodataShare.tsx` |
 
 No database migration is needed: existing tables and JSON fields are used.

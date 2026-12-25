@@ -1,21 +1,20 @@
 // GOV-06/09: small public profiles, like the member directory, without name, photo or contact.
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
-import { PageHeader } from "../components/PageHeader";
-import { usePageText } from "../lib/siteContentStore";
+import { usePageText } from "../../lib/siteContentStore";
 import { Bookmark, Heart } from "lucide-react";
-import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
-import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
-import { SearchPicker } from "../components/ui/SearchPicker";
-import { smartSearchMatch } from "../lib/smartSearch";
-import { apiClient } from "../lib/apiClient";
-import type { BasicCard } from "../lib/rishtaShare";
-import { PHOTO_NOTE } from "../lib/rishtaShare";
+import { CandidateAvatar } from "./CandidateAvatar";
+import { SearchPicker } from "../ui/SearchPicker";
+import { smartSearchMatch } from "../../lib/smartSearch";
+import { apiClient } from "../../lib/apiClient";
+import type { BasicCard } from "../../lib/rishtaShare";
+import { PHOTO_NOTE } from "../../lib/rishtaShare";
 const GREEN = "#1a4d2e";
 const SAVED_KEY = "araian_saved_rishtas";
-export function RishtaListPage() {
+/** The list is a part of the one Matrimonial page. */
+export function RishtaList({ own = [] }: { own?: string[] }) {
   const t = usePageText("headings");
-  const [cards, setCards] = useState<BasicCard[]>([]), [state, setState] = useState<"loading" | "ok" | "failed">("loading"), [retry, setRetry] = useState(0);
+  const [all, setCards] = useState<BasicCard[]>([]), [state, setState] = useState<"loading" | "ok" | "failed">("loading"), [retry, setRetry] = useState(0);
   const [gender, setGender] = useState(""), [city, setCity] = useState(""), [age, setAge] = useState(""), [query, setQuery] = useState("");
   // Saved in the signed-in account, or on this phone before sign-in. The other family is never told.
   const [saved, setSaved] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } });
@@ -36,13 +35,13 @@ export function RishtaListPage() {
     fetch("/api/__proxy__matrimonial__cards", { cache: "no-store", credentials: "omit" }).then(r => r.ok ? r.json() : Promise.reject()).then(j => { if (live) { setCards(j.cards || []); setState("ok"); } }).catch(() => live && setState("failed"));
     return () => { live = false; };
   }, [retry]);
+  // The family's own files are already at the top of the page.
+  const ownKey = own.join(), cards = useMemo(() => all.filter(c => !ownKey.split(",").includes(c.profileCode)), [all, ownKey]);
   const cities = useMemo(() => cards.map(c => c.city || "").filter(Boolean), [cards]);
   const shown = useMemo(() => { const [min, max] = age.split("-").map(Number); return cards.filter(c => (!onlySaved || saved.includes(c.profileCode)) && (!gender || c.gender === gender) && (!city || c.city === city) && (!age || (Number(c.age) >= min && Number(c.age) <= max)) && (!query.trim() || smartSearchMatch([c.profileCode, c.city, c.country, c.education, c.profession, c.maritalStatus], query))); }, [cards, gender, city, age, query, onlySaved, saved]);
-  return <div><PageHeader title={t.rishtas_title} subtitle={t.rishtas_subtitle} breadcrumb={["Home", "Matrimonial", "Profiles"]}/>
-    <MatrimonialTabs/>
-    <section style={{ maxWidth: 1100, margin: "0 auto", padding: "26px 16px 60px" }}>
-      <p style={text}>Names, photos and phone numbers are not shown here. Both families get them only after both sides agree. The Anjuman only connects families. Please check the other family yourself.</p>
-      <p lang="ur" dir="rtl" style={{ ...text, fontSize: 18, lineHeight: 1.9 }}>یہاں نام، تصویر اور فون نمبر نہیں دکھائے جاتے۔ یہ صرف دونوں خاندانوں کی رضامندی کے بعد دیے جاتے ہیں۔ انجمن صرف رابطہ کرواتی ہے، چھان بین خاندان خود کریں۔</p>
+  return <section id="profiles" aria-label="Profiles" style={{ scrollMarginTop: 90, marginTop: 30 }}>
+      <h2 style={{ color: GREEN, fontSize: 25, fontWeight: 800, margin: "0 0 4px" }}>{t.rishtas_title}</h2>
+      <p style={text}>Basic facts only. Please check the other family yourself. · صرف بنیادی معلومات۔ چھان بین خود کریں۔</p>
       {state === "ok" && cards.length > 0 && <details open={wide} style={{ background: "white", border: "1px solid #cfdcd3", borderRadius: 12, padding: "4px 16px", margin: "16px 0" }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 17, minHeight: 48, display: "flex", alignItems: "center" }}>Filter · تلاش محدود کریں{[gender, city, age, query.trim()].filter(Boolean).length ? ` (${[gender, city, age, query.trim()].filter(Boolean).length})` : ""}</summary><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, margin: "4px 0 14px" }}>
         <label style={lab}>Looking for · تلاش<select style={field} value={gender} onChange={e => setGender(e.target.value)}><option value="">Boys and girls</option><option value="female">Girls · لڑکیاں</option><option value="male">Boys · لڑکے</option></select></label>
         <label style={lab}>Age · عمر<select style={field} value={age} onChange={e => setAge(e.target.value)}><option value="">Any age</option>{["18-24", "25-29", "30-34", "35-44", "45-110"].map(a => <option key={a} value={a}>{a === "45-110" ? "45 and above" : a.replace("-", " to ")}</option>)}</select></label>
@@ -51,10 +50,10 @@ export function RishtaListPage() {
       </div></details>}
       {state === "loading" && <p role="status" style={text}>Loading profiles…</p>}
       {state === "failed" && <div role="alert" style={text}>Profiles could not be loaded. <button type="button" style={btn} onClick={() => setRetry(n => n + 1)}>Try again</button></div>}
-      {state === "ok" && !cards.length && <div style={{ ...card, textAlign: "center" }}><h2 style={{ color: GREEN, fontSize: 21, marginTop: 0 }}>No profiles to show yet · ابھی کوئی پروفائل نہیں</h2><p style={text}>A profile appears here when a family sends the form and allows it.</p><Link to="/matrimonial" style={btn}>Go to Matrimonial · رشتہ سروس</Link></div>}
+      {state === "ok" && !cards.length && <div style={{ ...card, textAlign: "center" }}><h2 style={{ color: GREEN, fontSize: 21, marginTop: 0 }}>No profiles to show yet · ابھی کوئی پروفائل نہیں</h2><p style={text}>Profiles of other families appear here. · دوسرے خاندانوں کی پروفائلیں یہاں آئیں گی۔</p></div>}
       {state === "ok" && cards.length > 0 && <p role="status" style={{ ...text, fontWeight: 700 }}>{shown.length} {shown.length === 1 ? "profile" : "profiles"} <button type="button" aria-pressed={onlySaved} onClick={() => setOnlySaved(v => !v)} style={{ marginInlineStart: 10, minHeight: 44, borderRadius: 999, border: `1px solid ${GREEN}`, background: onlySaved ? GREEN : "white", color: onlySaved ? "white" : GREEN, padding: "8px 16px", fontSize: 16, fontWeight: 700, cursor: "pointer" }}>Saved · محفوظ ({cards.filter(c => saved.includes(c.profileCode)).length})</button></p>}
       {saveNote && <p role="status" style={{ ...text, color: "#7a4b00" }}>{saveNote}</p>}
-      {!signedIn && saved.length > 0 && <p style={text}><Link to="/matrimonial" style={{ color: GREEN, fontWeight: 700 }}>Sign in</Link> to keep saved profiles in your account. · لاگ اِن کریں تو محفوظ پروفائل آپ کے اکاؤنٹ میں رہیں گے۔</p>}
+      {!signedIn && saved.length > 0 && <p style={text}><strong>Sign in</strong> to keep saved profiles in your account. · لاگ اِن کریں تو محفوظ پروفائل آپ کے اکاؤنٹ میں رہیں گے۔</p>}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,300px),1fr))", gap: 14 }}>{shown.map(c => <article key={c.profileCode} style={card}>
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}><CandidateAvatar gender={c.gender}/><div style={{ flex: 1, minWidth: 0 }}><strong style={{ color: GREEN, fontSize: 20 }}>{c.gender === "female" ? "Girl" : "Boy"}{c.age ? `, ${c.age}` : ""} · {c.gender === "female" ? "لڑکی" : "لڑکا"}</strong><div style={{ fontSize: 15, color: "#3d4c44", marginTop: 4 }}>{c.profileCode}</div>{c.memberFile && <div style={{ display: "inline-block", marginTop: 6, fontSize: 15, fontWeight: 700, borderRadius: 20, padding: "3px 11px", background: "#eef7f1", color: GREEN }}>Anjuman member · ممبر</div>}</div>
           <button type="button" aria-pressed={saved.includes(c.profileCode)} aria-label={`Save ${c.profileCode}`} onClick={() => toggleSaved(c.profileCode)} style={{ width: 46, height: 46, borderRadius: "50%", border: "1px solid #b9cfc1", background: "white", color: GREEN, display: "grid", placeItems: "center", cursor: "pointer", flexShrink: 0 }}><Bookmark size={21} fill={saved.includes(c.profileCode) ? GREEN : "none"}/></button></div>
@@ -63,7 +62,7 @@ export function RishtaListPage() {
         {c.photo && <p style={{ ...text, fontSize: 15, margin: "0 0 12px" }}>{PHOTO_NOTE[c.photo].en}</p>}
         <Link to={"/rishta/" + c.profileCode} style={{ ...btn, gap: 8, width: "100%", justifyContent: "center" }}><Heart size={19} fill="#ffd9d9" color="#ffd9d9" aria-hidden="true"/>View and send request · دیکھیں</Link>
       </article>)}</div>
-    </section></div>;
+    </section>;
 }
 const text: React.CSSProperties = { fontSize: 16, lineHeight: 1.65, color: "#2f3d35", margin: "6px 0" };
 const lab: React.CSSProperties = { display: "block", fontSize: 16, fontWeight: 700, color: GREEN };

@@ -5,6 +5,7 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { Biodata } from "../components/matrimonial/Biodata";
 import { galleryOf } from "../components/matrimonial/CandidatePhotos";
+import { BiodataShare } from "../components/matrimonial/BiodataShare";
 import { PhotoSwitch } from "../components/matrimonial/PhotoSwitch";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
 import { fetchMyMatchRequests, fetchMyMatrimonialProfiles } from "../lib/matrimonialStore";
@@ -25,13 +26,13 @@ export function MatrimonialBiodataPage() {
     <section className="bio-page" style={{ maxWidth: 920, margin: "0 auto", padding: "22px 16px 60px" }}>
       <div className="no-print" style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 16 }}>
         <Link to={back} style={btn}><ArrowLeft size={18}/>Back · واپس</Link>
-        {state === "ok" && <button type="button" onClick={() => window.print()} style={{ ...btn, background: GREEN, color: "white" }}><Printer size={18}/>Print or save PDF · پرنٹ / پی ڈی ایف</button>}
+        {state === "ok" && <button type="button" onClick={() => window.print()} style={{ ...btn, background: GREEN, color: "white" }}><Printer size={18}/>Print · پرنٹ</button>}
       </div>
       {!signedIn ? <div style={box}><h1 style={{ color: GREEN, fontSize: 24, marginTop: 0 }}>Please sign in</h1><PasswordlessSignIn compact onAuthenticated={() => setSignedIn(true)}/></div>
         : state === "loading" ? <p role="status" style={text}>Loading…</p>
         : state === "failed" ? <div role="alert" style={box}><p style={text}>The profile could not be loaded.</p><button type="button" style={btn} onClick={() => setRetry(n => n + 1)}>Try again · دوبارہ</button></div>
         : state === "missing" ? <div style={box}><p style={text}>This profile is not open for you now. It opens when both families say yes. · یہ پروفائل دونوں خاندانوں کی منظوری سے کھلتی ہے۔</p></div>
-        : <>{view.request && <div className="no-print"><PhotoSwitch request={view.request} onChanged={() => setRetry(n => n + 1)}/></div>}<Biodata {...view}/></>}
+        : <>{view.request && <div className="no-print"><PhotoSwitch request={view.request} onChanged={() => setRetry(n => n + 1)}/></div>}{view.own && <div className="no-print" style={{ marginBottom: 16 }}><BiodataShare profile={view.person}/></div>}<Biodata {...view}/></>}
     </section></div>;
 }
 const btn: React.CSSProperties = { display: "inline-flex", alignItems: "center", gap: 8, border: `1px solid ${GREEN}`, background: "white", color: GREEN, borderRadius: 9, padding: "10px 16px", minHeight: 48, boxSizing: "border-box", fontSize: 17, fontWeight: 700, textDecoration: "none", cursor: "pointer" };

@@ -772,9 +772,9 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     for secret in ("Synthetic Sister","03000000030","03000000031",pid):assert secret not in public
     ctx,page=new_page(browser,390)
     try:
-        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000);assert page.url.endswith("/matrimonial/profiles")  # one service, one place
+        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000);assert page.url.endswith("/matrimonial#profiles")  # files and profiles are one page
         page.get_by_role("button",name="Save "+code).click();expect(page.get_by_role("button",name=re.compile("^Saved"))).to_contain_text("(1)")
-        expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(4)
+        expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(3)
         page.locator("summary",has_text="Filter").click()
         page.get_by_label(re.compile("Looking for")).select_option("male");expect(page.get_by_text(code)).to_have_count(0)
     finally:
@@ -984,7 +984,18 @@ def test_member_file_opens_without_approval(browser,api,tokens):
     try:
         open_route(page,"/admin/matrimonial/edit/"+mine["id"]);expect(page.get_by_text("It needs no approval and is open already.")).to_be_attached(timeout=30000)
         open_route(page,"/matrimonial");expect(page.get_by_text("You are a member, so it needs no approval.")).to_be_visible(timeout=30000)
-        open_route(page,"/rishtas");expect(page.get_by_text(re.compile("^Anjuman member")).first).to_be_visible(timeout=30000)
+        kept=page.evaluate("localStorage.getItem('araian_member_token')");code="AAF-MAT-"+mine["id"].replace("-","")[:8].upper()
+        # The PDF and WhatsApp buttons work at once: the browser makes the file, the server needs no PDF program.
+        box=page.get_by_role("region",name="Save or send biodata").first
+        with page.expect_download(timeout=30000) as got:box.get_by_role("button",name=re.compile("^Save PDF")).click()
+        made=open(got.value.path(),"rb").read();assert made.startswith(b"%PDF-1.4") and made.endswith(b"%%EOF") and got.value.suggested_filename.endswith(".pdf")
+        with page.expect_download(timeout=30000):box.get_by_role("button",name=re.compile("^WhatsApp")).click()
+        expect(box.get_by_role("link",name="Open WhatsApp")).to_be_visible()
+        summary=response_ok(request(api,"GET","/api/matrimonial/"+mine["id"]+"/submission-summary",tokens["super_admin"]));assert summary["filename"].endswith(".pdf") and (summary.get("pdfBase64") or summary["sheet"]["rows"])
+        # The own file is shown once, at the top; the list below holds the other families. A visitor sees it marked as a member's file.
+        open_route(page,"/rishtas");expect(page.get_by_role("region",name="Profiles")).to_be_visible(timeout=30000);expect(page.get_by_role("region",name="Profiles").get_by_text(code)).to_have_count(0)
+        page.evaluate("localStorage.removeItem('araian_member_token')");open_route(page,"/rishtas");expect(page.get_by_role("region",name="Profiles").get_by_text(re.compile("^Anjuman member")).first).to_be_visible(timeout=30000)
+        page.evaluate("t=>localStorage.setItem('araian_member_token',t)",kept)
         # Both sides open their details only after both say yes; the member's file needs no office step for that.
         sql(f"UPDATE \"Matrimonial\" SET status='approved',\"verificationStatus\"='identity_checked',\"showOnPortal\"=true WHERE id='{guest['id']}'")
         ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",other,{"requesterProfileId":guest["id"],"targetProfileCode":mine["profileCode"]}))

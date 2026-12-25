@@ -1,3 +1,4 @@
+import {serverSheetPdf,type ServerSheet} from "../../lib/sheetPdf";
 import {useState,useEffect,useRef} from "react";
 import {useAdmin} from "../../context/AdminContext";
 type Props={profileId?:string};
@@ -24,7 +25,8 @@ export function OfficePdfExport({profileId}:Props){
      const response=await fetch(endpoint,{headers:{Authorization:"Bearer "+token},cache:"no-store",redirect:"error",signal:controller.signal});
      if(response.status===401){window.dispatchEvent(new Event("araian-admin-session-expired"));throw Error("Session expired. Sign in again.");}
      if(!response.ok){const body=await response.json().catch(()=>null);throw Error(body?.error||"Server document unavailable. Check renderer and permissions.");}
-     const blob=await response.blob(),word=kind.endsWith("_docx"),mime=word?wordMime:"application/pdf";
+     const local=response.headers.get("content-type")?.includes("json")?await response.json().then((x:{filename:string;sheet:ServerSheet})=>serverSheetPdf(x.filename,x.sheet)):null;
+     const blob:Blob=local||await response.blob(),word=kind.endsWith("_docx"),mime=word?wordMime:"application/pdf";
      if(blob.type!==mime||blob.size<100||blob.size>12*1024*1024)throw Error("Invalid document response.");
      if(seq!==generation.current||controller.signal.aborted||sessionStorage.getItem("araian_admin_token")!==token)return;
      const base=kind.startsWith("closure")?"case-closure":profileId?"office-file":"committee-report";

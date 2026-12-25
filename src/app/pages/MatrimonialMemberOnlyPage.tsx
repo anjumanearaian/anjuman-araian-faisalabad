@@ -5,11 +5,13 @@ import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
 import { LawyerList } from "../components/matrimonial/LawyerList";
 import type { FeeQuote } from "../components/matrimonial/MatrimonialFormDialogs";
 import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
+import { BiodataShare } from "../components/matrimonial/BiodataShare";
+import { RishtaList } from "../components/matrimonial/RishtaList";
 import { OutcomeForm, Stars } from "../components/matrimonial/OutcomeForm";
 import { CandidatePrivacyControls, ReportConcern } from "../components/matrimonial/CandidatePrivacyControls";
 import {apiClient} from "../lib/apiClient";
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ArrowRight, ChevronDown, FileText, Gift, Globe2, Heart, HeartHandshake, MapPin, Pencil, Search, UserPlus, UserRound, Users } from "lucide-react";
 import { PageHeader } from "../components/PageHeader";
 import { usePageText } from "../lib/siteContentStore";
@@ -52,6 +54,9 @@ export function MatrimonialMemberOnlyPage() {
   };
 
   useEffect(() => { void load(); }, [authenticated]);
+  // Old links to the list land on the list, after the files above it are drawn.
+  const { hash } = useLocation();
+  useEffect(() => { if (hash === "#profiles" && !loading) document.getElementById("profiles")?.scrollIntoView(); }, [hash, loading]);
 
   const waiting = requests.filter(r => r.direction === "incoming" && r.status === "awaiting_target" && !r.past).length;
   const fees = quote ? { member: quote.schedule?.member, nonMember: quote.schedule?.nonMember } : stats.fees || null, member = quote?.isMember;
@@ -83,25 +88,36 @@ export function MatrimonialMemberOnlyPage() {
           {waiting > 0 && <Link to="/matrimonial/requests" className="wait-line"><Heart size={26} aria-hidden="true"/><span><b>{waiting} {waiting === 1 ? "family is" : "families are"} waiting for your answer</b><em lang="ur" dir="rtl">{waiting} خاندان آپ کے جواب کے منتظر ہیں</em></span><ArrowRight size={24} aria-hidden="true"/></Link>}
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", margin: "0 0 18px" }}>
             <Link to="/matrimonial/new" style={profiles.length ? secondaryLink : primaryLink}><UserPlus size={19}/> New file · نئی فائل</Link>
-            <Link to="/matrimonial/profiles" style={profiles.length ? primaryLink : secondaryLink}><Search size={19}/> See profiles · رشتے دیکھیں</Link>
+            <a href="#profiles" style={profiles.length ? primaryLink : secondaryLink}><Search size={19}/> See profiles · رشتے دیکھیں</a>
           </div>
           <ClosedFiles/>
-          {loading ? <div role="status" style={{ padding: 36, textAlign: "center", color: "#3d4c44", fontSize: 17 }}>Loading your files…</div> : profiles.length ? <div style={{ display: "grid", gap: 20 }}>{profiles.map(p => <FileCard key={p.id} p={p} count={requests.filter(r => !r.past && (r.requesterProfileId === p.id || r.targetProfileId === p.id)).length}/>)}</div>
+          {loading ? <div role="status" style={{ padding: 36, textAlign: "center", color: "#3d4c44", fontSize: 17 }}>Loading your files…</div> : profiles.length ? <MyFiles profiles={profiles} requests={requests}/>
             : <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={36} color={GOLD}/><h2 style={heading}>No file yet · ابھی کوئی فائل نہیں</h2><p style={body}>Fill the form once. You can change it at any time. Is an older file missing here? Please contact the office. Do not send a second form. · پرانی فائل نظر نہ آئے تو دفتر سے بات کریں، دوسرا فارم نہ بھیجیں۔</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={19}/> Fill the form · فارم بھریں</Link></div>}
-          <LegacyConsentAcknowledgement/>
-          <ReportConcern/>
         </>}
+        <RishtaList own={profiles.map(p => p.profileCode || "")}/>
+        {authenticated && <div style={{ marginTop: 26 }}><LegacyConsentAcknowledgement/><ReportConcern/></div>}
       </section>
       <style>{CSS}</style>
     </div>
   );
 }
 
-function FileCard({ p, count }: { p: MatrimonialProfile; count: number }) {
-  const open = p.status === "approved" && p.showOnPortal, tone = open ? ["#dcfce7", "#14532d", "Open · کھلی ہے"] : p.status === "rejected" ? ["#fee2e2", "#8f1d12", "Not accepted · قبول نہیں"] : p.status === "approved" ? ["#e8ecea", "#33463a", "Hidden · چھپی ہوئی"] : ["#fff3cf", "#5c4300", "Waiting for the office · دفتر میں"];
+/** One file: the whole card. More files: one line for each, and only the one that is wanted opens, so nothing repeats down the page. */
+function MyFiles({ profiles, requests }: { profiles: MatrimonialProfile[]; requests: MatchRequestView[] }) {
+  const count = (p: MatrimonialProfile) => requests.filter(r => !r.past && (r.requesterProfileId === p.id || r.targetProfileId === p.id)).length;
+  const live = (p: MatrimonialProfile) => p.status === "approved" && p.showOnPortal ? 0 : p.status === "pending" ? 1 : 2, sorted = [...profiles].sort((a, b) => live(a) - live(b));
+  const [shown, setShown] = useState(sorted.find(p => live(p) === 0)?.id || "");
+  if (sorted.length === 1) return <FileCard p={sorted[0]} count={count(sorted[0])}/>;
+  return <section aria-label="My files"><h2 style={{ ...heading, marginTop: 0 }}>My files · میری فائلیں ({sorted.length})</h2><div style={{ display: "grid", gap: 10 }}>{sorted.map(p => { const [bg, color, label] = toneOf(p), open = shown === p.id; return <div key={p.id}>{open ? <FileCard p={p} count={count(p)} onClose={() => setShown("")}/>
+    : <button type="button" className="file-row" aria-expanded={false} onClick={() => setShown(p.id)}><span style={{ flex: "1 1 170px", minWidth: 0 }}><b><bdi>{p.name || "Candidate"}</bdi></b><small>{p.profileCode}</small></span><span style={{ background: bg, color, borderRadius: 20, padding: "3px 12px", fontSize: 15, fontWeight: 700 }}>{label}</span><ChevronDown size={24} aria-hidden="true"/></button>}</div>; })}</div></section>;
+}
+const toneOf = (p: MatrimonialProfile) => p.status === "approved" && p.showOnPortal ? ["#dcfce7", "#14532d", "Open · کھلی ہے"] : p.status === "rejected" ? ["#fee2e2", "#8f1d12", "Not accepted · قبول نہیں"] : p.status === "approved" ? ["#e8ecea", "#33463a", "Hidden · چھپی ہوئی"] : ["#fff3cf", "#5c4300", "Waiting for the office · دفتر میں"];
+function FileCard({ p, count, onClose }: { p: MatrimonialProfile; count: number; onClose?: () => void }) {
+  const open = p.status === "approved" && p.showOnPortal, tone = toneOf(p);
   const id = encodeURIComponent(p.id), photos = (p.photoUrl ? 1 : 0) + galleryOf(p.profileData).length;
   return <article style={{ ...card, padding: 0, overflow: "hidden" }} aria-label={`File of ${p.name || "candidate"}`}>
-    <div className="file-top">
+    <div className="file-top" style={{ position: "relative" }}>
+      {onClose && <button type="button" aria-label="Close this file · بند کریں" onClick={onClose} style={{ position: "absolute", top: 10, insetInlineEnd: 10, width: 46, height: 46, borderRadius: "50%", border: "1px solid #c4dccd", background: "white", color: GREEN, display: "grid", placeItems: "center", cursor: "pointer" }}><ChevronDown size={24} style={{ transform: "rotate(180deg)" }}/></button>}
       {p.photoUrl ? <PhotoFrame src={p.photoUrl} alt={p.name || "Candidate"} width={132} focus={focusOf(p.profileData?.photoFocus, p.photoUrl)}/> : <CandidateAvatar gender={p.gender} size={116} locked={false}/>}
       <div style={{ minWidth: 0 }}>
         <span style={{ display: "inline-block", background: tone[0], color: tone[1], borderRadius: 20, padding: "4px 14px", fontSize: 16, fontWeight: 700 }}>{tone[2]}</span>
@@ -114,9 +130,10 @@ function FileCard({ p, count }: { p: MatrimonialProfile; count: number }) {
     <nav className="file-tiles" aria-label="Main actions">
       <Link to={"/matrimonial/requests"}><Heart size={26} aria-hidden="true"/><b>Requests{count ? ` (${count})` : ""}</b><span lang="ur">درخواستیں</span></Link>
       {open ? <Link to={`/matrimonial/matches?profileId=${id}`}><HeartHandshake size={26} aria-hidden="true"/><b>Matches</b><span lang="ur">میچ</span></Link> : <span className="off" aria-disabled="true"><HeartHandshake size={26} aria-hidden="true"/><b>Matches</b><span>when open</span></span>}
-      <Link to={"/matrimonial/biodata/" + id}><FileText size={26} aria-hidden="true"/><b>Biodata, PDF</b><span lang="ur">بائیو ڈیٹا</span></Link>
+      <Link to={"/matrimonial/biodata/" + id}><FileText size={26} aria-hidden="true"/><b>Biodata</b><span lang="ur">بائیو ڈیٹا</span></Link>
       <Link to={`/matrimonial/new?profileId=${id}`}><Pencil size={26} aria-hidden="true"/><b>Edit</b><span lang="ur">تبدیلی</span></Link>
     </nav>
+    <div style={{ padding: "0 20px 18px" }}><BiodataShare profile={p}/></div>
     <div className="file-more">
       <More title={`Photos · تصویریں (${photos})`}><PhotoControls profile={p}/></More>
       {p.profileCode && <More title="My card and QR code · میرا کارڈ"><div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}><ProfileQr url={"https://anjumanearaian.org/rishta/" + p.profileCode} code={p.profileCode} size={120}/><div style={{ flex: "1 1 200px" }}>{open ? <><p style={{ ...body, margin: "0 0 10px" }}>Scanning it opens your card with the basic facts. · اسکین کرنے پر آپ کا کارڈ کھلتا ہے۔</p><Link to={"/rishta/" + p.profileCode} style={secondaryLink}>Open my card · میرا کارڈ</Link></> : <p style={{ ...body, margin: 0 }}>It works when your file is open. · فائل کھلی ہو تو کام کرے گا۔</p>}</div></div></More>}
@@ -153,6 +170,7 @@ const CSS = `
 .free-line{background:#e3f3e9;color:#123f29}.free-line svg{flex-shrink:0;color:#a87c1f}
 .wait-line{background:#123f29;color:white;text-decoration:none}.wait-line>span{flex:1}.wait-line svg{flex-shrink:0;color:#f0d58d}
 .join-box{background:#fff6de;border:1px solid #e3cf98;color:#3b3113;flex-wrap:wrap}.join-box>span{flex:1 1 260px}.mat-gate .join-box{margin:18px 0 0}
+.file-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;box-sizing:border-box;text-align:start;background:white;border:1px solid #c4dccd;border-radius:14px;padding:12px 16px;min-height:66px;cursor:pointer;color:#17301f;font-family:inherit}.file-row b{display:block;font-size:19px;overflow-wrap:anywhere}.file-row small{font-size:15px;color:#3d4c44}.file-row:hover{background:#f1f7f3}.file-row:focus-visible{outline:3px solid #c8a04a;outline-offset:2px}
 .file-top{display:flex;gap:20px;align-items:center;padding:22px 20px 14px;background:linear-gradient(180deg,#f1f7f3,#fff)}
 .file-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;padding:0 20px 18px}
 .file-tiles>*{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;min-height:98px;border-radius:14px;background:#123f29;color:white;text-decoration:none;font-size:17px;padding:8px;box-sizing:border-box}.file-tiles svg{color:#f0d58d}.file-tiles span[lang]{font-size:16px;color:#d5e5db}
