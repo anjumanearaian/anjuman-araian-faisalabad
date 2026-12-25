@@ -3,3 +3,5 @@
   :where(#root) :is([style*="font-size: 10px"],[style*="font-size: 10.5px"],[style*="font-size: 11px"],[style*="font-size: 11.5px"],[style*="font-size: 12px"],[style*="font-size: 12.5px"],[style*="font-size: 13px"]):not(.keep-size,.keep-size *){font-size:14px!important}
   :where(#root) [style*="font-size: 9px"]:not(.keep-size,.keep-size *){font-size:12px!important}
 }
+/* On a phone this button covered the choices under it, so there it stands at the end of the page. */
+@media(max-width:760px){.desk-shortcut{position:static!important;display:flex!important;justify-content:center;margin:0 16px 24px}}

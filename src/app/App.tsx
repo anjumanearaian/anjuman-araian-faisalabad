@@ -110,7 +110,7 @@ function MatrimonialMatchingShortcut() {
   const path = typeof window !== "undefined" ? window.location.pathname : "";
   const allowed = can("matrimonial");
   if (!isAdmin || !allowed || !path.startsWith("/admin/matrimonial") || path === "/admin/matrimonial/matching") return null;
-  return <a href="/admin/matrimonial/matching" style={{ position:"fixed",left:18,bottom:18,zIndex:9999,background:"#1a4d2e",color:"white",border:"2px solid #c8a04a",borderRadius:10,padding:"11px 15px",textDecoration:"none",fontFamily:"Lato, sans-serif",fontSize:12,fontWeight:800,boxShadow:"0 8px 24px rgba(0,0,0,.22)" }} title="Open the private two-way compatibility, manager review and consent workflow">Private Matching Desk</a>;
+  return <a href="/admin/matrimonial/matching" className="desk-shortcut" style={{ position:"fixed",left:18,bottom:18,zIndex:9999,background:"#1a4d2e",color:"white",border:"2px solid #c8a04a",borderRadius:10,padding:"11px 15px",textDecoration:"none",fontFamily:"Lato, sans-serif",fontSize:12,fontWeight:800,boxShadow:"0 8px 24px rgba(0,0,0,.22)" }} title="Open the private two-way compatibility, manager review and consent workflow">Private Matching Desk</a>;
 }
 
 function ExistingMemberRegistrationRedirect() {

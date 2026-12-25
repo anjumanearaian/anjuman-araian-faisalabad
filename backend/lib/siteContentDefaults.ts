@@ -1227,7 +1227,7 @@ export const CONTENT_PAGES: ContentPage[] = [
         "key": "matrimonial_subtitle",
         "label": "Matrimonial, line",
         "type": "text",
-        "value": "Private application status, official review and consent-controlled access"
+        "value": "Your file, matches and requests in one place"
       },
       {
         "key": "rishtas_title",
