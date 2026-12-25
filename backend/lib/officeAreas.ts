@@ -85,7 +85,7 @@ const RULES: Array<{ path: RegExp; areas: AreaKey[] }> = [
 // Used by every officer whatever the part: own account, uploads of files, and files with their own check.
 const COMMON = /^(office-accounts\/me|upload|files\/[^/]+|health)$/;
 // Pages that every visitor may read or send. Without the part, the officer is answered like any visitor.
-const PUBLIC = /^(settings|homepage(\/.*)?|activities|events|services|members|site-content|overseas|media|content\/published|leadership(\/(profiles|messages))?|governance\/public\/.*|data-hub\/public\/.*|businesses\/(published|offers|offer\/[^/]+|categories|price-group|profile\/[^/]+|submit)|service-listings\/published|shop\/(front|item\/.*|contact\/.*)|coupons\/number\/[^/]+|matrimonial\/(cards|card\/[^/]+|public-stats)|messages\/public\/.*|share-preview|go)$/;
+const PUBLIC = /^(settings|homepage(\/.*)?|activities|events|services|members|site-content|overseas(\/countries)?|media|content\/published|leadership(\/(profiles|messages))?|governance\/public\/.*|data-hub\/public\/.*|businesses\/(published|offers|offer\/[^/]+|categories|price-group|profile\/[^/]+|submit)|service-listings\/published|shop\/(front|item\/.*|contact\/.*)|coupons\/number\/[^/]+|matrimonial\/(cards|card\/[^/]+|public-stats)|messages\/public\/.*|share-preview|go)$/;
 export type Decision = "yes" | "visitor" | "see_only" | "no";
 /** `path` without "/api/". */
 export const addressOf = (path: string) => path.split("?")[0].replace(/^\/+(api\/+)?|\/+$/g, "");

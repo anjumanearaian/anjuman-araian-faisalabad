@@ -15,7 +15,7 @@ const SAVED_KEY = "araian_saved_rishtas";
 export function RishtaList({ own = [] }: { own?: string[] }) {
   const t = usePageText("headings");
   const [all, setCards] = useState<BasicCard[]>([]), [state, setState] = useState<"loading" | "ok" | "failed">("loading"), [retry, setRetry] = useState(0);
-  const [gender, setGender] = useState(""), [city, setCity] = useState(""), [age, setAge] = useState(""), [query, setQuery] = useState("");
+  const [gender, setGender] = useState(""), [city, setCity] = useState(""), [country, setCountry] = useState(""), [age, setAge] = useState(""), [query, setQuery] = useState("");
   // Saved in the signed-in account, or on this phone before sign-in. The other family is never told.
   const [saved, setSaved] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } });
   const [wide] = useState(() => window.matchMedia("(min-width:761px)").matches);
@@ -37,15 +37,16 @@ export function RishtaList({ own = [] }: { own?: string[] }) {
   }, [retry]);
   // The family's own files are already at the top of the page.
   const ownKey = own.join(), cards = useMemo(() => all.filter(c => !ownKey.split(",").includes(c.profileCode)), [all, ownKey]);
-  const cities = useMemo(() => cards.map(c => c.city || "").filter(Boolean), [cards]);
-  const shown = useMemo(() => { const [min, max] = age.split("-").map(Number); return cards.filter(c => (!onlySaved || saved.includes(c.profileCode)) && (!gender || c.gender === gender) && (!city || c.city === city) && (!age || (Number(c.age) >= min && Number(c.age) <= max)) && (!query.trim() || smartSearchMatch([c.profileCode, c.city, c.country, c.education, c.profession, c.maritalStatus], query))); }, [cards, gender, city, age, query, onlySaved, saved]);
+  const countries = useMemo(() => [...new Set(cards.map(c => c.country || "").filter(Boolean))].sort(), [cards]), cities = useMemo(() => cards.filter(c => !country || c.country === country).map(c => c.city || "").filter(Boolean), [cards, country]);
+  const shown = useMemo(() => { const [min, max] = age.split("-").map(Number); return cards.filter(c => (!onlySaved || saved.includes(c.profileCode)) && (!gender || c.gender === gender) && (!country || c.country === country) && (!city || c.city === city) && (!age || (Number(c.age) >= min && Number(c.age) <= max)) && (!query.trim() || smartSearchMatch([c.profileCode, c.city, c.country, c.education, c.profession, c.maritalStatus], query))); }, [cards, gender, country, city, age, query, onlySaved, saved]);
   return <section id="profiles" aria-label="Profiles" style={{ scrollMarginTop: 90, marginTop: 30 }}>
       <h2 style={{ color: GREEN, fontSize: 25, fontWeight: 800, margin: "0 0 4px" }}>{t.rishtas_title}</h2>
       {t.rishtas_subtitle && <p dir="auto" style={{ ...text, fontSize: 18 }}>{t.rishtas_subtitle}</p>}
       <p style={text}>Basic facts only. Please check the other family yourself. · صرف بنیادی معلومات۔ چھان بین خود کریں۔</p>
-      {state === "ok" && cards.length > 0 && <details open={wide} style={{ background: "white", border: "1px solid #cfdcd3", borderRadius: 12, padding: "4px 16px", margin: "16px 0" }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 17, minHeight: 48, display: "flex", alignItems: "center" }}>Filter · تلاش محدود کریں{[gender, city, age, query.trim()].filter(Boolean).length ? ` (${[gender, city, age, query.trim()].filter(Boolean).length})` : ""}</summary><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, margin: "4px 0 14px" }}>
+      {state === "ok" && cards.length > 0 && <details open={wide} style={{ background: "white", border: "1px solid #cfdcd3", borderRadius: 12, padding: "4px 16px", margin: "16px 0" }}><summary style={{ cursor: "pointer", color: GREEN, fontWeight: 700, fontSize: 17, minHeight: 48, display: "flex", alignItems: "center" }}>Filter · تلاش محدود کریں{[gender, country, city, age, query.trim()].filter(Boolean).length ? ` (${[gender, country, city, age, query.trim()].filter(Boolean).length})` : ""}</summary><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12, margin: "4px 0 14px" }}>
         <label style={lab}>Looking for · تلاش<select style={field} value={gender} onChange={e => setGender(e.target.value)}><option value="">Boys and girls</option><option value="female">Girls · لڑکیاں</option><option value="male">Boys · لڑکے</option></select></label>
         <label style={lab}>Age · عمر<select style={field} value={age} onChange={e => setAge(e.target.value)}><option value="">Any age</option>{["18-24", "25-29", "30-34", "35-44", "45-110"].map(a => <option key={a} value={a}>{a === "45-110" ? "45 and above" : a.replace("-", " to ")}</option>)}</select></label>
+        {countries.length > 1 && <label style={lab}>Country · ملک<select style={field} value={country} onChange={e => { setCountry(e.target.value); setCity(""); }}><option value="">All countries</option>{countries.map(c => <option key={c}>{c}</option>)}</select></label>}
         <div><span style={lab}>City · شہر{city && <button type="button" onClick={() => setCity("")} style={{ marginInlineStart: 8, border: 0, background: "none", color: GREEN, textDecoration: "underline", fontSize: 15, cursor: "pointer" }}>Clear</button>}</span><div style={{ marginTop: 5 }}><SearchPicker label="City" value={city} options={cities} onChange={setCity} fixed/></div></div>
         <label style={lab}>Education or work · تعلیم یا کام<input style={field} value={query} onChange={e => setQuery(e.target.value)} placeholder="Doctor, MBA…"/></label>
       </div></details>}

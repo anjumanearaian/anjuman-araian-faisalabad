@@ -46,7 +46,7 @@ export function ContactSection() {
               {
                 icon: Mail,
                 title: "Email",
-                lines: [settings.contactEmail || "anjumanearaianfaisalabad@gmail.com", "info@anjumanearaian.org"],
+                lines: [settings.contactEmail || "anjumanearaianfaisalabad@gmail.com"],
               },
               {
                 icon: Clock,

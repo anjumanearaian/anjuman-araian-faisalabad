@@ -20,3 +20,12 @@ assert.ok(!/~ '\^\\d/.test(fs.readFileSync("backend/routes/dataHub.ts", "utf8"))
 const sql = fs.readFileSync("backend/prisma/migrations/20261225150000_heard_about_and_child_gender/migration.sql", "utf8");
 assert.ok(!/DELETE|TRUNCATE|DROP (TABLE|COLUMN)|UPDATE /i.test(sql), "no existing data is changed");
 console.log("PASS: how people heard about us, boy or girl, one birthday email a day.");
+{ // GOV-03/09/14: countries and overseas chapters
+  const C = load("backend/lib/countries.ts"), code = ts.transpileModule(fs.readFileSync("backend/lib/overseasCountries.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, c = { exports: {}, require: () => C }; vm.runInNewContext(code, c);
+  assert.equal(C.COUNTRY_CHOICES[0], "Pakistan"); assert.equal(new Set(C.COUNTRY_CHOICES).size, C.COUNTRIES.length, "every country of the world, once");
+  for (const name of C.COUNTRY_CHOICES) { assert.equal(C.countryName(name), name); assert.ok(fs.existsSync(`public/flags/${C.countryCode("", name)}.svg`), "flag of " + name); }
+  assert.equal(C.countryName("Saudi Arabia "), "Saudi Arabia"); assert.equal(C.countryName("Atlantis"), "");
+  const rows = c.exports.overseasCountries([{ id: "1", country: "Saudi Arabia ", flag: "", city: "Al Jubail", established: "2025", coordinator: "A", phone: "1", email: "", members: 40 }], [{ country: "Canada", name: "Open", city: "Toronto", memberNo: "1", photo: null, post: null, open: true }, { country: "Canada", name: "Private", city: "Toronto", memberNo: "2", photo: null, post: null, open: false }, { country: "Pakistan", name: "Home", city: "", memberNo: "3", photo: null, post: null, open: true }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(rows.map((r) => [r.country, r.code, r.members, r.people.map((p) => p.name)]))), [["Saudi Arabia", "sa", 40, []], ["Canada", "ca", 2, ["Open"]]]);
+  console.log("PASS: all countries with flags; a country opens by itself and private members are only counted.");
+}

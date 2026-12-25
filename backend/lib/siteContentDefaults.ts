@@ -1031,9 +1031,9 @@ export const CONTENT_PAGES: ContentPage[] = [
       },
       {
         "key": "join_email",
-        "label": "Invitation email",
+        "label": "Invitation email (empty: the main email of the Anjuman)",
         "type": "text",
-        "value": "overseas@anjumanearaian.org"
+        "value": ""
       }
     ],
     "note": "Chapters are in Site Settings, Overseas chapters."

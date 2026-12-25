@@ -56,7 +56,7 @@ assert.deepEqual(["", "https://www.google.com.pk/search?q=x", "https://l.faceboo
 assert.ok(v.isBot("") && v.isBot("Googlebot/2.1") && !v.isBot("Mozilla/5.0 (Linux; Android 14) Mobile")); assert.equal(v.visitCountry("PK"), "PK"); assert.equal(v.visitCountry("pakistan'"), "Unknown");
 const read = (f) => fs.readFileSync(f, "utf8");
 const mig = read("backend/prisma/migrations/20261224090000_site_visit_daily/migration.sql"); assert.match(mig, /ENABLE ROW LEVEL SECURITY/); assert.ok(!/DROP TABLE [^"]*"(?!SiteVisitDaily)|ALTER TABLE "(?!SiteVisitDaily)|\bUPDATE\b|\bDELETE\b/.test(mig.replace(/^--.*$/gm, "")));
-const flags = [...read("src/app/lib/countries.ts").matchAll(/^ {2}\["([a-z]{2})"/gm)].map((m) => m[1]); assert.ok(flags.length > 240); for (const code of flags) assert.ok(fs.existsSync(`public/flags/${code}.svg`), code);
+const flags = [...read("backend/lib/countries.ts").matchAll(/^ {2}\["([a-z]{2})"/gm)].map((m) => m[1]); assert.ok(flags.length > 240); for (const code of flags) assert.ok(fs.existsSync(`public/flags/${code}.svg`), code);
 const pages = { about: "AboutPage", "vision-mission": "VisionMissionPage", history: "HistoryPage", constitution: "ConstitutionPage", "leadership-messages": "LeadershipMessagesPage", founders: "FoundersPage", "ex-presidents": "ExPresidentsPage", "advisory-board": "AdvisoryBoardPage", cabinet: "CabinetPage", contact: "ContactPage", overseas: "OverseasPage" };
 for (const [id, file] of Object.entries(pages)) assert.ok(read(`src/app/pages/${file}.tsx`).includes(`usePageText("${id}")`), file + " must read its text from the one record");
 // Every editable field is really used on a page, so nothing in Admin is a dead box.

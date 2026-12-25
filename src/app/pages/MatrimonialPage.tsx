@@ -1,3 +1,4 @@
+import { COUNTRY_CHOICES } from "../lib/countries";
 import { HeardAbout } from "../components/HeardAbout";
 import { fileStatusText } from "../lib/matrimonialStatus";
 import { PhotoSet, galleryOf } from "../components/matrimonial/CandidatePhotos";
@@ -40,7 +41,7 @@ import {
 const GREEN = "#1a4d2e";
 const GOLD = "#c8a04a";
 const PROVINCES = Object.keys(pakistanCitiesByProvince);
-const COMMON_COUNTRIES = ["Pakistan", "United Arab Emirates", "Saudi Arabia", "Qatar", "Oman", "Bahrain", "Kuwait", "United Kingdom", "United States", "Canada", "Australia", "Germany", "Other"];
+const COMMON_COUNTRIES = [...COUNTRY_CHOICES, "Other"];
 const RELATIONS = ["Self", "Son", "Daughter", "Brother", "Sister", "Nephew", "Niece", "Other family member"];
 const RELATION_LABELS: Record<string,string> = { Self: "Myself · میں خود", Son: "My son · میرا بیٹا", Daughter: "My daughter · میری بیٹی", Brother: "My brother · میرا بھائی", Sister: "My sister · میری بہن", Nephew: "My nephew · میرا بھتیجا / بھانجا", Niece: "My niece · میری بھتیجی / بھانجی", "Other family member": "Another family member · خاندان کا کوئی اور فرد" };
 /** Full years on today's date, or null when the date is missing or not usable. */

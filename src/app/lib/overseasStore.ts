@@ -12,6 +12,8 @@ export interface OverseasChapter {
 
 import { apiClient } from "./apiClient";
 
+export type { OverseasCountry } from "../../../backend/lib/overseasCountries";
+export const fetchOverseasCountries = async () => (await apiClient<{ countries: import("../../../backend/lib/overseasCountries").OverseasCountry[] }>("/overseas/countries")).countries || [];
 export async function fetchOverseasChapters(): Promise<OverseasChapter[]> {
   return apiClient("/overseas") as Promise<OverseasChapter[]>;
 }

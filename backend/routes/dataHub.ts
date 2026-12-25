@@ -149,7 +149,7 @@ router.get("/complete-file.csv", requireSuperAdmin, async (_req: Request, res: R
   try {
     const rows: any[] = await prisma.$queryRaw`
       SELECT m.id, m."memberNo", m."formNo", m."fullName", m."fatherName", m.cnic, m.dob, m.gender, m."bloodGroup", m.email, m.phone, m.whatsapp,
-        m.address, m."localArea", m.city, m.district, m.province, m.education, m.occupation, m.designation, m."institutionName", m."businessName",
+        m.address, m."localArea", m.city, m.district, m.province, m.country, m.education, m.occupation, m.designation, m."institutionName", m."businessName",
         m."membershipType", m."membershipBasis", m."paymentStatus", m.status, m."showOnWeb", m.visibility, m."createdAt", m."approvedAt", m."updatedAt",
         au.email AS "loginEmail",
         f."spouseName", f."familyBranch", f.caste, f."familyCity", f."familyContactName", f."familyContactNumber", f."emergencyContactName", f."emergencyContactNumber", f."emergencyRelationship",
@@ -172,7 +172,7 @@ router.get("/complete-file.csv", requireSuperAdmin, async (_req: Request, res: R
     const cols: Array<[string, (r: any) => unknown]> = [
       ["Member No", r => r.memberNo], ["Form No", r => r.formNo], ["Full Name", r => r.fullName], ["Father / Husband", r => r.fatherName], ["CNIC", r => r.cnic],
       ["Date of Birth", r => r.dob], ["Gender", r => r.gender], ["Blood Group", r => r.bloodGroup], ["Email (profile)", r => r.email], ["Login Email", r => r.loginEmail],
-      ["Mobile", r => r.phone], ["WhatsApp", r => r.whatsapp], ["Address", r => r.address], ["Local Area", r => r.localArea], ["City", r => r.city], ["District", r => r.district], ["Province", r => r.province],
+      ["Mobile", r => r.phone], ["WhatsApp", r => r.whatsapp], ["Address", r => r.address], ["Local Area", r => r.localArea], ["City", r => r.city], ["District", r => r.district], ["Province", r => r.province], ["Country", r => r.country],
       ["Education", r => r.education], ["Occupation", r => r.occupation], ["Designation (job)", r => r.designation], ["Institution", r => r.institutionName], ["Business (profile)", r => r.businessName],
       ["Membership Category", r => membershipLabel(r.membershipType)], ["Membership Basis", r => r.membershipBasis], ["Payment Status", r => r.paymentStatus], ["Member Status", r => r.status],
       ["Public Card", r => (r.showOnWeb || r.visibility === "public") ? "Yes" : "No"],

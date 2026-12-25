@@ -1,3 +1,4 @@
+import { OFFICIAL_EMAIL } from "./email";
 import { deflateSync, inflateSync } from "node:zlib";
 import { ANJUMAN_LOGO_PNG_BASE64 } from "../assets/anjumanLogo";
 import { textWidth, wrapPdfText } from "./pdfText";
@@ -208,7 +209,7 @@ class Composer {
     c.push(`${GREEN} RG 1.2 w 122 785 m 348 785 l S`);
     c.push(`${GOLD} RG .8 w 350 785 m 520 785 l S`);
     c.push(textCmd("F1", 8.5, 55, 45, "+92 328 8655522 | +92 300 8655522", GREY));
-    c.push(textCmd("F1", 8.5, 255, 45, "info@anjumanearaian.org | www.anjumanearaian.org", GREY));
+    c.push(textCmd("F1", 8.5, 255, 45, `${OFFICIAL_EMAIL} | www.anjumanearaian.org`, GREY));
     c.push(textCmd("F1", 8.5, 520, 45, `Page ${this.pageIndex + 1}`, GREY));
   }
   newPage() { this.pages.push([]); this.pageIndex++; this.y = TOP; this.header(); }

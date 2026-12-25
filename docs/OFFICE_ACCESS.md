@@ -25,3 +25,15 @@ Known and harmless: the database rule `messages_payload_exclusive` is not valida
 
 ## Business buttons on the home page
 "Go to Business directory", "Go to Discount coupons" and "Go to Araian Bazaar" follow Settings, "Open and close". A closed part loses its button and all its pages for visitors; the office keeps working on it in Admin.
+
+## Also in this release (25 December 2026)
+
+Apply `20261225150000_heard_about_and_child_gender` after `20261225090000_office_access` and before the website is deployed. It only adds: one allowed kind in the anonymous totals, `MemberChild.gender`, `Member.country` (everyone on record: Pakistan).
+
+| Part | Rule | Where |
+|---|---|---|
+| Birthdays | The daily job writes to the member, to the family of a child, and once a day to the office. It needs `CRON_SECRET` on the server; without it every run is refused. | `backend/serverless/memberAutomation.ts` |
+| Cards | Birthday and condolence cards are drawn on the office's own device. No year and no age. | `src/app/lib/greetingImage.ts`, `CardsToday.tsx` |
+| How people heard | One optional question on five forms, one list of answers. Only totals are kept, except on a member's own record. | `backend/lib/heardAbout.ts` |
+| Master files | All members and all accounts as CSV with the member number. Super Admin only. | `backend/routes/dataHub.ts` |
+| Overseas | A country opens by itself when an approved member lives there. Private members are only counted. The contact person comes from the chapter and also shows on Contact Us. | `backend/lib/overseasCountries.ts` |

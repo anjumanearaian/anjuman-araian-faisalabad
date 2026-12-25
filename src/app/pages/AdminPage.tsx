@@ -27,7 +27,7 @@ import { COUNTRIES, countryCode, flagEmoji } from "../lib/countries";
 import { ImageModal } from "../components/ui/ImageModal";
 import { getLeadershipProfiles, saveLeadershipProfiles, fetchLeadershipProfiles, fetchLeadershipMessages, createLeadershipProfile, updateLeadershipProfile, deleteLeadershipProfile, updateLeadershipMessage, LeadershipProfile } from "../lib/leadershipStore";
 import { fetchMediaAlbums, createMedia, updateMedia, deleteMedia, MediaAlbum } from "../lib/mediaStore";
-import { fetchOverseasChapters, createOverseasChapter, updateOverseasChapter, deleteOverseasChapter, OverseasChapter } from "../lib/overseasStore";
+import { fetchOverseasChapters, createOverseasChapter, updateOverseasChapter, deleteOverseasChapter, OverseasChapter, fetchOverseasCountries, type OverseasCountry } from "../lib/overseasStore";
 import { getSiteSettings, saveSiteSettings, fetchSiteSettings, updateSiteSettings, SiteSettings, PaymentMethod } from "../lib/settingsStore";
 import { fetchAllMessages, updateMessageStatus, deleteMessage, MessageRequest, MessageStatus } from "../lib/messageStore";
 import { getRevenueRecords, getProfitSharing, saveProfitSharing, RevenueRecord, ProfitSharingConfig, logRevenueRecord } from "../lib/revenueStore";
@@ -2625,6 +2625,7 @@ function OverseasTab() {
   const [chapters, setChapters] = useState<OverseasChapter[]>([]);
   const [loading, setLoading] = useState(true);
   const [formError, setFormError] = useState("");
+  const [fresh, setFresh] = useState<OverseasCountry[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Omit<OverseasChapter, "id">>({ country: "", flag: "", city: "", established: "", coordinator: "", phone: "", email: "", members: 0 });
@@ -2634,6 +2635,7 @@ function OverseasTab() {
     try {
       const data = await fetchOverseasChapters();
       setChapters(data);
+      setFresh((await fetchOverseasCountries().catch(() => [])).filter((c) => !c.chapters.length));
     } catch (e) {
       console.error(e);
     } finally {
@@ -2682,6 +2684,9 @@ function OverseasTab() {
           <Plus size={14} /> Add Chapter
         </button>
       </div>
+      <p style={{ margin: "0 0 16px", fontSize: 15, lineHeight: 1.6, color: "#33413a" }}>A country shows on the website by itself when an approved member lives there. Add a chapter to name its contact person, who then also shows on the Contact Us page.</p>
+      {fresh.length > 0 && <div style={{ display: "grid", gap: 10, margin: "0 0 20px", padding: 16, borderRadius: 10, background: "#fdf3dc" }}><strong style={{ fontSize: 16, color: "#5c3d00" }}>New countries without a contact person</strong>{fresh.map((c) => <div key={c.country} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, fontSize: 16 }}><Flag country={c.country} width={32} /><span style={{ flex: "1 1 160px" }}>{c.country}, {c.registered} {c.registered === 1 ? "member" : "members"}</span>
+        <button type="button" onClick={() => { const code = countryCode("", c.country); setEditingId(null); setForm({ country: c.country, flag: code ? flagEmoji(code) : "", city: "", established: String(new Date().getFullYear()), coordinator: "", phone: "", email: "", members: 0 }); setShowForm(true); }} style={actionBtn(GREEN)}>Add contact person</button></div>)}</div>}
       <div style={{ backgroundColor: "white", borderRadius: 12, overflow: "auto", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
         <table style={{ width: "100%", borderCollapse: "collapse", fontFamily: "'Lato', sans-serif", minWidth: 900 }}>
           <thead>
@@ -2737,8 +2742,8 @@ function OverseasTab() {
           <FormField label="Year Established" type="text" value={form.established} onChange={(v) => setForm({ ...form, established: v })} />
           <FormField label="Coordinator Name" type="text" value={form.coordinator} onChange={(v) => setForm({ ...form, coordinator: v })} />
           <FormField label="Phone" type="text" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
-          <FormField label="Email" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
-          <FormField label="Number of Members" type="number" value={form.members.toString()} onChange={(v) => setForm({ ...form, members: parseInt(v) || 0 })} />
+          <FormField label="Email of this person (empty: the main email of the Anjuman shows)" type="email" value={form.email} onChange={(v) => setForm({ ...form, email: v })} />
+          <FormField label="Number of Members (the website shows this number, or the registered members when they are more)" type="number" value={form.members.toString()} onChange={(v) => setForm({ ...form, members: parseInt(v) || 0 })} />
         </FormModal>
       )}
     </div>

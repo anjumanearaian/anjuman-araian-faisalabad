@@ -67,6 +67,7 @@ model Member {
   city             String
   district         String
   province         String
+  country          String    @default("Pakistan")
   occupation       String
   education        String
   membershipType   String

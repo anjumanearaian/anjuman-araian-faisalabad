@@ -646,6 +646,36 @@ def test_birthday_card_master_file_and_how_people_heard(browser,api,tokens):
     finally: sql("""UPDATE "Member" SET dob='' WHERE id LIKE 'syn-birthday-%'""")  # member records are never deleted
 
 
+def test_member_abroad_opens_the_chapter_of_the_country(browser,api,tokens):
+    """GOV-03/09/14: country on the membership form, the country's own list with its flag, and the contact person on the contact page."""
+    boss=tokens["super_admin"]; token=candidate_session(api,"synthetic-canada@example.invalid"); countries=lambda: {c["country"]:c for c in response_ok(request(api,"GET","/api/overseas/countries"))["countries"]}
+    body={"fullName":"Synthetic Canada","fatherName":"Synthetic Parent","cnic":"00000-0000077-1","dob":"1980-01-01","gender":"male","email":"synthetic-canada@example.invalid","phone":"+14165550100","address":"Synthetic Street 1","city":"Toronto","province":"","country":"Canada",
+       "occupation":"Engineer","education":"University","membershipType":"overseas",**{k:upload(api,token,"member-"+k) for k in ("photoUrl","cnicFrontUrl","cnicBackUrl","paymentProofUrl")}}
+    assert request(api,"POST","/api/members/register",token,{**body,"country":"Atlantis"}).status==400
+    for wrong in ({"membershipType":"life"},{"country":"Pakistan","province":"Punjab"}): assert request(api,"POST","/api/members/register",token,{**body,**wrong}).status==400,wrong
+    member=response_ok(request(api,"POST","/api/members/register",token,body)); assert member["country"]=="Canada" and "Canada" not in countries(),"only approved members open a country"
+    sql(f"""UPDATE "Member" SET status='approved',"approvedAt"=now(),"showOnWeb"=false WHERE id='{member["id"]}'""")
+    row=countries()["Canada"]; assert (row["code"],row["members"],row["people"],row["chapters"])==("ca",1,[],[]),"a private member is counted and not named"
+    sql(f"""UPDATE "Member" SET "showOnWeb"=true WHERE id='{member["id"]}'"""); person=countries()["Canada"]["people"][0]; assert set(person)=={"name","city","memberNo","photo","post"}
+    chapter=response_ok(request(api,"POST","/api/overseas",boss,{"country":"Saudi Arabia ","city":"Al Jubail","coordinator":"Synthetic Coordinator","phone":"+966 53 000 0000","members":40}))
+    try:
+        saudi=countries()["Saudi Arabia"]; assert saudi["members"]>=40 and saudi["chapters"][0]["coordinator"]=="Synthetic Coordinator"
+        errors=[]
+        for width in (390,1366):
+            context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e)))
+            open_route(page,"/overseas"); expect(page.get_by_role("img",name="Flag of Canada")).to_be_visible(timeout=15000); expect(page.locator("#ca")).to_contain_text("Synthetic Canada"); expect(page.locator("#ca")).to_contain_text("This chapter is new")
+            open_route(page,"/contact"); box=page.locator("#overseas"); expect(box).to_contain_text("Synthetic Coordinator",timeout=15000); expect(box).not_to_contain_text("Canada"); assert page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+        context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/settings?part=overseas")
+        expect(page.get_by_text("New countries without a contact person")).to_be_visible(timeout=15000); page.get_by_role("button",name="Add contact person").first.click(); expect(page.get_by_role("combobox",name="Country")).to_have_value("ca"); context.close()
+        fresh=candidate_session(api,"synthetic-abroad-form@example.invalid"); context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(fresh)+");localStorage.setItem('araian_verified_email','synthetic-abroad-form@example.invalid')")
+        open_route(page,"/member/register"); page.get_by_role("button",name="Next").wait_for(timeout=15000)
+        response_ok(request(api,"PUT","/api/forms/membership",fresh,{"data":{"form":{**{k:body[k] for k in ("fullName","fatherName","cnic","dob")},"email":"synthetic-abroad-form@example.invalid","phone":"+14165550101","address":"Synthetic Street 2"}},"currentStep":1,"status":"incomplete"})); page.reload()
+        page.get_by_role("combobox",name="Country where you live").select_option("Canada",timeout=15000); expect(page.get_by_text("overseas list of Canada")).to_be_visible(); page.locator("#province-cities").locator("xpath=preceding-sibling::input").fill("Toronto")
+        for _ in range(2): page.get_by_role("button",name="Next").click()
+        expect(page.locator(".mem-grid")).to_contain_text("Overseas",timeout=15000); expect(page.locator(".mem-grid")).not_to_contain_text("Rs."); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close(); assert not errors,errors
+    finally: response_ok(request(api,"DELETE","/api/overseas/"+chapter["id"],boss)); sql(f"""UPDATE "Member" SET "showOnWeb"=false WHERE id='{member["id"]}'""")
+
+
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
 

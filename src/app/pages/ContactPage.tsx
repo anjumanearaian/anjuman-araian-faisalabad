@@ -1,5 +1,10 @@
 import { HeardAbout } from "../components/HeardAbout";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { Flag } from "../components/Flag";
+import { ChapterContact } from "./OverseasPage";
+import { fetchOverseasCountries, type OverseasCountry } from "../lib/overseasStore";
+import { useSiteSettings } from "../lib/useSiteSettings";
 import { PageHeader } from "../components/PageHeader";
 import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, Send, CheckCircle } from "lucide-react";
 import { useOffices, usePageText } from "../lib/siteContentStore";
@@ -17,7 +22,8 @@ const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, "")}`;
 
 export function ContactPage() {
   const t = usePageText("contact");
-  const offices = useOffices();
+  const offices = useOffices(), { settings } = useSiteSettings(), [abroad, setAbroad] = useState<OverseasCountry[]>([]);
+  useEffect(() => { let live = true; fetchOverseasCountries().then((r) => { if (live) setAbroad(r.filter((row) => row.chapters.some((c) => c.coordinator || c.phone || c.email))); }).catch(() => { /* the offices above still show */ }); return () => { live = false; }; }, []);
   const people = t.people as Person[];
   const [form, setForm] = useState(blank);
   const [sent, setSent] = useState(false);
@@ -65,6 +71,16 @@ export function ContactPage() {
           })}
         </div>
       </section>
+
+      {abroad.length > 0 && <section id="overseas" style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px 0", scrollMarginTop: 110 }}>
+        <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, margin: "0 0 6px" }}>Overseas chapters</h2>
+        <div style={{ width: 48, height: 3, backgroundColor: GOLD, borderRadius: 2, marginBottom: 22 }} />
+        <div className="office-grid">{abroad.map((row) => <article key={row.country} className="office-card">
+          <h3 style={{ display: "flex", alignItems: "center", gap: 12 }}><Flag country={row.country} width={40} />{row.country}</h3>
+          <div style={{ display: "grid", gap: 16 }}>{row.chapters.map((c) => <ChapterContact key={c.id} chapter={c} email={settings.contactEmail || ""} />)}</div>
+        </article>)}</div>
+        <Link to="/overseas" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, marginTop: 14, color: GREEN, fontSize: 16, fontWeight: 700 }}>See all countries and members</Link>
+      </section>}
 
       <section style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px 56px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 48 }} className="contact-layout">
