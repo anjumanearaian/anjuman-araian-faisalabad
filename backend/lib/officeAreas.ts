@@ -23,7 +23,7 @@ export const powersOf = (key: AreaKey): Power[] => { const a = OFFICE_AREAS.find
 const all = (...keys: AreaKey[]): Access => Object.fromEntries(keys.map((k) => [k, powersOf(k)]));
 /** Ready choices for the form. */
 export const ACCESS_SETS: Array<{ name: string; access: Access }> = [
-  { name: "Rishta office", access: all("matrimonial") },
+  { name: "Matrimonial office", access: all("matrimonial") },
   { name: "Member office", access: all("members", "messages") },
   { name: "Business and bazaar", access: all("business", "bazaar") },
   { name: "News and website", access: all("content", "website") },

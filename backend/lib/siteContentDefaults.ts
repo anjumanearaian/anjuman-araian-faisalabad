@@ -1231,14 +1231,14 @@ export const CONTENT_PAGES: ContentPage[] = [
       },
       {
         "key": "rishtas_title",
-        "label": "Rishta Profiles, title",
+        "label": "Matrimonial profiles, title",
         "type": "text",
-        "value": "Rishta Profiles",
+        "value": "Matrimonial Profiles",
         "required": true
       },
       {
         "key": "rishtas_subtitle",
-        "label": "Rishta Profiles, line",
+        "label": "Matrimonial profiles, line",
         "type": "text",
         "value": "رشتوں کی مختصر پروفائلیں"
       },

@@ -43,7 +43,7 @@ function Editor({ start, self, onDone, onCancel }: { start: Draft & { active?: b
   };
   return <form className="aea-self__card" onSubmit={(e) => { e.preventDefault(); void save(); }}>
     <h4 ref={top} tabIndex={-1}>{d.id ? `Change ${d.name || d.username}` : "Add a person"}</h4>
-    <div className="aea-self__grid"><label>Name and post<input maxLength={100} value={d.name} placeholder="For example: Ahmad Ali, Rishta office" onChange={(e) => set({ name: e.target.value })} /></label>
+    <div className="aea-self__grid"><label>Name and post<input maxLength={100} value={d.name} placeholder="For example: Ahmad Ali, Matrimonial office" onChange={(e) => set({ name: e.target.value })} /></label>
       {!d.id && <><label>Email for signing in<input type="email" autoComplete="off" maxLength={254} value={d.username} onChange={(e) => set({ username: e.target.value })} /></label>
         <label>First password (12 or more)<input type="text" autoComplete="off" spellCheck={false} maxLength={128} value={d.password} onChange={(e) => set({ password: e.target.value })} /></label></>}</div>
     {self ? <p>This is your own account. Another Super Admin can change its rights.</p> : <>

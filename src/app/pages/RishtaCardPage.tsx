@@ -1,3 +1,4 @@
+import { MatrimonialTabs } from "../components/matrimonial/MatrimonialTabs";
 import { ProfileQr, SaveCardButton } from "../components/matrimonial/ProfileQr";
 import { SendInterest } from "../components/matrimonial/SendInterest";
 import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
@@ -25,12 +26,12 @@ export function RishtaCardPage() {
   }, [code]);
   const ur = lang === "ur";
   if (state === "loading") return <div style={{ minHeight: 360, display: "grid", placeItems: "center", color: "#666", fontSize: 17 }}>Loading profile…</div>;
-  if (state === "missing" || !card) return <section style={wrap}><div style={box}><h1 style={{ color: GREEN, fontSize: 24 }}>Profile not available</h1><p style={p}>This rishta profile is not public, has been withdrawn, or the link is incorrect.</p><Link to="/matrimonial" style={btn}>Matrimonial service</Link></div></section>;
+  if (state === "missing" || !card) return <section style={wrap}><div style={box}><h1 style={{ color: GREEN, fontSize: 24 }}>Profile not available</h1><p style={p}>This rishta profile is not public, has been withdrawn, or the link is incorrect.</p><Link to="/matrimonial" style={btn}>Matrimonial</Link></div></section>;
   const text = cardText(card, lang);
   const rows: [string, string | number | undefined][] = ur
     ? [["عمر", card.age && card.age + " سال"], ["قد", card.heightCm && card.heightCm + " سینٹی میٹر"], ["وزن", card.weightKg && card.weightKg + " کلوگرام"], ["تعلیم", card.education], ["پیشہ", card.profession], ["شہر", [card.city, card.country].filter(Boolean).join("، ")], ["ازدواجی حیثیت", card.maritalStatus], ["خاندان", card.familySetup], ["مطلوبہ عمر", card.preferredAge], ["مطلوبہ تعلیم", card.preferredEducation], ["مطلوبہ پیشہ", card.preferredProfession], ["مطلوبہ شہر", card.preferredCity]]
     : [["Age", card.age && card.age + " years"], ["Height", card.heightCm && card.heightCm + " cm"], ["Weight", card.weightKg && card.weightKg + " kg"], ["Education", card.education], ["Profession", card.profession], ["City", [card.city, card.country].filter(Boolean).join(", ")], ["Marital status", card.maritalStatus], ["Family", card.familySetup], ["Preferred age", card.preferredAge], ["Preferred education", card.preferredEducation], ["Preferred profession", card.preferredProfession], ["Preferred city", card.preferredCity]];
-  return <section style={wrap}>
+  return <><MatrimonialTabs/><section style={wrap}>
     <div style={box}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <div><div style={{ color: GOLD, fontWeight: 800, fontSize: 14, letterSpacing: .5 }}>ANJUMAN-E-ARAIAN FAISALABAD</div><h1 style={{ color: GREEN, margin: "4px 0", fontSize: 26 }}>{ur ? (card.gender === "female" ? "رشتہ برائے لڑکی" : "رشتہ برائے لڑکا") : (card.gender === "female" ? "Rishta for a girl" : "Rishta for a boy")}</h1><div style={{ fontSize: 16, color: "#555" }}>{card.profileCode}</div></div>
@@ -55,7 +56,7 @@ export function RishtaCardPage() {
       <div style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 18, borderTop: "1px solid #e3e8e4", paddingTop: 16 }}><ProfileQr url={card.url} code={card.profileCode}/><p style={{ ...p, margin: 0 }}>{ur ? "یہ اس پروفائل کا اپنا کیو آر کوڈ ہے۔ اسے اسکین کر کے کوئی بھی فیملی یہیں سے دلچسپی بھیج سکتی ہے۔" : "This is the profile's own QR code. Any family can scan it and send interest from here."}</p></div>
       <p style={{ ...p, fontSize: 14, color: "#777", marginTop: 14 }}>{ur ? "اپنا رشتہ رجسٹر کروانے کے لیے انجمن کی رشتہ سروس میں سائن اِن کریں۔" : "To register a profile, sign in to the Anjuman matrimonial service."}</p>
     </div>
-  </section>;
+  </section></>;
 }
 const wrap: React.CSSProperties = { maxWidth: 760, margin: "32px auto", padding: "0 14px" };
 const box: React.CSSProperties = { background: "white", border: "1px solid #e9e3da", borderRadius: 16, padding: "22px 20px", boxShadow: "0 6px 28px rgba(0,0,0,.06)", fontFamily: '"Noto Naskh Arabic","Noto Sans Arabic","Segoe UI",Tahoma,sans-serif' };

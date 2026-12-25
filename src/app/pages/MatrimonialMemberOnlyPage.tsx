@@ -82,7 +82,7 @@ export function MatrimonialMemberOnlyPage() {
           <>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 18 }}>
               <div><h2 style={{ ...heading, margin: 0 }}>My Candidate Profiles</h2><p style={{ ...body, margin: "5px 0 0" }}>See your files and their status. The Anjuman only connects families. Please check the other family yourself before you decide.</p></div>
-              <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link><Link to="/rishtas" style={secondaryLink}>See rishta profiles · رشتے دیکھیں</Link>
+              <Link to="/matrimonial/new" style={primaryLink}><UserPlus size={15}/> Create Candidate Profile</Link><Link to="/matrimonial/profiles" style={secondaryLink}>See profiles · رشتے دیکھیں</Link>
             </div>
 
             <ClosedFiles/>

@@ -771,7 +771,7 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     for secret in ("Synthetic Sister","03000000030","03000000031",pid):assert secret not in public
     ctx,page=new_page(browser,390)
     try:
-        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000)
+        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000);assert page.url.endswith("/matrimonial/profiles")  # one service, one place
         page.get_by_role("button",name="Save "+code).click();expect(page.get_by_role("button",name=re.compile("^Saved"))).to_contain_text("(1)")
         expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(4)
         page.locator("summary",has_text="Filter").click()
@@ -1247,7 +1247,7 @@ def test_office_accounts_open_only_their_parts(browser, api, tokens):
     context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
     open_route(page,"/admin/users"); page.get_by_role("button",name="Add a person").click(timeout=15000); page.get_by_label("Name and post").fill("Synthetic Rishta Officer"); page.get_by_label("Email for signing in").fill("Rishta@Example.invalid"); page.get_by_label("First password").fill(word)
     page.get_by_role("button",name="Make the account").click(); expect(page.get_by_role("alert")).to_contain_text("at least one power")
-    page.get_by_role("button",name="Rishta office").click(); page.get_by_role("group",name="Members",exact=True).get_by_role("switch",name="See records, CNIC and saved forms").click();page.get_by_role("group",name="Matrimonial",exact=True).get_by_role("switch",name="Remove files").click(); page.get_by_role("button",name="Make the account").click()
+    page.get_by_role("button",name="Matrimonial office").click(); page.get_by_role("group",name="Members",exact=True).get_by_role("switch",name="See records, CNIC and saved forms").click();page.get_by_role("group",name="Matrimonial",exact=True).get_by_role("switch",name="Remove files").click(); page.get_by_role("button",name="Make the account").click()
     expect(page.get_by_text("Members: see. Matrimonial: see, correct, approve")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
     assert mk("rishta@example.invalid","admin",{"content":["see"]}).status==409
     rows=response_ok(A("GET","office-accounts",boss)); me=rows["me"]; acc=next(a for a in rows["accounts"] if a["username"]=="rishta@example.invalid"); rid=acc["id"]; assert acc["access"]=={"matrimonial":["see","edit","approve"],"members":["see"]}

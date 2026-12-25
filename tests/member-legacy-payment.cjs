@@ -43,9 +43,9 @@ assert.match(authPolicy,/requireFinanceAdmin = requireRoles\(ROLE_GATES.finance/
 assert.match(authPolicy,/requireSuperAdmin = requireRoles\(ROLE_GATES.superAdmin/);
 assert.match(adminIndex,/app.get\("\/api\/auth\/admin\/authority-matrix", requireSuperAdmin/);
 assert.match(adminPage,/role === "super_admin" \? <AdminsTab/);
-// GOV-01: new accounts get chosen parts ("Rishta office"); an account that already has the manager role keeps it.
+// GOV-01: new accounts get chosen parts ("Matrimonial office"); an account that already has the manager role keeps it.
 const officeAccounts=fs.readFileSync("src/app/components/admin/OfficeAccounts.tsx","utf8"),officeAreas=fs.readFileSync("backend/lib/officeAreas.ts","utf8");
-assert.match(officeAccounts,/matrimonial_manager: "Matrimonial Manager/);assert.match(officeAreas,/name: "Rishta office", access: all\("matrimonial"\)/);
+assert.match(officeAccounts,/matrimonial_manager: "Matrimonial Manager/);assert.match(officeAreas,/name: "Matrimonial office", access: all\("matrimonial"\)/);
 assert.match(permissionChart,/apiClient<AuthorityMatrix>\("\/auth\/admin\/authority-matrix"/);
 assert.match(permissionChart,/not a blanket override or individual action editor/);
 console.log("Current server role chart source contract passed.");
