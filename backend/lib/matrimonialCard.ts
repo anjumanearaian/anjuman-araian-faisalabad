@@ -14,7 +14,7 @@ export const LISTING_NOTICE_VERSIONS=["2026-12-25-v5","2026-12-24-v4","2026-12-2
 // Versions 4 and 5 say that the small profile opens at once, before the office check. Older answers wait for approval.
 const agreedToOpenAtOnce=(p:any)=>{const a=jsonValue(jsonValue(p?.privacyData).sharingAnswer);return a.answer==="yes"&&LISTING_NOTICE_VERSIONS.slice(0,2).includes(a.noticeVersion);};
 export const publicShareAllowed=(p:any)=>Boolean(p&&(adultMatchReviewAllowed(p)||(openForMatching(p)&&agreedToOpenAtOnce(p)))&&jsonValue(p.privacyData).shareGroup===true);
-// Weight and the wanted city were first named in version 3 of the question.
+// The wanted city was first named in version 3 of the question.
 const namedInNotice=(privacy:any)=>jsonValue(privacy.sharingAnswer).answer==="yes"&&LISTING_NOTICE_VERSIONS.slice(0,3).includes(jsonValue(privacy.sharingAnswer).noticeVersion);
 export const publicListAllowed=(p:any)=>{const a=jsonValue(jsonValue(p?.privacyData).sharingAnswer);return publicShareAllowed(p)&&a.answer==="yes"&&LISTING_NOTICE_VERSIONS.includes(a.noticeVersion);};
 // Public text must never carry contact details: drop any value with a phone number, email or link.
@@ -35,11 +35,12 @@ export function basicCard(p:any){
     city:privacy.broadLocation===false?undefined:safeWord(p.city),country:safeWord(p.country)||"Pakistan",
     education:safeWord(p.education,80),profession:safeWord(p.profession,80),maritalStatus:safeWord(p.maritalStatus||profile.maritalStatus),
     heightCm:privacy.showHeight===false?undefined:(Number.isInteger(p.heightCm)?p.heightCm:undefined),
-    weightKg:privacy.showHeight!==false&&namedInNotice(privacy)&&Number.isInteger(profile.weightKg)&&profile.weightKg>=30&&profile.weightKg<=250?profile.weightKg:undefined,
+    // Weight stays in the private file. Families do not want it on a public profile (owner, 25 Dec 2026).
     // Only the family's answer about the photo. The photo itself and its address never leave the private part.
     photo:(!p.photoUrl?"none":["mutual_interest","ask_each"].includes(privacy.photoVisibility)?"after_agreement":"hidden") as "none"|"after_agreement"|"hidden",
     familySetup:safeWord(profile.familySetup),
-    preferredCity:privacy.sharePreferences===true&&namedInNotice(privacy)?list(pref.city):undefined,
+    // Where the family looks: the cities, else the region or country it chose. An empty box in the form means that it does not matter.
+    preferredCity:privacy.sharePreferences===true&&namedInNotice(privacy)?list(pref.city)||(["All Pakistan","All Punjab","Overseas"].includes(profile.region)?profile.region as string:undefined)||list(pref.country)||"Any area":undefined,
     verified:checked,
     // Sent by an Anjuman member. It does not say that the CNIC was checked.
     memberFile:profile.noApproval?.kind==="member",

@@ -17,7 +17,7 @@ export function MatrimonialBiodataPage() {
     if (!signedIn) return; let live = true; setState("loading");
     const load = requestId
       ? fetchMyMatchRequests().then((all: any[]) => { const r = all.find(x => x.id === requestId); return r && r.status === "accepted" && !r.past && r.counterpart?.name ? { request: r, person: r.counterpart, photos: [r.counterpart.photoUrl, ...(r.counterpart.gallery || [])].filter(Boolean), contact: r.counterpart.contact, references: r.counterpart.references } : null; })
-      : fetchMyMatrimonialProfiles().then((all: any[]) => { const p = all.find(x => x.id === id); return p ? { own: true, person: { ...p, weightKg: p.profileData?.weightKg }, photos: [p.photoUrl, ...galleryOf(p.profileData).map(g => g.url)].filter(Boolean), contact: p.contact, references: p.profileData?.references } : null; });
+      : fetchMyMatrimonialProfiles().then((all: any[]) => { const p = all.find(x => x.id === id); return p ? { own: true, person: p, photos: [p.photoUrl, ...galleryOf(p.profileData).map(g => g.url)].filter(Boolean), contact: p.contact, references: p.profileData?.references } : null; });
     load.then(v => { if (live) { setView(v); setState(v ? "ok" : "missing"); } }).catch((e: any) => { if (!live) return; if (e?.status === 401) { localStorage.removeItem("araian_member_token"); setSignedIn(false); } else setState("failed"); });
     return () => { live = false; };
   }, [id, requestId, signedIn, retry]);

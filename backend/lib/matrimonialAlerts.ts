@@ -5,6 +5,7 @@
 // - Content never includes the candidate's name, phone, address, CNIC or photo.
 // - The WhatsApp group text is offered only when the profile is approved and the adult
 //   candidate allowed group sharing (publicShareAllowed) — the same rule as the staff share panel.
+import { rishtaText } from "./rishtaText";
 import prisma from "./prisma";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "./email";
 import { LEGAL_TOPIC_LABELS, type LegalTopic } from "./matrimonialLegalRequest";
@@ -34,23 +35,8 @@ export async function writeAlertRecipients(list: Array<{ name: string; email?: s
   return readAlertRecipients();
 }
 
-const PHOTO_NOTE = { none: { en: "Photo: not added yet", ur: "تصویر: ابھی نہیں لگائی گئی" }, after_agreement: { en: "Photo: shown when both families agree", ur: "تصویر: دونوں خاندان راضی ہوں تو دکھائی جائے گی" }, hidden: { en: "Photo: the family does not want to show it", ur: "تصویر: خاندان دکھانا نہیں چاہتا" } } as const;
-/** Same lines as the staff share panel (src/app/lib/rishtaShare.ts cardText), built on the server. */
-export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "ur") {
-  const ur = lang === "ur";
-  const rows: Array<[string, unknown]> = ur
-    ? [["جنس", c.gender === "female" ? "لڑکی" : "لڑکا"], ["عمر", c.age && c.age + " سال"], ["قد", c.heightCm && c.heightCm + " سینٹی میٹر"], ["تعلیم", c.education], ["پیشہ", c.profession], ["شہر", c.city], ["ازدواجی حیثیت", c.maritalStatus], ["مطلوبہ عمر", c.preferredAge]]
-    : [["Gender", c.gender === "female" ? "Girl" : "Boy"], ["Age", c.age && c.age + " years"], ["Height", c.heightCm && c.heightCm + " cm"], ["Education", c.education], ["Profession", c.profession], ["City", c.city], ["Marital status", c.maritalStatus], ["Preferred age", c.preferredAge]];
-  return [
-    ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
-    (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
-    ...(c.memberFile ? [ur ? "👤 انجمن کے ممبر کی بھیجی ہوئی فائل" : "👤 Sent by an Anjuman member"] : []),
-    ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
-    ...(c.photo ? ["🖼️ " + PHOTO_NOTE[c.photo][lang]] : []),
-    ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both families agree.",
-    (ur ? "دلچسپی کے لیے: " : "To show interest: ") + c.url,
-  ].join("\n");
-}
+/** The same words as on the website. */
+export const shareText = (c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "ur") => rishtaText(c, lang);
 
 export const waShare = (text: string) => "https://wa.me/?text=" + encodeURIComponent(text);
 export const waTo = (phone: string, text: string) => {

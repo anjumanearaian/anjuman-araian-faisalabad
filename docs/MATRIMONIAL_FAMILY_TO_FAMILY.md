@@ -15,6 +15,7 @@ GOV-02/03/06/09/14. Replaces the office step between two families and the Yes/No
 | CV | Optional private file (`profileData.cvUrl`). Only the family and the office can open it. | `private-file` route |
 | References | Two are required. The Anjuman does not check them. | form, declaration |
 | Lawyers | The Anjuman only shows its list (name, city, phone). No file goes to a lawyer. | `LawyerList.tsx`, `referral-options` |
+| Shared text | One text (`rishtaText.ts`) for WhatsApp, Facebook, mails and the office. It says that a profile is available on the platform, height in feet and inches, the wanted area, no weight, no colour emojis. | `backend/lib/rishtaText.ts` |
 | Words | No candidate is called "verified" on pages for families, cards or shared text. A test checks it. | `tests/matrimonial-affidavit-card-fee.cjs` |
 | Biodata and PDF | `/matrimonial/biodata/:id` for the family, `/matrimonial/requests/:requestId` for an approved family. Print or save as PDF, 14 pt. Office PDFs are larger too. | `Biodata.tsx`, `matrimonialPdf.ts`, `officePdfHtml.ts` |
 | One page | `/matrimonial` holds the family's files and the list of profiles. `/rishtas` and `/matrimonial/profiles` open the same page. With more than one file, each closed file is one line. | `MatrimonialMemberOnlyPage.tsx`, `RishtaList.tsx` |

@@ -1411,29 +1411,8 @@ router.post("/:id/summary",requireMatrimonialAdmin,async(req,res,next)=>{
     if(!publicShareAllowed(p)||
       p.privacyData[channel==="group"?"shareGroup":"shareInstitution"]!==true||
       !/^\d{2,3}$/.test(p.age)||Number(p.age)<18)return void res.sendStatus(403);
-    const safe=anonymizedProfile(p),ur=lang==="ur";
-    const lines=[ur?"انجمن آرائیاں فیصل آباد | رشتہ درکار ہے":"Anjuman-e-Araian Faisalabad | Matrimonial introduction",safe.profileCode];
-    for(const [label,value] of [[ur?"جنس":"Gender",safe.gender],[ur?"عمر":"Age",safe.age],[ur?"شہر":"City",safe.city],[ur?"تعلیم":"Education",safe.education],[ur?"پیشہ":"Profession",safe.profession],[ur?"ازدواجی حیثیت":"Marital status",safe.maritalStatus],[ur?"قد (سینٹی میٹر)":"Height (cm)",safe.heightCm]]){
-      if(value&&(/[\p{L}]/u.test(String(value))?/^[\p{L}\p{M} .()&/-]{1,60}$/u.test(String(value)):/^\d{2,3}$/.test(String(value))))lines.push(label+" · "+value);
-    }
-    if(p.privacyData?.sharePreferences===true){
-      const region=p.profileData?.region;
-      if(["All Pakistan","All Punjab","Overseas","No preference"].includes(region))
-        lines.push((ur?"مطلوبہ علاقہ":"Preferred region")+" · "+region);
-      for(const [label,entry] of [[ur?"مطلوبہ تعلیم":"Preferred education",p.preferenceData?.education],[ur?"مطلوبہ پیشہ":"Preferred profession",p.preferenceData?.profession]]){
-        const value=Array.isArray(entry?.primary)?entry.primary.join(", "):entry?.primary;
-        if(typeof value==="string"&&/^[\p{L}\p{M} .,&/-]{1,55}$/u.test(value))lines.push(label+" · "+value);
-      }
-    }
-    const age=p.preferenceData?.age;
-    if(p.privacyData?.shareAgeRange===true&&Number.isInteger(age?.min)&&Number.isInteger(age?.max)&&age.min>=18&&age.min<=age.max&&age.max<=110){
-      lines.push((ur?"مطلوبہ عمر":"Preferred age")+" · "+age.min+"–"+age.max);
-    }
-    if(basicCard(p).memberFile)lines.push(ur?"انجمن کے ممبر کی بھیجی ہوئی فائل۔":"Sent by an Anjuman member.");
-    lines.push(ur?"تصویر اور ذاتی رابطے کی معلومات شامل نہیں ہیں۔":"Photo and personal contact details withheld.");
-    lines.push(ur?"دلچسپی کی صورت میں پروفائل نمبر کے ساتھ انجمن سے رابطہ کریں۔":"Contact the Anjuman with this profile code.",channel==="group"?publicCardUrl(p.id):"https://anjumanearaian.org");
     await audit(req,"summary_"+action+"_requested",p.id,null,{channel,lang});
-    res.json({text:lines.join("\n")});
+    res.json({text:shareText(basicCard(p),lang)});
   }catch(e){next(e);}
 });
 router.get("/:id/audit",requireMatrimonialAdmin,async(req,res,next)=>{try{const id=String(req.params.id),rows=await prisma.$queryRaw<any[]>`SELECT * FROM "MatrimonialAuditLog" WHERE "profileId"=${id} ORDER BY "createdAt" DESC LIMIT 300`;res.json({audit:rows});}catch(e){next(e);}});

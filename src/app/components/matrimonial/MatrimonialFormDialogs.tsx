@@ -36,7 +36,7 @@ export function SharingNotice() {
     <p style={text}>The Anjuman is authorised to show the basic facts of every file on its website, dashboard, WhatsApp, groups and social media.</p>
     <p lang="ur" dir="rtl" style={urdu}>انجمن ہر فائل کی بنیادی معلومات اپنی ویب سائٹ، ڈیش بورڈ، واٹس ایپ، گروپس اور سوشل میڈیا پر دینے کی مجاز ہے۔</p>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12, marginTop: 12 }}>
-      <div style={{ ...panelBox, margin: 0, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ fontSize: 17, color: GREEN }}>✓ Shown · دکھایا جائے گا</strong><ul style={list}><li>File number, boy or girl</li><li>Age, height, weight, city</li><li>Education and work</li><li>Marital status, family type</li><li>What you are looking for</li></ul></div>
+      <div style={{ ...panelBox, margin: 0, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ fontSize: 17, color: GREEN }}>✓ Shown · دکھایا جائے گا</strong><ul style={list}><li>File number, boy or girl</li><li>Age, height, city</li><li>Education and work</li><li>Marital status, family type</li><li>What you are looking for</li></ul></div>
       <div style={{ ...panelBox, margin: 0, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ fontSize: 17, color: "#8f1d12" }}>✕ Never public · کبھی عام نہیں</strong><ul style={list}><li>Name and photo</li><li>Phone number and address</li><li>CNIC, CV and papers</li><li>Income and references</li></ul></div>
     </div>
     <p style={text}>You can hide or close your file at any time. · آپ جب چاہیں فائل چھپا یا بند کر سکتے ہیں۔</p>

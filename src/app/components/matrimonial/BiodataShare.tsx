@@ -9,7 +9,7 @@ export function BiodataShare({ profile: p }: { profile: any }) {
   const [full, setFull] = useState(false), [busy, setBusy] = useState(""), [note, setNote] = useState<{ text: string; bad?: boolean; whatsapp?: boolean } | null>(null), made = useRef<{ full: boolean; file: File } | null>(null);
   const make = async () => {
     if (made.current?.full === full) return made.current.file;
-    const person = { ...p, weightKg: p.weightKg || p.profileData?.weightKg }, photo = full && p.photoUrl ? await privateImageBlob(p.photoUrl).catch(() => null) : null, { chips, line, sections } = biodataSections(person);
+    const photo = full && p.photoUrl ? await privateImageBlob(p.photoUrl).catch(() => null) : null, { chips, line, sections } = biodataSections(p);
     const file = await sheetPdf({ file: `Biodata-${p.profileCode || "file"}.pdf`, title: p.name || p.profileCode, line, chips, photo, focus: p.photoUrl ? focusOf(p.profileData?.photoFocus, p.photoUrl) : undefined, place: placePhoto,
       sections: full && p.contact ? [{ title: "Contact · رابطہ", rows: [["Phone", p.contact]] }, ...sections] : sections, note: `${p.profileCode || ""}. The Anjuman only connects families. Please check for yourself.` });
     made.current = { full, file }; return file;

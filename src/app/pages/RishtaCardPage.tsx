@@ -5,7 +5,7 @@ import { CandidateAvatar } from "../components/matrimonial/CandidateAvatar";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Lock, Share2, MessageCircle } from "lucide-react";
-import { BasicCard, cardText, PHOTO_NOTE, whatsappLink, facebookLink } from "../lib/rishtaShare";
+import { BasicCard, cardText, rishtaRows, PHOTO_NOTE, whatsappLink, facebookLink } from "../lib/rishtaShare";
 
 // AEA-MAT-03: public basic rishta card (/rishta/AAF-MAT-XXXXXXXX). Shown only when the adult
 // candidate allowed group sharing; withdrawals take effect immediately (no caching).
@@ -28,9 +28,7 @@ export function RishtaCardPage() {
   if (state === "loading") return <div style={{ minHeight: 360, display: "grid", placeItems: "center", color: "#666", fontSize: 17 }}>Loading profile…</div>;
   if (state === "missing" || !card) return <section style={wrap}><div style={box}><h1 style={{ color: GREEN, fontSize: 24 }}>Profile not available</h1><p style={p}>This rishta profile is not public, has been withdrawn, or the link is incorrect.</p><Link to="/matrimonial" style={btn}>Matrimonial</Link></div></section>;
   const text = cardText(card, lang);
-  const rows: [string, string | number | undefined][] = ur
-    ? [["عمر", card.age && card.age + " سال"], ["قد", card.heightCm && card.heightCm + " سینٹی میٹر"], ["وزن", card.weightKg && card.weightKg + " کلوگرام"], ["تعلیم", card.education], ["پیشہ", card.profession], ["شہر", [card.city, card.country].filter(Boolean).join("، ")], ["ازدواجی حیثیت", card.maritalStatus], ["خاندان", card.familySetup], ["مطلوبہ عمر", card.preferredAge], ["مطلوبہ تعلیم", card.preferredEducation], ["مطلوبہ پیشہ", card.preferredProfession], ["مطلوبہ شہر", card.preferredCity]]
-    : [["Age", card.age && card.age + " years"], ["Height", card.heightCm && card.heightCm + " cm"], ["Weight", card.weightKg && card.weightKg + " kg"], ["Education", card.education], ["Profession", card.profession], ["City", [card.city, card.country].filter(Boolean).join(", ")], ["Marital status", card.maritalStatus], ["Family", card.familySetup], ["Preferred age", card.preferredAge], ["Preferred education", card.preferredEducation], ["Preferred profession", card.preferredProfession], ["Preferred city", card.preferredCity]];
+  const { about, wants } = rishtaRows(card, lang), rows = [...about, ...wants.map(([k, v]) => [(ur ? "مطلوبہ " : "Wanted ") + (ur ? k : k.toLowerCase()), v] as [string, string])];
   return <><MatrimonialTabs/><section style={wrap}>
     <div style={box}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -41,7 +39,7 @@ export function RishtaCardPage() {
       <div style={{ display: "flex", gap: 16, alignItems: "flex-start", marginTop: 16, flexWrap: "wrap" }}>
         <div aria-hidden="true" style={{ width: 120, height: 140, borderRadius: 12, background: "linear-gradient(160deg,#eef3ef,#dfe8e1)", display: "grid", placeItems: "center", color: GREEN, flexShrink: 0 }}><CandidateAvatar gender={card.gender} size={112}/></div>
         <dl dir={ur ? "rtl" : "ltr"} style={{ flex: 1, minWidth: 220, margin: 0, display: "grid", gridTemplateColumns: "auto 1fr", gap: "8px 14px", fontSize: 18, lineHeight: 1.6 }}>
-          {rows.filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt style={{ color: "#667", fontWeight: 700 }}>{k}</dt><dd style={{ margin: 0, color: "#222", fontWeight: 700 }}><bdi dir={/[\u0600-\u06ff]/.test(String(v)) ? "rtl" : "ltr"}>{v}</bdi></dd></div>)}
+          {rows.map(([k, v]) => <div key={k} style={{ display: "contents" }}><dt style={{ color: "#667", fontWeight: 700 }}>{k}</dt><dd style={{ margin: 0, color: "#222", fontWeight: 700 }}><bdi dir={/[\u0600-\u06ff]/.test(String(v)) ? "rtl" : "ltr"}>{v}</bdi></dd></div>)}
         </dl>
       </div>
       {card.photo && <p style={{ ...p, fontWeight: 700, margin: "14px 0 0" }}>{PHOTO_NOTE[card.photo][ur ? "ur" : "en"]}</p>}

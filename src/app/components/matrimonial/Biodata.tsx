@@ -13,7 +13,7 @@ export function biodataSections(p: any) {
   const d = p.details || {}, f = d.family || {}, w = d.work || {}, want = d.wishes || {}, r = (rows: Row[]) => rows.map(([k, v]) => [k, String(v ?? "").trim()] as [string, string]).filter(([, v]) => v);
   return {
     line: [p.profession, p.education, [p.city, p.country].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
-    chips: [p.age && `${p.age} years`, feet(p.heightCm), p.weightKg && `${p.weightKg} kg`, p.maritalStatus, p.gender === "female" ? "Female" : "Male"].filter(Boolean).map(String),
+    chips: [p.age && `${p.age} years`, feet(p.heightCm), p.maritalStatus, p.gender === "female" ? "Female" : "Male"].filter(Boolean).map(String),
     sections: [
       { title: "About · تعارف", text: f.aboutMe as string | undefined },
       { title: "Education and work · تعلیم اور کام", rows: r([["Education", p.education], ["Degree", d.degree], ["Work", p.profession], ["Type", w.type], ["Position", w.designation], ["Business", [w.businessName, w.businessNature].filter(Boolean).join(", ")]]) },

@@ -1,3 +1,4 @@
+import { heightText } from "./rishtaText";
 import { wrapPdfText } from "./pdfText";
 type ReferenceRecord = {
   name?: string;
@@ -84,7 +85,7 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   row("Gender", profile.gender);
   row("Age", profile.age);
   row("Date of Birth", profile.dateOfBirth);
-  row("Height", profile.heightCm ? `${profile.heightCm} cm` : "");
+  row("Height", profile.heightCm ? heightText(Number(profile.heightCm)) : "");
   row("Marital Status", profile.maritalStatus);
   row("Candidate Consent", profile.candidateConsent ? "Recorded" : "Not recorded");
 
