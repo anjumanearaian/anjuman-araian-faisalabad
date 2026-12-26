@@ -1,3 +1,4 @@
+import { googleClientId, googlePerson } from "./lib/googleSignIn";
 import { buildPreview, previewHtml } from "./lib/sharePreview";
 import { stampImage, stampKindFor } from "./lib/watermark";
 import { privateDocument, mayRead, mayUpload, storageCategory } from "./lib/documentAccess";
@@ -236,7 +237,7 @@ app.get("/api/health", async (req, res) => {
     authentication: authConfigured ? "configured" : "not_configured",
     storage: storageConfigured ? "vercel_blob" : (databaseConfigured ? "database_fallback" : "not_configured"),
     passwordlessEmail: emailConfigured() ? "configured" : "not_configured",
-    googleSignIn: process.env.GOOGLE_CLIENT_ID ? "configured" : "not_configured",
+    googleSignIn: googleClientId() ? "configured" : "not_configured",
     timestamp: new Date().toISOString(),
   });
 });
@@ -272,16 +273,27 @@ app.post("/api/auth/admin/login", loginLimiter, async (req: Request, res: Respon
     // Said only after the right password, so nobody learns which accounts exist.
     if ((await officeRow(admin.id))?.active === false) return void res.status(403).json({ error: "This account is switched off. Please ask the Super Admin." });
 
-    const token = jwt.sign(
-      { id: admin.id, role: admin.role },
-      process.env.JWT_SECRET as string,
-      { expiresIn: "1d" }
-    );
-
-    res.json({ token, user: { id: admin.id, username: admin.username, role: admin.role } });
+    res.json(officeSession(admin));
   } catch (err) {
     next(err);
   }
+});
+
+const officeSession = (admin: { id: string; username: string; role: string }) => ({
+  token: jwt.sign({ id: admin.id, role: admin.role }, process.env.JWT_SECRET as string, { expiresIn: "1d" }),
+  user: { id: admin.id, username: admin.username, role: admin.role },
+});
+
+// GOV-01/09: office sign-in with Google. It opens only an account that the Super Admin already made for exactly this address; it never makes one.
+app.post("/api/auth/admin/google", loginLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!process.env.JWT_SECRET) return void res.status(503).json({ error: "Sign-in is not set up yet." });
+    const person = await googlePerson(req.body?.credential);
+    const admin = person.ownsAddress ? await prisma.admin.findFirst({ where: { username: person.email } }) : null;
+    if (!admin) return void res.status(403).json({ error: `${person.email} has no office account. Please ask the Super Admin.` });
+    if ((await officeRow(admin.id))?.active === false) return void res.status(403).json({ error: "This account is switched off. Please ask the Super Admin." });
+    res.json(officeSession(admin));
+  } catch (err) { next(err); }
 });
 
 // Report current server gate policy; never grants permissions by displaying a chart.

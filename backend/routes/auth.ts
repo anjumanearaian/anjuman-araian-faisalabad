@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import jwt from "jsonwebtoken";
-import { OAuth2Client } from "google-auth-library";
+import { googleClientId, googlePerson } from "../lib/googleSignIn";
 import prisma from "../lib/prisma";
 import { emailFrame, emailConfigured, sendEmail } from "../lib/email";
 import { loginLimiter } from "../middleware/rateLimiter";
@@ -108,21 +108,14 @@ router.post("/email/verify-otp", loginLimiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+// The client ID is public by design: Google shows it in every sign-in window.
+router.get("/google/config", (_req, res) => { res.set("Cache-Control", "public, max-age=300").json({ clientId: googleClientId() || null }); });
+
 router.post("/google", loginLimiter, async (req, res, next) => {
   try {
     secret();
-    const clientId = process.env.GOOGLE_CLIENT_ID;
-    if (!clientId) return void res.status(503).json({ error: "Google sign-in is not configured." });
-    if (typeof req.body?.credential !== "string") return void res.status(400).json({ error: "Google credential is required." });
-    let payload;
-    try {
-      const ticket = await new OAuth2Client(clientId).verifyIdToken({ idToken: req.body.credential, audience: clientId });
-      payload = ticket.getPayload();
-    } catch {
-      return void res.status(401).json({ error: "Google sign-in could not be verified. Please try again." });
-    }
-    if (!payload?.email || !payload.email_verified) return void res.status(401).json({ error: "A verified Google email is required." });
-    res.json(await session(normalizeEmail(payload.email), payload.name));
+    const person = await googlePerson(req.body?.credential);
+    res.json(await session(person.email, person.name));
   } catch (error) { next(error); }
 });
 

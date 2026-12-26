@@ -38,12 +38,12 @@ export async function account(tx:Prisma.TransactionClient,p:{id:string;feeAmount
     WHERE s."sourceType"='matrimonial' AND s."sourceRecordId"=${p.id} AND s.status='approved'`;
   const paid=row.paid===0 && financeCleared(p.paymentStatus)?p.feeAmount:row.paid;
   if(p.feeAmount===0){
-    // Free case: any recorded money must be reconciled (refund or fee revision) by Finance first.
-    if(row.invalid||row.paid!==0)throw Object.assign(new Error("Reconcile the case with Finance before proceeding."),{status:409});
+    // Free case: any recorded money must be corrected (refund or fee revision) by Finance first.
+    if(row.invalid||row.paid!==0)throw Object.assign(new Error("The fee and the payment on this file do not match. Please ask the office to correct it."),{status:409});
     return {paid:0,due:0,fee:0};
   }
   if(!validAmount(p.feeAmount)||row.invalid||!Number.isSafeInteger(paid)||paid<0||paid>p.feeAmount||
     (financeCleared(p.paymentStatus)&&paid!==p.feeAmount))
-    throw Object.assign(new Error("Reconcile the case with Finance before proceeding."),{status:409});
+    throw Object.assign(new Error("The fee and the payment on this file do not match. Please ask the office to correct it."),{status:409});
   return {paid,due:p.feeAmount-paid,fee:p.feeAmount};
 }

@@ -132,7 +132,7 @@ export function Layout() {
       <main style={{ flex: 1, visibility: contentReady || !WRITTEN_PAGES.has(pathname.replace(/\/+$/, "")) ? "visible" : "hidden" }}><PartGate><Outlet /></PartGate></main>
       <Footer />
       <WhatsAppButton />
-      <AnnouncementPopup />
+      {pathname === "/" && <AnnouncementPopup />}{/* only on the home page: a shared link or a form must open straight away */}
     </div>
   );
 }

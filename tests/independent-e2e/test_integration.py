@@ -625,7 +625,7 @@ def test_birthday_card_master_file_and_how_people_heard(browser,api,tokens):
         assert (listed["SYN-BDAY-1"]["inDays"],listed["SYN-BDAY-2"]["inDays"])==(0,2) and "1980" not in json.dumps(listed) and "md" not in listed["SYN-BDAY-1"]
         for path in ("complete-file.csv","accounts-file.csv"): assert request(api,"GET","/api/data-hub/"+path,tokens["welfare_manager"]).status==403 and request(api,"GET","/api/data-hub/"+path).status==401
         before=heard(); context,page=new_page(browser,390); errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
-        open_route(page,"/contact"); today=page.get_by_role("dialog",name="Today at Anjuman-e-Araian"); expect(today.get_by_text("Synthetic Birthday 1")).to_be_visible(timeout=15000); page.keyboard.press("Escape"); expect(today).to_have_count(0); form=page.locator(".contact-form"); form.locator("input").nth(0).fill("Synthetic Visitor"); form.locator("input[type=email]").fill("synthetic-visitor@example.invalid"); form.locator("textarea").fill("Synthetic question about heard")
+        open_route(page,"/"); today=page.get_by_role("dialog",name="Today at Anjuman-e-Araian"); expect(today.get_by_text("Synthetic Birthday 1")).to_be_visible(timeout=15000); page.keyboard.press("Escape"); expect(today).to_have_count(0); open_route(page,"/contact"); form=page.locator(".contact-form"); form.locator("input").nth(0).fill("Synthetic Visitor"); form.locator("input[type=email]").fill("synthetic-visitor@example.invalid"); form.locator("textarea").fill("Synthetic question about heard")
         page.get_by_label("How did you hear about the Anjuman").select_option("Facebook"); page.get_by_role("button",name="Send Message").click(); expect(page.get_by_text("Message Sent!")).to_be_visible(timeout=15000)
         assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
         response_ok(request(api,"POST","/api/messages",data={"type":"contact","name":"Synthetic Quiet","email":"synthetic-quiet@example.invalid","message":"No answer given"}))
@@ -668,8 +668,8 @@ def test_member_abroad_opens_the_chapter_of_the_country(browser,api,tokens):
         context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/settings?part=overseas")
         expect(page.get_by_text("New countries without a contact person")).to_be_visible(timeout=15000); page.get_by_role("button",name="Add contact person").first.click(); expect(page.get_by_role("combobox",name="Country")).to_have_value("ca"); context.close()
         fresh=candidate_session(api,"synthetic-abroad-form@example.invalid"); context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(fresh)+");localStorage.setItem('araian_verified_email','synthetic-abroad-form@example.invalid')")
-        open_route(page,"/member/register"); page.get_by_role("button",name="Next").wait_for(timeout=15000)
-        response_ok(request(api,"PUT","/api/forms/membership",fresh,{"data":{"form":{**{k:body[k] for k in ("fullName","fatherName","cnic","dob")},"email":"synthetic-abroad-form@example.invalid","phone":"+14165550101","address":"Synthetic Street 2"}},"currentStep":1,"status":"incomplete"})); page.reload()
+        # The saved form comes first: an open page would save its own first step over it.
+        response_ok(request(api,"PUT","/api/forms/membership",fresh,{"data":{"form":{**{k:body[k] for k in ("fullName","fatherName","cnic","dob")},"email":"synthetic-abroad-form@example.invalid","phone":"+14165550101","address":"Synthetic Street 2"}},"currentStep":1,"status":"incomplete"})); open_route(page,"/member/register")
         page.get_by_role("combobox",name="Country where you live").select_option("Canada",timeout=15000); expect(page.get_by_text("overseas list of Canada")).to_be_visible(); page.locator("#province-cities").locator("xpath=preceding-sibling::input").fill("Toronto")
         for _ in range(2): page.get_by_role("button",name="Next").click()
         expect(page.locator(".mem-grid")).to_contain_text("Overseas",timeout=15000); expect(page.locator(".mem-grid")).not_to_contain_text("Rs."); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close(); assert not errors,errors
@@ -1214,11 +1214,7 @@ def test_business_profile_card_and_coupons(browser, api, tokens):
     assert put(boss,best,{**coupon,"endsOn":"2020-01-01"}).status==400 and put(boss,best,{**coupon,"endsOn":f"{year+1}-02-31"}).status==400
     made=response_ok(put(boss,best,coupon)); code=made["code"]; offers=lambda: [o["code"] for o in response_ok(request(api,"GET","/api/__proxy__businesses__offers"))["offers"]]; one=lambda: response_ok(request(api,"GET","/api/__proxy__businesses__offer__"+code.lower()))["offer"]
     assert code in offers() and one()["state"]=="open" and "id" not in one()
-    # The fixture has no "customFields" column, which the pop-up feed reads, so it is there only for this check.
-    sql('ALTER TABLE "Member" ADD COLUMN "customFields" jsonb')
-    try:
-        context,page=new_page(browser,390); open_route(page,"/about"); expect(page.get_by_role("dialog").get_by_role("link",name="All synthetic goods")).to_be_visible(timeout=15000); context.close()
-    finally: sql('ALTER TABLE "Member" DROP COLUMN "customFields"')
+    context,page=new_page(browser,390); open_route(page,"/"); expect(page.get_by_role("dialog").get_by_role("link",name="All synthetic goods")).to_be_visible(timeout=15000); open_route(page,"/about"); page.wait_for_timeout(1000); expect(page.get_by_role("dialog")).to_have_count(0); context.close()
     coupon["popup"]=False
     assert request(api,"GET","/api/__proxy__businesses__offer__AEA-ZZZZZZ").status==404
     preview=request(api,"GET","/api/share-preview?target=/offer/"+code).text(); assert "10% off at Synthetic Coupon House" in preview

@@ -9,6 +9,7 @@ interface AdminContextType {
   /** Null: everything the role allows. Otherwise only the chosen parts. */ access: Access | null;
   /** For the menu and the pages. The server checks every request again. */ can: (area: AreaKey, power?: Power | "work") => boolean;
   /** Null when it worked, otherwise what to tell the officer. */ login: (email: string, password: string) => Promise<string | null>;
+  loginWithGoogle: (credential: string) => Promise<string | null>;
   logout: () => void;
 }
 
@@ -18,6 +19,7 @@ const AdminContext = createContext<AdminContextType>({
   access: null,
   can: () => false,
   login: async () => "Not ready",
+  loginWithGoogle: async () => "Not ready",
   logout: () => {},
 });
 
@@ -103,13 +105,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("araian-admin-session-expired", expire);
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = (email: string, password: string) => signIn("/api/auth/admin/login", { username: email.trim().toLowerCase(), password });
+  const loginWithGoogle = (credential: string) => signIn("/api/__proxy__auth__admin__google", { credential });
+  const signIn = async (address: string, body: Record<string, string>) => {
     try {
-      const res = await fetch("/api/auth/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: email.trim().toLowerCase(), password })
-      });
+      const res = await fetch(address, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (res.ok) {
         const data = await res.json();
         const nextRole = String(data?.user?.role || "") as AdminRole;
@@ -125,7 +125,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
         setRole(nextRole);
         return null;
       }
-      if (res.status === 403 || res.status === 429) return (await res.json().catch(() => null))?.error || "Could not sign in. Please try again.";
+      if (res.status === 403 || res.status === 429 || "credential" in body) return (await res.json().catch(() => null))?.error || "Could not sign in. Please try again.";
     } catch (e) {
       console.error("Backend login failed:", e);
     }
@@ -138,7 +138,7 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     clearStoredAdminSession();
   };
 
-  return <AdminContext.Provider value={{ isAdmin, role, access, can, login, logout }}>{children}</AdminContext.Provider>;
+  return <AdminContext.Provider value={{ isAdmin, role, access, can, login, loginWithGoogle, logout }}>{children}</AdminContext.Provider>;
 }
 
 export const useAdmin = () => useContext(AdminContext);

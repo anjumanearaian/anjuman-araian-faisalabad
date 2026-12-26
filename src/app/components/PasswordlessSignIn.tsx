@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Mail, ShieldCheck } from "lucide-react";
 import { apiClient } from "../lib/apiClient";
+import { GoogleButton } from "./GoogleButton";
 
 const GREEN = "#1a4d2e";
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
 type Session = {
   token: string;
@@ -11,7 +11,7 @@ type Session = {
   member?: any;
 };
 
-export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAuthenticated: (session: Session) => void; compact?: boolean }) {
+export function PasswordlessSignIn({ onAuthenticated }: { onAuthenticated: (session: Session) => void; compact?: boolean }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -19,7 +19,6 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [resendIn, setResendIn] = useState(0);
-  const googleRef = useRef<HTMLDivElement>(null);
 
   const finish = (session: Session) => {
     localStorage.setItem("araian_member_token", session.token);
@@ -34,28 +33,12 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
     return () => window.clearInterval(timer);
   }, [resendIn]);
 
-  useEffect(() => {
-    if (!GOOGLE_CLIENT_ID) return;
-    const render = () => {
-      if (!window.google?.accounts?.id || !googleRef.current) return;
-      window.google.accounts.id.initialize({
-        client_id: GOOGLE_CLIENT_ID,
-        callback: async ({ credential }: { credential: string }) => {
-          try {
-            setBusy(true); setError("");
-            finish(await apiClient<Session>("/auth/google", { method: "POST", body: JSON.stringify({ credential }) }));
-          } catch (e: any) { setError(e.message || "Google sign-in failed"); }
-          finally { setBusy(false); }
-        },
-      });
-      window.google.accounts.id.renderButton(googleRef.current, { theme: "outline", size: "large", width: compact ? 320 : 360, text: "continue_with" });
-    };
-    if (window.google?.accounts?.id) { render(); return; }
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client"; script.async = true; script.defer = true; script.onload = render;
-    document.head.appendChild(script);
-    return () => { script.onload = null; };
-  }, [compact]);
+  const withGoogle = async (credential: string) => {
+    setBusy(true); setError("");
+    try { finish(await apiClient<Session>("/auth/google", { method: "POST", body: JSON.stringify({ credential }) })); }
+    catch (e: any) { setError(e.message || "Google sign-in failed"); }
+    finally { setBusy(false); }
+  };
 
   const requestCode = async () => {
     const normalizedEmail = email.trim();
@@ -84,7 +67,7 @@ export function PasswordlessSignIn({ onAuthenticated, compact = false }: { onAut
 
   return (
     <div>
-      {GOOGLE_CLIENT_ID && <><div ref={googleRef} style={{ display: "flex", justifyContent: "center", minHeight: 44 }} /><div style={{ display: "flex", alignItems: "center", gap: 10, color: "#9ca3af", fontSize: 12, margin: "18px 0" }}><span style={{ height: 1, background: "#e5e7eb", flex: 1 }} />OR USE EMAIL OTP<span style={{ height: 1, background: "#e5e7eb", flex: 1 }} /></div></>}
+      <GoogleButton onCredential={(credential) => void withGoogle(credential)} />
 
       {error && <p role="alert" style={{ background: "#fef2f2", color: "#b91c1c", padding: 10, borderRadius: 7, fontSize: 13, lineHeight: 1.5 }}>{error}</p>}
       {notice && <p style={{ background: "#f0fdf4", color: "#166534", padding: 10, borderRadius: 7, fontSize: 13, lineHeight: 1.5 }}>{notice}</p>}

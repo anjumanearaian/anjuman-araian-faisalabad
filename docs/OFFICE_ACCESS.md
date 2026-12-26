@@ -37,3 +37,5 @@ Apply `20261225150000_heard_about_and_child_gender` after `20261225090000_office
 | How people heard | One optional question on five forms, one list of answers. Only totals are kept, except on a member's own record. | `backend/lib/heardAbout.ts` |
 | Master files | All members and all accounts as CSV with the member number. Super Admin only. | `backend/routes/dataHub.ts` |
 | Overseas | A country opens by itself when an approved member lives there. Private members are only counted. The contact person comes from the chapter and also shows on Contact Us. | `backend/lib/overseasCountries.ts` |
+| Google sign-in | Set only `GOOGLE_CLIENT_ID` (a Google "Web application" client for `https://anjumanearaian.org` and `https://www.anjumanearaian.org`). Members: the same account as the email code. Office: only an existing office account with exactly that Gmail or Workspace address; nothing is ever made by Google sign-in. No secret is needed. | `backend/lib/googleSignIn.ts`, `GoogleButton.tsx` |
+| Pop-up | Only on the home page, so a shared link or a form opens straight away. | `Layout.tsx` |

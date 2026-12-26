@@ -1,3 +1,4 @@
+import { GoogleButton } from "../components/GoogleButton";
 import { BusinessLogo } from "../components/BusinessLogo";
 import { openDocument, isStoredDocument } from "../lib/openDocument";
 import { OnlineBackupPanel } from "../components/admin/OnlineBackupPanel";
@@ -70,7 +71,7 @@ const blankEvent = (): Omit<EventItem, "id" | "createdAt" | "updatedAt"> => ({
 
 // ── Login screen ─────────────────────────────────────────────────────────────
 function LoginScreen() {
-  const { login } = useAdmin();
+  const { login, loginWithGoogle } = useAdmin();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
@@ -79,7 +80,9 @@ function LoginScreen() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const problem = await login(email, password);
+    enter(await login(email, password));
+  };
+  const enter = (problem: string | null) => {
     if (!problem) {
       setError("");
       let returnTo = "";
@@ -98,8 +101,9 @@ function LoginScreen() {
             <Shield size={32} color={GOLD} />
           </div>
           <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, marginBottom: 6 }}>Admin Login</h2>
-          <p style={{ color: "#888", fontSize: 14 }}>Anjuman-e-Araian Content Management</p>
+          <p style={{ color: "#4a584f", fontSize: 15 }}>Anjuman-e-Araian Content Management</p>
         </div>
+        <GoogleButton onCredential={(credential) => void loginWithGoogle(credential).then(enter)} />
         <form onSubmit={handleLogin}>
           <div style={{ marginBottom: 16 }}>
             <label style={{ display: "block", color: GREEN, fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Admin Email</label>
@@ -115,13 +119,13 @@ function LoginScreen() {
                 {show ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
-            {error && <p style={{ color: "#dc2626", fontSize: 12, marginTop: 6 }}>{error}</p>}
+            {error && <p role="alert" style={{ color: "#b42318", fontSize: 15, marginTop: 8 }}>{error}</p>}
           </div>
           <button type="submit" style={{ width: "100%", backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "13px 0", fontWeight: 700, fontSize: 15, cursor: "pointer", fontFamily: "'Lato', sans-serif", letterSpacing: "0.06em" }}>
             Login
           </button>
         </form>
-        <p style={{ color: "#bbb", fontSize: 12, textAlign: "center", marginTop: 20 }}>Admin access is restricted to authorized personnel only.</p>
+        <p style={{ color: "#4a584f", fontSize: 14, textAlign: "center", marginTop: 20 }}>Only for the office of the Anjuman.</p>
       </div>
     </div>
   );
