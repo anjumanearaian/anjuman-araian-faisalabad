@@ -32,7 +32,7 @@ Apply `20261225150000_heard_about_and_child_gender` after `20261225090000_office
 
 | Part | Rule | Where |
 |---|---|---|
-| Birthdays | The daily job writes to the member, to the family of a child, and once a day to the office. It needs `CRON_SECRET` on the server; without it every run is refused. | `backend/serverless/memberAutomation.ts` |
+| Birthdays | The daily job writes to the member, to the family of a child, and once a day to the office. It needs `CRON_SECRET` on the server; without it every run is refused. It is called at 9:00 in the morning (Pakistan) on `/api/__proxy__automation__daily-membership`; the address with slashes does not open on Vercel. | `backend/serverless/memberAutomation.ts` |
 | Cards | Birthday and condolence cards are drawn on the office's own device. No year and no age. | `src/app/lib/greetingImage.ts`, `CardsToday.tsx` |
 | How people heard | One optional question on five forms, one list of answers. Only totals are kept, except on a member's own record. | `backend/lib/heardAbout.ts` |
 | Master files | All members and all accounts as CSV with the member number. Super Admin only. | `backend/routes/dataHub.ts` |
