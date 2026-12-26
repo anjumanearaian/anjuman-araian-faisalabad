@@ -676,6 +676,52 @@ def test_member_abroad_opens_the_chapter_of_the_country(browser,api,tokens):
     finally: response_ok(request(api,"DELETE","/api/overseas/"+chapter["id"],boss)); sql(f"""UPDATE "Member" SET "showOnWeb"=false WHERE id='{member["id"]}'""")
 
 
+def google_page(browser,width,session,**kw):
+    """A page on which Google has just confirmed this person. Google itself is never called."""
+    context,page=new_page(browser,width,**kw)
+    context.route("**/api/__proxy__auth__google__config",lambda r:r.fulfill(json={"clientId":"1-test.apps.googleusercontent.com"}))
+    context.route("https://accounts.google.com/gsi/client",lambda r:r.fulfill(content_type="text/javascript",body="window.google={accounts:{id:{initialize(o){this.o=o},renderButton(b){const x=document.createElement('button');x.type='button';x.textContent='Continue with Google';x.onclick=()=>this.o.callback({credential:'test'});b.append(x)}}}}"))
+    context.route(re.compile("/api/(__proxy__auth__google|auth/google)$"),lambda r:r.fulfill(json=session))
+    return context,page
+
+def test_overseas_form_dollar_fee_and_google_sign_in(browser,api,tokens):
+    """GOV-03/04/09/14: from the overseas page to the form, the fee in dollars with the rupees of the day, and what Google sign-in opens for each person."""
+    boss=tokens["super_admin"]; rate=lambda q="":response_ok(request(api,"GET","/api/dollar-rate"+q))["rate"]; errors=[]
+    assert rate() is None and request(api,"GET","/api/dollar-rate?day=x").status==400
+    for who,want in ((None,(401,)),(tokens["welfare_manager"],(403,)),(boss,(400,))): assert request(api,"PUT","/api/dollar-rate",who,{"rate":3}).status in want
+    assert response_ok(request(api,"PUT","/api/dollar-rate",tokens["finance_secretary"],{"rate":278.05}))["rate"]["byOffice"] is True and rate()["rate"]==278.05 and rate("?day="+rate()["day"])["rate"]==278.05
+    email="synthetic-google@example.invalid"; token=candidate_session(api,email); session={"token":token,"user":{"id":"x","email":email,"name":"Synthetic Google"},"member":None}
+    for width in (1366,390):
+        context,page=google_page(browser,width,session); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/overseas")
+        page.get_by_role("combobox",name=re.compile("Country where you live")).select_option("Canada",timeout=15000); expect(page.locator(".join-overseas")).to_contain_text("$100"); page.get_by_role("button",name="Open the membership form").click()
+        page.get_by_role("button",name="Continue with Google").click(timeout=15000)
+        expect(page.get_by_text("Overseas membership, Canada.")).to_be_visible(timeout=15000); assert "country=" not in page.url
+        saved=lambda:(response_ok(request(api,"GET","/api/forms/membership",token)).get("data") or {}).get("form",{}); page.wait_for_timeout(3500); assert (saved().get("country"),saved().get("email"))==("Canada",email); assert page.evaluate("document.documentElement.scrollWidth")<=width
+        context.close()
+    fields={"fullName":"Synthetic Google","fatherName":"Synthetic Parent","cnic":"00000-0000079-1","dob":"1980-01-01","gender":"male","email":email,"phone":"+14165550102","address":"Synthetic Street 1","city":"Toronto","district":"Toronto","province":"Ontario","country":"Canada","occupation":"Engineer","education":"University","membershipType":"overseas"}
+    response_ok(request(api,"PUT","/api/forms/membership",token,{"data":{"form":fields},"currentStep":3,"completionPercentage":60}))
+    context,page=google_page(browser,390,session); page.on("pageerror",lambda e:errors.append(str(e))); page.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(token)+")"); open_route(page,"/member/register")
+    expect(page.locator(".mem-grid")).to_contain_text("Rs. 27,805 today",timeout=15000); expect(page.get_by_text("Your fee: $100 = Rs. 27,805")).to_be_visible(); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+    member=response_ok(request(api,"POST","/api/members/register",token,{**fields,"paymentSenderName":"Synthetic Google",**{k:upload(api,token,"member-"+k) for k in ("photoUrl","cnicFrontUrl","cnicBackUrl","paymentProofUrl")}}))
+    row=[r for r in response_ok(request(api,"GET","/api/finance/payment-submissions",tokens["finance_secretary"])) if r["sourceRecordId"]==member["id"]][0]
+    assert (float(row["amount"]),row["currency"])==(100,"USD") and "$100 at Rs. 278.05 for one dollar" in row["description"] and "= Rs. 27,805." in row["description"]
+    # The office sees the rupees of that day already written, and the rupee book gets rupees.
+    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); asked=[]
+    def answer(d): asked.append((d.message,d.default_value)); d.accept(d.default_value) if d.type=="prompt" else d.accept()
+    page.on("dialog",answer); open_route(page,"/admin/finance#finance-queue"); page.get_by_text("Synthetic Google").first.click(timeout=20000); page.get_by_role("button",name="Approve payment").first.click(timeout=15000); expect(page.get_by_text("Payment verified.")).to_be_visible(timeout=15000)
+    assert [v for t,v in asked if "one dollar was Rs. 278.05" in t]==["27805"],asked; assert float(sql(f"""SELECT amount FROM "FinanceTransaction" WHERE "partyName"='Synthetic Google'"""))==27805; context.close()
+    # A person whose form is waiting, then the same person after approval.
+    for status in ("pending","approved"):
+        sql(f"""UPDATE "Member" SET status='{status}' WHERE id='{member["id"]}'"""); me=response_ok(request(api,"GET","/api/members/me",token)); context,page=google_page(browser,390,{**session,"member":me}); page.on("pageerror",lambda e:errors.append(str(e)))
+        open_route(page,"/member/login"); page.get_by_role("button",name="Continue with Google").click(timeout=15000); page.wait_for_url("**/member/portal",timeout=15000); expect(page.locator("main")).to_contain_text("Synthetic Google",timeout=15000); context.close()
+    # The business form keeps what is written when the person signs in half-way.
+    other=candidate_session(api,"synthetic-google-shop@example.invalid"); context,page=google_page(browser,390,{"token":other,"user":{"id":"y","email":"synthetic-google-shop@example.invalid"},"member":None}); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/business/submit"); name=page.locator("input[autocomplete=organization]"); name.fill("Synthetic Half Shop",timeout=15000); page.get_by_text("Sign in first (optional)").click(); page.get_by_role("button",name="Continue with Google").click(timeout=15000)
+    expect(page.get_by_text("Sign in first (optional)")).to_have_count(0,timeout=15000); expect(name).to_have_value("Synthetic Half Shop",timeout=15000); expect(page.locator("input[autocomplete=email]")).to_have_value("synthetic-google-shop@example.invalid"); context.close()
+    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/settings?part=fees"); expect(page.get_by_text("Dollar rate for overseas fees")).to_be_visible(timeout=20000); expect(page.locator("body")).to_contain_text("1 dollar = Rs. 278.05"); context.close()
+    sql(f"""UPDATE "Member" SET "showOnWeb"=false,dob='' WHERE id='{member["id"]}'"""); assert errors==[]
+
+
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
 

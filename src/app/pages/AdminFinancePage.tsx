@@ -1,3 +1,4 @@
+import { rupeesOf, type DollarRate } from "../components/DollarFee";
 import { openDocument } from "../lib/openDocument";
 import { MatrimonialCashIntake } from "../components/admin/MatrimonialCashIntake";
 
@@ -378,10 +379,13 @@ export function AdminFinancePage() {
       if(singleOffice&&row.sourceType==="matrimonial"&&row.submittedByAdminId){const reason=prompt("If reviewing your own entry, record the single-office reason after checking actual proof (at least 10 characters). Leave blank for independent review:");if(reason===null)return;if(reason.trim()){if(reason.trim().length<10)throw new Error("Enter at least 10 characters for single-officer review.");singleOfficerReason=reason.trim();}}
       let ledgerAmount: number | null = null;
       if (String(row.currency || "PKR").toUpperCase() !== "PKR") {
-        const raw = prompt(`Payment is ${row.currency} ${row.amount}. Enter verified PKR-equivalent amount for the rupee ledger:`);
+        // The rate of the day on which the person paid. The officer still compares it with the slip.
+        const paidOn = new Date(new Date(row.submittedAt).getTime() + 5 * 3600000).toISOString().slice(0, 10);
+        const usd = String(row.currency).toUpperCase() === "USD" ? await apiClient<{ rate: DollarRate | null }>("/dollar-rate?day=" + paidOn, { cache: "no-store" }).then((r) => r.rate).catch(() => null) : null;
+        const raw = prompt(`The fee is ${row.currency} ${row.amount}.${usd ? ` On ${usd.day} one dollar was Rs. ${usd.rate}, so it is Rs. ${rupeesOf(Number(row.amount), usd.rate).toLocaleString("en-US")}.` : ""} Write the rupees that you see on the slip:`, usd ? String(rupeesOf(Number(row.amount), usd.rate)) : "");
         if (!raw) return;
         ledgerAmount = Number(raw.replace(/,/g, ""));
-        if (!Number.isFinite(ledgerAmount) || ledgerAmount <= 0) throw new Error("A valid PKR-equivalent amount is required.");
+        if (!Number.isFinite(ledgerAmount) || ledgerAmount <= 0) throw new Error("Write the amount in rupees.");
       }
       const custodianId = paymentCustodianIds[row.id] || "";
       if (!custodianId && !isSuperAdmin) throw new Error("Select where this money was actually received before approving it. Only Super Admin may bypass this requirement.");

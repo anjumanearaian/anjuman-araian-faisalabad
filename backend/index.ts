@@ -1,3 +1,6 @@
+import { believable, dollarRate, rateOn, setDollarRate } from "./lib/dollarRate";
+import { writeFinanceAudit } from "./lib/feeAudit";
+import { karachiToday } from "./lib/matrimonialBaselinePolicy";
 import { googleClientId, googlePerson } from "./lib/googleSignIn";
 import { buildPreview, previewHtml } from "./lib/sharePreview";
 import { stampImage, stampKindFor } from "./lib/watermark";
@@ -34,7 +37,7 @@ import matrimonialRouter from "./routes/matrimonial";
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
 import { loginLimiter, apiLimiter, publicReadLimiter, uploadLimiter } from "./middleware/rateLimiter";
-import { requireSuperAdmin, requireAdmin, requireMember, currentOfficer, adminAuthorityOverview } from "./middleware/auth";
+import { requireSuperAdmin, requireFinanceAdmin, requireAdmin, requireMember, currentOfficer, adminAuthorityOverview } from "./middleware/auth";
 
 
 const app = express();
@@ -180,6 +183,23 @@ app.use("/api/governance", governanceRouter);
 app.use("/api/data-hub", dataHubRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/fees", feesRouter);
+// GOV-04/14: today's dollar rate, or the rate of an earlier day for its payment.
+app.get("/api/dollar-rate", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const day = String(req.query.day || "");
+    if (day && !/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)) return void res.status(400).json({ error: "Choose a day." });
+    res.set("Cache-Control", "no-store").json({ rate: day ? await rateOn(day) : await dollarRate() });
+  } catch (err) { next(err); }
+});
+app.put("/api/dollar-rate", requireFinanceAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rate = Number(req.body?.rate);
+    if (!believable(rate)) return void res.status(400).json({ error: "Write the rupees for one dollar, between 50 and 5,000." });
+    const id = (req as any).user?.id ? String((req as any).user.id) : null, who = id ? await prisma.admin.findUnique({ where: { id }, select: { username: true } }) : null, before = await rateOn(karachiToday());
+    await prisma.$transaction(async (tx) => { await setDollarRate(tx, rate, who?.username || "Officer"); await writeFinanceAudit(tx, { id: who ? id : null, name: who?.username || "Officer" }, "dollar_rate_set", before, { rate }); });
+    res.json({ rate: await rateOn(karachiToday()) });
+  } catch (err) { next(err); }
+});
 app.use("/api/site-content", siteContentRouter);
 app.use("/api/visits", visitsRouter);
 app.use("/api/activities", activitiesRouter);

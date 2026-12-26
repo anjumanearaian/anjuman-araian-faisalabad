@@ -39,3 +39,11 @@ Apply `20261225150000_heard_about_and_child_gender` after `20261225090000_office
 | Overseas | A country opens by itself when an approved member lives there. Private members are only counted. The contact person comes from the chapter and also shows on Contact Us. | `backend/lib/overseasCountries.ts` |
 | Google sign-in | Set only `GOOGLE_CLIENT_ID` (a Google "Web application" client for `https://anjumanearaian.org` and `https://www.anjumanearaian.org`). Members: the same account as the email code. Office: only an existing office account with exactly that Gmail or Workspace address; nothing is ever made by Google sign-in. No secret is needed. | `backend/lib/googleSignIn.ts`, `GoogleButton.tsx` |
 | Pop-up | Only on the home page, so a shared link or a form opens straight away. | `Layout.tsx` |
+
+## Overseas fee in dollars (GOV-04, GOV-05)
+
+- The fee of an overseas category stays in dollars in Fees. The form shows it with its rupees at the rate of the day.
+- The rate comes once a day from a free public list (`backend/lib/dollarRate.ts`), with a second list behind it. A jump of more than 15% is not used. Without a rate for a week, only the dollars show.
+- The office can write its own rate for today in Fees. The change is in the finance audit list.
+- Each payment keeps the rate of its own day in its description. The finance officer sees that amount in rupees, compares it with the slip and approves. The rupee book stays in rupees.
+- `/member/register?country=Canada` opens the form for that country. The overseas page makes this link.

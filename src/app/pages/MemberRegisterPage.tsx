@@ -1,3 +1,5 @@
+import { DollarFee, rs, rupeesOf, useDollarRate } from "../components/DollarFee";
+import { countryName } from "../lib/countries";
 import { COUNTRY_CHOICES } from "../lib/countries";
 import { isOverseasCategory } from "../lib/membershipCategory";
 import { HeardAbout } from "../components/HeardAbout";
@@ -152,6 +154,9 @@ export function MemberRegisterPage() {
         if (draft.data.selectedReferrer) setSelectedReferrer(draft.data.selectedReferrer);
         if (typeof draft.currentStep === "number") setStep(Math.min(5, draft.currentStep));
       }
+      // A link from the overseas page names the country: /member/register?country=Canada
+      const asked = countryName(new URLSearchParams(window.location.search).get("country") || "");
+      if (asked && asked !== "Pakistan") { onCountryChange(asked); window.history.replaceState(window.history.state, "", window.location.pathname); }
       setSaveState("saved");
       hydrated.current = true;setDraftReady(true);savePaused.current=false;
     }).catch((e) => {
@@ -204,6 +209,7 @@ export function MemberRegisterPage() {
   const tiers = (() => { const all = publicTiers(settings.membershipTiers), own = all.filter((tier) => isOverseasCategory(tier.type) !== home); return own.length ? own : all; })();
   useEffect(() => { if (tiers.length && !tiers.some((tier) => tier.type === form.membershipType)) setForm((old) => ({ ...old, membershipType: tiers[0].type as MembershipType })); }, [form.country, form.membershipType, tiers.map((tier) => tier.type).join()]);
   const onCountryChange = (country: string) => { setForm((old) => country === "Pakistan" ? { ...old, country, province: "Punjab", city: "Faisalabad", district: "Faisalabad" } : old.country === "Pakistan" ? { ...old, country, province: "", city: "", district: "" } : { ...old, country }); setErrors((e) => ({ ...e, city: "" })); };
+  const chosenTier = tiers.find((tier) => tier.type === form.membershipType), dollars = tiers.some((tier) => tier.currency === "USD"), usd = useDollarRate(dollars);
   const provinceCities = home ? citiesForProvince(form.province) : [];
   const onProvinceChange = (province: string) => {
     const allowed = citiesForProvince(province);
@@ -337,7 +343,7 @@ export function MemberRegisterPage() {
   };
 
   if (!authenticated) {
-    return <div><PageHeader title="Verify Your Email" subtitle="Sign in once, then your registration saves automatically" breadcrumb={["Home", "Member Portal", "Register"]} /><section style={{ maxWidth: 480, margin: "48px auto", padding: "0 24px" }}><div style={{ background: "white", borderRadius: 14, padding: 32, boxShadow: "0 6px 30px rgba(0,0,0,.08)" }}><h2 style={{ color: GREEN, marginTop: 0 }}>Start or resume your form</h2><p style={{ color: "#666", fontSize: 14, lineHeight: 1.7 }}>Use Google or any email address. We will restore every saved answer automatically.</p><PasswordlessSignIn onAuthenticated={(session) => { set("email", session.user.email); setAuthenticated(true); }} compact /></div></section></div>;
+    return <div><PageHeader title="Member Registration" subtitle="Sign in once, then your registration saves automatically" breadcrumb={["Home", "Member Portal", "Register"]} /><section style={{ maxWidth: 480, margin: "48px auto", padding: "0 24px" }}><div style={{ background: "white", borderRadius: 14, padding: 32, boxShadow: "0 6px 30px rgba(0,0,0,.08)" }}><h2 style={{ color: GREEN, marginTop: 0 }}>Start or resume your form</h2><p style={{ color: "#33413a", fontSize: 16, lineHeight: 1.6 }}>Sign in first. Your email is then filled in, and everything you write is saved.</p><PasswordlessSignIn onAuthenticated={(session) => { set("email", session.user.email); setAuthenticated(true); }} compact /></div></section></div>;
   }
 
   if (done) {
@@ -358,7 +364,7 @@ export function MemberRegisterPage() {
         <StepIndicator current={step} />
         <div style={{ backgroundColor: "white", borderRadius: 14, padding: "clamp(16px,4vw,34px)", boxShadow: "0 4px 24px rgba(0,0,0,0.07)", border: "1px solid rgba(26,77,46,0.08)" }}>
 
-          {step === 0 && <div><SectionHead icon={User} title="Personal Information" /><div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="form-grid">
+          {step === 0 && <div><SectionHead icon={User} title="Personal Information" />{!home && <p role="status" style={{ background: "#e4f0e8", borderRadius: 10, padding: "12px 16px", margin: "0 0 18px", color: "#1f2b24", fontSize: 16, lineHeight: 1.6 }}><strong style={{ color: GREEN }}>Overseas membership, {form.country}.</strong> The fee is in dollars. You can change the country in the next step.</p>}<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }} className="form-grid">
             <div style={{ gridColumn: "span 2", display: "flex", flexDirection: "column", alignItems: "center", marginBottom: 12 }}><div style={{ width: 96, height: 96, borderRadius: "50%", background: "#f5f5f5", border: `2px dashed ${GOLD}`, display: "grid", placeItems: "center", overflow: "hidden", marginBottom: 10 }}>{form.photoUrl ? <img src={form.photoUrl} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <User size={30} color="#aaa" />}</div><label style={{ backgroundColor: "#f0f7f3", color: GREEN, padding: "8px 15px", borderRadius: 8, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>Upload Profile Photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFile("photoUrl")} style={{ display: "none" }} /></label></div>
             <Field label="Full Name *" error={errors.fullName}><input style={inputStyle} value={form.fullName} onChange={(e) => set("fullName", e.target.value)} /></Field>
             <Field label="Father's Name *" error={errors.fatherName}><input style={inputStyle} value={form.fatherName} onChange={(e) => set("fatherName", e.target.value)} /></Field>
@@ -390,8 +396,9 @@ export function MemberRegisterPage() {
           </div></div>}
 
           {step === 3 && <div><SectionHead icon={FileText} title="Membership and Referral" subtitle="Referral is optional. It helps verification but never automatically approves or rejects an application." />
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 14, marginBottom: 24 }} className="mem-grid">{tiers.map((tier) => <div key={tier.id} onClick={() => set("membershipType", tier.type)} style={{ border: `2px solid ${form.membershipType === tier.type ? GOLD : "#e5e7eb"}`, borderRadius: 10, padding: 14, cursor: "pointer", backgroundColor: form.membershipType === tier.type ? "#fff9ef" : "white" }}><strong style={{ color: GREEN, fontSize: 13 }}>{tier.name}</strong><div style={{ color: GOLD, fontWeight: 800, marginTop: 5 }}>{tier.fee}</div><p style={{ color: "#444", fontSize: 14, lineHeight: 1.5 }}>{tier.description}</p>{tier.eligibility && <p style={{ color: "#444", fontSize: 14, lineHeight: 1.5 }}>Who can join: {tier.eligibility}</p>}</div>)}</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 14, marginBottom: 24 }} className="mem-grid">{tiers.map((tier) => <div key={tier.id} onClick={() => set("membershipType", tier.type)} style={{ border: `2px solid ${form.membershipType === tier.type ? GOLD : "#e5e7eb"}`, borderRadius: 10, padding: 14, cursor: "pointer", backgroundColor: form.membershipType === tier.type ? "#fff9ef" : "white" }}><strong style={{ color: GREEN, fontSize: 13 }}>{tier.name}</strong><div style={{ color: "#8a5f10", fontWeight: 800, fontSize: 17, marginTop: 5 }}>{tier.fee}{tier.currency === "USD" && tier.amount && usd ? <span style={{ display: "block", fontSize: 15, color: "#33413a", fontWeight: 400 }}>{rs(rupeesOf(tier.amount, usd.rate))} today</span> : null}</div><p style={{ color: "#444", fontSize: 14, lineHeight: 1.5 }}>{tier.description}</p>{tier.eligibility && <p style={{ color: "#444", fontSize: 14, lineHeight: 1.5 }}>Who can join: {tier.eligibility}</p>}</div>)}</div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 22 }} className="form-grid"><Field label="Member Category"><select style={inputStyle} value={form.membershipType} onChange={(e) => set("membershipType", e.target.value)}>{tiers.map((tier) => <option key={tier.type} value={tier.type}>{tier.name}</option>)}</select></Field><Field label="Community Cell"><select style={inputStyle} value={form.memberCell} onChange={(e) => set("memberCell", e.target.value)}><option value="male">Men's Cell</option><option value="women">Women's Cell</option></select></Field></div>
+            {chosenTier?.currency === "USD" && chosenTier.amount ? <DollarFee dollars={chosenTier.amount} rate={usd} /> : null}
             <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} />
             <div style={{ borderTop: "1px solid #eee", paddingTop: 20 }}><div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 8 }}><UserCheck size={17} color={GREEN} /><strong style={{ color: GREEN, fontSize: 14 }}>Referred by an Existing Member (Optional)</strong></div>{selectedReferrer ? <div style={{ background: "#f0f7f3", border: "1px solid #cfe2d6", borderRadius: 9, padding: 13, display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center" }}><div><strong>{selectedReferrer.fullName}</strong><div style={{ color: "#777", fontSize: 12 }}>{selectedReferrer.memberNo} · {selectedReferrer.city}</div></div><button onClick={() => { setSelectedReferrer(null); setReferralQuery(""); }} style={{ border: 0, background: "transparent", color: "#b91c1c", cursor: "pointer", fontWeight: 700 }}>Remove</button></div> : <div style={{ position: "relative" }}><input style={inputStyle} value={referralQuery} onChange={(e) => setReferralQuery(e.target.value)} placeholder="Type member name or Registration No." />{(referralLoading || referralResults.length > 0) && <div style={{ position: "absolute", zIndex: 30, top: "100%", left: 0, right: 0, background: "white", border: "1px solid #ddd", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.12)", overflow: "hidden" }}>{referralLoading ? <div style={{ padding: 12, color: "#777", fontSize: 12 }}>Searching members…</div> : referralResults.map((m) => <button key={m.id} onClick={() => { setSelectedReferrer(m); setReferralResults([]); }} style={{ width: "100%", textAlign: "left", padding: "10px 12px", background: "white", border: 0, borderBottom: "1px solid #f3f3f3", cursor: "pointer" }}><strong>{m.fullName}</strong><span style={{ color: "#777", fontSize: 12 }}> · {m.memberNo} · {m.city}</span></button>)}</div>}</div>}<p style={{ color: "#888", fontSize: 11, lineHeight: 1.6, marginTop: 7 }}>If selected, the member may receive a notification and the office can verify the relationship. Referral is not compulsory.</p></div>
           </div>}
@@ -405,6 +412,7 @@ export function MemberRegisterPage() {
           </div>}
 
           {step === 5 && <div><SectionHead icon={Upload} title="Documents and Payment Proof" subtitle="Pay the fee into one of the accounts below and add a photo of the receipt. The office checks it." />
+            {chosenTier?.currency === "USD" && chosenTier.amount ? <DollarFee dollars={chosenTier.amount} rate={usd} /> : null}
             <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16 }} className="doc-grid">{[
 

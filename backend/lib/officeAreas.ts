@@ -77,7 +77,7 @@ const RULES: Array<{ path: RegExp; areas: AreaKey[] }> = [
   { path: /^shop\/admin(\/business\/[^/]+)?$/, areas: ["business", "bazaar"] },
   { path: /^(content|media)(\/|$)/, areas: ["content"] },
   { path: /^(site-parts|members\/import|site-content|leadership|overseas|visits|settings)(\/|$)/, areas: ["website"] },
-  { path: /^(finance|fees|revenue)(\/|$)/, areas: ["finance"] },
+  { path: /^(finance|fees|revenue|dollar-rate)(\/|$)/, areas: ["finance"] },
   { path: /^data-hub\/accounts-file/, areas: ["finance"] },
   { path: /^governance(\/|$)/, areas: ["governance"] },
   { path: /^messages(\/|$)/, areas: ["messages"] },
@@ -85,7 +85,7 @@ const RULES: Array<{ path: RegExp; areas: AreaKey[] }> = [
 // Used by every officer whatever the part: own account, uploads of files, and files with their own check.
 const COMMON = /^(office-accounts\/me|upload|files\/[^/]+|health)$/;
 // Pages that every visitor may read or send. Without the part, the officer is answered like any visitor.
-const PUBLIC = /^(settings|homepage(\/.*)?|activities|events|services|members|site-content|overseas(\/countries)?|media|content\/published|leadership(\/(profiles|messages))?|governance\/public\/.*|data-hub\/public\/.*|businesses\/(published|offers|offer\/[^/]+|categories|price-group|profile\/[^/]+|submit)|service-listings\/published|shop\/(front|item\/.*|contact\/.*)|coupons\/number\/[^/]+|matrimonial\/(cards|card\/[^/]+|public-stats)|messages\/public\/.*|share-preview|go|auth\/google\/config)$/;
+const PUBLIC = /^(settings|homepage(\/.*)?|activities|events|services|members|site-content|overseas(\/countries)?|media|content\/published|leadership(\/(profiles|messages))?|governance\/public\/.*|data-hub\/public\/.*|businesses\/(published|offers|offer\/[^/]+|categories|price-group|profile\/[^/]+|submit)|service-listings\/published|shop\/(front|item\/.*|contact\/.*)|coupons\/number\/[^/]+|matrimonial\/(cards|card\/[^/]+|public-stats)|messages\/public\/.*|share-preview|go|auth\/google\/config|dollar-rate)$/;
 export type Decision = "yes" | "visitor" | "see_only" | "no";
 /** `path` without "/api/". */
 export const addressOf = (path: string) => path.split("?")[0].replace(/^\/+(api\/+)?|\/+$/g, "");

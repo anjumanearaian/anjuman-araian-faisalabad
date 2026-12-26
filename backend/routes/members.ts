@@ -1,3 +1,4 @@
+import { dollarRate, inRupees } from "../lib/dollarRate";
 import { countryName, HOME_COUNTRY } from "../lib/countries";
 import { heardAnswer, HEARD_HEADER, NO_ANSWER } from "../lib/heardAbout";
 import { invitation } from "../serverless/registrationReminders";
@@ -330,6 +331,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     memberData.designation = canonicalDesignation(memberData.designation);
     // GOV-03: a person abroad joins under an overseas category and shows in the list of that country.
     memberData.country = countryName(memberData.country || HOME_COUNTRY);
+    const usd = memberData.country && memberData.country !== HOME_COUNTRY ? await dollarRate().catch(() => null) : null;
     if (!memberData.country) return void res.status(400).json({ error: "Choose your country from the list." });
     if (memberData.country === HOME_COUNTRY ? String(memberData.province).trim().length < 2 : false) return void res.status(400).json({ error: "Choose your province." });
     // GOV-03/14: store only canonical category codes, whatever spelling the saved tier list carries.
@@ -391,7 +393,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
               "paymentMethod", "transactionReference", "proofUrl", "supportingDocuments", "description", "status"
             ) VALUES (
               'membership', ${created.id}, ${sourceKey}, ${created.id}, ${created.fullName}, ${senderName}, ${payment.category}, ${payment.amount}, ${payment.currency},
-              ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, 'Submitted with membership registration; finance verification required before ledger posting.', 'pending'
+              ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, ${'Submitted with membership registration; finance verification required before ledger posting.' + (payment.currency === "USD" && usd ? ` $${payment.amount} at Rs. ${usd.rate} for one dollar (${usd.day}) = Rs. ${inRupees(payment.amount, usd.rate).toLocaleString("en-US")}.` : "")}, 'pending'
             )
             ON CONFLICT ("sourceKey") DO UPDATE SET
               "category" = EXCLUDED."category",

@@ -63,25 +63,25 @@ export function PasswordlessSignIn({ onAuthenticated }: { onAuthenticated: (sess
     finally { setBusy(false); }
   };
 
-  const input: React.CSSProperties = { width: "100%", padding: "12px 14px", border: "1px solid #d1d5db", borderRadius: 8, fontSize: 14, boxSizing: "border-box" };
+  const input: React.CSSProperties = { width: "100%", minHeight: 48, padding: "12px 14px", border: "1px solid #9fb0a5", borderRadius: 8, fontSize: 16, color: "#1f2b24", boxSizing: "border-box" };
 
   return (
     <div>
       <GoogleButton onCredential={(credential) => void withGoogle(credential)} />
 
-      {error && <p role="alert" style={{ background: "#fef2f2", color: "#b91c1c", padding: 10, borderRadius: 7, fontSize: 13, lineHeight: 1.5 }}>{error}</p>}
-      {notice && <p style={{ background: "#f0fdf4", color: "#166534", padding: 10, borderRadius: 7, fontSize: 13, lineHeight: 1.5 }}>{notice}</p>}
+      {error && <p role="alert" style={{ background: "#fef2f2", color: "#b91c1c", padding: 10, borderRadius: 7, fontSize: 15, lineHeight: 1.5 }}>{error}</p>}
+      {notice && <p style={{ background: "#f0fdf4", color: "#166534", padding: 10, borderRadius: 7, fontSize: 15, lineHeight: 1.5 }}>{notice}</p>}
 
-      <label style={{ color: GREEN, display: "block", fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Email address</label>
-      <div style={{ position: "relative" }}><Mail size={17} color="#9ca3af" style={{ position: "absolute", left: 13, top: 13 }} /><input style={{ ...input, paddingLeft: 40 }} type="email" value={email} disabled={sent || busy} onChange={(e) => setEmail(e.target.value)} placeholder="Gmail, Hotmail, Yahoo or any email" autoComplete="email" /></div>
+      <label style={{ color: GREEN, display: "block", fontWeight: 700, fontSize: 15, marginBottom: 6 }}>Email address</label>
+      <div style={{ position: "relative" }}><Mail size={17} color="#9ca3af" style={{ position: "absolute", left: 13, top: 15 }} /><input style={{ ...input, paddingLeft: 40 }} type="email" value={email} disabled={sent || busy} onChange={(e) => setEmail(e.target.value)} placeholder="Gmail, Hotmail, Yahoo or any email" autoComplete="email" /></div>
 
-      {sent && <><label style={{ color: GREEN, display: "block", fontWeight: 700, fontSize: 13, margin: "14px 0 6px" }}>6-digit verification code</label><input style={{ ...input, letterSpacing: 8, textAlign: "center", fontSize: 20 }} inputMode="numeric" maxLength={6} value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }} placeholder="000000" autoComplete="one-time-code" /></>}
+      {sent && <><label style={{ color: GREEN, display: "block", fontWeight: 700, fontSize: 15, margin: "14px 0 6px" }}>6-digit verification code</label><input style={{ ...input, letterSpacing: 8, textAlign: "center", fontSize: 20 }} inputMode="numeric" maxLength={6} value={code} onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); setError(""); }} placeholder="000000" autoComplete="one-time-code" /></>}
 
-      <button type="button" disabled={busy || !email.trim() || (sent && code.length !== 6)} onClick={sent ? verify : requestCode} style={{ width: "100%", marginTop: 16, padding: 13, border: 0, borderRadius: 8, background: GREEN, color: "white", fontWeight: 700, cursor: busy ? "wait" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><ShieldCheck size={17} />{busy ? "Please wait…" : sent ? "Verify and Continue" : "Send Login Code"}</button>
+      <button type="button" disabled={busy || !email.trim() || (sent && code.length !== 6)} onClick={sent ? verify : requestCode} style={{ width: "100%", marginTop: 16, minHeight: 48, padding: 13, fontSize: 16, border: 0, borderRadius: 8, background: GREEN, color: "white", fontWeight: 700, cursor: busy ? "wait" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><ShieldCheck size={17} />{busy ? "Please wait…" : sent ? "Verify and Continue" : "Send Login Code"}</button>
 
-      {sent && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}><button type="button" disabled={busy || resendIn > 0} onClick={requestCode} style={{ border: "1px solid #d7e2db", borderRadius: 7, background: "white", color: resendIn > 0 ? "#9ca3af" : GREEN, padding: 9, cursor: busy || resendIn > 0 ? "not-allowed" : "pointer", fontWeight: 700, fontSize: 12 }}>{resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}</button><button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setNotice(""); setError(""); setResendIn(0); }} style={{ border: 0, borderRadius: 7, background: "#f5f7f5", color: GREEN, padding: 9, cursor: busy ? "not-allowed" : "pointer", fontWeight: 700, fontSize: 12 }}>Use another email</button></div>}
+      {sent && <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10 }}><button type="button" disabled={busy || resendIn > 0} onClick={requestCode} style={{ border: "1px solid #d7e2db", borderRadius: 7, background: "white", color: resendIn > 0 ? "#5b665f" : GREEN, padding: 9, cursor: busy || resendIn > 0 ? "not-allowed" : "pointer", fontWeight: 700, fontSize: 15, minHeight: 44 }}>{resendIn > 0 ? `Resend in ${resendIn}s` : "Resend code"}</button><button type="button" disabled={busy} onClick={() => { setSent(false); setCode(""); setNotice(""); setError(""); setResendIn(0); }} style={{ border: 0, borderRadius: 7, background: "#f5f7f5", color: GREEN, padding: 9, cursor: busy ? "not-allowed" : "pointer", fontWeight: 700, fontSize: 15, minHeight: 44 }}>Use another email</button></div>}
 
-      <p style={{ color: "#6b7280", fontSize: 12, lineHeight: 1.6, marginBottom: 0 }}>No password required. A verified login is reused across membership, matrimonial and other member services on this device.</p>
+      <p style={{ color: "#4a584f", fontSize: 14, lineHeight: 1.6, marginBottom: 0 }}>No password is needed. You sign in once for membership, matrimonial and business on this phone or computer.</p>
     </div>
   );
 }

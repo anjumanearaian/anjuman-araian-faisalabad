@@ -25,7 +25,7 @@ export function ContactPage() {
   const offices = useOffices(), { settings } = useSiteSettings(), [abroad, setAbroad] = useState<OverseasCountry[]>([]);
   useEffect(() => { let live = true; fetchOverseasCountries().then((r) => { if (live) setAbroad(r.filter((row) => row.chapters.some((c) => c.coordinator || c.phone || c.email))); }).catch(() => { /* the offices above still show */ }); return () => { live = false; }; }, []);
   const people = t.people as Person[];
-  const [form, setForm] = useState(blank);
+  const [form, setForm] = useState(() => ({ ...blank, email: localStorage.getItem("araian_verified_email") || "" }));
   const [sent, setSent] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
