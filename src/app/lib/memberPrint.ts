@@ -80,7 +80,7 @@ export async function printMemberFormV2(m: Member) {
   const website = "www.anjumanearaian.org";
   const generalSecretary = "Dr. Mian Saqib Rehman";
   const president = "Dr. Ahsan-ul-Haq";
-  const photo = m.photoUrl ? `<img src="${escapeHtml(m.photoUrl)}" class="photo" />` : `<div class="photo placeholder">Fresh Photograph<br><small>Passport style</small></div>`;
+  const photo = m.photoUrl ? `<img src="${escapeHtml(m.photoUrl)}" class="photo" />` : `<div class="photo placeholder">Fresh Photograph<br><small>Passport size</small></div>`;
   const organization = [m.institutionName, m.businessName].filter(Boolean).join(" · ");
   const referrer = m.referrerMember ? [m.referrerMember.fullName, m.referrerMember.memberNo].filter(Boolean).join(" · ") : "Not provided";
   const communityCell = m.memberCell === "women" ? "Women's Cell" : "Men's Cell";

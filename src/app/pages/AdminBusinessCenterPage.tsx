@@ -183,18 +183,13 @@ export function AdminBusinessCenterPage() {
   };
 
   const approve = async (b: Business) => {
-    if (!b.paymentProofUrl) {
-      setError("Upload a payment slip/receipt first. Approved listings must remain linked to Accounts/Finance Verification.");
-      openEdit(b);
-      return;
-    }
-    if (!window.confirm(`Approve ${b.businessName} for the public directory? Accounts/Finance will still perform final payment verification.`)) return;
+    if (!window.confirm(`Approve ${b.businessName} for the public directory? ${b.paymentStatus === "not_required" ? "The package is free." : "Finance still checks the payment."}`)) return;
     setBusyId(b.id); setError("");
     try {
       await updateBusinessStatus(b.id, "approved", "received", "Business profile and payment proof reviewed by directory admin. Final Accounts/Finance verification remains pending.");
       setSelected(null); await load();
-      flash("Listing approved. Payment remains in Finance Verification until Accounts approves it.");
-    } catch (e: any) { setError(apiErrorText(e, "Could not approve the business listing.")); }
+      flash(b.paymentStatus === "not_required" ? "Listing approved. It is on the website." : "Listing approved. Finance still checks the payment.");
+    } catch (e: any) { setError(apiErrorText(e, "Could not approve the business listing.")); if (!b.paymentProofUrl) openEdit(b); }
     finally { setBusyId(null); }
   };
 
@@ -267,6 +262,7 @@ export function AdminBusinessCenterPage() {
         {success && <div style={successBox}>{success}</div>}
         <ShopOfficePanel version={shopVersion} onOpen={setShopFor} />
         <div className="aea-self" style={{ margin: "0 0 20px" }}><PartSwitch part="coupons" /></div>
+        <p style={{ margin: "-6px 0 20px", fontSize: 16 }}><a href="/admin/settings?part=parts#logo-pages" style={{ color: GREEN, fontWeight: 700 }}>Choose the pages that show the business logos · لوگو کن صفحات پر نظر آئیں</a></p>
         <BusinessCategoriesPanel onSaved={() => void load()} />
         <ServiceListingsPanel />
 
@@ -287,7 +283,7 @@ export function AdminBusinessCenterPage() {
                   const sc = businessStatusColors[b.status];
                   const pc = paymentStatusColors[b.paymentStatus] || paymentStatusColors.pending;
                   return <tr key={b.id} style={{ borderTop: `1px solid ${BORDER}` }}>
-                    <td style={td}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={42} max={76} label={false} /><div><strong style={{ color: GREEN }}>{b.businessName}</strong><small style={small}>{b.category}</small></div></div></td>
+                    <td style={td}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><BusinessLogo name={b.businessName} logo={b.logoUrl} icon={b.iconUrl} size={42} max={76} label={false} /><div><strong style={{ color: GREEN }}>{b.businessName}</strong><small style={small}>{b.category}</small>{b.ownerChangedAt && <small style={{ ...small, color: "#8a4b00", fontWeight: 700 }}>Changed by the owner, {new Date(b.ownerChangedAt).toLocaleDateString("en-GB")}</small>}</div></div></td>
                     <td style={td}>{b.ownerName}<small style={small}>{b.phone}</small></td>
                     <td style={td}>{b.city}</td>
                     <td style={td}>{packages[b.sponsorshipPackage]?.name || b.sponsorshipPackage}</td>

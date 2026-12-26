@@ -3,7 +3,7 @@ import { packageOrder } from "../lib/membershipFees";
 import { businessBySlug, CouponSchema, couponsOf, couponState, extrasReady, newCouponCode, publicOffers, saveExtras, withExtras } from "../lib/businessExtras";
 import { deleteCoupon, usedNumbers } from "../lib/couponTickets";
 import { businessSlug } from "../lib/businessLinks";
-import { claimBusiness, countReach, publicItems, startYear } from "../lib/businessShop";
+import { claimBusiness, countReach, ownedBusinesses, publicItems, shopOwner, startYear } from "../lib/businessShop";
 import { openFor } from "../lib/siteParts";
 import { isBot } from "../lib/visits";
 import { CATEGORY_MODULE, planCategories, savedCategories } from "../lib/businessCategories";
@@ -11,7 +11,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 
 import prisma from "../lib/prisma";
-import { requireWelfareAdmin, signedInMember } from "../middleware/auth";
+import { requireMember, requireWelfareAdmin, signedInMember } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { cleanupRemovedFiles } from "../lib/fileCleanup";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "../lib/email";
@@ -64,7 +64,7 @@ const BusinessUpdateSchema = z.object(Object.fromEntries(Object.entries(Business
 
 const AdminBusinessSchema = BusinessSchema.extend({
   status: z.enum(["pending", "approved", "rejected"]).optional().default("pending"),
-  paymentStatus: z.enum(["pending", "submitted", "received", "verified", "rejected"]).optional().default("pending"),
+  paymentStatus: z.enum(["pending", "submitted", "received", "verified", "rejected", "not_required"]).optional().default("pending"),
   adminNote: z.string().max(1000).optional(),
   memberNo: z.string().trim().max(100).optional(),
 });
@@ -87,6 +87,11 @@ function packageRank(fees: Awaited<ReturnType<typeof currentBusinessFees>>) {
 async function listingMemberNo(tx: any, businessId: string): Promise<string | null> {
   const [row] = await tx.$queryRaw<any[]>`SELECT "afterData"->>'memberNo' AS "memberNo" FROM "BusinessAuditLog" WHERE "businessId" = ${businessId} AND "action" IN ('public_submitted','admin_created') ORDER BY "createdAt" LIMIT 1`;
   return row?.memberNo || null;
+}
+/** No payment is needed: the package was free when the listing was made, or it is free for this owner now. */
+async function isFreeListing(db: any, business: { id: string; sponsorshipPackage: string }): Promise<boolean> {
+  const [row] = await db.$queryRaw<any[]>`SELECT "afterData"->>'freePackage' AS free FROM "BusinessAuditLog" WHERE "businessId" = ${business.id} AND "action" IN ('public_submitted','admin_created') ORDER BY "createdAt" LIMIT 1`;
+  return row?.free === business.sponsorshipPackage || (await packageAmount(db, business.sponsorshipPackage, Boolean(await listingMemberNo(db, business.id)))) === 0;
 }
 /** An approved member who is not archived. Lapsed memberships have the status "expired", so they pay the normal price. */
 async function approvedMember(where: { user?: { id: string; email?: string }; memberNo?: string }): Promise<string | null> {
@@ -159,6 +164,8 @@ async function syncBusinessPaymentSubmission(tx: any, business: any, params: {
     LIMIT 1
   `;
 
+  // A free package has nothing for Finance to check.
+  if (!existing.length && amount === 0) return;
   if (!existing.length) {
     await tx.$executeRaw`
       INSERT INTO "PaymentSubmission" (
@@ -210,7 +217,8 @@ router.get("/", requireWelfareAdmin, async (req: Request, res: Response, next: N
       prisma.business.findMany({ skip: (page - 1) * limit, take: limit, orderBy: { createdAt: "desc" } }),
       prisma.business.count(),
     ]);
-    res.json({ businesses: (await withExtras(businesses)).map(b => ({ ...b, additionalPhotos: parsePhotos(b.additionalPhotos) })), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
+    const changed = await prisma.$queryRaw<any[]>`SELECT "businessId", max("createdAt") AS at FROM "BusinessAuditLog" WHERE action = 'owner_updated' AND "businessId" = ANY(${businesses.map((b) => b.id)}::text[]) GROUP BY "businessId"`;
+    res.json({ businesses: (await withExtras(businesses)).map(b => ({ ...b, ownerChangedAt: changed.find((c) => c.businessId === b.id)?.at || null, additionalPhotos: parsePhotos(b.additionalPhotos) })), pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
   } catch (err) { next(err); }
 });
 
@@ -407,26 +415,27 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
       additionalPhotos = [], paymentProofUrl, establishedYear, history, iconUrl, ...businessFields
     } = req.body;
 
-    if (!paymentProofUrl) return void res.status(400).json({ error: "Payment slip / receipt is required." });
     if (!(await currentBusinessFees(prisma)).some((f) => f.active && f.key === businessFields.sponsorshipPackage)) return void res.status(400).json({ error: "This package is no longer open. Refresh the page and choose another." });
     // The member price needs a signed-in account that holds an approved, current membership. A typed number is not proof.
     const user = await signedInMember(req);
     const memberNo = user ? await approvedMember({ user }) : null;
+    const free = (await packageAmount(prisma, businessFields.sponsorshipPackage, Boolean(memberNo))) === 0;
+    if (!free && !paymentProofUrl) return void res.status(400).json({ error: "Payment slip / receipt is required." });
 
     const created = await prisma.$transaction(async (tx: any) => {
       const newBusiness = await tx.business.create({
         data: {
           ...businessFields,
-          paymentProofUrl,
+          paymentProofUrl: free ? null : paymentProofUrl,
           additionalPhotos: JSON.stringify(additionalPhotos),
           status: "pending",
-          paymentStatus: "submitted",
+          paymentStatus: free ? "not_required" : "submitted",
         },
       });
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
       const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history, iconUrl });
       if (user) await claimBusiness(tx, newBusiness.id, user.id);
-      await auditBusiness(tx, req, newBusiness.id, "public_submitted", null, { ...newBusiness, ...extras, memberNo });
+      await auditBusiness(tx, req, newBusiness.id, "public_submitted", null, { ...newBusiness, ...extras, memberNo, freePackage: free ? newBusiness.sponsorshipPackage : null });
       return newBusiness;
     });
 
@@ -444,7 +453,7 @@ router.post("/submit", validate(BusinessSchema), async (req: Request, res: Respo
 
     const businessNotifications = [
       sendEmail(MASTER_EMAIL, `New business directory submission: ${created.businessName}`, emailFrame("Business directory submission", `<p><strong>${created.businessName}</strong> has submitted a business profile for admin review.</p><p>Owner: ${created.ownerName}<br>City: ${created.city}<br>Package: ${created.sponsorshipPackage}<br>Payment proof: uploaded</p><p>The submitted business form is attached for the official record.</p>`), businessSubmissionAttachment),
-      ...(created.email ? [sendEmail(created.email, "Business directory submission received", emailFrame("Business submission received", `<p>Dear ${created.ownerName},</p><p>Your business profile for <strong>${created.businessName}</strong> has been received and sent to the administration. Your payment proof will be verified separately by Accounts/Finance before final payment posting.</p><p>A copy of the submitted business form is attached.</p>`), businessSubmissionAttachment)] : []),
+      ...(created.email ? [sendEmail(created.email, "Business directory submission received", emailFrame("Business submission received", `<p>Dear ${created.ownerName},</p><p>Your business profile for <strong>${created.businessName}</strong> has been received and sent to the administration. ${free ? "Your package is free, so there is nothing to pay." : "Finance will check your payment slip."}</p><p>A copy of the submitted business form is attached.</p>`), businessSubmissionAttachment)] : []),
     ];
     const businessNotificationResults = await Promise.allSettled(businessNotifications);
     for (const result of businessNotificationResults) if (result.status === "rejected") console.error("[BUSINESS_SUBMISSION_EMAIL_FAILED]", result.reason);
@@ -465,11 +474,12 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
     const memberNo = typedMemberNo ? await approvedMember({ memberNo: typedMemberNo }) : null;
     if (typedMemberNo && !memberNo) return void res.status(409).json({ error: "No approved, current member has this number. Correct it, or leave it empty for the non-member price." });
 
-    const effectivePaymentStatus = paymentStatus === "verified" ? "received" : paymentStatus;
-    if (status === "approved" && effectivePaymentStatus !== "received") {
+    const free = (await packageAmount(prisma, businessFields.sponsorshipPackage, Boolean(memberNo))) === 0;
+    const effectivePaymentStatus = free ? "not_required" : ["verified", "not_required"].includes(paymentStatus) ? (paymentStatus === "verified" ? "received" : "pending") : paymentStatus;
+    if (!free && status === "approved" && effectivePaymentStatus !== "received") {
       return void res.status(409).json({ error: "For an approved listing, payment must be Received / Admin Checked. Finance verification remains separate." });
     }
-    if (status === "approved" && !paymentProofUrl) {
+    if (!free && status === "approved" && !paymentProofUrl) {
       return void res.status(409).json({ error: "Upload a payment slip, receipt or cash receipt before approving the listing so Accounts can verify it." });
     }
 
@@ -487,7 +497,7 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
       await syncBusinessPaymentSubmission(tx, newBusiness, { paymentSenderName, paymentMethod, paymentReference, supportingDocuments: additionalPhotos, memberNo });
       const extras = await saveExtras(tx, newBusiness.id, { establishedYear, history, iconUrl });
       if (status === "approved") await startYear(tx, newBusiness.id);
-      await auditBusiness(tx, req, newBusiness.id, "admin_created", null, { ...newBusiness, ...extras, memberNo });
+      await auditBusiness(tx, req, newBusiness.id, "admin_created", null, { ...newBusiness, ...extras, memberNo, freePackage: free ? newBusiness.sponsorshipPackage : null });
       return newBusiness;
     });
 
@@ -499,12 +509,57 @@ router.post("/admin", requireWelfareAdmin, validate(AdminBusinessSchema), async 
   }
 });
 
+// ─── The owner: see and change the own listing ───
+// Texts, contacts and pictures change at once and stay in the history. The name, category and package of an approved listing are for the office.
+const OwnerEditSchema = BusinessUpdateSchema.omit({ additionalPhotos: true });
+const OFFICE_ONLY = ["businessName", "category", "sponsorshipPackage", "paymentProofUrl"];
+async function ownListings(req: Request) {
+  const who = await shopOwner(req), ids = who ? await ownedBusinesses(who) : [];
+  return ids.length ? prisma.business.findMany({ where: { id: { in: ids } }, orderBy: { createdAt: "desc" } }) : [];
+}
+const ownView = async (rows: any[]) => Promise.all((await withExtras(rows)).map(async (b) => ({ ...b, slug: b.status === "approved" ? businessSlug(b) : "", additionalPhotos: parsePhotos(b.additionalPhotos), free: !b.paymentProofUrl && (await isFreeListing(prisma, b)) })));
+router.get("/mine", requireMember, async (req: Request, res: Response, next: NextFunction) => {
+  try { res.set("Cache-Control", "private, no-store").json({ businesses: await ownView(await ownListings(req)) }); } catch (err) { next(err); }
+});
+router.put("/mine/:id", requireMember, validate(OwnerEditSchema), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const previous = (await ownListings(req)).find((b) => b.id === String(req.params.id));
+    if (!previous) return void res.status(404).json({ error: "This business is not connected to your account." });
+    if (previous.status === "archived") return void res.status(409).json({ error: "The office has taken this business off the website. Please contact the office first." });
+    const { paymentSenderName, paymentMethod, paymentReference, establishedYear, history, iconUrl, ...data } = req.body as any, waiting = previous.status !== "approved";
+    if (!waiting && OFFICE_ONLY.some((key) => data[key] !== undefined && data[key] !== (previous as any)[key])) return void res.status(409).json({ error: "The name, category and package of an approved business are changed by the office. Please contact the office." });
+    const missing = businessOtherMissing(req.body, previous); if (missing) return void res.status(400).json({ error: "Specify Other for " + missing + "." });
+    if (data.sponsorshipPackage && data.sponsorshipPackage !== previous.sponsorshipPackage && !(await currentBusinessFees(prisma)).some((f) => f.active && f.key === data.sponsorshipPackage)) return void res.status(400).json({ error: "This package is no longer open. Refresh the page and choose another." });
+    const proofChanged = data.paymentProofUrl !== undefined && data.paymentProofUrl !== previous.paymentProofUrl, packageChanged = data.sponsorshipPackage !== undefined && data.sponsorshipPackage !== previous.sponsorshipPackage;
+    if ((proofChanged || packageChanged) && (await prisma.$queryRaw<unknown[]>`SELECT 1 FROM "PaymentSubmission" WHERE "sourceType" = 'business' AND "sourceRecordId" = ${previous.id} AND "status" = 'approved' LIMIT 1`).length) return void res.status(409).json({ error: "Finance has already checked this payment, so the package and the slip cannot change here. Please contact the office." });
+    if (waiting) {
+      const next = { ...previous, ...data }, free = !next.paymentProofUrl && (await isFreeListing(prisma, next));
+      if (!free && !next.paymentProofUrl) return void res.status(400).json({ error: "This package has a price. Please upload the payment slip." });
+      // A corrected form goes back to the office.
+      data.status = "pending";
+      if (free) data.paymentStatus = "not_required"; else if (proofChanged || ["not_required", "rejected"].includes(previous.paymentStatus)) data.paymentStatus = "submitted";
+    }
+    const updated = await prisma.$transaction(async (tx: any) => {
+      const row = await tx.business.update({ where: { id: previous.id }, data });
+      if (waiting) await syncBusinessPaymentSubmission(tx, row, { paymentSenderName, paymentMethod, paymentReference, resubmitRejected: proofChanged });
+      const extras = await saveExtras(tx, previous.id, { establishedYear, history, iconUrl });
+      await auditBusiness(tx, req, previous.id, "owner_updated", previous, { ...row, ...extras });
+      return row;
+    });
+    // Replaced pictures are kept; only the office removes files.
+    res.json((await ownView([updated]))[0]);
+  } catch (err: any) {
+    const guarded = financeGuardMessage(err); if (guarded) return void res.status(409).json({ error: guarded });
+    next(err);
+  }
+});
+
 router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = String(req.params.id);
     const { status, paymentStatus, adminNote } = req.body;
     const validStatuses = ["pending", "approved", "rejected"];
-    const validPayments = ["pending", "submitted", "received", "verified", "rejected"];
+    const validPayments = ["pending", "submitted", "received", "verified", "rejected", "not_required"];
     if (status && !validStatuses.includes(status)) return void res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(", ")}` });
     if (paymentStatus && !validPayments.includes(paymentStatus)) return void res.status(400).json({ error: `Invalid payment status. Must be one of: ${validPayments.join(", ")}` });
 
@@ -513,16 +568,20 @@ router.patch("/:id/status", requireWelfareAdmin, async (req: Request, res: Respo
     if (current.status === "archived") return void res.status(409).json({ error: "This business is in the archive. Restore it first." });
 
     let nextPaymentStatus = paymentStatus as string | undefined;
+    // A slip that was sent for an earlier price still goes to Finance.
+    const free = !current.paymentProofUrl && (await isFreeListing(prisma, current));
+    if (free && status === "approved") nextPaymentStatus = "not_required";
+    else if (nextPaymentStatus === "not_required" && !free) return void res.status(409).json({ error: "This package has a price, so its payment has to be checked." });
     if (nextPaymentStatus === "verified" && current.paymentStatus !== "verified") {
       if (status === "approved") nextPaymentStatus = "received";
       else return void res.status(409).json({ error: "Final payment verification is completed from the Finance Verification queue." });
     }
 
     const effectivePayment = nextPaymentStatus || current.paymentStatus;
-    if (status === "approved" && !["received", "verified"].includes(effectivePayment)) {
+    if (!free && status === "approved" && !["received", "verified"].includes(effectivePayment)) {
       return void res.status(409).json({ error: "Review the uploaded payment slip and mark it Received / Admin Checked before approving this business listing." });
     }
-    if (status === "approved" && !current.paymentProofUrl) {
+    if (!free && status === "approved" && !current.paymentProofUrl) {
       return void res.status(409).json({ error: "A payment slip/receipt is required before approving this listing so it remains linked to Finance Verification." });
     }
 

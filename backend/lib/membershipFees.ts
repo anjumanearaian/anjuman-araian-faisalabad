@@ -138,7 +138,9 @@ const PACKAGES = [
 ];
 const BASE_PACKAGES = PACKAGES.map((x) => x.key);
 export const isBasePackage = (key: string) => BASE_PACKAGES.includes(key);
-export const packageRs = (n: number) => `Rs. ${n.toLocaleString("en-US")} / year`;
+/** 0 is a real price: the package is free. An old record without a price has no number at all. */
+export const isPrice = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+export const packageRs = (n: number) => (n === 0 ? "Free" : `Rs. ${n.toLocaleString("en-US")} / year`);
 /** The first three packages keep the income heads they always had; an added one is named after itself. */
 export const businessHead = (key: string, name = key) => `Business Directory ${isBasePackage(key) ? key : name.trim()} Listing`;
 export const BUSINESS_HEADS = BASE_PACKAGES.map((key) => businessHead(key));
@@ -169,10 +171,10 @@ const finishPackage = (x: Omit<BusinessFee, "price" | "memberPrice" | "incomeHea
 export function readBusinessFees(heads?: Array<{ name: string; defaultAmount: number | null; notes: string | null }> | null, saved?: SavedPackage[] | null): BusinessFee[] {
   const base = PACKAGES.map((d) => {
     const head = heads?.find((h) => h.name === businessHead(d.key)), row = saved?.find((x) => x?.key === d.key);
-    const amount = Number(row?.amount) > 0 ? Number(row!.amount) : head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : d.amount;
-    return finishPackage({ key: d.key, name: row?.name || d.name, amount, memberAmount: Number(row?.memberAmount) > 0 ? Number(row!.memberAmount) : amount, benefits: row?.benefits ?? head?.notes ?? d.benefits, featured: row?.featured ?? d.featured, homepage: row?.homepage ?? d.homepage, social: row?.social ?? d.social, approvedMark: row?.approvedMark ?? d.approvedMark, coupons: row?.coupons ?? d.coupons, stars: levelOf(row?.stars ?? d.stars), directory: row?.directory !== false, items: countOf(row?.items ?? d.items, MAX_ITEMS), promo: readPromo(row?.promo), active: row?.active !== false });
+    const amount = isPrice(row?.amount) ? row!.amount! : head?.defaultAmount && head.defaultAmount > 0 ? Number(head.defaultAmount) : d.amount;
+    return finishPackage({ key: d.key, name: row?.name || d.name, amount, memberAmount: isPrice(row?.memberAmount) ? row!.memberAmount! : amount, benefits: row?.benefits ?? head?.notes ?? d.benefits, featured: row?.featured ?? d.featured, homepage: row?.homepage ?? d.homepage, social: row?.social ?? d.social, approvedMark: row?.approvedMark ?? d.approvedMark, coupons: row?.coupons ?? d.coupons, stars: levelOf(row?.stars ?? d.stars), directory: row?.directory !== false, items: countOf(row?.items ?? d.items, MAX_ITEMS), promo: readPromo(row?.promo), active: row?.active !== false });
   });
-  const added = (Array.isArray(saved) ? saved : []).filter((x) => x && /^p_[a-z0-9_]{1,40}$/.test(x.key) && Number(x.amount) > 0).map((x) => finishPackage({ key: x.key, name: String(x.name || x.key), amount: Number(x.amount), memberAmount: Number(x.memberAmount) > 0 ? Number(x.memberAmount) : Number(x.amount), benefits: String(x.benefits || ""), featured: x.featured === true, homepage: x.homepage === true, social: x.social === true, approvedMark: x.approvedMark === true, coupons: x.coupons === true, stars: levelOf(x.stars), directory: x.directory !== false, items: countOf(x.items, MAX_ITEMS), promo: readPromo(x.promo), active: x.active !== false }));
+  const added = (Array.isArray(saved) ? saved : []).filter((x) => x && /^p_[a-z0-9_]{1,40}$/.test(x.key) && isPrice(x.amount)).map((x) => finishPackage({ key: x.key, name: String(x.name || x.key), amount: Number(x.amount), memberAmount: isPrice(x.memberAmount) ? x.memberAmount : Number(x.amount), benefits: String(x.benefits || ""), featured: x.featured === true, homepage: x.homepage === true, social: x.social === true, approvedMark: x.approvedMark === true, coupons: x.coupons === true, stars: levelOf(x.stars), directory: x.directory !== false, items: countOf(x.items, MAX_ITEMS), promo: readPromo(x.promo), active: x.active !== false }));
   return [...base, ...added];
 }
 export type BusinessFeeInput = Pick<BusinessFee, "key" | "name" | "amount" | "memberAmount" | "benefits" | "featured" | "homepage" | "active"> & Partial<Pick<BusinessFee, "social" | "approvedMark" | "coupons" | "stars" | "directory" | "items" | "promo">>;
@@ -182,7 +184,7 @@ export function planBusinessFees(current: BusinessFee[], input: BusinessFeeInput
     const old = row.key ? current.find((x) => x.key === row.key) : undefined, name = row.name.trim();
     if (row.key && !old) return fail("A business package changed. Refresh the page and try again.");
     if (name.length < 3) return fail("Every business package needs a name.");
-    for (const n of [row.amount, row.memberAmount]) if (!Number.isSafeInteger(n) || n <= 0) return fail(`${name}: write both prices as whole rupees above 0.`);
+    for (const n of [row.amount, row.memberAmount]) if (!Number.isSafeInteger(n) || n < 0) return fail(`${name}: write both prices as whole rupees. 0 means free.`);
     if (row.memberAmount > row.amount) return fail(`${name}: the member price cannot be higher than the non-member price.`);
     if (old && !isBasePackage(old.key) && old.name !== name) return fail(`${old.name}: the name is used on receipts and cannot change. Close it and add a new package.`);
     let key = old?.key || "p_" + (name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "package");

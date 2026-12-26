@@ -30,7 +30,7 @@ function getAuthToken(endpoint: string) {
 
   const memberFirst =
     ["/members/me", "/members/register", "/members/login", "/matrimonial/submit", "/matrimonial/mine", "/businesses/submit", "/businesses/price-group"].includes(endpoint) ||
-    endpoint.startsWith("/shop/mine") || /^\/coupons\/(mine|number|desk)\//.test(endpoint) || endpoint.startsWith("/matrimonial/mine/") || endpoint.startsWith("/matrimonial/legacy-consent/acknowledge") || endpoint.startsWith("/matrimonial/family-draft") || endpoint.startsWith("/matrimonial/service-quote") || endpoint.startsWith("/matrimonial/referral-") ||
+    endpoint.startsWith("/shop/mine") || endpoint.startsWith("/businesses/mine") || /^\/coupons\/(mine|number|desk)\//.test(endpoint) || endpoint.startsWith("/matrimonial/mine/") || endpoint.startsWith("/matrimonial/legacy-consent/acknowledge") || endpoint.startsWith("/matrimonial/family-draft") || endpoint.startsWith("/matrimonial/service-quote") || endpoint.startsWith("/matrimonial/referral-") ||
     // Outside /admin this route saves the candidate's own references; an open admin session must not be used for it.
     endpoint.startsWith("/matrimonial-lifecycle") ||
     endpoint.startsWith("/matrimonial/published") ||

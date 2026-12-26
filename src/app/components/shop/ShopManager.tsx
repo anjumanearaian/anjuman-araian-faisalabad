@@ -57,16 +57,16 @@ function ItemForm({ start, side, businessId, onDone, onCancel }: { start: Draft;
   </form>;
 }
 
-export function ShopManager({ a, side, reload }: { a: ShopAccount; side: ShopSide; reload: () => Promise<unknown> }) {
+export function ShopManager({ a, side, reload, listed }: { a: ShopAccount; side: ShopSide; reload: () => Promise<unknown>; /** The name and state already stand above. */ listed?: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null), [note, setNote] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false), [price, setPrice] = useState<{ id: string; value: string } | null>(null);
   const act = async (job: () => Promise<unknown>, done: string) => { setBusy(true); setError(""); setNote(""); try { await job(); await reload(); setNote(done); } catch (e: any) { setError(e?.message || "This did not work. Please try again."); } finally { setBusy(false); } };
   const edit = (i: OwnItem) => { setNote(""); setError(""); setDraft({ id: i.id, title: i.title, section: i.section, price: i.price, priceBox: i.price ? i.price.toLocaleString("en-US") : "", priceNote: i.priceNote, condition: i.condition, description: i.description, details: i.details, photos: i.photos }); };
   const savePrice = (i: OwnItem) => { const n = Number((price?.value || "").replace(/[,\s]/g, "")) || null; void act(() => quickItem(side, i.id, { price: n }), "New price saved. It shows on the website now.").then(() => setPrice(null)); };
   const left = daysLeft(a.endsOn, todayPk()), full = a.itemsUsed >= a.itemsAllowed;
   return <div className="aea-self shop-manager">
-    {side === "mine" && !a.seller && <section className="aea-self__card"><h3 dir="auto">{a.name}</h3>
+    {side === "mine" && !a.seller && <section className="aea-self__card">{listed ? <h4>Package · پیکیج</h4> : <h3 dir="auto">{a.name}</h3>}
       <p>{a.packageName} package{a.endsOn ? `, until ${offerDay(a.endsOn)}` : ""}.{left !== null && left <= 30 ? left < 0 ? " The package year has ended. Contact the office to renew it." : ` ${left} days left. Contact the office to renew it.` : ""}</p>
-      {a.status !== "approved" && <p>{a.status === "archived" ? "The office has taken this business off the website. Your products and results are kept. Please contact the office to bring it back." : "This business is not on the website yet. What you add shows after the office approves the business."}</p>}
+      {!listed && a.status !== "approved" && <p>{a.status === "archived" ? "The office has taken this business off the website. Your products and results are kept. Please contact the office to bring it back." : "This business is not on the website yet. What you add shows after the office approves the business."}</p>}
       {a.counts.length > 0 && <ul className="shop-counts">{a.counts.map((c) => <li key={c.key}><strong>{c.done} of {c.allowed}</strong> {c.name}</li>)}</ul>}
       {a.promotions.length > 0 && <details><summary>Work done for this business ({a.promotions.length})</summary><ul>{a.promotions.map((p) => <li key={p.id}>{offerDay(p.doneOn)}: {a.counts.find((c) => c.key === p.kind)?.name || p.kind}{p.title ? `, ${p.title}` : ""}{p.link && <> (<a href={p.link} target="_blank" rel="noreferrer">open</a>)</>}</li>)}</ul></details>}
     </section>}

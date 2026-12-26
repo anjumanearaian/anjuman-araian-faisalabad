@@ -22,3 +22,5 @@ GOV-02/03/06/09/14. Replaces the office step between two families and the Yes/No
 | PDF file, WhatsApp | The live host has no PDF program, so the old buttons could never become active. The browser now makes the file itself (`sheetPdf.ts`), also for the office documents. Photo and number are on it only when the family ticks that. References are never on it. | `BiodataShare.tsx` |
 
 No database migration is needed: existing tables and JSON fields are used.
+
+- **Interested families.** The Matrimonial page and the member portal (My Rishta) show the own files and, below them, who asked, who accepted and whom the family asked. Only the number of families that saved a file is told, never who they are (GOV-06, GOV-09).

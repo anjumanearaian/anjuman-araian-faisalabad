@@ -1,3 +1,5 @@
+import { logosBelow } from "../../../backend/lib/sitePartList";
+import { SponsorLogos } from "./SponsorLogos";
 import { Outlet, useLocation } from "react-router";
 import { useEffect } from "react";
 import { Navbar } from "./Navbar";
@@ -129,7 +131,7 @@ export function Layout() {
   return (
     <div style={{ fontFamily: "'Lato', sans-serif", minHeight: "100vh", display: "flex", flexDirection: "column" }}>
       <Navbar />
-      <main style={{ flex: 1, visibility: contentReady || !WRITTEN_PAGES.has(pathname.replace(/\/+$/, "")) ? "visible" : "hidden" }}><PartGate><Outlet /></PartGate></main>
+      <main style={{ flex: 1, visibility: contentReady || !WRITTEN_PAGES.has(pathname.replace(/\/+$/, "")) ? "visible" : "hidden" }}><PartGate><Outlet /></PartGate>{logosBelow(pathname) && <SponsorLogos key={pathname} page={logosBelow(pathname)!} below />}</main>
       <Footer />
       <WhatsAppButton />
       {pathname === "/" && <AnnouncementPopup />}{/* only on the home page: a shared link or a form must open straight away */}

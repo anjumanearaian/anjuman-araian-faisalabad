@@ -1,4 +1,6 @@
 // GOV-03/04: logos of businesses whose package includes a place with the sponsors.
+import type { LogoKey } from "../../../backend/lib/sitePartList";
+import { useParts } from "../lib/siteParts";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
 import { Link } from "react-router";
@@ -32,8 +34,12 @@ export function LogoStrip({ list, children }: { list: Business[]; children?: Rea
     <div className="logo-strip__view"><ul className={still ? "is-still" : undefined} style={{ animationDuration: `${half.length * 5}s` }}>{items(0)}{items(1)}</ul></div>
     <button type="button" className="logo-strip__stop" aria-label={still ? "Move the logos" : "Stop the logos"} onClick={() => setStill(!still)}>{still ? <Play size={16} aria-hidden /> : <Pause size={16} aria-hidden />}</button></div>;
 }
-export function SponsorLogos() {
+export function SponsorLogos({ page, below }: { page: LogoKey; /** Under the content of a page. */ below?: boolean }) {
+  const { open } = useParts();
+  return open(page) ? <Logos below={below} /> : null;
+}
+function Logos({ below }: { below?: boolean }) {
   const { sponsors } = useSponsors();
   if (!sponsors.length) return null;
-  return <section aria-labelledby="our-sponsors" style={{ marginTop: 48 }}><h2 id="our-sponsors" style={{ color: "#1a4d2e", fontFamily: "'Playfair Display', serif", fontSize: 24, margin: "0 0 6px" }}>Our sponsors</h2><LogoStrip list={sponsors} /></section>;
+  return <section aria-labelledby="our-sponsors" style={below ? { maxWidth: 1120, margin: "0 auto", padding: "8px 20px 48px", boxSizing: "border-box" } : { marginTop: 48 }}><h2 id="our-sponsors" style={{ color: "#1a4d2e", fontFamily: "'Playfair Display', serif", fontSize: 24, margin: "0 0 6px" }}>Our sponsors</h2><LogoStrip list={sponsors} /></section>;
 }

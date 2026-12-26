@@ -33,6 +33,10 @@ const gold = { key: "", name: "Gold Partner", amount: 30000, memberAmount: 10000
 const more = shopPlan((l) => [...l, gold]); assert.ok(more.ok, more.error);
 assert.deepEqual([more.packages[3].key, more.packages[3].incomeHead, more.packages[3].benefits], ["p_gold_partner", "Business Directory Gold Partner Listing", "Interview\nBanner"]);
 assert.deepEqual(F.readBusinessFees(null, more.packages), more.packages, "the saved record reads back the same");
+const gift = shopPlan((x) => x.map((b) => (b.key === "basic" ? { ...b, memberAmount: 0 } : b))); assert.ok(gift.ok, "0 is a price: the package is free");
+const kept = F.readBusinessFees(null, JSON.parse(JSON.stringify(gift.packages))).find((b) => b.key === "basic"); assert.deepEqual([kept.memberAmount, kept.memberPrice, kept.amount > 0], [0, "Free", true], "free stays free after it is saved");
+assert.equal(F.readBusinessFees(null, [{ key: "basic", amount: 900 }]).find((b) => b.key === "basic").memberAmount, 900, "an old record without a member price has one price for both");
+assert.equal(shopPlan((x) => x.map((b) => (b.key === "basic" ? { ...b, memberAmount: -1 } : b))).ok, false);
 const best = F.planBusinessFees(shops, F.SUGGESTED_PACKAGES); assert.ok(best.ok);
 assert.deepEqual(best.packages.map((p) => F.packageFeatures(p).map((x) => Number(x.on)).join("")), ["11000000", "11111011", "11111111"], "Basic is a page and a simple card only");
 assert.deepEqual([...best.packages].sort((a, b) => F.packageOrder(b) - F.packageOrder(a)).map((p) => p.key), ["vip", "premium", "basic"]);

@@ -84,6 +84,24 @@ export function registerFinanceReportRoutes(router: Router, { financeRows, fuzzy
     next(error);
   };
 
+  /** Slips that wait and money that has not come, for each part of the Anjuman. Reads only. */
+  const waitingWork = async (pending: FinanceSubmission[]) => {
+    const [[files], [shops], people] = await Promise.all([
+      prisma.$queryRaw<any[]>`SELECT count(*)::int AS count, COALESCE(sum(m."feeAmount" - COALESCE(x.paid, 0)), 0)::float8 AS rupees FROM "Matrimonial" m LEFT JOIN (
+          SELECT s."sourceRecordId", sum(f.amount) AS paid FROM "PaymentSubmission" s JOIN "FinanceTransaction" f ON f.id = s."financeTransactionId"
+          WHERE s."sourceType" = 'matrimonial' AND s.status = 'approved' AND f.status = 'posted' AND f.direction = 'credit' GROUP BY s."sourceRecordId") x ON x."sourceRecordId" = m.id
+        WHERE m."isActive" = true AND m.status <> 'rejected' AND m."paymentStatus" NOT IN ('received','verified') AND COALESCE(x.paid, 0) < m."feeAmount"
+          AND NOT EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType" = 'matrimonial' AND p."sourceRecordId" = m.id AND p.status = 'pending')`,
+      prisma.$queryRaw<any[]>`SELECT count(*)::int AS count FROM "Business" b WHERE b.status IN ('pending','approved') AND b."paymentStatus" IN ('pending','submitted','rejected') AND NOT EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType" = 'business' AND p."sourceRecordId" = b.id AND p.status IN ('pending','approved'))`,
+      prisma.$queryRaw<any[]>`SELECT (m."membershipType" LIKE 'overseas%') AS overseas, count(*)::int AS count FROM "Member" m WHERE m.status IN ('pending','approved') AND NOT COALESCE(m."isArchived", false) AND m."paymentStatus" IN ('pending','submitted','rejected') AND NOT EXISTS (SELECT 1 FROM "PaymentSubmission" p WHERE p."sourceType" = 'membership' AND p."sourceRecordId" = m.id AND p.status IN ('pending','approved')) GROUP BY 1`,
+    ]);
+    const usd = (s: FinanceSubmission) => !["", "PKR"].includes(String(s.currency || "").toUpperCase());
+    const area = (s: any) => s.sourceType === "matrimonial" || s.sourceType === "business" ? s.sourceType : s.sourceType === "membership" ? (/overseas/i.test(s.category || "") || usd(s) ? "overseas" : "membership") : "other";
+    const persons = (overseas: boolean) => ({ count: people.find((p) => p.overseas === overseas)?.count || 0, rupees: 0 });
+    const unpaid: Record<string, { count: number; rupees: number } | null> = { matrimonial: { count: files.count, rupees: files.rupees }, business: { count: shops.count, rupees: 0 }, membership: persons(false), overseas: persons(true), other: null };
+    return ["matrimonial", "business", "membership", "overseas", "other"].map((key) => { const mine = pending.filter((s) => area(s) === key); return { key, unpaid: unpaid[key], slips: { count: mine.length, rupees: fromPaisa(mine.filter((s) => !usd(s)).reduce((t, s) => t + toPaisa(s.amount), 0)), dollars: mine.filter((s) => String(s.currency).toUpperCase() === "USD").reduce((t, s) => t + Number(s.amount), 0) } }; });
+  };
+
   router.get("/overview", requireFinanceAdmin, async (_req, res, next) => {
     try {
       const [entries, transfers, accountRows, pending] = await Promise.all([financeRows("active"), prisma.financeInternalTransfer.findMany({ where: { status: "confirmed" } }), accounts(), submissions()]);
@@ -93,11 +111,13 @@ export function registerFinanceReportRoutes(router: Router, { financeRows, fuzzy
       const start = new Date(Date.UTC(year, month - 12, 1)).toISOString().slice(0, 7);
       const waiting = pending.filter((s) => s.status === "pending");
       const rupee = (s: FinanceSubmission) => String(s.currency || "PKR").toUpperCase() === "PKR";
+      const areas = await waitingWork(waiting);
       const heads = (side: "credit" | "debit") => categoryTotals(statement.lines, side).map((c) => ({ ...c, amount: fromPaisa(c.amount) }));
       const byAccount = accountTotals(accountRows, entries, transfers);
       res.set("Cache-Control", "private, no-store").json({
         receipts: fromPaisa(statement.credits), payments: fromPaisa(statement.debits), balance: fromPaisa(statement.closing), count: statement.lines.length,
         pending: { count: waiting.length, rupees: fromPaisa(waiting.filter(rupee).reduce((t, s) => t + toPaisa(s.amount), 0)), otherCurrency: waiting.filter((s) => !rupee(s)).length },
+        waiting: areas,
         months: monthlyTotals(statement, start, thisMonth).map((m) => ({ month: m.month, receipts: fromPaisa(m.credits), payments: fromPaisa(m.debits), closing: fromPaisa(m.closing) })),
         income: heads("credit"), expenses: heads("debit"),
         accounts: byAccount.filter((a) => a.isActive || a.closing).map((a) => ({ id: a.id, name: a.name, kind: a.kind, label: a.label, balance: fromPaisa(a.closing) })),

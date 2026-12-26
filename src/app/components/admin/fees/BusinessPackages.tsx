@@ -9,7 +9,7 @@ export const shopProblem = (rows: ShopRow[]) => {
   for (const r of rows) {
     const name = r.name.trim() || "New package";
     if (r.name.trim().length < 3) return "Write the name of every business package.";
-    if (![r.amount, r.memberAmount].every((n) => Number.isInteger(n) && n > 0)) return `${name}: write both prices as whole numbers above 0.`;
+    if (![r.amount, r.memberAmount].every((n) => Number.isInteger(n) && n >= 0)) return `${name}: write both prices as whole numbers. 0 means free.`;
     if (r.memberAmount > r.amount) return `${name}: the member price cannot be higher than the non-member price.`;
   }
   return "";
@@ -20,17 +20,17 @@ export function BusinessPackages({ rows, rates, canEdit, onChange }: { rows: Sho
     if (!confirm("Fill the three standard packages with the suggested names, prices and benefits? You can change them before you save.")) return;
     onChange(rows.map((r) => { const s = SUGGESTED_PACKAGES.find((x) => x.key === r.key); return s ? { ...r, ...s } : r; }));
   };
-  const money = (i: number, key: "amount" | "memberAmount", label: string) => <label className="fin-field">{label}<input type="number" min={1} step={1} inputMode="numeric" value={rows[i][key] || ""} onChange={(e) => set(i, { [key]: Number(e.target.value) })} /></label>;
+  const money = (i: number, key: "amount" | "memberAmount", label: string) => <label className="fin-field">{label}<input type="number" min={0} step={1} inputMode="numeric" value={Number.isNaN(rows[i][key]) ? "" : rows[i][key]} onChange={(e) => set(i, { [key]: e.target.value === "" ? NaN : Number(e.target.value) })} />{rows[i][key] === 0 && <span style={{ color: "#166534", fontWeight: 700 }}>Free · مفت</span>}</label>;
   const tick = (i: number, key: "directory" | "featured" | "approvedMark" | "social" | "coupons" | "homepage", label: string) => <label className="fin-row"><input type="checkbox" checked={Boolean(rows[i][key])} onChange={(e) => set(i, { [key]: e.target.checked })} /><span>{label}</span></label>;
   return <div className="fin-stack">
-    <div className="fin-between"><div><h3 id="business-packages" style={{ scrollMarginTop: 90 }}>Business listing packages</h3><p className="fin-muted">Prices are for one year. A business whose owner is an approved member pays the member price.</p></div>
+    <div className="fin-between"><div><h3 id="business-packages" style={{ scrollMarginTop: 90 }}>Business listing packages</h3><p className="fin-muted">Prices are for one year. Write 0 to make a package free. A business whose owner is an approved member pays the member price.</p></div>
       {canEdit && <span className="fin-row"><button type="button" className="fin-btn" onClick={suggest}>Use suggested packages</button><button type="button" className="fin-btn" onClick={() => onChange([...rows, fresh()])}><Plus size={17} aria-hidden />Add package</button></span>}</div>
     <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,290px),1fr))" }}>
       {rows.map((r, i) => <div key={r.key || r.fresh} className="fin-stack" style={{ border: "1px solid #D9DFD9", borderRadius: 10, padding: 14, background: r.active ? "#fff" : "#F3F3F1", alignContent: "start" }}>
         {canEdit ? <>
           <label className="fin-field">Package name<input type="text" maxLength={60} readOnly={Boolean(r.key) && !isBasePackage(r.key)} value={r.name} onChange={(e) => set(i, { name: e.target.value })} /></label>
-          <div style={{ display: "grid", gap: 10, gridTemplateColumns: "1fr 1fr" }}>{money(i, "memberAmount", "Member (Rs.)")}{money(i, "amount", "Non-member (Rs.)")}</div>
-          {r.amount > r.memberAmount && r.memberAmount > 0 && <p className="fin-muted">A member saves {rs(r.amount - r.memberAmount)} every year.</p>}
+          <div style={{ display: "grid", gap: 10, alignItems: "start", gridTemplateColumns: "1fr 1fr" }}>{money(i, "memberAmount", "Member (Rs.)")}{money(i, "amount", "Non-member (Rs.)")}</div>
+          {r.amount > r.memberAmount && <p className="fin-muted">A member saves {rs(r.amount - r.memberAmount)} every year.</p>}
           <fieldset className="fin-stack" style={{ border: 0, margin: 0, padding: 0, gap: 8 }}><legend style={{ fontWeight: 700, padding: 0, marginBottom: 6 }}>The website does this by itself</legend>
             {tick(i, "directory", "Company in the business directory")}{tick(i, "featured", "Shown above Basic listings")}{tick(i, "approvedMark", "Approved Business mark")}{tick(i, "social", "Social media links on the listing")}{tick(i, "coupons", "Discount coupons with a scan code")}{tick(i, "homepage", "Logo with our sponsors")}
             <label className="fin-field">Stars and card design<select value={r.stars} onChange={(e) => set(i, { stars: Number(e.target.value) })}>{[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n ? `${n} star${n > 1 ? "s" : ""}` : "No stars"}{n === 5 ? ", luxury gold card" : n ? ", premium card" : ", simple card"}</option>)}</select></label>

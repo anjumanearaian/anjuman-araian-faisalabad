@@ -722,6 +722,65 @@ def test_overseas_form_dollar_fee_and_google_sign_in(browser,api,tokens):
     sql(f"""UPDATE "Member" SET "showOnWeb"=false,dob='' WHERE id='{member["id"]}'"""); assert errors==[]
 
 
+def test_free_package_own_listing_and_logo_pages(browser,api,tokens):
+    """GOV-03/04/09/14: 0 is a free package from Admin to approval; the owner sees and changes the own listing; logos stand only on the chosen pages."""
+    boss,sec=tokens["super_admin"],tokens["finance_secretary"]; errors=[]; response_ok(request(api,"GET","/api/settings")); state=response_ok(request(api,"GET","/api/fees",boss))["membership"]
+    tier=lambda t:{k:t[k] for k in ("type","name","description","eligibility","amount","currency","frequency","months","onForm","active")}; shop=lambda b,**x:{**{k:b[k] for k in ("key","name","amount","memberAmount","benefits","featured","homepage","active")},**x}
+    def prices(member,other):
+        now=response_ok(request(api,"GET","/api/fees",boss))["membership"]; w=response_ok(request(api,"POST","/api/fees",boss,{"action":"membership_fees_propose","tiers":[tier(t) for t in now["tiers"]],"executiveFee":now["executiveFee"],"business":[shop(b,**({"memberAmount":member,"amount":other} if b["key"]=="basic" else {})) for b in now["business"]],"reason":"Synthetic free package","baseVersion":now["version"]}))["membership"]["pending"]
+        return response_ok(request(api,"POST","/api/fees",sec,{"action":"membership_fees_approve","proposalId":w["id"],"baseVersion":w["baseVersion"]}))["membership"]
+    old=[b for b in state["business"] if b["key"]=="basic"][0]
+    # The screen itself saves 0.
+    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/settings?part=fees"); page.get_by_role("tab",name="Business packages").or_(page.get_by_role("button",name="Business packages")).first.click(timeout=20000)
+    page.get_by_label("Member (Rs.)",exact=False).first.fill("0"); expect(page.get_by_text("Free · مفت").first).to_be_visible(); expect(page.get_by_text("0 means free.")).to_have_count(0); context.close()
+    try:
+        done=prices(0,0); free=[b for b in done["business"] if b["key"]=="basic"][0]; assert (free["amount"],free["memberAmount"],free["memberPrice"])==(0,0,"Free")
+        email="synthetic-own-listing@example.invalid"; token=candidate_session(api,email); mine=lambda t=token:response_ok(request(api,"GET","/api/__proxy__businesses__mine",t))["businesses"]; slips=lambda i:int(sql(f"""SELECT count(*) FROM "PaymentSubmission" WHERE "sourceRecordId"='{i}'""")); assert mine()==[]
+        context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(token)+");localStorage.setItem('araian_verified_email',"+json.dumps(email)+")"); open_route(page,"/business/submit")
+        expect(page.get_by_text("Basic Listing is free for you.")).to_be_visible(timeout=20000); expect(page.get_by_text("Payment Slip / Receipt")).to_have_count(0)
+        for name,value in (("organization","Synthetic Own Shop"),("name","Synthetic Owner"),("address-level2","Faisalabad"),("tel","03001234567"),("street-address","Synthetic Road 9")): page.locator(f"form input[autocomplete={name}]").fill(value)
+        page.get_by_placeholder("What does your business do?").fill("Synthetic work"); page.locator("form select").first.select_option(index=1); page.get_by_role("button",name="Submit Business for Review").click(); expect(page.get_by_text("Free, nothing to pay")).to_be_visible(timeout=20000)
+        b=mine()[0]; assert (b["status"],b["paymentStatus"],b["free"])==("pending","not_required",True) and slips(b["id"])==0
+        # The owner finds it again, with its state, and corrects it.
+        open_route(page,"/business/submit"); expect(page.get_by_text("Your business is already here")).to_be_visible(timeout=20000); page.get_by_role("link",name="Open and edit").click(); expect(page.get_by_text("Waiting for office approval")).to_be_visible(timeout=20000)
+        page.get_by_role("button",name="Edit · تبدیلی کریں").click(); page.get_by_label("City").fill("Lahore"); page.get_by_role("button",name="Save and send to the office").click(); expect(page.get_by_text("Saved. The office will look at it.")).to_be_visible(timeout=20000); assert mine()[0]["city"]=="Lahore" and page.evaluate("document.documentElement.scrollWidth")<=390
+        put=lambda i,v,t=token:request(api,"PUT","/api/__proxy__businesses__mine__"+i,t,v)
+        assert put(b["id"],{"sponsorshipPackage":"vip"}).status==400,"a paid package needs a slip"; assert put(b["id"],{"status":"approved"}).status in (200,400) and mine()[0]["status"]=="pending"
+        other=candidate_session(api,"synthetic-other-owner@example.invalid"); assert put(b["id"],{"city":"Karachi"},other).status==404 and put(b["id"],{"city":"Karachi"},None).status==401 and mine(other)==[]
+        # The office approves without a slip; a later price does not ask this owner again.
+        prices(500,1000); ok=request(api,"PATCH","/api/__proxy__businesses__"+b["id"]+"__status",boss,{"status":"approved","paymentStatus":"received"}); assert response_ok(ok)["paymentStatus"]=="not_required" and slips(b["id"])==0
+        assert put(b["id"],{"businessName":"Another Name"}).status==409 and response_ok(put(b["id"],{"phone":"03007654321","description":"New synthetic text"}))["status"]=="approved"
+        listed=[x for x in response_ok(request(api,"GET","/api/businesses?limit=100",boss))["businesses"] if x["id"]==b["id"]][0]; assert listed["ownerChangedAt"] and listed["phone"]=="03007654321"
+        paid=response_ok(request(api,"POST","/api/__proxy__businesses__submit",token,{"businessName":"Synthetic Paid Shop","ownerName":"Synthetic Owner","category":"Other trade","city":"Faisalabad","address":"Synthetic Road 1","phone":"03001234567","sponsorshipPackage":"vip","paymentProofUrl":"/uploads/synthetic-proof.png"})); assert slips(paid["id"])==1 and request(api,"PATCH","/api/__proxy__businesses__"+paid["id"]+"__status",boss,{"status":"approved","paymentStatus":"not_required"}).status==409
+        w={x["key"]:x for x in response_ok(request(api,"GET","/api/__proxy__finance__overview",sec))["waiting"]}; assert list(w)==["matrimonial","business","membership","overseas","other"] and w["business"]["slips"]["count"]>=1
+        open_route(page,"/business/my-shop"); expect(page.get_by_text("On the website · ویب سائٹ پر ہے")).to_be_visible(timeout=20000); wide=page.evaluate("[...document.querySelectorAll('.aea-self *')].filter(x=>x.getBoundingClientRect().right>391&&x.getBoundingClientRect().width>0).map(x=>x.tagName+'.'+String(x.className?.baseVal??x.className).slice(0,60)+' '+Math.round(x.getBoundingClientRect().left)+'-'+Math.round(x.getBoundingClientRect().right)+' '+(x.textContent||'').slice(0,40))"); assert not wide,wide
+        context.close()
+        # Finance: waiting work first, then only the slips of that part.
+        context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/finance"); card=page.get_by_role("article",name="Business"); expect(card).to_contain_text("to approve",timeout=20000); card.get_by_role("button",name="Check and approve").click(); expect(page.get_by_role("button",name="Synthetic Paid Shop")).to_be_visible(timeout=20000); expect(page.get_by_role("heading",name="Payment approval")).to_be_visible()
+        page.get_by_role("group",name="Part of the Anjuman").get_by_role("button",name=re.compile("^Matrimonial")).click(); expect(page.get_by_role("button",name="Synthetic Paid Shop")).to_have_count(0); page.get_by_role("button",name=re.compile("^Reports and charts")).click(); expect(page.get_by_text("Receipts and payments by month")).to_be_visible(timeout=15000)
+        # Logos: a page shows them only after the office ticks it.
+        sql(f"""UPDATE "Business" SET status='approved' WHERE id='{paid["id"]}'"""); guest_context,guest=new_page(browser,390); guest.on("pageerror",lambda e:errors.append(str(e))); logos=guest.get_by_role("heading",name="Our sponsors"); open_route(guest,"/contact"); expect(guest.get_by_role("heading",name="Send a Message")).to_be_visible(timeout=15000); guest.wait_for_timeout(1500); expect(logos).to_have_count(0)
+        open_route(page,"/admin/settings?part=parts"); page.locator("#logo-pages").get_by_label("Contact Us").check(timeout=20000); expect(page.get_by_text("Saved. The website shows it now.")).to_be_visible(timeout=15000); open_route(guest,"/contact"); expect(logos).to_be_visible(timeout=15000); assert guest.evaluate("document.documentElement.scrollWidth")<=390
+        guest_context.close(); context.close()
+    finally:
+        prices(old["memberAmount"],old["amount"]); request(api,"PUT","/api/site-parts",boss,{"key":"logos_contact","open":False}); sql("""UPDATE "Business" SET status='rejected' WHERE "businessName" IN ('Synthetic Own Shop','Synthetic Paid Shop')""")
+    assert errors==[],errors
+
+
+def test_own_rishta_file_and_interested_families(browser,api,tokens):
+    """GOV-03/06/09: the portal shows the own file and the families; a family that only saved the file stays unnamed."""
+    girl,boy=candidate_session(api,"synthetic-families-girl@example.invalid"),candidate_session(api,"synthetic-families-boy@example.invalid"); errors=[]
+    form=lambda name,gender:{"name":name,"gender":gender,"age":"26","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000070","relationToCandidate":"Self","candidateConsent":True,"profileData":{"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","broadLocation":True}}
+    her,him=response_ok(request(api,"POST","/api/matrimonial/submit",girl,form("Synthetic Families Girl","female"))),response_ok(request(api,"POST","/api/matrimonial/submit",boy,form("Synthetic Families Boy","male")))
+    sql(f"""UPDATE "Matrimonial" SET status='approved',"verificationStatus"='identity_checked',"showOnPortal"=true WHERE id IN ('{her["id"]}','{him["id"]}')""")
+    response_ok(request(api,"PUT","/api/__proxy__matrimonial__saved",boy,{"codes":[her["profileCode"]]})); saved=lambda t:response_ok(request(api,"GET","/api/__proxy__matrimonial__saved",t)); assert saved(girl)=={"codes":[],"savedBy":{her["profileCode"]:1}} and saved(boy)=={"codes":[her["profileCode"]],"savedBy":{}}
+    ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",boy,{"requesterProfileId":him["id"],"targetProfileCode":her["profileCode"]}))
+    context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(girl)+")"); open_route(page,"/matrimonial"); box=page.get_by_role("region",name="Interested families")
+    expect(box).to_contain_text("1 family has saved your file",timeout=30000); expect(box).to_contain_text("Wants your answer"); expect(box).to_contain_text(him["profileCode"]); expect(box).not_to_contain_text("Synthetic Families Boy"); expect(page.get_by_role("article",name="File of Synthetic Families Girl")).to_be_visible(); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    response_ok(request(api,"PATCH","/api/__proxy__matrimonial__match-requests__"+(ask.get("id") or ask["request"]["id"])+"__respond",girl,{"decision":"accept"})); open_route(page,"/matrimonial"); expect(box).to_contain_text("Both said yes",timeout=30000); expect(box).to_contain_text("Synthetic Families Boy"); context.close()
+    sql(f"""UPDATE "Matrimonial" SET "showOnPortal"=false WHERE id IN ('{her["id"]}','{him["id"]}')"""); assert errors==[],errors
+
+
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
 
@@ -1351,7 +1410,7 @@ def test_parts_of_the_website_close_and_open_again(browser, api, tokens):
     rows=lambda: [sql(f'SELECT count(*) FROM "{t}"') for t in ("Business","ShopItem","BusinessCoupon","CouponTicket","Matrimonial")]; before=rows(); errors=[]
     try:
         for k in ("matrimonial","business","coupons","bazaar","services"): assert response_ok(put(boss,k,False))["parts"][k] is False
-        assert set(parts().values())=={False}
+        assert {parts()[k] for k in ("matrimonial","business","coupons","bazaar","services")}=={False}
         assert response_ok(G("shop__front"))["items"]==[] and response_ok(G("businesses__published?page=1&limit=50"))["businesses"]==[] and response_ok(G("businesses__offers"))["offers"]==[] and response_ok(G("matrimonial__cards"))["cards"]==[] and response_ok(G("service-listings__published"))["listings"]==[]
         for p in ("shop__item__synthetic-12345678","shop__seller","businesses__offer__AEA-ABCDEF","coupons__number__AEA-ABCDEF-0001-ABCD","matrimonial__mine","matrimonial__card__AAF-MAT-ABCDEF12"): r=G(p,person); assert r.status==403 and r.json()["closed"] is True,p
         assert request(api,"POST","/api/__proxy__businesses__submit",data={}).status==403
@@ -1533,7 +1592,7 @@ def test_online_shop_owner_office_and_public_pages(browser, api, tokens):
     errors=[]
     # The owner on a phone.
     context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(owner)+");")
-    open_route(page,"/business/my-shop"); motor=page.locator(".shop-manager").filter(has_text="Synthetic Motor House"); motor.get_by_role("button",name="Add item").click(timeout=15000)
+    open_route(page,"/business/my-shop"); motor=page.get_by_role("region",name="Synthetic Motor House"); motor.get_by_role("button",name="Add item").click(timeout=15000)
     page.get_by_role("combobox",name="What is it?").select_option("clothing"); page.get_by_role("textbox",name="Name",exact=True).fill("Synthetic Lawn Suit"); page.get_by_role("textbox",name="Price in rupees (optional)").fill("4,500"); page.get_by_role("textbox",name="Sizes").fill("S, M, L")
     page.locator("form input[type=file]").set_input_files({"name":"suit.png","mimeType":"image/png","buffer":picture()}); expect(page.get_by_role("button",name="Remove file 1")).to_be_visible(timeout=15000)
     page.get_by_role("button",name="Send for review").click(); expect(page.get_by_text("Saved. The office will look at it")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()

@@ -1,3 +1,4 @@
+import { MyFamilies, toneOf } from "../components/matrimonial/MyRishta";
 import { ProfileQr } from "../components/matrimonial/ProfileQr";
 import { galleryOf, PhotoControls } from "../components/matrimonial/CandidatePhotos";
 import { focusOf, PhotoFrame } from "../components/matrimonial/PhotoFrame";
@@ -91,7 +92,7 @@ export function MatrimonialMemberOnlyPage() {
             <a href="#profiles" style={profiles.length ? primaryLink : secondaryLink}><Search size={19}/> See profiles · رشتے دیکھیں</a>
           </div>
           <ClosedFiles/>
-          {loading ? <div role="status" style={{ padding: 36, textAlign: "center", color: "#3d4c44", fontSize: 17 }}>Loading your files…</div> : profiles.length ? <MyFiles profiles={profiles} requests={requests}/>
+          {loading ? <div role="status" style={{ padding: 36, textAlign: "center", color: "#3d4c44", fontSize: 17 }}>Loading your files…</div> : profiles.length ? <><MyFiles profiles={profiles} requests={requests}/><MyFamilies profiles={profiles} requests={requests}/></>
             : <div style={{ ...card, textAlign: "center", padding: 34 }}><Heart size={36} color={GOLD}/><h2 style={heading}>No file yet · ابھی کوئی فائل نہیں</h2><p style={body}>Fill the form once. You can change it at any time. Is an older file missing here? Please contact the office. Do not send a second form. · پرانی فائل نظر نہ آئے تو دفتر سے بات کریں، دوسرا فارم نہ بھیجیں۔</p><Link to="/matrimonial/new" style={primaryLink}><UserPlus size={19}/> Fill the form · فارم بھریں</Link></div>}
         </>}
         <RishtaList own={profiles.map(p => p.profileCode || "")}/>
@@ -111,7 +112,6 @@ function MyFiles({ profiles, requests }: { profiles: MatrimonialProfile[]; reque
   return <section aria-label="My files"><h2 style={{ ...heading, marginTop: 0 }}>My files · میری فائلیں ({sorted.length})</h2><div style={{ display: "grid", gap: 10 }}>{sorted.map(p => { const [bg, color, label] = toneOf(p), open = shown === p.id; return <div key={p.id}>{open ? <FileCard p={p} count={count(p)} onClose={() => setShown("")}/>
     : <button type="button" className="file-row" aria-expanded={false} onClick={() => setShown(p.id)}><span style={{ flex: "1 1 170px", minWidth: 0 }}><b><bdi>{p.name || "Candidate"}</bdi></b><small>{p.profileCode}</small></span><span style={{ background: bg, color, borderRadius: 20, padding: "3px 12px", fontSize: 15, fontWeight: 700 }}>{label}</span><ChevronDown size={24} aria-hidden="true"/></button>}</div>; })}</div></section>;
 }
-const toneOf = (p: MatrimonialProfile) => p.status === "approved" && p.showOnPortal ? ["#dcfce7", "#14532d", "Open · کھلی ہے"] : p.status === "rejected" ? ["#fee2e2", "#8f1d12", "Not accepted · قبول نہیں"] : p.status === "approved" ? ["#e8ecea", "#33463a", "Hidden · چھپی ہوئی"] : ["#fff3cf", "#5c4300", "Waiting for the office · دفتر میں"];
 function FileCard({ p, count, onClose }: { p: MatrimonialProfile; count: number; onClose?: () => void }) {
   const open = p.status === "approved" && p.showOnPortal, tone = toneOf(p);
   const id = encodeURIComponent(p.id), photos = (p.photoUrl ? 1 : 0) + galleryOf(p.profileData).length;

@@ -4,7 +4,7 @@ import type { Coupon, CouponState, PublicOffer } from "../../../backend/lib/busi
 import type { PublicItem } from "../../../backend/lib/shopTypes";
 import { fetchSiteSettings, getSiteSettings, subscribeSiteSettings } from "./settingsStore";
 export type BusinessStatus = "pending" | "approved" | "rejected" | "archived";
-export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected";
+export type PaymentStatus = "pending" | "submitted" | "received" | "verified" | "rejected" | "not_required";
 export type SponsorshipPackage = string;
 
 export interface Business {
@@ -35,6 +35,7 @@ export interface Business {
   createdAt: string;
   updatedAt: string;
   adminNote?: string;
+  /** The last time the owner changed the listing. */ ownerChangedAt?: string | null;
 }
 
 export interface BusinessAuditRow {
@@ -98,7 +99,8 @@ export const paymentStatusColors: Record<PaymentStatus, { bg: string; text: stri
   submitted: { bg: "#fff7ed", text: "#9a3412", label: "Receipt Submitted" },
   received: { bg: "#dbeafe", text: "#1e40af", label: "Received / Admin Checked" },
   verified: { bg: "#dcfce7", text: "#15803d", label: "Finance Verified" },
-  rejected: { bg: "#fee2e2", text: "#b91c1c", label: "Payment Rejected" }
+  rejected: { bg: "#fee2e2", text: "#b91c1c", label: "Payment Rejected" },
+  not_required: { bg: "#dcfce7", text: "#15803d", label: "Free, no payment" }
 };
 
 function cleanOptionalFields<T extends Record<string, any>>(data: T): T {

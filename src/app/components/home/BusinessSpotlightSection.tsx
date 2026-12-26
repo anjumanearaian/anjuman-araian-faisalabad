@@ -17,7 +17,7 @@ export default function BusinessSpotlightSection() {
         <Link to="/business">View Business Community <ArrowRight size={17} /></Link>
       </div>
       <BusinessLinks />
-      {sponsors.length ? <LogoStrip list={sponsors} />
+      {!open("logos_home") ? null : sponsors.length ? <LogoStrip list={sponsors} />
         : <div className="home-partner-empty"><Building2 size={28}/><div><strong>Our sponsors</strong><p>Approved businesses with a sponsor package appear here by themselves with their logo.</p></div></div>}
       <OffersBlock limit={6} style={{ marginTop: 44 }} />
     </div>
