@@ -103,7 +103,8 @@ export function BusinessSubmitVerifiedPage() {
       try{
         const draft=memberToken?await apiClient<any>("/forms/business",{cache:"no-store"}):null;
         if(!active)return;
-        if(memberToken)setForm({...blankForm(),email:localStorage.getItem("araian_verified_email")||"",...(draft?.data||{})});
+        if(memberToken)setForm({...blankForm(),...(draft?.data||{})});
+        if(memberToken&&!draft?.data)setForm(old=>({...old,email:localStorage.getItem("araian_verified_email")||""}));
         const settings=await fetchSiteSettings().catch(()=>null);
         if(!active)return;
         if(settings)setForm(old=>old.paymentMethod||!settings.paymentMethods?.length?old:{...old,paymentMethod:settings.paymentMethods[0].bankName});
@@ -276,7 +277,7 @@ export function BusinessSubmitVerifiedPage() {
           <div style={{ height: 6, background: "#dce8e0", borderRadius: 10, marginTop: 8, overflow: "hidden" }}><div style={{ width: `${completion}%`, height: "100%", background: GREEN, transition: "width .2s ease" }}/></div>
         </div>
 
-        {!memberToken && <details style={{ background: "white", border: "1px solid #d9e9df", borderRadius: 12, padding: "0 18px", marginBottom: 18 }}><summary style={{ color: GREEN, fontWeight: 700, fontSize: 16, cursor: "pointer", minHeight: 48, display: "flex", alignItems: "center" }}>Sign in first (optional): members get the member price</summary><div style={{ maxWidth: 420, padding: "6px 0 20px" }}><PasswordlessSignIn onAuthenticated={(session) => void signedIn(session)} /></div></details>}
+        {!memberToken && <details style={{ background: "white", border: "1px solid #d9e9df", borderRadius: 12, padding: "0 18px", marginBottom: 18 }}><summary style={{ color: GREEN, fontWeight: 700, fontSize: 16, cursor: "pointer", padding: "14px 0", lineHeight: 1.5 }}>Sign in first (optional): members get the member price</summary><div style={{ maxWidth: 420, padding: "6px 0 20px" }}><PasswordlessSignIn onAuthenticated={(session) => void signedIn(session)} /></div></details>}
 
         <form onSubmit={submit} style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 15, padding: "clamp(16px,4vw,26px)", boxShadow: "0 5px 24px rgba(0,0,0,.05)" }}>
           {errors.form && <div style={{ background: "#fee2e2", color: "#b91c1c", padding: 12, borderRadius: 8, marginBottom: 16, lineHeight: 1.6 }}>{errors.form}</div>}
