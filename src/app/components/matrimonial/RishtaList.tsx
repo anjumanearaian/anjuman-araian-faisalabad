@@ -16,7 +16,7 @@ export function RishtaList({ own = [] }: { own?: string[] }) {
   const t = usePageText("headings");
   const [all, setCards] = useState<BasicCard[]>([]), [state, setState] = useState<"loading" | "ok" | "failed">("loading"), [retry, setRetry] = useState(0);
   const [gender, setGender] = useState(""), [city, setCity] = useState(""), [country, setCountry] = useState(""), [age, setAge] = useState(""), [query, setQuery] = useState("");
-  // Saved in the signed-in account, or on this phone before sign-in. The other family is never told.
+  // Saved in the signed-in account, or on this phone before sign-in. The other family sees only how many families saved it, never who.
   const [saved, setSaved] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem(SAVED_KEY) || "[]"); return Array.isArray(v) ? v.filter(x => typeof x === "string") : []; } catch { return []; } });
   const [wide] = useState(() => window.matchMedia("(min-width:761px)").matches);
   const [onlySaved, setOnlySaved] = useState(false);

@@ -17,7 +17,7 @@ export function MatrimonialCashIntake({onSaved,onReview}:{onSaved:()=>void;onRev
     return ()=>{active=false};
   },[page,refresh,slip]);
   return <><details open={!profileId||undefined} style={{padding:14,marginBottom:14,border:"1px solid #ddd"}}>
-    <summary>Matrimonial balances · واجب الادا فیس</summary>
+    <summary>Files with money left to pay · باقی فیس</summary>
     <button type="button" style={button} onClick={()=>reload(x=>x+1)}>Refresh balances</button>
     {failed?<p role="alert">Balance check failed. Refresh before collecting.</p>:!queue?<p>Loading…</p>:!queue.items.length?<p>No outstanding balances on this page.</p>:queue.items.map(x=>
       <div key={x.id} style={{padding:12,borderBottom:"1px solid #ddd"}}>
@@ -28,9 +28,9 @@ export function MatrimonialCashIntake({onSaved,onReview}:{onSaved:()=>void;onRev
       </div>)}
     <div style={{display:"flex",gap:8,alignItems:"center",marginTop:12}}><button type="button" style={button} disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page}</span><button type="button" style={button} disabled={!queue?.more} onClick={()=>setPage(page+1)}>Next</button></div>
   </details><details id="matrimonial-intake" open={intakeOpen} onToggle={e=>setIntakeOpen(e.currentTarget.open)} style={{scrollMarginTop:16,border:"1px solid #dfcf98",borderRadius:8,padding:14,marginBottom:14}}>
-    <summary style={{fontWeight:800,cursor:"pointer",color:"#174a35"}}>Office cash intake / زیر تصدیق کیش سلپ</summary>
-    <p>Record only cash actually received with supporting evidence. This generates a pending slip, not an official receipt or cleared payment. An authorized officer must verify it before posting; single-Super-Admin review requires an enabled mode and a separate recorded reason.</p>
-    <p lang="ur" dir="rtl">صرف حقیقی وصول شدہ نقد رقم اور متعلقہ ثبوت درج کریں۔ یہ زیر تصدیق سلپ ہے، باقاعدہ رسید نہیں۔ حتمی رسید مجاز مالیاتی افسر کی منظوری کے بعد جاری ہوگی۔</p>
+    <summary style={{fontWeight:800,cursor:"pointer",color:"#174a35"}}>Record a payment · ادائیگی درج کریں</summary>
+    <p>Write only money that has really come, and add its slip or photo. It then waits in Payment approval. The receipt is made after approval.</p>
+    <p lang="ur" dir="rtl">صرف وہ رقم لکھیں جو واقعی ملی ہے، اور اس کی رسید یا تصویر لگائیں۔ یہ منظوری کے لیے جائے گی، رسید منظوری کے بعد بنے گی۔</p>
     <form style={{display:"grid",gap:9,maxWidth:650}} onSubmit={async e=>{
       e.preventDefault();if(busy||slip)return;setBusy(true);setError("");
       try{if(!profileId)throw Error("Select the existing case before recording a payment.");if(!Number.isSafeInteger(Number(amount))||Number(amount)<=0)throw Error("Enter actual positive cash received. No payment means no slip.");if(!file&&!proof)throw Error("Upload supporting evidence.");const proofUrl=proof||await uploadFile(file!,"finance-payment-proof");setProof(proofUrl);
@@ -38,16 +38,16 @@ export function MatrimonialCashIntake({onSaved,onReview}:{onSaved:()=>void;onRev
       }catch(e:any){setError(e?.message||"Cash slip could not be recorded.");}finally{setBusy(false);}
     }}>
       <fieldset disabled={busy||Boolean(slip)} style={{display:"grid",gap:8,border:0,padding:0}}>
-      <label>Selected case reference<input readOnly required value={profileId?"AAF-MAT-"+profileId.replace(/-/g,"").slice(0,8).toUpperCase():"Select a case from outstanding balances above"} style={field}/></label>
+      <label>File number<input readOnly required value={profileId?"AAF-MAT-"+profileId.replace(/-/g,"").slice(0,8).toUpperCase():"Select a case from outstanding balances above"} style={field}/></label>
       {selected&&<p>Selected case: PKR {selected.fee} · Verified receipts {selected.paid} · Outstanding {selected.fee-selected.paid}</p>}
-      <label>Actual PKR cash amount<input required type="number" min={1} step={1} value={amount} onChange={e=>setAmount(e.target.value)} style={field}/></label>
-      <label>Cash payer<input required maxLength={180} value={sender} onChange={e=>setSender(e.target.value)} style={field}/></label>
-      <label>Office cash evidence (image/PDF)<input required={!proof} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{setFile(e.target.files?.[0]||null);setProof("");}} style={field}/></label>
-      <label>Official cash intake remarks<textarea required minLength={5} maxLength={500} value={remarks} onChange={e=>setRemarks(e.target.value)} style={field}/></label>
-      <label><input type="checkbox" required/> I confirm the recorded amount was actually received and the evidence belongs to this case.</label>
-      <button type="submit" style={button}>{busy?"Saving…":"Generate pending cash slip"}</button></fieldset>
+      <label>Amount received (Rs.)<input required type="number" min={1} step={1} value={amount} onChange={e=>setAmount(e.target.value)} style={field}/></label>
+      <label>Who paid<input required maxLength={180} value={sender} onChange={e=>setSender(e.target.value)} style={field}/></label>
+      <label>Slip or photo (picture or PDF)<input required={!proof} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={e=>{setFile(e.target.files?.[0]||null);setProof("");}} style={field}/></label>
+      <label>Note (at least 5 letters)<textarea required minLength={5} maxLength={500} value={remarks} onChange={e=>setRemarks(e.target.value)} style={field}/></label>
+      <label><input type="checkbox" required/> This money was received, and the slip is of this file.</label>
+      <button type="submit" style={button}>{busy?"Saving…":"Save and send for approval"}</button></fieldset>
       {error&&<p role="alert" style={{color:"#b91c1c"}}>{error}</p>}
-      {slip&&<div role="status" style={{background:"#fff9e8",padding:12,overflowWrap:"anywhere"}}><strong>Pending slip / زیر تصدیق</strong><p>{slip.transactionReference}</p><p>PKR {slip.amount.toLocaleString("en-PK")} · {slip.status}</p><p>Not a ledger receipt. Review in the existing Finance Verification Queue.</p><button type="button" style={button} onClick={onReview}>Open payment verification</button> <button type="button" style={button} onClick={()=>{setSlip(null);setId("");setSelected(null);setAmount("");setSender("");setRemarks("");setFile(null);setProof("");}}>New intake</button></div>}
+      {slip&&<div role="status" style={{background:"#fff9e8",padding:12,overflowWrap:"anywhere"}}><strong>Pending slip / زیر تصدیق</strong><p>{slip.transactionReference}</p><p>PKR {slip.amount.toLocaleString("en-PK")} · {slip.status}</p><p>It is waiting for approval. The receipt comes after that.</p><button type="button" style={button} onClick={onReview}>Open Payment approval</button> <button type="button" style={button} onClick={()=>{setSlip(null);setId("");setSelected(null);setAmount("");setSender("");setRemarks("");setFile(null);setProof("");}}>New intake</button></div>}
     </form>
   </details></>;
 }

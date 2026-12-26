@@ -39,3 +39,9 @@ GOV-02, GOV-05, GOV-14.
 - Admin, Settings, **Open and close**: matrimonial, business directory, coupons, bazaar and services. A closed part leaves the menu, home page, member portal, link previews and sitemap; the server refuses it (`partGate`). An officer still sees the page, with a line that visitors do not.
 - No record changes when a part closes. Each change is one entry in `GovernanceAuditLog`, module `website_parts`; the newest one counts.
 - Until the office chooses, the bazaar and the coupons are closed (owner decision, 24 December 2026) and the other parts are open.
+
+## Free packages, the own listing and the logos (GOV-03, GOV-04, GOV-14)
+
+- **Free.** Price 0 in Fees means free. The form then asks for no slip, Finance gets nothing to check, and the office approves the business directly (`paymentStatus` is `not_required`). A later price does not ask an owner again who joined while it was free.
+- **The owner's listing.** `GET /businesses/mine` and `PUT /businesses/mine/:id`. A waiting or returned form can be corrected in full and goes back to the office. In an approved listing the owner changes contacts, texts and pictures at once; name, category and package stay with the office. Every change is in the business history, and the office list says when the owner changed something. Replaced files are kept.
+- **Logos.** Admin, Settings, Open and close: the pages that show the sponsor logos. The home page, the directory and Interviews are on from the start.

@@ -46,7 +46,7 @@ export function InterviewsPage() {
           <ShareBox compact picture={{ title: v.title || `Interview with ${v.name}`, label: "Interview", date: day(v.date), place: [v.name, v.post].filter(Boolean).join(", "), image: youtubeThumb(youtubeId(v.url)), code: interviewCode(v.id), action: "Scan to watch the interview" }} />
         </article>)}
       </div>
-      <SponsorLogos />
+      <SponsorLogos page="logos_interviews" />
     </section>
   </div>;
 }

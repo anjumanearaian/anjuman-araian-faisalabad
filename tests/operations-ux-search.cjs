@@ -23,7 +23,7 @@ assert.ok(S.smartSearchMatch(rec, "president haq cabinet"));
 assert.ok(!S.smartSearchMatch(rec, "haq treasurer"), "an extra unmatched word narrows it out");
 
 // 3) No plain single-phrase searches left in the screens that were converted
-for (const f of ["src/app/pages/BusinessPage.tsx", "src/app/pages/NewsPage.tsx", "src/app/pages/UpdatesPage.tsx", "src/app/pages/AdminBusinessCenterPage.tsx", "src/app/pages/AdminLeadershipCenterPage.tsx", "src/app/pages/AdminMatrimonialPage.tsx", "src/app/pages/AdminMatrimonialManualMatchPage.tsx", "src/app/pages/AdminMemberCenterPage.tsx", "src/app/components/MatrimonialPortalDirectory.tsx", "src/app/components/admin/HistoricalMembersPanel.tsx", "src/app/components/admin/DataHubPanels.tsx"])
+for (const f of ["src/app/pages/BusinessPage.tsx", "src/app/pages/NewsPage.tsx", "src/app/pages/UpdatesPage.tsx", "src/app/pages/AdminBusinessCenterPage.tsx", "src/app/pages/AdminLeadershipCenterPage.tsx", "src/app/pages/AdminMatrimonialPage.tsx", "src/app/pages/AdminMatrimonialManualMatchPage.tsx", "src/app/pages/AdminMemberCenterPage.tsx", "src/app/components/admin/HistoricalMembersPanel.tsx", "src/app/components/admin/DataHubPanels.tsx"])
   assert.match(r(f), /smartSearchMatch\(/, f + " uses the shared search");
 assert.match(r("backend/routes/members.ts"), /q\.split\(\/\\s\+\/\)\.filter\(Boolean\)\.slice\(0, 6\)/, "referral search is word by word");
 

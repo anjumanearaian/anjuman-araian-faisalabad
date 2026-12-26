@@ -73,7 +73,7 @@ export function BusinessPage() {
         <button type="submit">Search</button></form>
       <div className="biz-hero__links"><Link to="/business/submit" className="biz-gold">Register Business <ArrowRight size={17} aria-hidden /></Link><Link to="/business/my-shop">My business</Link>{open("bazaar") && <Link to="/bazaar"><Store size={18} aria-hidden />Araian Bazaar</Link>}</div>
     </div></header>
-    {sponsors.length > 0 && <div className="biz-wrap" style={{ paddingTop: 14 }}><LogoStrip list={sponsors}>Supported by <strong>{sponsors.length} {sponsors.length === 1 ? "company" : "companies"}</strong> of our community</LogoStrip></div>}
+    {open("logos_business") && sponsors.length > 0 && <div className="biz-wrap" style={{ paddingTop: 14 }}><LogoStrip list={sponsors}>Supported by <strong>{sponsors.length} {sponsors.length === 1 ? "company" : "companies"}</strong> of our community</LogoStrip></div>}
 
     <div className="biz-wrap"><section id="companies" aria-labelledby="companies-title" style={{ marginTop: 26, scrollMarginTop: 100 }}><div className="biz-head"><h2 id="companies-title">{kind || "Companies"}</h2>{open("services") && <Link to="/services">Services by members</Link>}</div>
       {categories.length > 1 && <div className="biz-kinds" role="group" aria-label="Category" style={{ margin: "0 0 22px" }}>{categories.map((c) => <button type="button" key={c} className="biz-kind biz-kind--text" aria-pressed={kind === c} onClick={() => setParams(kind === c ? {} : { kind: c }, { preventScrollReset: true })}><span>{c}</span><small>{by.get(c)}</small></button>)}</div>}

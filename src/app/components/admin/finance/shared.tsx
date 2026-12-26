@@ -19,6 +19,7 @@ export type LedgerPage = {
 export type Overview = {
   receipts: number; payments: number; balance: number; count: number;
   pending: { count: number; rupees: number; otherCurrency: number };
+  waiting: Array<{ key: "matrimonial" | "business" | "membership" | "overseas" | "other"; slips: { count: number; rupees: number; dollars: number }; /** People or files without the full payment; null where this cannot be known. */ unpaid: { count: number; rupees: number } | null }>;
   months: Array<{ month: string; receipts: number; payments: number; closing: number }>;
   income: Array<{ category: string; amount: number; count: number }>; expenses: Array<{ category: string; amount: number; count: number }>;
   accounts: Array<{ id: string | null; name: string; kind: string; label: string | null; balance: number }>; accountsDifference: number;

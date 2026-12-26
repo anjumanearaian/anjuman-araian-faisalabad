@@ -1,3 +1,4 @@
+import { AlreadySent } from "../components/shop/ListingEdit";
 import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
 import { HeardAbout } from "../components/HeardAbout";
 import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
@@ -46,7 +47,7 @@ const blankForm = () => ({
 });
 
 type FormState = ReturnType<typeof blankForm>;
-type SubmissionReceipt = { id: string; reference: string; businessName: string; packageName: string; createdAt: string };
+type SubmissionReceipt = { id: string; reference: string; businessName: string; packageName: string; createdAt: string; free?: boolean };
 
 function readLocalDraft(): FormState | null {
   try {
@@ -57,8 +58,8 @@ function readLocalDraft(): FormState | null {
   } catch { return null; }
 }
 
-function completionFor(form: FormState) {
-  const required = [form.businessName, form.ownerName, form.category, form.city, form.address, form.phone, form.description, form.paymentProofUrl];
+function completionFor(form: FormState, free = false) {
+  const required = [form.businessName, form.ownerName, form.category, form.city, form.address, form.phone, form.description, ...(free ? [] : [form.paymentProofUrl])];
   return Math.round((required.filter((v) => String(v || "").trim()).length / required.length) * 100);
 }
 
@@ -93,9 +94,11 @@ export function BusinessSubmitVerifiedPage() {
   const [member, setMember] = useState<boolean | null>(null);
   useEffect(() => { let live = true; apiClient<{ member: boolean }>("/businesses/price-group", { cache: "no-store" }).then((r) => { if (live) setMember(r.member); }).catch(() => { if (live) setMember(false); }); return () => { live = false; }; }, [memberToken]);
   const open = openPackages(packages), chosen = packages[form.sponsorshipPackage], fee = member === null || !chosen?.active ? 0 : member ? chosen.memberAmount : chosen.amount;
+  // Only a package that is known to be free needs no slip; the server checks it again.
+  const free = member !== null && Boolean(chosen?.active) && fee === 0;
   // A saved form can hold a package that has been closed since.
   useEffect(() => { if (ready && open.length && !open.some((p) => p.key === form.sponsorshipPackage)) setForm((old) => ({ ...old, sponsorshipPackage: open[0].key })); }, [ready, open.map((p) => p.key).join(), form.sponsorshipPackage]); // eslint-disable-line react-hooks/exhaustive-deps
-  const completion = useMemo(() => completionFor(form), [form]);
+  const completion = useMemo(() => completionFor(form, free), [form, free]);
 
   useEffect(() => {
     let active=true;setReady(false);setLoadError(false);setDraftStatus("Restoring saved form…");
@@ -116,7 +119,7 @@ export function BusinessSubmitVerifiedPage() {
 
   useEffect(() => {
     if (!ready || receipt || loading || submitting.current || saveBusy.current || savePaused.current) return;
-    const payload=JSON.stringify({data:form,currentStep:completion<55?1:completion<100?2:3,completion,status:"incomplete",paymentStatus:form.paymentProofUrl?"submitted":"pending"});
+    const payload=JSON.stringify({data:form,currentStep:completion<55?1:completion<100?2:3,completion,status:"incomplete",paymentStatus:free||form.paymentProofUrl?"submitted":"pending"});
     if(payload===savedSnapshot.current)return;
     setDraftStatus("Saving draft...");
     const timer=window.setTimeout(async()=>{
@@ -174,7 +177,7 @@ export function BusinessSubmitVerifiedPage() {
     if (!form.address.trim()) next.address = "Business address is required.";
     if (!form.phone.trim()) next.phone = "Phone is required.";
     if (!form.description.trim()) next.description = "A short business description is required.";
-    if (!form.paymentProofUrl) next.paymentProofUrl = "Please upload the payment slip / receipt.";
+    if (!free && !form.paymentProofUrl) next.paymentProofUrl = "Please upload the payment slip / receipt.";
     setErrors(next);
     if (Object.keys(next).length) {
       window.setTimeout(() => document.querySelector('[data-form-error="true"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 0);
@@ -214,6 +217,7 @@ export function BusinessSubmitVerifiedPage() {
         reference,
         businessName: created.businessName,
         packageName: packages[created.sponsorshipPackage]?.name || "Business Listing",
+        free: created.paymentStatus === "not_required",
         createdAt: created.createdAt || new Date().toISOString(),
       };
       setReceipt(nextReceipt);
@@ -243,13 +247,13 @@ export function BusinessSubmitVerifiedPage() {
           <div style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 16, padding: 30, boxShadow: "0 8px 30px rgba(0,0,0,.06)", textAlign: "center" }}>
             <CheckCircle size={52} color={GREEN}/>
             <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", marginBottom: 7 }}>Business Profile Submitted</h2>{receiptSyncWarning&&<p role="alert" style={{color:"#9a3412"}}>Your business was submitted, but the account draft record could not be updated. Keep this reference and contact the office; do not submit again.</p>}
-            <p style={{ color: "#555", lineHeight: 1.75, marginTop: 0 }}>Your profile and payment proof are safely recorded and have been sent for admin and Accounts/Finance review.</p>
+            <p style={{ color: "#555", lineHeight: 1.75, marginTop: 0 }}>{receipt.free ? "Your profile is saved and sent to the office. Your package is free, so there is nothing to pay." : "Your profile and payment slip are saved and sent to the office."}</p>
             <div style={{ background: "#f8f5ef", borderRadius: 12, padding: 18, margin: "20px 0", textAlign: "left" }}>
               <ReceiptRow title="Submission Reference" value={receipt.reference}/>
               <ReceiptRow title="Business" value={receipt.businessName}/>
               <ReceiptRow title="Package" value={receipt.packageName}/>
               <ReceiptRow title="Listing Status" value="Pending Review"/>
-              <ReceiptRow title="Payment Status" value="Receipt Submitted"/>
+              <ReceiptRow title="Payment Status" value={receipt.free ? "Free, nothing to pay" : "Receipt Submitted"}/>
             </div>
             <p style={{ fontSize: 12, color: "#777", lineHeight: 1.6 }}>Keep the reference above for your record. A copy of this submission reference is also saved on this browser. Logged-in members also retain the submitted draft in their account.</p>
             <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap", marginTop: 20 }}>
@@ -265,7 +269,7 @@ export function BusinessSubmitVerifiedPage() {
   if(!ready)return <div><PageHeader title="Register Business"/><section className="aea-form-shell" style={{maxWidth:680,margin:"32px auto",padding:24}}><p role="status">{draftStatus}</p>{loadError&&<button type="button" className="aea-retry" onClick={()=>setLoadRetry(n=>n+1)}>Retry loading</button>}</section></div>;
   return (
     <div className="aea-form-page">
-      <PageHeader title="Register Business" subtitle="A simple business profile with payment proof for verified directory listing" breadcrumb={["Home", "Business Directory", "Register"]}/>
+      <PageHeader title="Register Business" subtitle="Fill it once. You can change it later in My business" breadcrumb={["Home", "Business Directory", "Register"]}/>
       <section style={{ maxWidth: 900, margin: "0 auto", padding: "34px 22px 70px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "center", flexWrap: "wrap", marginBottom: 16 }}>
           <Link to="/business" style={{ display: "inline-flex", gap: 6, alignItems: "center", color: GREEN, textDecoration: "none", fontWeight: 800 }}><ArrowLeft size={15}/>Back to Directory</Link>
@@ -277,6 +281,7 @@ export function BusinessSubmitVerifiedPage() {
           <div style={{ height: 6, background: "#dce8e0", borderRadius: 10, marginTop: 8, overflow: "hidden" }}><div style={{ width: `${completion}%`, height: "100%", background: GREEN, transition: "width .2s ease" }}/></div>
         </div>
 
+        <AlreadySent/>
         {!memberToken && <details style={{ background: "white", border: "1px solid #d9e9df", borderRadius: 12, padding: "0 18px", marginBottom: 18 }}><summary style={{ color: GREEN, fontWeight: 700, fontSize: 16, cursor: "pointer", padding: "14px 0", lineHeight: 1.5 }}>Sign in first (optional): members get the member price</summary><div style={{ maxWidth: 420, padding: "6px 0 20px" }}><PasswordlessSignIn onAuthenticated={(session) => void signedIn(session)} /></div></details>}
 
         <form onSubmit={submit} style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 15, padding: "clamp(16px,4vw,26px)", boxShadow: "0 5px 24px rgba(0,0,0,.05)" }}>
@@ -299,9 +304,10 @@ export function BusinessSubmitVerifiedPage() {
           <PackageCards member={member ?? undefined} value={form.sponsorshipPackage} choose={(key) => set("sponsorshipPackage", key)} />
           {member === false && <MemberPriceNote />}
           {fee > 0 && <p role="status" style={{ margin: "14px 0 0", fontSize: 16, color: GREEN, fontWeight: 700 }}>Please pay Rs. {fee.toLocaleString("en-US")} for {packages[form.sponsorshipPackage]?.name}, {member ? "member price" : "non-member price"}.</p>}
+          {free ? <p role="status" style={{ margin: "14px 0 0", padding: "14px 16px", borderRadius: 10, background: "#dcfce7", color: "#14532d", fontSize: 17, fontWeight: 700 }}>{chosen?.name} is free for you. There is nothing to pay. · آپ کے لیے مفت ہے، کوئی ادائیگی نہیں۔</p> : <>
           <StepHeading step="3" icon={<DollarSign size={17}/>} title="Payment Details & Proof" subtitle="Deposit the listing fee, select the account used and upload your receipt."/>
           <PaymentInstructions settings={settings} status={settingsStatus} onRetry={refreshSettings} selectedMethod={form.paymentMethod} onSelectMethod={(method) => set("paymentMethod", method)} />
-          <div style={{ maxWidth: 430 }}><UploadBox title="Payment Slip / Receipt *" value={form.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")} error={errors.paymentProofUrl}/></div>
+          <div style={{ maxWidth: 430 }}><UploadBox title="Payment Slip / Receipt *" value={form.paymentProofUrl} loading={uploading} accept="image/*,.pdf,application/pdf" onChange={upload("paymentProofUrl")} error={errors.paymentProofUrl}/></div></>}
 
           <details style={{ marginTop: 22, border: "1px solid #e5e7eb", borderRadius: 10, padding: "0 14px" }}>
             <summary style={{ padding: "13px 0", cursor: "pointer", color: GREEN, fontWeight: 800, fontSize: 13, display: "flex", alignItems: "center", gap: 7 }}><ChevronDown size={15}/>Add more business details (optional)</summary>
@@ -320,7 +326,7 @@ export function BusinessSubmitVerifiedPage() {
           </details>
 
           <HeardAbout/>
-          <div style={{ background: "#f0f7f3", padding: 12, borderRadius: 8, color: "#526159", fontSize: 12, lineHeight: 1.65, marginTop: 18 }}><strong>What happens next:</strong> the office checks your business and your payment. Then it shows on the website.</div>
+          <div style={{ background: "#f0f7f3", padding: 12, borderRadius: 8, color: "#526159", fontSize: 12, lineHeight: 1.65, marginTop: 18 }}><strong>What happens next:</strong> the office checks your business{free ? "" : " and your payment"}. Then it shows on the website.</div>
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}><button type="submit" disabled={loading || uploading || saveInFlight} style={{ ...button, border: 0, cursor: "pointer", opacity: loading || uploading ? 0.6 : 1 }}>{loading ? "Submitting..." : "Submit Business for Review"}</button></div>
         </form>
         <style>{`@media(max-width:700px){.form-grid,.packages,.pay-methods{grid-template-columns:1fr!important}.form-grid>[style*="span 2"]{grid-column:span 1!important}input,select,textarea{font-size:16px!important}}@media print{header,nav,footer,.no-print{display:none!important}body{background:white!important}}`}</style>

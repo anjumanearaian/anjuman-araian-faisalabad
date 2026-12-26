@@ -884,7 +884,10 @@ const SAVED_TYPE="rishta_saved",SavedCodes=z.array(z.string().regex(/^AAF-MAT-[0
 const savedCodes=(data:any)=>{const r=SavedCodes.safeParse(data?.codes);return r.success?r.data:[];};
 router.get("/saved",requireMember,async(req,res,next)=>{res.set("Cache-Control","private, no-store");try{
   const id=(req as any).user?.id;if(!id)return void res.json({codes:[]});
-  const row=await prisma.formDraft.findUnique({where:{authUserId_formType:{authUserId:id,formType:SAVED_TYPE}}});res.json({codes:savedCodes(row?.data)});
+  const row=await prisma.formDraft.findUnique({where:{authUserId_formType:{authUserId:id,formType:SAVED_TYPE}}});// How many other families saved each of my own files. Only the number leaves the server.
+  const mine=(await prisma.$queryRaw<any[]>`SELECT id FROM "Matrimonial" WHERE "authUserId"=${id} AND "isActive"=true`).map(p=>profileCode(p.id));
+  const kept=mine.length?await prisma.$queryRaw<any[]>`SELECT c.code,count(*)::int AS n FROM "FormDraft" f CROSS JOIN LATERAL jsonb_array_elements_text(CASE WHEN jsonb_typeof(f.data->'codes')='array' THEN f.data->'codes' ELSE '[]'::jsonb END) c(code) WHERE f."formType"=${SAVED_TYPE} AND f."authUserId"<>${id} AND c.code=ANY(${mine}::text[]) GROUP BY c.code`:[];
+  res.json({codes:savedCodes(row?.data),savedBy:Object.fromEntries(kept.map(k=>[k.code,k.n]))});
 }catch(e){next(e);}});
 router.put("/saved",requireMember,async(req,res,next)=>{res.set("Cache-Control","private, no-store");try{
   const id=(req as any).user?.id,input=z.object({codes:SavedCodes}).strict().safeParse(req.body);

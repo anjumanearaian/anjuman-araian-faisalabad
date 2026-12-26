@@ -21,7 +21,7 @@ import { uploadFile } from "../lib/upload";
 import { Edit2, LogOut, Upload, CheckCircle, Clock, Shield, Users, MessageCircle, FileText } from "lucide-react";
 import { MemberDirectory } from "../components/MemberDirectory";
 import { useParts } from "../lib/siteParts";
-import { MatrimonialPortalDirectory } from "../components/MatrimonialPortalDirectory";
+import { MyRishtaPortal } from "../components/matrimonial/MyRishta";
 import { BirthdayOptIn } from "../components/BirthdayOptIn";
 import { FamilyEditor } from "../components/member/FamilyEditor";
 import { ApprovedDocuments, DetailCorrection } from "../components/member/MemberChangeRequests";
@@ -54,7 +54,7 @@ export function MemberPortalPage() {
   const { member, logout, refresh } = useMember();
   const navigate = useNavigate(), { open } = useParts();
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<"directory" | "matrimonial" | "profile" | "edit" | "password" | "documents" | "family" | "services">(() => (searchParams.get("tab") === "services" ? "services" : searchParams.get("tab") === "family" ? "family" : "profile"));
+  const [tab, setTab] = useState<"directory" | "matrimonial" | "profile" | "edit" | "password" | "documents" | "family" | "services">(() => (searchParams.get("tab") === "services" ? "services" : searchParams.get("tab") === "matrimonial" ? "matrimonial" : searchParams.get("tab") === "family" ? "family" : "profile"));
   const [familyEdit, setFamilyEdit] = useState(false);
   const [familySaved, setFamilySaved] = useState(false);
   const [editForm, setEditForm] = useState<Record<string, string>>({});
@@ -224,7 +224,7 @@ export function MemberPortalPage() {
 
   const tabs: { key: typeof tab; label: string }[] = [
     { key: "directory", label: "Member Directory" },
-    ...(open("matrimonial") ? [{ key: "matrimonial" as const, label: "Matrimonial Directory" }] : []),
+    ...(open("matrimonial") ? [{ key: "matrimonial" as const, label: "My Rishta · میرا رشتہ" }] : []),
     { key: "profile", label: "My Profile" },
     { key: "edit", label: isPending ? "Edit Application" : "Edit Details" },
     { key: "password", label: "Login Security" },
@@ -311,7 +311,7 @@ export function MemberPortalPage() {
 
         <div style={{ backgroundColor: "white", borderRadius: 12, padding: "28px 32px", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
           {tab === "directory" && <MemberDirectory currentMemberId={member.id} />}
-          {tab === "matrimonial" && open("matrimonial") && <MatrimonialPortalDirectory currentMember={member} />}
+          {tab === "matrimonial" && open("matrimonial") && <MyRishtaPortal />}
 
           {tab === "profile" && (
             <div>
