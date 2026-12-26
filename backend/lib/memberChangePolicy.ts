@@ -3,7 +3,7 @@ export const DOCUMENT_FIELDS = ["photoUrl", "cnicFrontUrl", "cnicBackUrl"] as co
 export const REQUEST_FIELDS = [...DOCUMENT_FIELDS, "fullName", "fatherName", "cnic", "dob"] as const;
 export type RequestField = (typeof REQUEST_FIELDS)[number];
 export const FIELD_LABELS: Record<RequestField, string> = {
-  photoUrl: "Passport photo", cnicFrontUrl: "CNIC front", cnicBackUrl: "CNIC back", fullName: "Full name", fatherName: "Father's name", cnic: "CNIC number", dob: "Date of birth",
+  photoUrl: "Passport size photo", cnicFrontUrl: "CNIC front", cnicBackUrl: "CNIC back", fullName: "Full name", fatherName: "Father's name", cnic: "CNIC number", dob: "Date of birth",
 };
 /** Applications still being prepared or corrected stay open; every other status is a decided record. */
 export const recordIsOpen = (status: string) => ["pending", "rejected"].includes(status);

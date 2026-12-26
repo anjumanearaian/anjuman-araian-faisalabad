@@ -1,7 +1,7 @@
 import { apiClient } from "./apiClient";
 
 export const changeFieldLabels = {
-  photoUrl: "Passport photo", cnicFrontUrl: "CNIC front", cnicBackUrl: "CNIC back", fullName: "Full name", fatherName: "Father's name", cnic: "CNIC number", dob: "Date of birth",
+  photoUrl: "Passport size photo", cnicFrontUrl: "CNIC front", cnicBackUrl: "CNIC back", fullName: "Full name", fatherName: "Father's name", cnic: "CNIC number", dob: "Date of birth",
 } as const;
 export type ChangeField = keyof typeof changeFieldLabels;
 export const isDocumentField = (field: ChangeField) => field.endsWith("Url");
