@@ -3,8 +3,9 @@
 //   Matrimonial Manager) plus the official office email. Stored as extra rows of the existing
 //   MatrimonialManagerSetting table (ids "alert-1".."alert-5"); no schema change.
 // - Content never includes the candidate's name, phone, address, CNIC or photo.
-// - The WhatsApp group text is offered only when the profile is approved, verified and the adult
+// - The WhatsApp group text is offered only when the profile is approved and the adult
 //   candidate allowed group sharing (publicShareAllowed) — the same rule as the staff share panel.
+import { rishtaText } from "./rishtaText";
 import prisma from "./prisma";
 import { MASTER_EMAIL, emailFrame, sendEmail } from "./email";
 import { LEGAL_TOPIC_LABELS, type LegalTopic } from "./matrimonialLegalRequest";
@@ -34,23 +35,8 @@ export async function writeAlertRecipients(list: Array<{ name: string; email?: s
   return readAlertRecipients();
 }
 
-const PHOTO_NOTE = { none: { en: "Photo: not added yet", ur: "تصویر: ابھی نہیں لگائی گئی" }, after_agreement: { en: "Photo: shown when both families agree", ur: "تصویر: دونوں خاندان راضی ہوں تو دکھائی جائے گی" }, hidden: { en: "Photo: the family does not want to show it", ur: "تصویر: خاندان دکھانا نہیں چاہتا" } } as const;
-/** Same lines as the staff share panel (src/app/lib/rishtaShare.ts cardText), built on the server. */
-export function shareText(c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "ur") {
-  const ur = lang === "ur";
-  const rows: Array<[string, unknown]> = ur
-    ? [["جنس", c.gender === "female" ? "لڑکی" : "لڑکا"], ["عمر", c.age && c.age + " سال"], ["قد", c.heightCm && c.heightCm + " سینٹی میٹر"], ["تعلیم", c.education], ["پیشہ", c.profession], ["شہر", c.city], ["ازدواجی حیثیت", c.maritalStatus], ["مطلوبہ عمر", c.preferredAge]]
-    : [["Gender", c.gender === "female" ? "Girl" : "Boy"], ["Age", c.age && c.age + " years"], ["Height", c.heightCm && c.heightCm + " cm"], ["Education", c.education], ["Profession", c.profession], ["City", c.city], ["Marital status", c.maritalStatus], ["Preferred age", c.preferredAge]];
-  return [
-    ur ? "🌙 انجمن آرائیاں فیصل آباد | رشتہ درکار ہے" : "🌙 Anjuman-e-Araian Faisalabad | Rishta",
-    (ur ? "پروفائل نمبر: " : "Profile code: ") + c.profileCode,
-    ...(c.verified ? [] : [ur ? "⏳ ابھی تصدیق نہیں ہوئی" : "⏳ Not verified yet"]),
-    ...rows.filter(([, v]) => v !== undefined && v !== "" && v !== null).map(([k, v]) => `▪️ ${k}: ${v}`),
-    ...(c.photo ? ["🖼️ " + PHOTO_NOTE[c.photo][lang]] : []),
-    ur ? "🔒 نام، تصویر اور رابطہ نمبر دونوں طرف کی رضامندی کے بعد ہی دیا جاتا ہے۔" : "🔒 Name, photo and contact are shared only after both families agree.",
-    (ur ? "دلچسپی کے لیے: " : "To show interest: ") + c.url,
-  ].join("\n");
-}
+/** The same words as on the website. */
+export const shareText = (c: ReturnType<typeof basicCard>, lang: "ur" | "en" = "ur") => rishtaText(c, lang);
 
 export const waShare = (text: string) => "https://wa.me/?text=" + encodeURIComponent(text);
 export const waTo = (phone: string, text: string) => {
@@ -80,7 +66,7 @@ export async function alertNewProfile(id: string) {
   const c = basicCard(p), { emails } = await recipients(), live = p.showOnPortal === true, shareable = publicShareAllowed(p);
   const caseUrl = `${PUBLIC_SITE}/admin/matrimonial/edit/${encodeURIComponent(id)}`;
   const forward = [`New rishta profile ${profileCode(id)} registered on anjumanearaian.org`, `${c.gender === "female" ? "Girl" : "Boy"}${c.age ? ", " + c.age + " years" : ""}${c.city ? ", " + c.city : ""}`, `${c.education || ""}${c.profession ? " · " + c.profession : ""}`, `Review: ${caseUrl}`].filter(Boolean).join("\n");
-  const html = emailFrame("New rishta profile · نیا رشتہ", `<p>${shareable ? "A new small profile is open on the website now, without name, photo or number. It is marked “not verified yet”." : live ? "A new small profile is open for matching inside the service. The family did not allow sharing in groups or on the public list." : "A new profile has been submitted and is waiting for the office."}</p><p>When you have time, check the identity papers and the photo and press Approve. If something looks wrong, open the case and press Hide.</p>
+  const html = emailFrame("New rishta profile · نیا رشتہ", `<p>${shareable ? `A new small profile is open on the website now, without name, photo or number.${c.memberFile ? " It was sent by an Anjuman member, so it needs no approval." : ""}` : live ? "A new small profile is open for matching inside the service. The family did not allow sharing in groups or on the public list." : "A new profile has been submitted. It is hidden and waits for the approval of the office."}</p><p>${live ? "You do not have to do anything. If something looks wrong, open the case and press Hide." : "Please check the identity papers, the photo and the two references, then press Approve."}</p>
     <table style="border-collapse:collapse;font-size:14px">${row("Profile code", profileCode(id))}${row("Gender", c.gender === "female" ? "Girl" : "Boy")}${row("Age", c.age)}${row("City", c.city)}${row("Education", c.education)}${row("Profession", c.profession)}${row("Marital status", c.maritalStatus)}</table>
     <p style="margin-top:14px">${button(caseUrl, "Open the case", "#174a35")}${shareable ? button(waShare(shareText(c, "ur")), "Share in WhatsApp groups", "#16a34a") : ""}${button(waShare(forward), "Forward to team on WhatsApp", "#15803d")}</p>
     <p style="color:#6b7280;font-size:13px">Name, phone, CNIC and photos are not included in this email.</p>`);

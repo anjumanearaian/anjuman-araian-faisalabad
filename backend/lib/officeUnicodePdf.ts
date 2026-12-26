@@ -6,6 +6,8 @@ import {join,isAbsolute} from "node:path";
 const run=promisify(execFile);
 let rendering=false;
 // GOV-05/09/11: optional, local trusted renderer. No external URL, remote service or ASCII fallback.
+/** False on the live host: then the browser of the signed-in person makes the PDF from the same rows. */
+export const pdfRendererReady=()=>{const r=process.env.AEA_WEASYPRINT_PATH;return Boolean(r&&isAbsolute(r));};
 export async function renderOfficeUnicodePdf(html:string):Promise<Buffer>{
  const renderer=process.env.AEA_WEASYPRINT_PATH;
  if(!renderer||!isAbsolute(renderer))throw Object.assign(Error("Server Unicode PDF renderer is not configured. Use the existing browser print until the approved local renderer is available."),{status:503});

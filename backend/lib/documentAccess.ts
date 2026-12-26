@@ -1,10 +1,11 @@
 // GOV-03/09. Existing content photos remain public. Private uploads use StoredFile only.
 import prisma from "./prisma";
+import { mayOpenDocument, type Access } from "./officeAreas";
 
 const managers = ["super_admin", "admin", "welfare_manager"];
 const finance = ["super_admin", "admin", "finance_secretary", "assistant_finance_secretary"];
 const identity = new Set(["member-cnicFrontUrl", "member-cnicBackUrl", "member-additional-document"]);
-type Actor = { role: string; id: string };
+type Actor = { role: string; id: string; access?: Access | null };
 
 export function privateDocument(storedCategory: string) {
   const [category] = storedCategory.split(":");
@@ -34,6 +35,7 @@ export async function storageCategory(category: string, actor?: Actor) {
 
 export async function mayRead(storedCategory: string, actor: Actor) {
   const [category, owner] = storedCategory.split(":");
+  if (!mayOpenDocument(actor.access, category)) return false;
   if (category.startsWith("finance-")) return finance.includes(actor.role);
   if (managers.includes(actor.role)) return true;
   if (finance.includes(actor.role)) return category === "member-paymentProofUrl" || category === "business-payment-proof";

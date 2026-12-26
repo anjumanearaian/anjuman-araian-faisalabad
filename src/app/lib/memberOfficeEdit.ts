@@ -9,7 +9,7 @@ function changed(baseline: Fields, form: Fields, key: string): boolean {
   return JSON.stringify(baseline[key]) !== JSON.stringify(form[key]);
 }
 const dependencies: Record<string, string[]> = {
-  district: ["city", "province", "district"],
+  district: ["city", "province", "country", "district"],
   education: ["education", "educationDetail"],
   occupation: ["occupation", "occupationDetail"],
   referralStatus: ["referrerMemberId", "referralStatus"],

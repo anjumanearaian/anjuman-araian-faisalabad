@@ -35,6 +35,7 @@ async function run(){
  assert.match(db.rows[0].host,/^(127\.0\.0\.1|172\.(1[6-9]|2[0-9]|3[01])\.\d+\.\d+)\/32$/);
  assert.equal((await q("SELECT count(*)::int n FROM pg_tables WHERE schemaname='public'")).rows[0].n,0);
  await q('CREATE TABLE "Admin" (id text PRIMARY KEY, username text NOT NULL, role text NOT NULL)');
+ await q(require('node:fs').readFileSync(require('node:path').join(__dirname,'../backend/prisma/migrations/20261225090000_office_access/migration.sql'),'utf8'));
  await q('CREATE TABLE "Member" (id text PRIMARY KEY,status text NOT NULL,"paymentStatus" text NOT NULL,"isArchived" boolean NOT NULL DEFAULT false,"memberNo" text NOT NULL,email text,"membershipType" text NOT NULL,cnic text NOT NULL,phone text NOT NULL,"fullName" text NOT NULL,"paymentProofUrl" text,"cnicFrontUrl" text,"cnicBackUrl" text,"approvedAt" timestamp,"updatedAt" timestamp NOT NULL)');
  await q('CREATE TABLE "MemberAuditLog" (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"memberId" text NOT NULL,action text NOT NULL,"actorAdminId" text,"actorName" text,"actorRole" text,reason text,"beforeData" jsonb,"afterData" jsonb,"createdAt" timestamp NOT NULL DEFAULT now())');
  await q('CREATE TABLE "PaymentSubmission" (id text PRIMARY KEY,"sourceType" text,"sourceRecordId" text,status text,"financeTransactionId" text)');

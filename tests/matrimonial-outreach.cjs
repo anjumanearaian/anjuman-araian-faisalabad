@@ -25,13 +25,16 @@ const r = (f) => fs.readFileSync(path.join(root, f), "utf8");
   assert.match(mat, /const served=await stampImage\(/, "rishta private files are stamped");
   assert.match(mat, /stampImage\(Buffer\.from\(f\.data\),f\.mimeType,"photo"\)/, "photo shown after mutual consent is stamped");
   assert.match(r("backend/lib/watermark.ts"), /require\("sharp"\)/, "static require so the deploy includes the library");
-  assert.match(r("package.json"), /"sharp": "0\.35\.4"/);
+  assert.match(r("package.json"), /"sharp": "0\.35\.6"/);
 
   // 2) Alerts: no personal details; WhatsApp numbers normalised; only Super Admin edits recipients
   const A = load("backend/lib/matrimonialAlerts.ts", { "./prisma": {}, "./email": { MASTER_EMAIL: "office@example.org", emailFrame: (t, b) => b, sendEmail: async () => ({ sent: true }) } });
   const card = { profileCode: "AAF-MAT-1A2B3C4D", gender: "female", age: "27", city: "Faisalabad", education: "MBA", profession: "Banker", url: "https://anjumanearaian.org/rishta/AAF-MAT-1A2B3C4D" };
   const en = A.shareText(card, "en");
-  assert.match(en, /AAF-MAT-1A2B3C4D/); assert.match(en, /Girl/); assert.ok(!/\b03\d{9}\b|@/.test(en));
+  assert.match(en, /AAF-MAT-1A2B3C4D/); assert.match(en, /girl's rishta profile is available on the platform/);
+  // Owner, 25 Dec 2026: the Anjuman is not looking for a match itself; height in feet and inches; the wanted area; no weight; no signs that WhatsApp breaks.
+  for (const lang of ["ur", "en"]) { const t = A.shareText({ ...card, heightCm: 176, weightKg: 70, memberFile: false, maritalStatus: "Never Married", preferredCity: "Any area" }, lang); assert.ok(!/درکار|تصدیق|verif|سینٹی| cm|kg|وزن/i.test(t) && !/[\u{10000}-\u{10FFFF}\uFE0F]/u.test(t), t); assert.ok(lang === "ur" ? t.includes("5 فٹ 9 انچ") && t.includes("پلیٹ فارم") && t.includes("کوئی بھی علاقہ") && t.includes("غیر شادی شدہ") : t.includes("5 ft 9 in") && t.includes("Area: Any area")); }
+  assert.ok(!/\b03\d{9}\b|@/.test(en));
   assert.strictEqual(A.waTo("0300 1234567", "x"), "https://wa.me/923001234567?text=x");
   assert.strictEqual(A.waTo("12", "x"), null);
   assert.match(mat, /Only the Super Admin can change alert recipients\./);

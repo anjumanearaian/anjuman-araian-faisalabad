@@ -1,3 +1,6 @@
+import { dollarRate, inRupees } from "../lib/dollarRate";
+import { countryName, HOME_COUNTRY } from "../lib/countries";
+import { heardAnswer, HEARD_HEADER, NO_ANSWER } from "../lib/heardAbout";
 import { invitation } from "../serverless/registrationReminders";
 import { missingMembershipFields } from "../lib/membershipCompleteness";
 import { HISTORICAL_SOURCE_TYPES, historicalApprovalAllowed, normalizedCnic, formatCnic, validAdmissionDate } from "../lib/historicalMembershipPolicy";
@@ -326,8 +329,13 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     memberData.city = canonicalLocation(memberData.city);
     memberData.district = canonicalLocation(memberData.district);
     memberData.designation = canonicalDesignation(memberData.designation);
+    // GOV-03: a person abroad joins under an overseas category and shows in the list of that country.
+    memberData.country = countryName(memberData.country || HOME_COUNTRY);
+    const usd = memberData.country && memberData.country !== HOME_COUNTRY ? await dollarRate().catch(() => null) : null;
+    if (!memberData.country) return void res.status(400).json({ error: "Choose your country from the list." });
+    if (memberData.country === HOME_COUNTRY ? String(memberData.province).trim().length < 2 : false) return void res.status(400).json({ error: "Choose your province." });
     // GOV-03/14: store only canonical category codes, whatever spelling the saved tier list carries.
-    { const open = applicantFees(await currentMembershipFees(prisma)), tier = findFee(open, memberData.membershipType); if (!tier) return void res.status(400).json({ error: "This membership category is not open for applications. Choose one of: " + open.map((t) => t.name).join(", ") + "." }); memberData.membershipType = tier.type; }
+    { const open = applicantFees(await currentMembershipFees(prisma)), tier = findFee(open, memberData.membershipType); if (!tier) return void res.status(400).json({ error: "This membership category is not open for applications. Choose one of: " + open.map((t) => t.name).join(", ") + "." }); if (open.some((t) => isOverseasCategory(t.type)) && isOverseasCategory(tier.type) !== (memberData.country !== HOME_COUNTRY)) return void res.status(400).json({ error: memberData.country === HOME_COUNTRY ? "Overseas membership is for people who live outside Pakistan. Choose another category or change your country." : "You live outside Pakistan. Please choose an overseas membership category." }); memberData.membershipType = tier.type; }
 
     const existing = await prisma.member.findFirst({ where: { OR: [{ email: memberData.email }, { cnic: memberData.cnic }] }, select: { email: true, cnic: true } });
     if (existing) return void res.status(409).json({ error: "An existing membership uses this identity or email. Sign in to the original verified account and use Resubmit for Review if the application was rejected. Contact the office if you cannot access that account." });
@@ -337,7 +345,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
     if (referrerMemberId && !referrer) return void res.status(400).json({ error: "Selected referrer is not an active approved member" });
 
     const additionalPhotosJson = additionalPhotos ? JSON.stringify(additionalPhotos) : null;
-    const cleanChildren = (children as any[]).map((child) => ({ fullName: String(child.fullName || "").trim(), dob: String(child.dob || ""), education: String(child.education || "") })).filter((child) => child.fullName);
+    const cleanChildren = (children as any[]).map((child) => ({ fullName: String(child.fullName || "").trim(), dob: String(child.dob || ""), education: String(child.education || ""), gender: child.gender || null })).filter((child) => child.fullName);
 
     const newMember = await prisma.$transaction(async (tx) => {
       const year = new Date().getFullYear();
@@ -356,6 +364,8 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, fullName: true, memberNo: true, city: true } } },
       });
 
+      const heard = heardAnswer(req.headers[HEARD_HEADER]);
+      if (heard !== NO_ANSWER) await tx.$executeRaw`UPDATE "Member" SET "customFields" = COALESCE("customFields", '{}'::jsonb) || jsonb_build_object('heardAbout', ${heard}::text) WHERE id = ${created.id}`;
       const { familyInfo: family, ...form } = req.body;
       const submission = {
         data: { form, family: family || {} }, currentStep: 5, completion: 100,
@@ -383,7 +393,7 @@ router.post("/register", registerLimiter, requireMember, validate(RegisterSchema
               "paymentMethod", "transactionReference", "proofUrl", "supportingDocuments", "description", "status"
             ) VALUES (
               'membership', ${created.id}, ${sourceKey}, ${created.id}, ${created.fullName}, ${senderName}, ${payment.category}, ${payment.amount}, ${payment.currency},
-              ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, 'Submitted with membership registration; finance verification required before ledger posting.', 'pending'
+              ${paymentMethod || null}, ${paymentReference || null}, ${created.paymentProofUrl}, ${documents}, ${'Submitted with membership registration; finance verification required before ledger posting.' + (payment.currency === "USD" && usd ? ` $${payment.amount} at Rs. ${usd.rate} for one dollar (${usd.day}) = Rs. ${inRupees(payment.amount, usd.rate).toLocaleString("en-US")}.` : "")}, 'pending'
             )
             ON CONFLICT ("sourceKey") DO UPDATE SET
               "category" = EXCLUDED."category",
@@ -443,7 +453,7 @@ router.post("/export", requireAdmin, async (req: Request, res: Response, next: N
         city: true, district: true, province: true, education: true, occupation: true, designation: true,
         institutionName: true, businessName: true, membershipType: true, paymentStatus: true, status: true,
         referralStatus: true, referrerMember: { select: { fullName: true, memberNo: true } },
-        familyInfo: true, children: { select: { fullName: true, education: true, dob: true } },
+        familyInfo: true, children: { select: { fullName: true, education: true, dob: true, gender: true } },
         showOnPortal: true, showOnWeb: true, createdAt: true, approvedAt: true, updatedAt: true, adminNote: true,
       },
     });
@@ -533,7 +543,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
         where, skip: (page - 1) * limit, take: limit, orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         select: {
           id: true, memberNo: true, formNo: true, fullName: true, fatherName: true, email: true, phone: true, whatsapp: true, whatsappPublic: true,
-          city: true, district: true, province: true, localArea: true, occupation: true, education: true, designation: true, institutionName: true, businessName: true,
+          city: true, district: true, province: true, country: true, localArea: true, occupation: true, education: true, designation: true, institutionName: true, businessName: true,
           memberCell: true, membershipType: true, photoUrl: true, status: true, paymentStatus: true, membershipBasis: true, createdAt: true, approvedAt: true, isFeatured: true, isFeaturedPortal: true,
           showOnPortal: true, showOnWeb: true, visibility: true,
           // GOV-03/09/11/14: protected print and audited edits require the same record version as document-evidence.
@@ -549,7 +559,7 @@ router.get("/", async (req: Request, res: Response, next: NextFunction) => {
 
     const parsedMembers = members.map((m: any) => {
       if (isAdmin) return { ...m, missingMembershipFields: missingMembershipFields(m), additionalPhotos: parsePhotos(m.additionalPhotos), ...(metaById.get(m.id) || {}) };
-      return { id: m.id, memberNo: m.memberNo, fullName: m.fullName, city: m.city, district: m.district, province: m.province, occupation: m.occupation, education: m.education, designation: m.designation, institutionName: m.institutionName, businessName: m.businessName, memberCell: m.memberCell, membershipType: m.membershipType, photoUrl: m.photoUrl, isFeatured: m.isFeatured, isFeaturedPortal: m.isFeaturedPortal, whatsappPublic: m.whatsappPublic, whatsapp: m.whatsappPublic ? m.whatsapp : "", createdAt: m.createdAt, approvedAt: m.approvedAt };
+      return { id: m.id, memberNo: m.memberNo, fullName: m.fullName, city: m.city, district: m.district, province: m.province, country: m.country, occupation: m.occupation, education: m.education, designation: m.designation, institutionName: m.institutionName, businessName: m.businessName, memberCell: m.memberCell, membershipType: m.membershipType, photoUrl: m.photoUrl, isFeatured: m.isFeatured, isFeaturedPortal: m.isFeaturedPortal, whatsappPublic: m.whatsappPublic, whatsapp: m.whatsappPublic ? m.whatsapp : "", createdAt: m.createdAt, approvedAt: m.approvedAt };
     });
     res.json({ members: parsedMembers, pagination: { total, page, limit, totalPages: Math.ceil(total / limit) } });
   } catch (err) { next(err); }
@@ -1102,7 +1112,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       for (const key of DOCUMENT_FIELDS) memberEditableFields.delete(key);
       if ("additionalPhotos" in rawUpdates && !keepsExistingDocuments(parsePhotos(current.additionalPhotos), rawUpdates.additionalPhotos)) return void res.status(409).json({ error: "You can add documents, but the ones already on your record stay. Contact the office to remove one." });
     }
-    const adminEditableFields = new Set([...memberEditableFields, ...identityFields, "email", "adminNote", "membershipType", "memberCell", "memberNo",
+    const adminEditableFields = new Set([...memberEditableFields, ...identityFields, "email", "country", "adminNote", "membershipType", "memberCell", "memberNo",
       "formNo", "paymentStatus", "referrerMemberId", "referralStatus", "showOnWeb", "showOnPortal",
       "visibility", "isFeatured", "isFeaturedPortal"]);
     const updates: Record<string, any> = Object.fromEntries(Object.entries(rawUpdates)
@@ -1139,6 +1149,7 @@ router.patch("/:id", requireMember, async (req: Request, res: Response, next: Ne
       else if (current.paymentStatus === "recorded") return void res.status(409).json({ error: "Historical payment is already Recorded. Use the designated historical correction workflow; no profile changes were saved." });
     }
     if (updates.paymentProofUrl === current.paymentProofUrl || (!updates.paymentProofUrl && !current.paymentProofUrl)) delete updates.paymentProofUrl;
+    if ("country" in updates) { updates.country = countryName(updates.country); if (!updates.country) return void res.status(400).json({ error: "Choose a country from the list." }); }
     if (typeof updates.city === "string") updates.city = canonicalLocation(updates.city);
     if (typeof updates.district === "string") updates.district = canonicalLocation(updates.district);
     if (typeof updates.designation === "string") updates.designation = canonicalDesignation(updates.designation);

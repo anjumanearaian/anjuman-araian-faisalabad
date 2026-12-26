@@ -8,13 +8,25 @@ const be=fs.readFileSync(path.join(root,"backend/lib/matrimonialAffidavit.ts"),"
 assert.equal(strip(be),strip(fe),"affidavit text must be identical on server and form");
 const aff=require("../backend/dist/lib/matrimonialAffidavit.js");
 const ur=aff.AFFIDAVIT_UR.join(" "),en=aff.AFFIDAVIT_EN.join(" ");
-for(const phrase of ["حاضر و ناظر","ختمِ نبوت","آخری نبی","درست اور اصل","جھوٹ","رضامندی"])assert.ok(ur.includes(phrase),phrase);
-for(const phrase of ["Hazir-o-Nazir","Khatm-e-Nabuwwat","last Prophet","true and genuine","own full consent"])assert.ok(en.includes(phrase),phrase);
-// Version 2: the Anjuman only connects families; checking, money matters and the marriage are the families' own.
-assert.equal(aff.AFFIDAVIT_VERSION,"AEA-HALF-2");
-for(const phrase of ["صرف خاندانوں کا آپس میں رابطہ","وکیل","نجی معاملات","ذمہ دار نہیں"])assert.ok(ur.includes(phrase),phrase);
-for(const phrase of ["only connects families","has been asked","lawyer","private matters","not responsible"])assert.ok(en.includes(phrase),phrase);
+for(const phrase of ["حاضر و ناظر","ختمِ نبوت","آخری نبی","درست اور اصل","چھپائی نہیں گئی","مجاز ہے"])assert.ok(ur.includes(phrase),phrase);
+for(const phrase of ["Hazir-o-Nazir","Khatm-e-Nabuwwat","last Prophet","true and genuine","authorised to publish the basic facts"])assert.ok(en.includes(phrase),phrase);
+// Version 3 (25 Dec 2026): the Anjuman publishes the basic facts, only connects families; checking, money matters and the marriage are the families' own.
+assert.equal(aff.AFFIDAVIT_VERSION,"AEA-HALF-3");
+for(const phrase of ["صرف خاندانوں کو آپس میں ملاتی ہے","وکلا کی فہرست","ذاتی معاملات","کوئی تعلق نہیں","ذمہ دار نہیں","کبھی عام نہیں کیے جائیں گے"])assert.ok(ur.includes(phrase),phrase);
+for(const phrase of ["only connects families","list of its lawyers","personal matters","no connection","not responsible","checking them is not the Anjuman's responsibility"])assert.ok(en.includes(phrase),phrase);
 assert.equal(aff.AFFIDAVIT_UR.length,aff.AFFIDAVIT_EN.length,"every Urdu line has a translation");
+// Who signs decides the second line: the grown-up candidate, or a relative who takes responsibility under the own name.
+for(const lang of ["ur","en"]){assert.equal(aff.affidavitLines("Self",lang).length,aff.AFFIDAVIT_UR.length+1);assert.notEqual(aff.affidavitLines("Self",lang)[1],aff.affidavitLines("Uncle",lang)[1]);}
+for(const phrase of ["18 or older","I have asked the candidate","fully agrees","fully responsible"])assert.ok(aff.affidavitLines("Uncle","en")[1].includes(phrase),phrase);
+assert.ok(aff.affidavitLines("Self","en")[1].includes("I am 18 or older"));
+for(const r of ["Uncle","Aunt","Grandfather"])assert.ok(aff.AFFIDAVIT_RELATIONS.includes(r));
+// Owner decision, 25 Dec 2026: families never read that a candidate is "verified".
+process.env.DATABASE_URL||="postgresql://none@127.0.0.1:1/none"; // never contacted here
+const {shareText}=require("../backend/dist/lib/matrimonialAlerts.js");
+for(const f of ["src/app/components/matrimonial/RishtaList.tsx","src/app/pages/RishtaCardPage.tsx","src/app/pages/MatrimonialMemberOnlyPage.tsx","src/app/pages/MatrimonialRequestsPage.tsx","src/app/pages/MatrimonialMatchesPage.tsx","src/app/pages/MatrimonialPage.tsx","src/app/components/matrimonial/Biodata.tsx","src/app/lib/rishtaShare.ts"]){
+  const words=[...fs.readFileSync(path.join(root,f),"utf8").replace(/^\s*\/\/.*$/gm,"").matchAll(/(["'`>])([^"'`<>{}]*\b(?:not )?verified\b[^"'`<>{}]*)/gi)].map(m=>m[2].trim()).filter(t=>!t.includes(";")&&/\s|^V/.test(t));
+  assert.deepEqual(words,[],f+" shows the word verified");
+}
 assert.match(fs.readFileSync(path.join(root,"backend/routes/matrimonial.ts"),"utf8"),/obligation:z\.literal\(true\),affidavit\}\)\.strict\(\)/,"submission requires the signed affidavit");
 // 2. Compulsory fee gate.
 const {mandatoryFeeOutstanding}=require("../backend/dist/lib/advanceFeeControl.js");
@@ -38,6 +50,7 @@ assert.ok(publicShareAllowed(base));
 const card=basicCard(base),json=JSON.stringify(card);
 for(const secret of ["Synthetic Name","+923001234567","x@example.com","private-file","Secret Father","private","u1",base.id])assert.ok(!json.includes(secret),"card leaks "+secret);
 assert.deepEqual([card.age,card.city,card.heightCm,card.preferredAge,card.preferredEducation,card.verified],["26","Faisalabad",160,"27–33","MS",true]);
+assert.ok(!/verif|تصدیق/i.test(shareText(card,"en")+shareText(card,"ur")),"shared text never says verified");
 assert.equal(card.url,"https://anjumanearaian.org/rishta/AAF-MAT-1A2B3C4D");
 // Matrimonial 2.0 §4/§9: scoped verification wording, never a blanket "certified/verified by Anjuman".
 assert.equal(card.verification.scope,"identity_documents");

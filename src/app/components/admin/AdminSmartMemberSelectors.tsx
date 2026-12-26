@@ -79,14 +79,15 @@ function setControlledSelectValue(select: HTMLSelectElement, value: string) {
  * result list makes large member databases practical to use.
  */
 export function AdminSmartMemberSelectors() {
-  const { isAdmin, role } = useAdmin();
+  const { isAdmin, role, can } = useAdmin();
 
   useEffect(() => {
     if (!isAdmin || typeof document === "undefined" || !window.location.pathname.startsWith("/admin")) return;
 
     let disposed = false;
     let members: SearchMember[] = [];
-    const financeOnly = role === "finance_secretary" || role === "assistant_finance_secretary";
+    const financeOnly = !can("members") && can("finance");
+    if (!financeOnly && !can("members")) return;
 
     const syncNativeOptions = (select: HTMLSelectElement, query: string, ranked: SearchMember[]) => {
       const allowed = new Set(ranked.map((m) => m.id));

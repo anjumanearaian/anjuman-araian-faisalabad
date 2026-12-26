@@ -1,6 +1,7 @@
 // The frontend and backend are deployed together on the same Vercel project.
 // Always use the same-origin /api prefix so preview/stale deployment URLs or an
 // outdated VITE_API_URL cannot send requests to the wrong deployment.
+import { heardHeaders } from "./heardAnswer";
 export const API_BASE_URL = "/api";
 
 export class ApiError extends Error {
@@ -93,6 +94,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 
   if (!(options.body instanceof FormData) && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
   if (token) headers["Authorization"] = `Bearer ${token}`;
+  Object.assign(headers, heardHeaders(String(options.method || "GET"), endpoint, options.body));
   if (options.body instanceof FormData) delete headers["Content-Type"];
 
   const requestUrl = buildRequestUrl(endpoint);

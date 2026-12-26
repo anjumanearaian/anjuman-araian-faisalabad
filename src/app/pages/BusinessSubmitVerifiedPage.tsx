@@ -1,3 +1,5 @@
+import { PasswordlessSignIn } from "../components/PasswordlessSignIn";
+import { HeardAbout } from "../components/HeardAbout";
 import {OtherChoice, unresolvedOther} from "../components/ui/OtherChoice";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -102,6 +104,7 @@ export function BusinessSubmitVerifiedPage() {
         const draft=memberToken?await apiClient<any>("/forms/business",{cache:"no-store"}):null;
         if(!active)return;
         if(memberToken)setForm({...blankForm(),...(draft?.data||{})});
+        if(memberToken&&!draft?.data)setForm(old=>({...old,email:localStorage.getItem("araian_verified_email")||""}));
         const settings=await fetchSiteSettings().catch(()=>null);
         if(!active)return;
         if(settings)setForm(old=>old.paymentMethod||!settings.paymentMethods?.length?old:{...old,paymentMethod:settings.paymentMethods[0].bankName});
@@ -178,6 +181,12 @@ export function BusinessSubmitVerifiedPage() {
       return false;
     }
     return true;
+  };
+
+  // Signing in keeps what is already written: it moves to the account, unless the account has a saved form of its own.
+  const signedIn = async (session: { user: { email: string } }) => {
+    try { const own = await apiClient<any>("/forms/business", { cache: "no-store" }); if (!own?.data) await apiClient("/forms/business", { method: "PUT", body: JSON.stringify({ data: { ...form, email: form.email || session.user.email }, currentStep: 1, completion, status: "incomplete", paymentStatus: form.paymentProofUrl ? "submitted" : "pending" }) }); } catch { /* the browser copy stays */ }
+    window.location.reload();
   };
 
   const clearDraft = () => {
@@ -268,6 +277,8 @@ export function BusinessSubmitVerifiedPage() {
           <div style={{ height: 6, background: "#dce8e0", borderRadius: 10, marginTop: 8, overflow: "hidden" }}><div style={{ width: `${completion}%`, height: "100%", background: GREEN, transition: "width .2s ease" }}/></div>
         </div>
 
+        {!memberToken && <details style={{ background: "white", border: "1px solid #d9e9df", borderRadius: 12, padding: "0 18px", marginBottom: 18 }}><summary style={{ color: GREEN, fontWeight: 700, fontSize: 16, cursor: "pointer", padding: "14px 0", lineHeight: 1.5 }}>Sign in first (optional): members get the member price</summary><div style={{ maxWidth: 420, padding: "6px 0 20px" }}><PasswordlessSignIn onAuthenticated={(session) => void signedIn(session)} /></div></details>}
+
         <form onSubmit={submit} style={{ background: "white", border: "1px solid #e8e3da", borderRadius: 15, padding: "clamp(16px,4vw,26px)", boxShadow: "0 5px 24px rgba(0,0,0,.05)" }}>
           {errors.form && <div style={{ background: "#fee2e2", color: "#b91c1c", padding: 12, borderRadius: 8, marginBottom: 16, lineHeight: 1.6 }}>{errors.form}</div>}
           {Object.keys(errors).filter((k) => k !== "form").length > 0 && <div style={{ background: "#fff7ed", color: "#9a3412", padding: 11, borderRadius: 8, marginBottom: 14, fontWeight: 700, fontSize: 12 }}>Please complete the highlighted fields. Optional fields can be skipped.</div>}
@@ -308,7 +319,8 @@ export function BusinessSubmitVerifiedPage() {
             <div style={{ marginBottom: 16 }}><MultiImageUpload label="Business Photos / Supporting Documents" images={form.additionalPhotos} onChange={(images) => set("additionalPhotos", images)}/></div>
           </details>
 
-          <div style={{ background: "#f0f7f3", padding: 12, borderRadius: 8, color: "#526159", fontSize: 12, lineHeight: 1.65, marginTop: 18 }}><strong>What happens next:</strong> your listing stays Pending Review. Admin checks the profile and payment proof, and Accounts/Finance performs final payment verification before ledger posting.</div>
+          <HeardAbout/>
+          <div style={{ background: "#f0f7f3", padding: 12, borderRadius: 8, color: "#526159", fontSize: 12, lineHeight: 1.65, marginTop: 18 }}><strong>What happens next:</strong> the office checks your business and your payment. Then it shows on the website.</div>
           <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}><button type="submit" disabled={loading || uploading || saveInFlight} style={{ ...button, border: 0, cursor: "pointer", opacity: loading || uploading ? 0.6 : 1 }}>{loading ? "Submitting..." : "Submit Business for Review"}</button></div>
         </form>
         <style>{`@media(max-width:700px){.form-grid,.packages,.pay-methods{grid-template-columns:1fr!important}.form-grid>[style*="span 2"]{grid-column:span 1!important}input,select,textarea{font-size:16px!important}}@media print{header,nav,footer,.no-print{display:none!important}body{background:white!important}}`}</style>

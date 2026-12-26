@@ -259,7 +259,11 @@ def test_registration_upload_finance(api,tokens):
        "gender":"male","email":email,"phone":"03000000002","address":"Synthetic fixture address","city":"Faisalabad","district":"Faisalabad",
        "province":"Punjab","occupation":"Engineer","education":"University","membershipType":"life","photoUrl":photo,"cnicFrontUrl":front,
        "cnicBackUrl":back,"paymentProofUrl":proof,"paymentSenderName":"Synthetic Registration"}
-    member=response_ok(request(api,"POST","/api/members/register",token,body))
+    body["children"]=[{"fullName":"Synthetic Son","dob":"2010-01-01","education":"Matric","gender":"male"},{"fullName":"Synthetic Daughter","gender":"female"}]
+    assert request(api,"POST","/api/members/register",token,{**body,"children":[{"fullName":"X","gender":"other"}]}).status==400
+    member=response_ok(api.post(BASE+"/api/members/register",data=body,headers={**headers(token),"X-Heard-About":"YouTube"}))
+    assert sorted(c["gender"] for c in member["children"])==["female","male"]
+    assert sql(f"""SELECT "customFields"->>'heardAbout' FROM "Member" WHERE id='{member["id"]}'""").strip()=="YouTube"
     assert member["status"]=="pending" and member["paymentStatus"]=="submitted"
     assert request(api,"POST","/api/members/register",token,body).status==409
     assert request(api,"PATCH","/api/members/"+member["id"]+"/status",tokens["welfare_manager"],{"status":"approved"}).status in (400,409)
@@ -608,6 +612,116 @@ def test_new_message_is_saved_and_office_is_emailed(api):
     assert log.count("office@example.invalid|New website message · Synthetic <b>Sender</b>")==1
     assert sql("SELECT status FROM \"Message\" WHERE email='sender@example.invalid'")=="unread"
 
+def test_birthday_card_master_file_and_how_people_heard(browser,api,tokens):
+    """GOV-03/05/09/14: birthday card and list, the question on the forms with its report, boy or girl, and the master files."""
+    boss=tokens["super_admin"]; heard=lambda: {(h["form"],h["answer"]):h["people"] for h in response_ok(request(api,"GET","/api/visits?days=7",boss))["heard"]}
+    sql("""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"approvedAt","customFields","createdAt","updatedAt")
+      SELECT 'syn-birthday-'||n,'SYN-BDAY-'||n,'Synthetic Birthday '||n,'=Father','35202-111222'||n||'-1',to_char((now() AT TIME ZONE 'Asia/Karachi')::date+(n-1)*2,'"1980"-MM-DD'),'male','O+','synthetic-bday'||n||'@example.invalid','0300000088'||n,'0300000088'||n,'Road','Faisalabad','Faisalabad','Punjab','Other','Other','life','main','approved',now(),jsonb_build_object('announceBirthday',n=1),now(),now() FROM generate_series(1,2) n""")
+    sql("""INSERT INTO "MemberChild"(id,"memberId","fullName",gender,"createdAt","updatedAt") VALUES ('syn-child-1','syn-birthday-1','Synthetic Child One','female',now(),now())""")
+    try:
+        feed=response_ok(request(api,"GET","/api/data-hub/public/announcements")); assert "SYN-BDAY-1" in [b["memberNo"] for b in feed["birthdays"]] and "SYN-BDAY-2" not in json.dumps(feed)
+        assert request(api,"GET","/api/data-hub/cards-today").status==401
+        listed={b["memberNo"]:b for b in response_ok(request(api,"GET","/api/data-hub/cards-today",boss))["birthdays"]}
+        assert (listed["SYN-BDAY-1"]["inDays"],listed["SYN-BDAY-2"]["inDays"])==(0,2) and "1980" not in json.dumps(listed) and "md" not in listed["SYN-BDAY-1"]
+        for path in ("complete-file.csv","accounts-file.csv"): assert request(api,"GET","/api/data-hub/"+path,tokens["welfare_manager"]).status==403 and request(api,"GET","/api/data-hub/"+path).status==401
+        before=heard(); context,page=new_page(browser,390); errors=[]; page.on("pageerror",lambda e:errors.append(str(e)))
+        open_route(page,"/"); today=page.get_by_role("dialog",name="Today at Anjuman-e-Araian"); expect(today.get_by_text("Synthetic Birthday 1")).to_be_visible(timeout=15000); page.keyboard.press("Escape"); expect(today).to_have_count(0); open_route(page,"/contact"); form=page.locator(".contact-form"); form.locator("input").nth(0).fill("Synthetic Visitor"); form.locator("input[type=email]").fill("synthetic-visitor@example.invalid"); form.locator("textarea").fill("Synthetic question about heard")
+        page.get_by_label("How did you hear about the Anjuman").select_option("Facebook"); page.get_by_role("button",name="Send Message").click(); expect(page.get_by_text("Message Sent!")).to_be_visible(timeout=15000)
+        assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+        response_ok(request(api,"POST","/api/messages",data={"type":"contact","name":"Synthetic Quiet","email":"synthetic-quiet@example.invalid","message":"No answer given"}))
+        after=heard(); assert after[("Contact","Facebook")]==before.get(("Contact","Facebook"),0)+1 and after[("Contact","Not answered")]==before.get(("Contact","Not answered"),0)+1
+        for width in (390,1366):
+            context,page=new_page(browser,width,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin")
+            row=page.locator("section",has=page.get_by_role("heading",name="Birthdays and cards")).first; expect(row.get_by_text("Synthetic Birthday 1")).to_be_visible(timeout=15000); expect(row).to_contain_text("has not agreed to a public greeting")
+            row.get_by_role("button",name="Make card").first.click(); expect(row.get_by_role("img",name="Card: Birthday Synthetic Birthday 1")).to_be_visible(timeout=15000)
+            with page.expect_download() as got: row.get_by_role("button",name="Save card").click()
+            assert got.value.suggested_filename=="Birthday-Synthetic-Birthday-1.jpg" and Path(got.value.path()).stat().st_size>40000
+            expect(page.get_by_role("heading",name="How people heard about us")).to_be_visible(timeout=15000)
+            for title in ("All members","All accounts"):
+                with page.expect_download() as got: page.get_by_role("button",name="Download: "+title).click()
+                text=Path(got.value.path()).read_text(encoding="utf-8-sig"); assert text.startswith('"Member No","Form No"')
+                if title=="All members": assert "Synthetic Child One | Girl" in text and '"How they heard about us"' in text and "\"'=Father\"" in text
+            assert page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+        assert not errors,errors
+    finally: sql("""UPDATE "Member" SET dob='' WHERE id LIKE 'syn-birthday-%'""")  # member records are never deleted
+
+
+def test_member_abroad_opens_the_chapter_of_the_country(browser,api,tokens):
+    """GOV-03/09/14: country on the membership form, the country's own list with its flag, and the contact person on the contact page."""
+    boss=tokens["super_admin"]; token=candidate_session(api,"synthetic-canada@example.invalid"); countries=lambda: {c["country"]:c for c in response_ok(request(api,"GET","/api/overseas/countries"))["countries"]}
+    body={"fullName":"Synthetic Canada","fatherName":"Synthetic Parent","cnic":"00000-0000077-1","dob":"1980-01-01","gender":"male","email":"synthetic-canada@example.invalid","phone":"+14165550100","address":"Synthetic Street 1","city":"Toronto","province":"","country":"Canada",
+       "occupation":"Engineer","education":"University","membershipType":"overseas",**{k:upload(api,token,"member-"+k) for k in ("photoUrl","cnicFrontUrl","cnicBackUrl","paymentProofUrl")}}
+    assert request(api,"POST","/api/members/register",token,{**body,"country":"Atlantis"}).status==400
+    for wrong in ({"membershipType":"life"},{"country":"Pakistan","province":"Punjab"}): assert request(api,"POST","/api/members/register",token,{**body,**wrong}).status==400,wrong
+    member=response_ok(request(api,"POST","/api/members/register",token,body)); assert member["country"]=="Canada" and "Canada" not in countries(),"only approved members open a country"
+    sql(f"""UPDATE "Member" SET status='approved',"approvedAt"=now(),"showOnWeb"=false WHERE id='{member["id"]}'""")
+    row=countries()["Canada"]; assert (row["code"],row["members"],row["people"],row["chapters"])==("ca",1,[],[]),"a private member is counted and not named"
+    sql(f"""UPDATE "Member" SET "showOnWeb"=true WHERE id='{member["id"]}'"""); person=countries()["Canada"]["people"][0]; assert set(person)=={"name","city","memberNo","photo","post"}
+    chapter=response_ok(request(api,"POST","/api/overseas",boss,{"country":"Saudi Arabia ","city":"Al Jubail","coordinator":"Synthetic Coordinator","phone":"+966 53 000 0000","members":40}))
+    try:
+        saudi=countries()["Saudi Arabia"]; assert saudi["members"]>=40 and saudi["chapters"][0]["coordinator"]=="Synthetic Coordinator"
+        errors=[]
+        for width in (390,1366):
+            context,page=new_page(browser,width); page.on("pageerror",lambda e:errors.append(str(e)))
+            open_route(page,"/overseas"); expect(page.get_by_role("img",name="Flag of Canada")).to_be_visible(timeout=15000); expect(page.locator("#ca")).to_contain_text("Synthetic Canada"); expect(page.locator("#ca")).to_contain_text("This chapter is new")
+            open_route(page,"/contact"); box=page.locator("#overseas"); expect(box).to_contain_text("Synthetic Coordinator",timeout=15000); expect(box).not_to_contain_text("Canada"); assert page.evaluate("document.documentElement.scrollWidth")<=width; context.close()
+        context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/settings?part=overseas")
+        expect(page.get_by_text("New countries without a contact person")).to_be_visible(timeout=15000); page.get_by_role("button",name="Add contact person").first.click(); expect(page.get_by_role("combobox",name="Country")).to_have_value("ca"); context.close()
+        fresh=candidate_session(api,"synthetic-abroad-form@example.invalid"); context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); context.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(fresh)+");localStorage.setItem('araian_verified_email','synthetic-abroad-form@example.invalid')")
+        # The saved form comes first: an open page would save its own first step over it.
+        response_ok(request(api,"PUT","/api/forms/membership",fresh,{"data":{"form":{**{k:body[k] for k in ("fullName","fatherName","cnic","dob")},"email":"synthetic-abroad-form@example.invalid","phone":"+14165550101","address":"Synthetic Street 2"}},"currentStep":1,"status":"incomplete"})); open_route(page,"/member/register")
+        page.get_by_role("combobox",name="Country where you live").select_option("Canada",timeout=15000); expect(page.get_by_text("overseas list of Canada")).to_be_visible(); page.locator("#province-cities").locator("xpath=preceding-sibling::input").fill("Toronto")
+        for _ in range(2): page.get_by_role("button",name="Next").click()
+        expect(page.locator(".mem-grid")).to_contain_text("Overseas",timeout=15000); expect(page.locator(".mem-grid")).not_to_contain_text("Rs."); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close(); assert not errors,errors
+    finally: response_ok(request(api,"DELETE","/api/overseas/"+chapter["id"],boss)); sql(f"""UPDATE "Member" SET "showOnWeb"=false WHERE id='{member["id"]}'""")
+
+
+def google_page(browser,width,session,**kw):
+    """A page on which Google has just confirmed this person. Google itself is never called."""
+    context,page=new_page(browser,width,**kw)
+    context.route("**/api/__proxy__auth__google__config",lambda r:r.fulfill(json={"clientId":"1-test.apps.googleusercontent.com"}))
+    context.route("https://accounts.google.com/gsi/client",lambda r:r.fulfill(content_type="text/javascript",body="window.google={accounts:{id:{initialize(o){this.o=o},renderButton(b){const x=document.createElement('button');x.type='button';x.textContent='Continue with Google';x.onclick=()=>this.o.callback({credential:'test'});b.append(x)}}}}"))
+    context.route(re.compile("/api/(__proxy__auth__google|auth/google)$"),lambda r:r.fulfill(json=session))
+    return context,page
+
+def test_overseas_form_dollar_fee_and_google_sign_in(browser,api,tokens):
+    """GOV-03/04/09/14: from the overseas page to the form, the fee in dollars with the rupees of the day, and what Google sign-in opens for each person."""
+    boss=tokens["super_admin"]; rate=lambda q="":response_ok(request(api,"GET","/api/dollar-rate"+q))["rate"]; errors=[]
+    assert rate() is None and request(api,"GET","/api/dollar-rate?day=x").status==400
+    for who,want in ((None,(401,)),(tokens["welfare_manager"],(403,)),(boss,(400,))): assert request(api,"PUT","/api/dollar-rate",who,{"rate":3}).status in want
+    assert response_ok(request(api,"PUT","/api/dollar-rate",tokens["finance_secretary"],{"rate":278.05}))["rate"]["byOffice"] is True and rate()["rate"]==278.05 and rate("?day="+rate()["day"])["rate"]==278.05
+    email="synthetic-google@example.invalid"; token=candidate_session(api,email); session={"token":token,"user":{"id":"x","email":email,"name":"Synthetic Google"},"member":None}
+    for width in (1366,390):
+        context,page=google_page(browser,width,session); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/overseas")
+        page.get_by_role("combobox",name=re.compile("Country where you live")).select_option("Canada",timeout=15000); expect(page.locator(".join-overseas")).to_contain_text("$100"); page.get_by_role("button",name="Open the membership form").click()
+        page.get_by_role("button",name="Continue with Google").click(timeout=15000)
+        expect(page.get_by_text("Overseas membership, Canada.")).to_be_visible(timeout=15000); assert "country=" not in page.url
+        saved=lambda:(response_ok(request(api,"GET","/api/forms/membership",token)).get("data") or {}).get("form",{}); page.wait_for_timeout(3500); assert (saved().get("country"),saved().get("email"))==("Canada",email); assert page.evaluate("document.documentElement.scrollWidth")<=width
+        context.close()
+    fields={"fullName":"Synthetic Google","fatherName":"Synthetic Parent","cnic":"00000-0000079-1","dob":"1980-01-01","gender":"male","email":email,"phone":"+14165550102","address":"Synthetic Street 1","city":"Toronto","district":"Toronto","province":"Ontario","country":"Canada","occupation":"Engineer","education":"University","membershipType":"overseas"}
+    response_ok(request(api,"PUT","/api/forms/membership",token,{"data":{"form":fields},"currentStep":3,"completionPercentage":60}))
+    context,page=google_page(browser,390,session); page.on("pageerror",lambda e:errors.append(str(e))); page.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(token)+")"); open_route(page,"/member/register")
+    expect(page.locator(".mem-grid")).to_contain_text("Rs. 27,805 today",timeout=15000); expect(page.get_by_text("Your fee: $100 = Rs. 27,805")).to_be_visible(); assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+    member=response_ok(request(api,"POST","/api/members/register",token,{**fields,"paymentSenderName":"Synthetic Google",**{k:upload(api,token,"member-"+k) for k in ("photoUrl","cnicFrontUrl","cnicBackUrl","paymentProofUrl")}}))
+    row=[r for r in response_ok(request(api,"GET","/api/finance/payment-submissions",tokens["finance_secretary"])) if r["sourceRecordId"]==member["id"]][0]
+    assert (float(row["amount"]),row["currency"])==(100,"USD") and "$100 at Rs. 278.05 for one dollar" in row["description"] and "= Rs. 27,805." in row["description"]
+    # The office sees the rupees of that day already written, and the rupee book gets rupees.
+    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); asked=[]
+    def answer(d): asked.append((d.message,d.default_value)); d.accept(d.default_value) if d.type=="prompt" else d.accept()
+    page.on("dialog",answer); open_route(page,"/admin/finance#finance-queue"); page.get_by_text("Synthetic Google").first.click(timeout=20000); page.get_by_role("button",name="Approve payment").first.click(timeout=15000); expect(page.get_by_text("Payment verified.")).to_be_visible(timeout=15000)
+    assert [v for t,v in asked if "one dollar was Rs. 278.05" in t]==["27805"],asked; assert float(sql(f"""SELECT amount FROM "FinanceTransaction" WHERE "partyName"='Synthetic Google'"""))==27805; context.close()
+    # A person whose form is waiting, then the same person after approval.
+    for status in ("pending","approved"):
+        sql(f"""UPDATE "Member" SET status='{status}' WHERE id='{member["id"]}'"""); me=response_ok(request(api,"GET","/api/members/me",token)); context,page=google_page(browser,390,{**session,"member":me}); page.on("pageerror",lambda e:errors.append(str(e)))
+        open_route(page,"/member/login"); page.get_by_role("button",name="Continue with Google").click(timeout=15000); page.wait_for_url("**/member/portal",timeout=15000); expect(page.locator("main")).to_contain_text("Synthetic Google",timeout=15000); context.close()
+    # The business form keeps what is written when the person signs in half-way.
+    other=candidate_session(api,"synthetic-google-shop@example.invalid"); context,page=google_page(browser,390,{"token":other,"user":{"id":"y","email":"synthetic-google-shop@example.invalid"},"member":None}); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/business/submit"); name=page.locator("input[autocomplete=organization]"); name.fill("Synthetic Half Shop",timeout=15000); page.get_by_text("Sign in first (optional)").click(); page.get_by_role("button",name="Continue with Google").click(timeout=15000)
+    expect(page.get_by_text("Sign in first (optional)")).to_have_count(0,timeout=15000); expect(name).to_have_value("Synthetic Half Shop",timeout=15000); expect(page.locator("input[autocomplete=email]")).to_have_value("synthetic-google-shop@example.invalid"); context.close()
+    context,page=new_page(browser,1366,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/admin/settings?part=fees"); expect(page.get_by_text("Dollar rate for overseas fees")).to_be_visible(timeout=20000); expect(page.locator("body")).to_contain_text("1 dollar = Rs. 278.05"); context.close()
+    sql(f"""UPDATE "Member" SET "showOnWeb"=false,dob='' WHERE id='{member["id"]}'"""); assert errors==[]
+
+
 def test_public_services_directory_loads(api):
     assert response_ok(request(api,"GET","/api/service-listings/published"))["listings"]==[]
 
@@ -673,12 +787,13 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         # Three photos in one go, then one answer for all of them.
         field("photoUrl").locator("input[type=file]").first.set_input_files([{"name":f"p{i}.png","mimeType":"image/png","buffer":picture()} for i in range(3)])
         expect(field("photoUrl").locator("img")).to_have_count(3,timeout=60000)
-        field("photoUrl").get_by_role("radio",name=re.compile("^Not agree")).check()
-        page.get_by_role("button",name=re.compile("Ask for a lawyer")).click()
-        dialog=page.get_by_role("dialog")
-        dialog.locator("select").first.select_option("advice");dialog.locator("textarea").fill("Synthetic private note")
-        expect(dialog.get_by_role("button",name=re.compile("Add request"))).to_be_disabled()
-        dialog.locator("input[type=checkbox]").check();dialog.get_by_role("button",name=re.compile("Add request")).click()
+        field("photoUrl").get_by_role("button",name=re.compile("^Centre")).first.click()
+        page.get_by_role("button",name="Tap the face").click(position={"x":30,"y":30});page.get_by_role("dialog").get_by_role("button",name=re.compile("^Done")).click()
+        field("photoUrl").get_by_role("radio",name=re.compile("^Only the office")).check()
+        with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000):
+            field("cvUrl").locator("input[type=file]").first.set_input_files({"name":"cv.png","mimeType":"image/png","buffer":picture()})
+        page.get_by_label(re.compile("give me the list of lawyers")).check()
+        expect(page.get_by_text("The list is being prepared.")).to_be_visible(timeout=20000)
         step(6)
         # References sit on the last page, before the declaration. Name and mobile number are enough.
         for i in range(2):
@@ -689,19 +804,19 @@ def test_candidate_form_saves_with_pay_later_on_a_phone(browser,api,tokens):
         step(3);step(6)
         expect(field("obligation").locator("input")).to_be_checked()
         expect(page.locator(".mat-progress")).to_contain_text("100%")
+        # The Anjuman tells, it does not ask: the notice is on the page and the declaration says it again.
+        expect(page.get_by_role("region",name="What the Anjuman publishes")).to_be_visible()
         submit.click()
+        assert sql("SELECT count(*) FROM \"Matrimonial\" WHERE name='Synthetic Candidate'")=="0"
         page.get_by_role("dialog").locator("input[type=checkbox]").check()
         page.get_by_role("dialog").get_by_role("button",name=re.compile("I accept")).click()
-        expect(page.get_by_role("dialog")).to_contain_text("May we share a short introduction?")
-        assert sql("SELECT count(*) FROM \"Matrimonial\" WHERE name='Synthetic Candidate'")=="0"
-        page.get_by_role("dialog").get_by_role("button",name=re.compile("Yes, share")).click()
         expect(page.get_by_text("Candidate profile received")).to_be_visible(timeout=60000)
         expect(page.get_by_text("Your references are saved.")).to_be_visible(timeout=60000)
         assert not errors
     finally:
         ctx.close()
-    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}','extra',jsonb_array_length("profileData"->'gallery'),'work',"profileData"#>>'{work,businessName}','want',"preferenceData"->'partnerWork','tall',"preferenceData"#>'{height,max}','land',"preferenceData"#>>'{country,primary,0}','main',"privacyData"->>'photoVisibility') FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
-    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":True,"work":"Synthetic Cloth House","want":"home","tall":173,"land":"Pakistan","kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only"}
+    row=json.loads(sql("""SELECT json_build_object('fee',"feeAmount",'pay',"paymentStatus",'status',status,'city',city,'group',"privacyData"->'shareGroup','answer',"privacyData"#>>'{sharingAnswer,answer}','timing',"profileData"#>>'{declaration,timing}','topic',"profileData"#>>'{legalRequest,topic}','refs',jsonb_array_length("profileData"->'references'),'portal',"showOnPortal",'kg',"profileData"->'weightKg','show',"profileData"#>>'{gallery,0,show}','checked',"profileData"#>'{gallery,0,checked}','extra',jsonb_array_length("profileData"->'gallery'),'work',"profileData"#>>'{work,businessName}','want',"preferenceData"->'partnerWork','tall',"preferenceData"#>'{height,max}','land',"preferenceData"#>>'{country,primary,0}','main',"privacyData"->>'photoVisibility','cv',("profileData"->>'cvUrl') LIKE '/api/matrimonial/private-file/%','faces',(SELECT count(*) FROM jsonb_object_keys("profileData"->'photoFocus'))) FROM "Matrimonial" WHERE name='Synthetic Candidate'"""))
+    assert row=={"fee":15000,"pay":"pending","status":"pending","city":"Faisalabad","group":True,"answer":"yes","timing":"later","topic":"advice","refs":2,"portal":False,"work":"Synthetic Cloth House","want":"home","tall":173,"land":"Pakistan","kg":68,"show":"hold","checked":False,"extra":2,"main":"admin_only","cv":True,"faces":1}
     assert sql("SELECT count(*) FROM \"FormDraft\" WHERE \"formType\"='matrimonial:new' AND status='incomplete'")=="0"
     log=(Path(os.environ["RUNNER_TEMP"])/"aea-test-office-mail.txt").read_text()
     assert log.count("office@example.invalid|Lawyer request")==1 and "LEAK" not in log
@@ -712,8 +827,8 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     def body(**changes):
         guardian=changes.pop("guardian",{"candidatePhone":"03000000031","candidateInformed":True,"noticeVersion":"t"});signer=changes.pop("signer","Brother")
         return {"name":"Synthetic Sister","gender":"female","age":"25","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000030","relationToCandidate":"Sister","candidateConsent":True,"applicationSource":"guardian_service",
-          "profileData":{"guardian":guardian,"familyConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"officeConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":"Synthetic Brother","relation":signer,"accepted":True}}},
-          "privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}},**changes}
+          "profileData":{"guardian":guardian,"familyConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"officeConsent":{"agreed":True,"by":"forged","at":"2026-12-23T00:00:00Z"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":"Synthetic Brother","relation":signer,"accepted":True}}},
+          "privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-25-v5"}},**changes}
     submit=lambda **c:request(api,"POST","/api/matrimonial/submit",token,body(**c))
     assert submit(guardian={}).status==400
     assert submit(signer="Self").status==400
@@ -729,22 +844,17 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     call={"answer":"agreed","method":"phone","spokeToCandidate":True,"shareIntroduction":True,"note":"Synthetic call"}
     assert request(api,"POST",f"/api/matrimonial/{pid}/candidate-consent",token,{**call,"expectedUpdatedAt":case()["updatedAt"]}).status in (401,403)
     assert request(api,"POST",f"/api/matrimonial/{pid}/candidate-consent",office,{**call,"spokeToCandidate":False,"expectedUpdatedAt":case()["updatedAt"]}).status==400
-    # Open at once without any office step, marked as not verified. Private details stay private.
-    card=[c for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"] if c["profileCode"]==code][0]
-    assert card["verified"] is False and "Synthetic" not in json.dumps(card) and "0300" not in json.dumps(card)
-    # The family can hide it and show it again. The office can hold it, and then the family cannot open it.
+    # This family is not a member: nobody sees the file before the office approves it, and neither side can show it early.
     hide=lambda action:request(api,"POST",f"/api/matrimonial/mine/{pid}/visibility",token,{"action":action})
-    response_ok(hide("pause"));assert code not in listed();response_ok(hide("resume"));assert code in listed()
-    hold=lambda show:response_ok(request(api,"PUT","/api/matrimonial/"+pid,office,{"showOnPortal":show,"expectedUpdatedAt":case()["updatedAt"]}))
-    hold(False);assert code not in listed() and hide("resume").status==409
-    response_ok(submit(profileId=pid));assert code not in listed(),"sending the form again does not lift an office hold"
-    hold(True);assert code in listed()
+    show=lambda on:request(api,"PUT","/api/matrimonial/"+pid,office,{"showOnPortal":on,"expectedUpdatedAt":case()["updatedAt"]})
+    assert saved["status"]=="pending" and saved["showOnPortal"] is False and code not in listed()
+    assert hide("resume").status==409 and show(True).status==409 and code not in listed()
     # The office adds the photo and the CNIC the family brought. The consent record stays.
     def paper(kind):
         pace();return response_ok(api.post(BASE+"/api/matrimonial/private-upload",headers=headers(office),multipart={"category":kind,"file":{"name":"p.png","mimeType":"image/png","buffer":picture()}}))["url"]
     assert "Add the front and back of the CNIC first." in case()["approvalBlockers"]
     response_ok(request(api,"PUT","/api/matrimonial/"+pid,office,{"photoUrl":paper("matrimonial-photo"),"cnicFrontUrl":paper("matrimonial-cnic"),"cnicBackUrl":paper("matrimonial-cnic"),"expectedUpdatedAt":case()["updatedAt"]}))
-    assert case()["candidateConsent"] is True and code in listed()
+    assert case()["candidateConsent"] is True and code not in listed()
     assert case()["approvalBlockers"]==["Complete official identity verification first.","Add two references (name and mobile number) first."]
     sql(f"""UPDATE "Matrimonial" SET "profileData"="profileData"||'{{"references":[{{"name":"Ref A","phone":"03000000061"}},{{"name":"Ref B","phone":"03000000062"}}]}}'::jsonb WHERE id='{pid}'""")
     # The office does every step from one screen on a phone.
@@ -768,13 +878,17 @@ def test_family_file_from_form_to_rating(browser,api,tokens):
     finally:
         ctx.close()
     assert case()["candidateConsent"] is True and code in listed()
+    # The family can hide it and show it again. The office can hold it, and then the family cannot open it.
+    response_ok(hide("pause"));assert code not in listed();response_ok(hide("resume"));assert code in listed()
+    response_ok(show(False));assert code not in listed() and hide("resume").status==409
+    response_ok(show(True));assert code in listed()
     public=json.dumps(response_ok(request(api,"GET","/api/matrimonial/cards")))
     for secret in ("Synthetic Sister","03000000030","03000000031",pid):assert secret not in public
     ctx,page=new_page(browser,390)
     try:
-        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000)
+        open_route(page,"/rishtas");expect(page.get_by_text(code)).to_be_visible(timeout=20000);assert page.url.endswith("/matrimonial#profiles")  # files and profiles are one page
         page.get_by_role("button",name="Save "+code).click();expect(page.get_by_role("button",name=re.compile("^Saved"))).to_contain_text("(1)")
-        expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(4)
+        expect(page.get_by_role("navigation",name="Matrimonial sections").get_by_role("link")).to_have_count(3)
         page.locator("summary",has_text="Filter").click()
         page.get_by_label(re.compile("Looking for")).select_option("male");expect(page.get_by_text(code)).to_have_count(0)
     finally:
@@ -800,7 +914,7 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
         pace();return response_ok(api.post(BASE+"/api/matrimonial/private-upload",headers=headers(token),multipart={"category":"matrimonial-photo","file":{"name":"p.png","mimeType":"image/png","buffer":picture()}}))["url"]
     a1,a2,a3,b1=photo(sister),photo(sister),photo(sister),photo(groom)
     def form(name,gender,relation,signer,main,gallery,**extra):
-        data={"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":signer,"accepted":True}},"gallery":[{"url":a3,"show":"both","checked":True}]}
+        data={"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":signer,"accepted":True}},"gallery":[{"url":a3,"show":"both","checked":True}]}
         if relation!="Self":data["guardian"]={"candidatePhone":"03000000051","candidateInformed":True,"noticeVersion":"t"}
         return {"name":name,"gender":gender,"age":"26","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000050","relationToCandidate":relation,"candidateConsent":True,"photoUrl":main,"gallery":gallery,"profileData":data,
           "privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","broadLocation":True},**extra}
@@ -815,6 +929,7 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     found=[m for m in response_ok(request(api,"GET","/api/matrimonial/matches?profileId="+him["id"],groom))["matches"] if m["id"]==her["id"]][0]
     assert found["yourRequirements"]["matched"]==["City"] and found["yourRequirements"]["missed"]==["Education"] and "private-file" not in json.dumps(found) and "Synthetic" not in json.dumps(found)
     # The QR code on a card carries the profile's own number. It works only while the card is public.
+    sql(f"UPDATE \"Matrimonial\" SET \"privacyData\"=\"privacyData\"||'{{\"shareGroup\":false}}'::jsonb WHERE id='{her['id']}'")
     scan=lambda code:request(api,"POST","/api/matrimonial/match-requests",groom,{"requesterProfileId":him["id"],"targetProfileCode":code})
     assert scan(her["profileCode"]).status==403 and scan("AAF-MAT-00000000").status==403 and scan("x").status==400
     sql(f"UPDATE \"Matrimonial\" SET \"privacyData\"=\"privacyData\"||'{{\"shareGroup\":true}}'::jsonb WHERE id='{her['id']}'")
@@ -826,13 +941,15 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         with page.expect_download(timeout=30000) as card:page.get_by_role("button",name=re.compile("Card with QR")).click()
         assert card.value.suggested_filename==her["profileCode"]+".jpg"
-        page.get_by_role("button",name="مجھے اس رشتے میں دلچسپی ہے").click();page.get_by_role("button",name="دلچسپی بھیجیں").click()
-        expect(page.get_by_text("آپ کی دلچسپی بھیج دی گئی۔")).to_be_visible(timeout=30000)
+        page.get_by_role("button",name="مجھے اس رشتے میں دلچسپی ہے").click();page.get_by_role("button",name="درخواست بھیجیں").click()
+        expect(page.get_by_text("آپ کی درخواست بھیج دی گئی۔")).to_be_visible(timeout=30000)
     finally:
         ctx.close()
     ask={"id":sql(f"SELECT id FROM \"MatrimonialMatchRequest\" WHERE \"requesterProfileId\"='{him['id']}' AND \"targetProfileId\"='{her['id']}'")}
     assert ask["id"] and scan(her["profileCode"]).status==409
-    response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/admin",office,{"action":"forward"}));assert sees(a1)==403
+    # It is with the other family at once. The office only sees it in its list.
+    assert sql(f"SELECT status FROM \"MatrimonialMatchRequest\" WHERE id='{ask['id']}'")=="awaiting_target" and sees(a1)==403
+    assert any(x["id"]==ask["id"] for x in response_ok(request(api,"GET","/api/matrimonial/match-requests/admin/all",office))["requests"])
     response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",sister,{"decision":"accept"}))
     assert (sees(a1),sees(a2),sees(a3),sees(b1,sister))==(200,403,403,200)
     assert request(api,"POST",f"/api/matrimonial/{her['id']}/photo-check",sister,{"url":a2,"ok":True}).status in (401,403)
@@ -849,6 +966,28 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     assert timing("both","hold",groom).status==404
     response_ok(timing("both","hold"));assert (sees(a1),sees(a2))==(200,403)
     response_ok(timing("hold","both"));assert sees(a1)==sees(a2)==403 and not peer().get("photoUrl")
+    # "We decide for each family": closed until this family presses the button, for this request only. Either side can close again.
+    one=lambda show,token=sister:request(api,"POST",f"/api/matrimonial/match-requests/{ask['id']}/photos",token,{"show":show})
+    assert one(True).status==409
+    response_ok(timing("ask","both"));assert sees(a1)==403
+    assert response_ok(one(True))["open"] is True and (sees(a1),sees(b1,sister))==(200,200) and peer()["photoUrl"]==a1
+    assert response_ok(one(False,groom))["open"] is False and sees(a1)==sees(b1,sister)==403
+    assert response_ok(one(True,groom))["open"] is True and sees(a1)==200
+    assert one(True,candidate_session(api,"synthetic-photo-stranger@example.invalid")).status==404
+    seen=peer();assert seen["name"]=="Synthetic Photo Sister" and seen["contact"]=="03000000050" and "family" in seen["details"] and "cvUrl" not in json.dumps(seen) and "cnic" not in json.dumps(seen).lower()
+    ctx,page=new_page(browser,390)
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(groom)+")")
+    try:
+        open_route(page,"/matrimonial/requests");expect(page.get_by_text(re.compile("Both families opened each other's profile"))).to_be_visible(timeout=30000)
+        page.get_by_role("link",name=re.compile("See full profile")).click();expect(page.get_by_role("article",name="Biodata")).to_contain_text("Synthetic Photo Sister",timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    finally:
+        ctx.close()
+    # History: both families keep it, also when a file is hidden later. Nothing private is repeated.
+    sql(f"UPDATE \"Matrimonial\" SET \"showOnPortal\"=false WHERE id='{her['id']}'")
+    for t in (groom,sister):
+        old=response_ok(request(api,"GET","/api/matrimonial/match-requests/mine",t))["requests"][0];assert old["past"] is True and old["openedAt"] and "Synthetic" not in json.dumps(old) and "0300" not in json.dumps(old)
+    sql(f"UPDATE \"Matrimonial\" SET \"showOnPortal\"=true WHERE id='{her['id']}'")
     response_ok(timing("both","both"));assert sees(a1)==sees(a2)==200
     # Saved profiles: this account only, and never in the office list of forms.
     code=her["profileCode"]
@@ -858,7 +997,7 @@ def test_photos_open_only_as_each_family_allows(browser,api,tokens):
     assert "rishta_saved" not in json.dumps(response_ok(request(api,"GET","/api/forms/admin/all",office)))
 
 def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
-    """GOV-03/04/09: the office types a family's form; it opens at once, and the verification stays saved."""
+    """GOV-03/04/09: the office types a family's form; it opens after the approval, and the verification stays saved."""
     office=tokens["super_admin"];ctx,page=new_page(browser,1366,office,"super_admin")
     page.on("dialog",lambda d:d.accept())
     errors=[];page.on("pageerror",lambda e:errors.append(str(e)))
@@ -871,7 +1010,7 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
         expect(page.locator("#case-approval")).to_be_hidden()
         choose("Education","mba","MBA");choose("Profession","teach","Education / Teaching");page.locator("summary",has_text="Family, Lifestyle").click();choose("Languages","urd","Urdu")
         page.get_by_role("radio",name=re.compile("The family told me")).check()
-        page.get_by_role("checkbox",name=re.compile("website and in WhatsApp")).check()
+        expect(page.get_by_role("checkbox",name=re.compile("basic facts are shown on the website"))).to_be_checked()  # told, not asked
         for i in range(3):
             with page.expect_response(lambda r:"private-upload" in r.url,timeout=30000) as up:
                 page.locator("form.admin-mat-form label",has_text="Click to upload").locator("input[type=file][accept^='image/*']").first.set_input_files({"name":"s.png","mimeType":"image/png","buffer":picture()}) if i==0 else page.get_by_text("CNIC front" if i==1 else "CNIC back").locator("xpath=..").locator("input[type=file]").set_input_files({"name":"s.png","mimeType":"image/png","buffer":picture()})
@@ -880,14 +1019,14 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
             ref=page.locator("#admin-matrimonial-email-references fieldset").nth(i).locator("input");ref.nth(0).fill(f"Synthetic Office Ref {i}");ref.nth(1).fill(f"0300000008{i}")
         page.get_by_role("button",name="Save Candidate Profile").click()
         page.wait_for_url(re.compile("/admin/matrimonial/edit/"),timeout=30000);pid=page.url.split("/edit/")[1].split("#")[0]
-        expect(page.get_by_text("Its small profile is open now")).to_be_visible(timeout=30000)
+        expect(page.get_by_text("It is hidden until you approve it below.")).to_be_visible(timeout=30000)
         code="AAF-MAT-"+pid.replace("-","")[:8].upper()
-        assert code in [c["profileCode"] for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]]
+        assert code not in [c["profileCode"] for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]]
         steps=page.get_by_role("region",name="Office steps");expect(steps.get_by_text("References given: 2")).to_be_visible(timeout=30000)
         steps.get_by_label(re.compile("^The CNIC matches")).check();steps.get_by_role("button",name=re.compile("^Approve")).click()
         expect(steps.get_by_text("CNIC matched and the file is approved.")).to_be_attached(timeout=30000)
         # The verification list on the other tab also saves with one press, without a typed remark.
-        page.get_by_role("link",name="Verification").click()
+        page.get_by_role("navigation",name="Case sections").get_by_role("link",name="Photo and CNIC").click()
         page.locator("select",has=page.locator("option[value=committee_verified]")).select_option("committee_verified")
         page.get_by_role("button",name="Save Candidate Profile").click()
         expect(page.get_by_text("محفوظ ہو گیا")).to_be_visible(timeout=30000)
@@ -903,7 +1042,7 @@ def test_office_file_opens_and_is_verified_in_one_place(browser,api,tokens):
     assert made["showOnPortal"] is False and "officeConsent" not in made["profileData"]
     say=lambda **c:request(api,"POST",f"/api/matrimonial/{made['id']}/candidate-consent",office,{"answer":"agreed","method":"in_person","spokeToCandidate":False,"shareIntroduction":False,"note":"The family said yes","expectedUpdatedAt":made["updatedAt"],**c})
     assert say(answer="refused").status==400
-    done=response_ok(say());assert done["showOnPortal"] is True and done["profileData"]["officeConsent"]["told"]=="family"
+    done=response_ok(say());assert done["showOnPortal"] is False and done["status"]=="pending" and done["profileData"]["officeConsent"]["told"]=="family"
 
 def test_free_file_never_reaches_finance(api,tokens):
     """GOV-04/09: members free and others pay. A free file asks for no receipt and leaves no finance task."""
@@ -915,26 +1054,85 @@ def test_free_file_never_reaches_finance(api,tokens):
     token=candidate_session(api,"synthetic-free@example.invalid")
     def send(fee,name):
         body={"name":name,"gender":"male","age":"28","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000090","relationToCandidate":"Self","candidateConsent":True,"applicationSource":"self_service",
-          "paymentProofUrl":"/api/matrimonial/private-file/00000000-0000-4000-8000-000000000009","profileData":{"declaration":{"timing":"now","fee":fee,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-24-v4"}}}
+          "paymentProofUrl":"/api/matrimonial/private-file/00000000-0000-4000-8000-000000000009","profileData":{"declaration":{"timing":"now","fee":fee,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-25-v5"}}}
         return response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
     try:
         policy(0);free=send(0,"Synthetic Free File")
         tasks=lambda i:sql(f"SELECT count(*) FROM \"PaymentSubmission\" WHERE \"sourceRecordId\"='{i}'")
-        assert free["feeAmount"]==0 and free["paymentStatus"]=="pending" and free["showOnPortal"] is True and not free["paymentProofUrl"] and tasks(free["id"])=="0"
+        assert free["feeAmount"]==0 and free["paymentStatus"]=="pending" and free["showOnPortal"] is False and not free["paymentProofUrl"] and tasks(free["id"])=="0"
         assert free["id"] not in json.dumps(response_ok(request(api,"GET","/api/finance/matrimonial-balances",sec)))
         assert sql(f"SELECT details->>'recipient' FROM \"MatrimonialAuditLog\" WHERE \"profileId\"='{free['id']}' AND action='application_notification'")=="admin"
         assert response_ok(request(api,"GET","/api/matrimonial?id="+free["id"],boss))["profiles"][0]["feeAmount"]==0
-        # With a fee the file also opens at once; the payment goes to Finance and contacts wait for it.
+        # With a fee the payment goes to Finance; this person is not a member, so the file waits for the office.
         policy(2000);paid=send(2000,"Synthetic Paying File")
-        assert paid["feeAmount"]==2000 and paid["paymentStatus"]=="submitted" and paid["showOnPortal"] is True and paid["paymentProofUrl"]
+        assert paid["feeAmount"]==2000 and paid["paymentStatus"]=="submitted" and paid["showOnPortal"] is False and paid["paymentProofUrl"]
         assert sql(f"SELECT \"feeAmount\" FROM \"Matrimonial\" WHERE id='{free['id']}'")=="0","an old quote does not change"
     finally:
         now=fees()["active"];p=response_ok(request(api,"POST","/api/fees",boss,{"action":"matrimonial_fee_propose","member":5000,"nonMember":15000,"mandatoryAdvance":False,"reason":"Synthetic restore","baseVersion":now["version"]}))["matrimonial"]["pending"]
         response_ok(request(api,"POST","/api/fees",sec,{"action":"matrimonial_fee_approve","proposalId":p["id"],"baseVersion":p["baseVersion"]}))
 
+def test_member_file_opens_without_approval(browser,api,tokens):
+    """GOV-02/03/09: a member's rishta file needs no approval, other files do, and the Super Admin can change the rule."""
+    boss,office=tokens["super_admin"],tokens["admin"];member=candidate_session(api,"synthetic-rishta-member@example.invalid");other=candidate_session(api,"synthetic-rishta-guest@example.invalid")
+    sql("""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt") VALUES('synthetic-rishta-member','SYN-RISHTA-1','Synthetic Rishta Member','Synthetic Father','35202-8888888-1',DATE '1970-01-01','male','O+','synthetic-rishta-member@example.invalid','03008888888','','Synthetic','Faisalabad','Faisalabad','Punjab','Test','Test','annual','male','approved',now(),now())""")
+    fee=lambda t:5000 if t==member else 15000
+    def send(token,name,gender,**extra):
+        body={"name":name,"gender":gender,"age":"27","city":"Lahore","maritalStatus":"Never Married","education":"MBA","profession":"Teacher","contact":"03000000095","relationToCandidate":"Self","candidateConsent":True,"applicationSource":"self_service",
+          "profileData":{"noApproval":{"kind":"member","memberId":"forged","at":"x"},"declaration":{"timing":"later","fee":fee(token),"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":name,"relation":"Self","accepted":True}}},"privacyData":{"photoVisibility":"mutual_interest","contactVisibility":"mutual_interest","shareGroup":True,"sharingAnswer":{"answer":"yes","noticeVersion":"2026-12-25-v5"}},**extra}
+        return response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
+    cards=lambda:{c["profileCode"]:c for c in response_ok(request(api,"GET","/api/matrimonial/cards"))["cards"]}
+    rule=lambda t,**b:request(api,"PUT","/api/matrimonial/approval-rule",t,b)
+    assert response_ok(request(api,"GET","/api/matrimonial/approval-rule",office))=={"member":False,"nonMember":True}
+    mine,guest=send(member,"Synthetic Member Daughter","female"),send(other,"Synthetic Guest Groom","male")
+    assert mine["status"]=="approved" and mine["showOnPortal"] is True and mine["profileData"]["noApproval"]["memberId"]=="synthetic-rishta-member"
+    assert guest["status"]=="pending" and guest["showOnPortal"] is False and "noApproval" not in guest["profileData"],"a browser cannot say that it is a member"
+    card=cards()[mine["profileCode"]];assert card["memberFile"] is True and card["verified"] is False and guest["profileCode"] not in cards()
+    assert "Synthetic" not in json.dumps(card) and "0300" not in json.dumps(card) and "SYN-RISHTA" not in json.dumps(card)
+    # The family edits it: still open. The office can hide it, and a rejected file does not come back by itself.
+    again=send(member,"Synthetic Member Daughter","female",profileId=mine["id"]);assert again["status"]=="approved" and again["showOnPortal"] is True
+    case=lambda:response_ok(request(api,"GET","/api/matrimonial?id="+mine["id"],office))["profiles"][0]
+    pause=lambda a:request(api,"POST",f"/api/matrimonial/mine/{mine['id']}/visibility",member,{"action":a})
+    response_ok(pause("pause"));paused=send(member,"Synthetic Member Daughter","female",profileId=mine["id"],familyBackground="Synthetic change");assert paused["showOnPortal"] is False and paused["status"]=="approved";response_ok(pause("resume"));assert mine["profileCode"] in cards()
+    ctx,page=new_page(browser,390,boss,"super_admin");page.on("dialog",lambda d:d.accept())
+    ctx.add_init_script("localStorage.setItem('araian_member_token',"+json.dumps(member)+")")
+    try:
+        open_route(page,"/admin/matrimonial/edit/"+mine["id"]);expect(page.get_by_text("It needs no approval and is open already.")).to_be_attached(timeout=30000)
+        open_route(page,"/matrimonial");expect(page.get_by_text("You are a member, so it needs no approval.")).to_be_visible(timeout=30000)
+        kept=page.evaluate("localStorage.getItem('araian_member_token')");code="AAF-MAT-"+mine["id"].replace("-","")[:8].upper()
+        # The PDF and WhatsApp buttons work at once: the browser makes the file, the server needs no PDF program.
+        box=page.get_by_role("region",name="Save or send biodata").first
+        with page.expect_download(timeout=30000) as got:box.get_by_role("button",name=re.compile("^Save PDF")).click()
+        made=open(got.value.path(),"rb").read();assert made.startswith(b"%PDF-1.4") and made.endswith(b"%%EOF") and got.value.suggested_filename.endswith(".pdf")
+        with page.expect_download(timeout=30000):box.get_by_role("button",name=re.compile("^WhatsApp")).click()
+        expect(box.get_by_role("link",name="Open WhatsApp")).to_be_visible()
+        summary=response_ok(request(api,"GET","/api/matrimonial/"+mine["id"]+"/submission-summary",tokens["super_admin"]));assert summary["filename"].endswith(".pdf") and (summary.get("pdfBase64") or summary["sheet"]["rows"])
+        # The own file is shown once, at the top; the list below holds the other families. A visitor sees it marked as a member's file.
+        open_route(page,"/rishtas");expect(page.get_by_role("region",name="Profiles")).to_be_visible(timeout=30000);expect(page.get_by_role("region",name="Profiles").get_by_text(code)).to_have_count(0)
+        page.evaluate("localStorage.removeItem('araian_member_token')");open_route(page,"/rishtas");expect(page.get_by_role("region",name="Profiles").get_by_text(re.compile("^Anjuman member")).first).to_be_visible(timeout=30000)
+        page.evaluate("t=>localStorage.setItem('araian_member_token',t)",kept)
+        # Both sides open their details only after both say yes; the member's file needs no office step for that.
+        sql(f"UPDATE \"Matrimonial\" SET status='approved',\"verificationStatus\"='identity_checked',\"showOnPortal\"=true WHERE id='{guest['id']}'")
+        ask=response_ok(request(api,"POST","/api/matrimonial/match-requests",other,{"requesterProfileId":guest["id"],"targetProfileCode":mine["profileCode"]}))
+        assert ask["status"]=="awaiting_target","straight to the other family"
+        assert response_ok(request(api,"PATCH",f"/api/matrimonial/match-requests/{ask['id']}/respond",member,{"decision":"accept"}))["status"]=="accepted"
+        # The rule is the Super Admin's own switch.
+        assert rule(office,member=True,nonMember=True).status==403 and rule(boss,member="yes",nonMember=True).status==400
+        open_route(page,"/admin/matrimonial");box=page.get_by_role("region",name="Who needs approval");expect(box.get_by_label("Office approves first").nth(1)).to_be_checked(timeout=30000)
+        assert page.evaluate("document.documentElement.scrollWidth")<=390
+        box.get_by_label("Office approves first").first.click();expect(box.get_by_text("Saved. It counts for files that are sent from now on.")).to_be_visible(timeout=15000)
+        later=send(member,"Synthetic Member Son","male");assert later["status"]=="pending" and later["showOnPortal"] is False
+        assert mine["profileCode"] in cards(),"files that are open stay open"
+    finally:
+        ctx.close();response_ok(rule(boss,member=False,nonMember=True))
+    response_ok(request(api,"PATCH",f"/api/matrimonial/{mine['id']}/status",office,{"status":"rejected","adminNote":"Synthetic wrong file","expectedUpdatedAt":case()["updatedAt"]}));assert mine["profileCode"] not in cards()
+    back=send(member,"Synthetic Member Daughter","female",profileId=mine["id"],familyBackground="Synthetic second change");assert back["status"]=="pending" and back["showOnPortal"] is False
+    # An archived member counts as any other person.
+    sql("UPDATE \"Member\" SET \"isArchived\"=true WHERE id='synthetic-rishta-member'");late=send(member,"Synthetic Archived Member","male");assert late["status"]=="pending" and late["showOnPortal"] is False
+
+
 def test_candidate_who_refuses_is_never_listed(api,tokens):
     token=candidate_session(api,"synthetic-father@example.invalid");office=tokens["super_admin"]
-    body={"name":"Synthetic Daughter","gender":"female","age":"22","city":"Lahore","education":"MBA","profession":"Student","contact":"03000000040","relationToCandidate":"Daughter","profileData":{"guardian":{"candidatePhone":"03000000041","candidateInformed":True,"noticeVersion":"t"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-2","signerName":"Synthetic Father","relation":"Father","accepted":True}}},"privacyData":{"shareGroup":True}}
+    body={"name":"Synthetic Daughter","gender":"female","age":"22","city":"Lahore","education":"MBA","profession":"Student","contact":"03000000040","relationToCandidate":"Daughter","profileData":{"guardian":{"candidatePhone":"03000000041","candidateInformed":True,"noticeVersion":"t"},"declaration":{"timing":"later","fee":15000,"truth":True,"obligation":True,"affidavit":{"version":"AEA-HALF-3","signerName":"Synthetic Father","relation":"Father","accepted":True}}},"privacyData":{"shareGroup":True}}
     saved=response_ok(request(api,"POST","/api/matrimonial/submit",token,body))
     done=response_ok(request(api,"POST",f"/api/matrimonial/{saved['id']}/candidate-consent",office,{"answer":"refused","method":"phone","spokeToCandidate":True,"shareIntroduction":True,"note":"Synthetic refusal","expectedUpdatedAt":saved["updatedAt"]}))
     assert done["status"]=="rejected" and done["candidateConsent"] is False and done["privacyData"]["shareGroup"] is False and done["showOnPortal"] is False
@@ -1062,11 +1260,7 @@ def test_business_profile_card_and_coupons(browser, api, tokens):
     assert put(boss,best,{**coupon,"endsOn":"2020-01-01"}).status==400 and put(boss,best,{**coupon,"endsOn":f"{year+1}-02-31"}).status==400
     made=response_ok(put(boss,best,coupon)); code=made["code"]; offers=lambda: [o["code"] for o in response_ok(request(api,"GET","/api/__proxy__businesses__offers"))["offers"]]; one=lambda: response_ok(request(api,"GET","/api/__proxy__businesses__offer__"+code.lower()))["offer"]
     assert code in offers() and one()["state"]=="open" and "id" not in one()
-    # The fixture has no "customFields" column, which the pop-up feed reads, so it is there only for this check.
-    sql('ALTER TABLE "Member" ADD COLUMN "customFields" jsonb')
-    try:
-        context,page=new_page(browser,390); open_route(page,"/about"); expect(page.get_by_role("dialog").get_by_role("link",name="All synthetic goods")).to_be_visible(timeout=15000); context.close()
-    finally: sql('ALTER TABLE "Member" DROP COLUMN "customFields"')
+    context,page=new_page(browser,390); open_route(page,"/"); expect(page.get_by_role("dialog").get_by_role("link",name="All synthetic goods")).to_be_visible(timeout=15000); open_route(page,"/about"); page.wait_for_timeout(1000); expect(page.get_by_role("dialog")).to_have_count(0); context.close()
     coupon["popup"]=False
     assert request(api,"GET","/api/__proxy__businesses__offer__AEA-ZZZZZZ").status==404
     preview=request(api,"GET","/api/share-preview?target=/offer/"+code).text(); assert "10% off at Synthetic Coupon House" in preview
@@ -1165,14 +1359,84 @@ def test_parts_of_the_website_close_and_open_again(browser, api, tokens):
         context,page=new_page(browser,1280); page.on("pageerror",lambda e:errors.append(str(e)))
         open_route(page,"/"); expect(page.get_by_role("contentinfo").get_by_role("link",name="Overseas Members")).to_be_visible(timeout=15000); page.wait_for_timeout(800)
         for name in ("Araian Bazaar","Business Community","Services Directory","Matrimonial Service"): expect(page.get_by_role("contentinfo").get_by_role("link",name=name)).to_have_count(0)
-        for path,name in (("/bazaar","Araian Bazaar"),("/business","Business directory"),("/matrimonial","Matrimonial"),("/services","Services directory"),("/offer/AEA-ABCDEF","Discount coupons")): open_route(page,path); expect(page.get_by_role("heading",name=name+" is not open now")).to_be_visible(timeout=15000)
+        for path,name in (("/bazaar","Araian Bazaar"),("/business","Business directory"),("/matrimonial","Matrimonial"),("/services","Services directory"),("/offer/AEA-ABCDEF","Discount coupons")): open_route(page,path); expect(page.get_by_role("heading",name=name+": not open now")).to_be_visible(timeout=15000)
         context.close(); context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
-        open_route(page,"/bazaar"); expect(page.get_by_text("Araian Bazaar is closed. Only the office sees this page")).to_be_visible(timeout=15000); expect(page.get_by_role("link",name="Sell something")).to_be_visible()
+        open_route(page,"/bazaar"); expect(page.get_by_text("Araian Bazaar: closed. Only the office sees this page")).to_be_visible(timeout=15000); expect(page.get_by_role("link",name="Sell something")).to_be_visible()
         open_route(page,"/admin/settings?part=parts"); page.get_by_role("button",name="Open Araian Bazaar").click(timeout=15000); expect(page.get_by_role("button",name="Close Araian Bazaar")).to_be_visible(timeout=15000); assert parts()["bazaar"] is True and page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
     finally:
         for k in ("matrimonial","business","coupons","bazaar","services"): response_ok(put(boss,k,True))
     context,page=new_page(browser,390); page.on("pageerror",lambda e:errors.append(str(e))); open_route(page,"/bazaar"); expect(page.get_by_role("link",name="Sell something")).to_be_visible(timeout=15000); context.close()
     assert rows()==before and int(sql("""SELECT count(*) FROM "GovernanceAuditLog" WHERE module='website_parts'"""))>=10 and not errors,errors
+
+
+def test_business_doors_on_the_home_page_follow_the_switches(browser, api, tokens):
+    """GOV-02/14: the home page has a button for each business part; a closed part loses its button, and the office still works on it."""
+    boss=tokens["super_admin"]; put=lambda key,on:response_ok(request(api,"PUT","/api/__proxy__site-parts",boss,{"key":key,"open":on})); before=response_ok(request(api,"GET","/api/settings"))["parts"]
+    try:
+        for on in (True,False):
+            put("bazaar",on); put("coupons",on); context,page=new_page(browser,390)
+            open_route(page,"/"); doors=page.get_by_role("navigation",name="Business pages"); expect(doors.get_by_role("link",name="Go to Business directory")).to_be_visible(timeout=20000)
+            for name in ("Go to Discount coupons","Go to Araian Bazaar"): expect(doors.get_by_role("link",name=name)).to_have_count(1 if on else 0,timeout=15000)
+            assert page.evaluate("document.documentElement.scrollWidth")<=390; context.close()
+        assert request(api,"GET","/api/__proxy__shop__admin",boss).status==200
+    finally:
+        for key in ("bazaar","coupons"): put(key,before[key])
+
+
+def test_office_accounts_open_only_their_parts(browser, api, tokens):
+    """GOV-01/05/09/14: the Super Admin gives each person only the chosen parts, and every change counts at once."""
+    boss=tokens["super_admin"]; A=lambda m,p,t,b=None: request(api,m,"/api/__proxy__"+p,t,b); word="Synthetic-Office-2026"; errors=[]
+    login=lambda mail,pw=word: request(api,"POST","/api/auth/admin/login",data={"username":mail,"password":pw})
+    for t in (tokens["admin"],tokens["finance_secretary"],None): assert A("GET","office-accounts",t).status in (401,403)
+    mk=lambda mail,role,access,pw=word: A("POST","office-accounts",boss,{"username":mail,"password":pw,"name":"Synthetic "+mail[:6],"role":role,"access":access})
+    assert mk("rishta@example.invalid","admin",{}).status==400 and mk("rishta@example.invalid","admin",{"matrimonial":["see"]},"short").status==400
+    # The Super Admin makes the account on a phone.
+    context,page=new_page(browser,390,boss,"super_admin"); page.on("pageerror",lambda e:errors.append(str(e)))
+    open_route(page,"/admin/users"); page.get_by_role("button",name="Add a person").click(timeout=15000); page.get_by_label("Name and post").fill("Synthetic Rishta Officer"); page.get_by_label("Email for signing in").fill("Rishta@Example.invalid"); page.get_by_label("First password").fill(word)
+    page.get_by_role("button",name="Make the account").click(); expect(page.get_by_role("alert")).to_contain_text("at least one power")
+    page.get_by_role("button",name="Matrimonial office").click(); page.get_by_role("group",name="Members",exact=True).get_by_role("switch",name="See records, CNIC and saved forms").click();page.get_by_role("group",name="Matrimonial",exact=True).get_by_role("switch",name="Remove files").click(); page.get_by_role("button",name="Make the account").click()
+    expect(page.get_by_text("Members: see. Matrimonial: see, correct, approve")).to_be_visible(timeout=15000); assert page.evaluate("document.documentElement.scrollWidth")<=390
+    assert mk("rishta@example.invalid","admin",{"content":["see"]}).status==409
+    rows=response_ok(A("GET","office-accounts",boss)); me=rows["me"]; acc=next(a for a in rows["accounts"] if a["username"]=="rishta@example.invalid"); rid=acc["id"]; assert acc["access"]=={"matrimonial":["see","edit","approve"],"members":["see"]}
+    tok=response_ok(login("rishta@example.invalid"))["token"]
+    # The server: own parts work, see-only cannot change, the rest is closed.
+    for p in ("matrimonial","members__admin__all","matrimonial-lifecycle?action=status","forms__admin__all"): r=A("GET",p,tok); assert r.status not in (401,403),(p,r.status)
+    for p in ("finance__summary","fees","governance__summary","businesses","messages","shop__admin","office-accounts","online-backup","direct-backup"): r=A("GET",p,tok); assert r.status==403,(p,r.status)
+    mid="synthetic-office-access-member"
+    sql(f"""INSERT INTO "Member"(id,"memberNo","fullName","fatherName",cnic,dob,gender,"bloodGroup",email,phone,whatsapp,address,city,district,province,occupation,education,"membershipType","memberCell",status,"createdAt","updatedAt") VALUES('{mid}','SYN-OFFICE-1','Synthetic Office Member','Synthetic Father','35202-7777777-1',DATE '1980-01-01','male','O+','office.member@example.invalid','03007777777','','Synthetic','Faisalabad','Faisalabad','Punjab','Test','Test','annual','male','pending',now(),now()) ON CONFLICT DO NOTHING""")
+    seen=response_ok(A("GET","members?limit=100",tok))["members"]; assert next(m for m in seen if m["id"]==mid)["cnic"]=="35202-7777777-1"; before=sql(f"""SELECT "fullName" FROM "Member" WHERE id='{mid}'""")
+    for r in (request(api,"PUT","/api/members/"+mid,tok,{"fullName":"Changed"}),A("PUT","members__"+mid,tok,{"fullName":"Changed"})): assert r.status==403 and "power is off" in r.json()["error"]
+    assert sql(f"""SELECT "fullName" FROM "Member" WHERE id='{mid}'""")==before
+    assert A("PUT","site-parts",tok,{"key":"bazaar","open":False}).status==403 and A("PUT","settings",tok,{"siteName":"x"}).status==403 and A("POST","content",tok,{"title":"x"}).status==403
+    # Each power is a switch of its own: this officer corrects files, but cannot approve, show or remove one.
+    fid="00000000-0000-4000-8000-00000000acce"; sql(f"""INSERT INTO "Matrimonial"(id,name,gender,age,city,education,profession,"familyBackground",requirements,contact,status,"createdAt","updatedAt") VALUES('{fid}','Synthetic Power File','male','30','Lahore','MBA','Teacher','','','03000000099','pending',now(),now()) ON CONFLICT DO NOTHING""")
+    powers=lambda *on:response_ok(A("PUT","office-accounts__"+rid,boss,{"name":"Synthetic Rishta Officer","role":"admin","access":{"matrimonial":list(on),"members":["see"]},"active":True}))
+    stamp=lambda:response_ok(A("GET","matrimonial?id="+fid,boss))["profiles"][0]["updatedAt"]
+    powers("see","edit"); response_ok(A("PUT","matrimonial__"+fid,tok,{"city":"Faisalabad","status":"pending","expectedUpdatedAt":stamp()}))
+    for m,p,b in (("PATCH","matrimonial__"+fid+"__status",{"status":"rejected","adminNote":"Synthetic no"}),("PUT","matrimonial__"+fid,{"status":"rejected"}),("PUT","matrimonial__"+fid,{"showOnPortal":True}),("DELETE","matrimonial__"+fid,None)): r=A(m,p,tok,b); assert r.status==403 and "power is off" in r.json()["error"],(m,p,r.status)
+    powers("see","edit","approve"); response_ok(A("PATCH","matrimonial__"+fid+"__status",tok,{"status":"rejected","adminNote":"Synthetic decision","expectedUpdatedAt":stamp()})); assert A("DELETE","matrimonial__"+fid,tok).status==403
+    powers("see","remove"); response_ok(A("DELETE","matrimonial__"+fid,tok)); powers("see","edit","approve")
+    # The screens follow.
+    c2,p2=new_page(browser,1280,tok,"admin"); p2.on("pageerror",lambda e:errors.append(str(e))); open_route(p2,"/admin"); nav=p2.locator(".admin-sidebar nav"); expect(nav.get_by_text("Matrimonial")).to_be_visible(timeout=15000)
+    for name in ("Finance & Accounts","Content Hub","Site Settings","Araian Bazaar","People and access","Governance & Operations"): expect(nav.get_by_text(name)).to_have_count(0,timeout=10000)
+    for path in ("/admin/finance","/admin/businesses","/admin/operations","/admin/settings","/admin/content","/admin/bazaar"): open_route(p2,path); expect(p2.get_by_role("heading",name="This part is not in your account")).to_be_visible(timeout=15000)
+    open_route(p2,"/admin/members"); expect(p2.get_by_text("You can see this part, but not change it.")).to_be_visible(timeout=15000); open_route(p2,"/admin/matrimonial"); expect(p2.get_by_text("Private Matching Desk").first).to_be_visible(timeout=15000); expect(p2.get_by_text("not change it")).to_have_count(0)
+    # A change of rights counts at once, without a new sign-in.
+    rights=lambda i,**k: A("PUT","office-accounts__"+i,boss,{"name":"Synthetic Officer","role":"admin","access":{"governance":["see","edit"]},"active":True,**k})
+    assert response_ok(rights(rid))["access"]=={"governance":["see","edit"],"members":["see"]} and A("GET","matrimonial",tok).status==403 and A("GET","governance__summary",tok).status==200
+    open_route(p2,"/admin/operations"); expect(p2.get_by_role("button",name="Meetings & Minutes").first).to_be_visible(timeout=15000); expect(p2.get_by_role("button",name="Finance Ledger")).to_have_count(0); expect(p2.locator("body")).not_to_contain_text("does not have access"); c2.close()
+    # Sign out everywhere, a new password and switching off end the old sign-in.
+    time.sleep(1.1); response_ok(A("POST","office-accounts__"+rid+"__sign-out",boss,{})); assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401; tok=response_ok(login("rishta@example.invalid"))["token"]; assert A("GET","governance__summary",tok).status==200
+    time.sleep(1.1); response_ok(A("POST","office-accounts__"+rid+"__password",boss,{"password":word+"-new"})); assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401 and login("rishta@example.invalid").status==401; tok=response_ok(login("rishta@example.invalid",word+"-new"))["token"]
+    page.reload(); page.on("dialog",lambda x:x.accept()); page.get_by_role("button",name="Switch off Synthetic Officer").click(timeout=15000); expect(page.get_by_text("Synthetic Officer is switched off.")).to_be_visible(timeout=15000)
+    assert A("GET","governance__summary",tok).status in (401,403) and A("GET","office-accounts__me",tok).status==401 and not any(m.get("cnic") for m in response_ok(A("GET","members?limit=100",tok))["members"]); r=login("rishta@example.invalid",word+"-new"); assert r.status==403 and "switched off" in r.json()["error"].lower(),r.text()
+    page.get_by_role("button",name="Switch on Synthetic Officer").click(); expect(page.get_by_text("can sign in again")).to_be_visible(timeout=15000)
+    page.get_by_text("Changes of accounts").click(); expect(page.get_by_text("switched off Synthetic Officer").first).to_be_visible(); context.close()
+    # Nobody can lock the owner out, and no password or its hash is kept in the history.
+    assert rights(me).status==400 and rights(me,role="super_admin",access=None,active=False).status==400 and A("DELETE","office-accounts__"+rid,boss).status in (403,404,405)
+    log=sql("""SELECT string_agg(action||' '||coalesce("beforeData"::text,'')||coalesce("afterData"::text,''),' ') FROM "GovernanceAuditLog" WHERE module='office_accounts'"""); assert all(x in log for x in ("office_account_created","office_account_changed","office_account_switched_off","office_password_changed","office_account_signed_out")) and word not in log and "$2" not in log
+    for r in ("admin","welfare_manager","finance_secretary"): assert response_ok(A("GET","office-accounts__me",tokens[r]))["access"] is None
+    assert A("GET","finance__summary",tokens["admin"]).status==200 and A("GET","matrimonial",tokens["welfare_manager"]).status==200 and not errors,errors
 
 
 def test_every_post_has_a_code_and_share_tools(browser, api, tokens):

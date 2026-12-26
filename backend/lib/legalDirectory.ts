@@ -2,8 +2,8 @@ import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
 import {legalDirectoryMayReview,legalCredentialCurrent} from "./legalDirectoryPolicy";
 type Officer={id:string;role:string};
-type Entry={id:string;version:string;name:string;authority:string;registration:string;evidenceRef:string;checkedOn:string;reviewBy:string;status:string;proposer:string};
-type Proposal={action:"lawyer_propose";name:string;authority:string;registration:string;evidenceRef:string;credentialChecked:true;checkedOn:string;reviewBy:string;version:string};
+type Entry={id:string;version:string;name:string;authority:string;registration:string;phone?:string;city?:string;evidenceRef:string;checkedOn:string;reviewBy:string;status:string;proposer:string};
+type Proposal={action:"lawyer_propose";name:string;authority:string;registration:string;phone?:string;city?:string;evidenceRef:string;credentialChecked:true;checkedOn:string;reviewBy:string;version:string};
 type Review={action:"lawyer_approve"|"lawyer_suspend";entryId:string;entryVersion:string;version:string;reason:string};
 const conflict=(msg:string)=>Object.assign(new Error(msg),{status:409});
 const today=()=>new Date(Date.now()+18000000).toISOString().slice(0,10);
@@ -21,7 +21,7 @@ export async function updateLegalDirectory(tx:Prisma.TransactionClient,who:Offic
   const now=today();if(!legalCredentialCurrent(input.checkedOn,input.checkedOn)||input.checkedOn>now||!legalCredentialCurrent(input.reviewBy,now)||input.reviewBy<input.checkedOn)throw conflict("Enter actual credential check and review dates.");
   const authority=input.authority.trim(),registration=input.registration.trim();
   if(directory.entries.some(e=>e.authority.toLowerCase()===authority.toLowerCase()&&e.registration.toLowerCase()===registration.toLowerCase()&&e.status!=="suspended"))throw conflict("Credential already recorded; review existing entry.");
-  entry={id:randomUUID(),name:input.name.trim(),authority,registration,evidenceRef:input.evidenceRef,checkedOn:input.checkedOn,reviewBy:input.reviewBy,status:"pending",proposer:who.id};reason="Office credential check submitted";
+  entry={id:randomUUID(),name:input.name.trim(),authority,registration,...(input.phone?{phone:input.phone}:{}),...(input.city?{city:input.city}:{}),evidenceRef:input.evidenceRef,checkedOn:input.checkedOn,reviewBy:input.reviewBy,status:"pending",proposer:who.id};reason="Office credential check submitted";
  }else{
   const current=directory.entries.find(e=>e.id===input.entryId);if(!current||current.version!==input.entryVersion)throw conflict("Entry changed; reload.");
   if(input.action==="lawyer_approve"&&(!legalDirectoryMayReview(who.role,who.id,current.proposer,current.status)||!legalCredentialCurrent(current.reviewBy,today())))throw conflict("A different authorized administrator must verify current evidence.");

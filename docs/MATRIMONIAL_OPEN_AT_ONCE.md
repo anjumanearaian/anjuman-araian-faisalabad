@@ -1,3 +1,17 @@
+# Matrimonial: who needs approval (owner decision, 25 December 2026)
+
+GOV-02/03/09. This replaces "every small profile opens at once" below.
+
+- **A member of the Anjuman** (approved, not archived): the file needs no approval. It is approved and open when it is sent, also after an edit. The server writes `profileData.noApproval`; a browser cannot. The card says "Sent by an Anjuman member", never "Verified": nobody has matched the CNIC.
+- **Everyone else**: the file is hidden until the office approves it (CNIC, photo, two references). Neither the family nor the office can show it earlier. An edit goes back for approval.
+- A member's file typed by the office with the member number follows the same rule once the candidate's agreement is recorded.
+- Name, photo and number still open only after both families say yes.
+- The office can hide or reject any file; a rejected file does not come back by itself. Under 18, no agreement, a fee that must be paid first and more than five files still keep a file closed.
+- The Super Admin changes the rule in Admin, Matrimonial, Overview, "Who needs approval?" (`approval_rule_v1` in the audit list). It counts for files sent afterwards.
+- The fee is separate: members are free now in the fee schedule. No fee changed.
+
+---
+
 # Matrimonial: small profile opens at once (owner decision, 24 December 2026)
 
 GOV-02/03/04/09. This replaces "nothing is shown before approval" for the small profile only.

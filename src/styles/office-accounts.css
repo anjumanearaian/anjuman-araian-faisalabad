@@ -1,0 +1,25 @@
+/* People and access. GOV-14 */
+.office-accounts{display:grid;gap:18px}.office-accounts p,.office-accounts li{font-size:16px;line-height:1.6}
+.office-accounts summary{min-height:44px;display:list-item;padding:10px 0;color:#1a4d2e;font-weight:700;font-size:16px;cursor:pointer}
+.office-people,.office-parts,.office-history{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.office-people>li{display:grid;gap:12px}.office-people h4{margin:0;font-size:1.2rem}.office-mail{overflow-wrap:anywhere;color:#4a584f}
+.office-actions{display:flex;flex-wrap:wrap;gap:8px}
+.office-pass{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.office-pass label{flex:1 1 260px;font-weight:700;color:#1a4d2e}
+.office-kinds{border:0;margin:20px 0 0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.office-kinds legend{font-weight:700;font-size:17px;color:#1a4d2e;margin-bottom:10px;padding:0}
+.office-kinds label{display:flex!important;gap:12px;align-items:flex-start;border:1px solid #b9c8be;border-radius:10px;padding:14px;cursor:pointer;font-weight:400!important;font-size:16px;color:#26332b!important;background:#fff}
+.office-kinds label.is-on{border-color:#1a4d2e;background:#edf5f0;box-shadow:inset 0 0 0 1px #1a4d2e}.office-kinds strong{display:block;color:#1a4d2e}
+.office-kinds input{width:20px!important;height:20px;min-height:0!important;margin:2px 0 0!important;flex:none}
+.office-sets{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 18px}
+.office-accounts input:focus-visible,.office-kinds label:focus-within{outline:3px solid #c8a04a;outline-offset:2px}
+.office-history{gap:6px}.office-history li{border-top:1px solid #dfe6e1;padding:8px 0;overflow-wrap:anywhere}
+.office-people[hidden]{display:none}
+.office-parts{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));align-items:start}
+.office-parts li{border:1px solid #cfdad3;border-radius:12px;padding:14px 16px;background:#fbfcfb}.office-parts li.is-on{border-color:#1a4d2e;background:#f4faf6}
+.office-part{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;padding-bottom:8px}.office-part strong{display:block;color:#1a4d2e;font-size:18px}.office-part span{color:#4a584f}
+.office-all{flex:none;min-height:42px;padding:0 14px;border:1px solid #1a4d2e;border-radius:9px;background:#fff;color:#1a4d2e;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.office-switch{width:100%;display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 0;border:0;border-top:1px solid #dfe6e1;background:none;color:#26332b;font:inherit;font-size:16px;line-height:1.4;text-align:left;cursor:pointer}.office-switch>span{flex:1;min-width:0}
+.office-switch i{flex:none;width:50px;height:28px;border-radius:14px;background:#8a978f;position:relative;transition:background .15s}.office-switch i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.office-switch[aria-checked=true] i{background:#16803c}.office-switch[aria-checked=true] i::after{transform:translateX(22px)}.office-switch b{flex:none;width:34px;font-size:14px;color:#4a584f}.office-switch[aria-checked=true] b{color:#16803c}
+.office-switch:disabled{cursor:default;opacity:.75}.office-switch:focus-visible,.office-all:focus-visible{outline:3px solid #c8a04a;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){.office-switch i,.office-switch i::after{transition:none}}

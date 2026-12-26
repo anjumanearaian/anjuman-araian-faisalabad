@@ -18,7 +18,7 @@ import {
   businessStatusColors,
   archiveBusiness,
   deleteBusiness,
-  fetchAllBusinesses,
+  fetchEveryBusiness,
   fetchBusinessAudit,
   paymentStatusColors,
   useSponsorshipPackages,
@@ -114,7 +114,7 @@ export function AdminBusinessCenterPage() {
   const load = async () => {
     setLoading(true); setError("");
     try {
-      const res = await fetchAllBusinesses(1, 100, true);
+      const res = await fetchEveryBusiness();
       const rows = res.data || [];
       setBusinesses(rows);
       if (selected) setSelected(rows.find((x) => x.id === selected.id) || null);

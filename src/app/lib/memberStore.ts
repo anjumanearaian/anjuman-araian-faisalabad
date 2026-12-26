@@ -5,7 +5,8 @@ export type MemberStatus = "pending" | "approved" | "expired" | "rejected" | "in
 export type MemberVisibility = "public" | "private";
 export type MembershipType = "ordinary" | "life" | "patron" | "overseas" | "overseas_life" | (string & {});
 
-export interface MemberChild { id?: string; fullName: string; dob: string; education: string; }
+export interface MemberChild { id?: string; fullName: string; dob: string; education: string; gender?: string | null; }
+export const childGender = (value?: string | null) => value === "male" ? "Boy" : value === "female" ? "Girl" : "";
 export interface FamilyInfo {
   fatherName: string; familyBranch: string; caste: string; religiousSect: string; spouseName: string; childrenCount: string; childrenDetails: string;
   familyContactName: string; familyContactNumber: string; familyCity: string; emergencyContactName: string; emergencyContactNumber: string; emergencyRelationship: string;
@@ -14,7 +15,7 @@ export interface ReferralCandidate { id: string; memberNo: string; fullName: str
 export interface Member {
   missingMembershipFields?: string[];
   id: string; formNo?: string; memberNo: string; fullName: string; fatherName: string; cnic: string; dob: string; gender: string; bloodGroup: string;
-  email: string; phone: string; whatsapp: string; whatsappPublic: boolean; address: string; localArea?: string; city: string; district: string; province: string;
+  email: string; phone: string; whatsapp: string; whatsappPublic: boolean; address: string; localArea?: string; city: string; district: string; province: string; country?: string;
   occupation: string; education: string; membershipType: MembershipType; password?: string; designation?: string; institutionName?: string; businessName?: string;
   memberCell?: "male" | "women"; paymentStatus?: string; membershipBasis?: "standard" | "historical"; family?: FamilyInfo; familyInfo?: FamilyInfo; children?: MemberChild[]; familyInfoPublic: boolean;
   referrerMemberId?: string | null; referrerMember?: ReferralCandidate | null; referralStatus?: string; status: MemberStatus; visibility: MemberVisibility;

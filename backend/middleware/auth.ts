@@ -1,6 +1,8 @@
 import prisma from "../lib/prisma";
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { officeSessionValid } from "../lib/officeAccess";
+import type { Access } from "../lib/officeAreas";
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -13,7 +15,8 @@ export async function hasCurrentRole(user: { id?: string; role?: string }) {
   if (!user.id || !user.role) return false;
   if (["applicant", "member"].includes(user.role)) return true;
   const account = await prisma.admin.findUnique({ where: { id: user.id }, select: { role: true } });
-  return account?.role === user.role;
+  // Also false after the account was switched off or signed out everywhere.
+  return Boolean(account && account.role === user.role) && officeSessionValid(user);
 }
 
 function requireRoles(allowedRoles: string[], errorMessage: string) {
@@ -101,12 +104,16 @@ export const requireMember = async (req: Request, res: Response, next: NextFunct
   }
 };
 
-/** True for a signed-in officer on a public route, so the office can look at a closed part of the website. */
-export async function signedInOffice(req: Request): Promise<boolean> {
+/** The signed-in officer with the limits of the account, or null. */
+export async function currentOfficer(req: Request): Promise<{ id: string; role: string; access?: Access | null } | null> {
   const header = req.headers.authorization;
-  if (!header?.startsWith("Bearer ")) return false;
-  try { const decoded = jwt.verify(header.slice(7).trim(), getJwtSecret()) as any; return (ADMIN_ROLE_OPTIONS as readonly string[]).includes(decoded?.role) && (await hasCurrentRole(decoded)); } catch { return false; }
+  if (!header?.startsWith("Bearer ")) return null;
+  let decoded: any;
+  try { decoded = jwt.verify(header.slice(7).trim(), getJwtSecret()); } catch { return null; }
+  return (ADMIN_ROLE_OPTIONS as readonly string[]).includes(decoded?.role) && (await hasCurrentRole(decoded)) ? decoded : null;
 }
+/** True for a signed-in officer on a public route, so the office can look at a closed part of the website. */
+export const signedInOffice = async (req: Request): Promise<boolean> => Boolean(await currentOfficer(req));
 
 /** The signed-in account on a public route, or null. A missing or expired session is not an error there. */
 export async function signedInMember(req: Request): Promise<{ id: string; role: string } | null> {

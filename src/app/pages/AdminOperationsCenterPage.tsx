@@ -90,7 +90,7 @@ function asDate(value: string) { try { return new Date(value).toLocaleDateString
 function isSchemaError(error: unknown) { return error instanceof ApiError && /Prisma schema|Database tables|Database columns|schema/i.test(error.message || ""); }
 
 export function AdminOperationsCenterPage() {
-  const { isAdmin, role, logout } = useAdmin();
+  const { isAdmin, role, logout, can } = useAdmin();
   const financeOnly = role === "finance_secretary" || role === "assistant_finance_secretary";
   const [tab, setTab] = useState<CenterTab>(() => {
     if (financeOnly) return "finance";
@@ -180,8 +180,10 @@ export function AdminOperationsCenterPage() {
       setSummary(govSummary); setUnits(unitRows); setAssignments(assignmentRows); setMeetings(meetingRows); setChapters(chapterRows);
       try { setRoles(await fetchGovernanceRoles()); } catch { setRoles([]); }
       try {
-        const [fSummary, fRows] = await Promise.all([fetchFinanceSummary(), fetchFinanceLedger(financeQuery, financeType)]);
-        setFinanceSummary(fSummary); setLedger(fRows);
+        if (can("finance")) {
+          const [fSummary, fRows] = await Promise.all([fetchFinanceSummary(), fetchFinanceLedger(financeQuery, financeType)]);
+          setFinanceSummary(fSummary); setLedger(fRows);
+        }
       } catch (financeError) {
         if (role === "admin" || role === "super_admin") throw financeError;
       }
@@ -400,7 +402,7 @@ export function AdminOperationsCenterPage() {
     { id: "structure", label: "Cabinets / Committees / Zones", icon: Building2 }, { id: "meetings", label: "Meetings & Minutes", icon: CalendarDays },
     { id: "overseas", label: "Overseas", icon: Globe2 }, { id: "finance", label: "Finance Ledger", icon: WalletCards }, { id: "history", label: "Change History", icon: ShieldCheck },
   ];
-  const visibleTabs = financeOnly ? tabs.filter((item) => item.id === "finance") : tabs;
+  const visibleTabs = financeOnly ? tabs.filter((item) => item.id === "finance") : tabs.filter((item) => (item.id !== "finance" || can("finance")) && (item.id !== "overseas" || can("website")));
 
   return <div className="ops-root" style={{ minHeight: "100vh", background: BG, color: "#333", fontFamily: "Lato, Arial, sans-serif" }}>
     <style>{`@media(max-width:800px){.ops-header{padding:18px 16px!important}.ops-main{padding:16px!important}.ops-tabs{overflow-x:auto;flex-wrap:nowrap!important}.ops-grid2,.ops-grid3,.ops-grid4{grid-template-columns:1fr!important}.ops-table{min-width:780px}.ops-title{font-size:23px!important}.ops-actions{width:100%;justify-content:flex-start!important}} .ops-table-wrap{overflow-x:auto} .ops-table td{font-size:14px!important;line-height:1.45} .ops-table td small{display:block;margin-top:3px;color:#777;font-size:12px;font-weight:400;text-transform:none} .ops-table tbody tr:hover{background:#fcfaf5} .ops-act{min-height:38px!important;padding:7px 11px!important;font-size:13px!important} .ops-menu{position:relative;display:inline-block} .ops-menu>summary{list-style:none} .ops-menu>summary::-webkit-details-marker{display:none} .ops-menu-list{position:absolute;right:0;z-index:20;margin-top:4px;background:#fff;border:1px solid ${BORDER};border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.12);padding:6px;min-width:220px;display:grid;gap:2px} .ops-menu-list button{background:none;border:0;text-align:left;padding:9px 10px;border-radius:7px;font-size:14px;color:#333;cursor:pointer;display:flex;gap:8px;align-items:center} .ops-menu-list button:hover{background:#f3efe6} .ops-hint{display:block;color:#6b7280;font-size:12.5px;margin-top:5px;line-height:1.4} .ops-warn{display:inline-block;margin-top:4px;background:#fef3c7;color:#92400e;border-radius:6px;padding:2px 7px;font-size:12px;font-weight:700} .ops-btn:hover{filter:brightness(.97)} .ops-tab-active{background:${GREEN}!important;color:#fff!important;border-color:${GREEN}!important}`}</style>

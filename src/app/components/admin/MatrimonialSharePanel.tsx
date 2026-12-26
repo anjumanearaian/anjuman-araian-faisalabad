@@ -22,12 +22,12 @@ export function MatrimonialSharePanel() {
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 16 }}>
       {([["Available now", data.available], ["Boys · لڑکے", data.male], ["Girls · لڑکیاں", data.female], ["Allowed to share", data.shareable]] as const).map(([k, v]) => <div key={k} style={{ background: "#f3f7f4", borderRadius: 10, padding: 14 }}><div style={{ fontSize: 14, color: "#556" }}>{k}</div><div style={{ fontSize: 28, fontWeight: 900, color: GREEN }}>{v}</div></div>)}
     </div>
-    <p style={{ fontSize: 15, color: "#555", lineHeight: 1.7 }}>Only candidates who allowed sharing are listed. A new profile says “not verified yet” until you approve it. The message contains basic details and the public card link; name, photo, phone and address are never included.</p>
+    <p style={{ fontSize: 15, color: "#555", lineHeight: 1.7 }}>Only candidates who allowed sharing are listed. Files of members open at once. Other files come here after you approve them. The message contains basic details and the public card link; name, photo, phone and address are never included.</p>
     <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0 16px" }}>
       {(["all", "male", "female"] as const).map(g => <button key={g} type="button" aria-pressed={gender === g} onClick={() => setGender(g)} style={pill(gender === g)}>{g === "all" ? "All" : g === "male" ? "Boys" : "Girls"}</button>)}
       <button type="button" onClick={() => setLang(lang === "ur" ? "en" : "ur")} style={pill(false)}>{lang === "ur" ? "English text" : "اردو متن"}</button>
     </div>
-    {list.length === 0 ? <p style={{ fontSize: 16 }}>No share-ready candidates yet. Approve verified profiles, enable them for matching, and ask candidates to allow group sharing in their privacy settings.</p> :
+    {list.length === 0 ? <p style={{ fontSize: 16 }}>No open files yet. A member's file appears here when it is sent. Other files appear after you approve them.</p> :
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))", gap: 14 }}>{list.map(c => { const text = cardText(c, lang); return <article key={c.id} style={{ border: "1px solid #e3e8e4", borderRadius: 12, padding: 14 }}>
         <pre dir={lang === "ur" ? "rtl" : "ltr"} style={{ whiteSpace: "pre-wrap", fontFamily: '"Noto Naskh Arabic","Segoe UI",sans-serif', fontSize: 15, lineHeight: 1.8, margin: "0 0 10px", background: "#faf9f6", borderRadius: 8, padding: 10 }}>{text}</pre>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

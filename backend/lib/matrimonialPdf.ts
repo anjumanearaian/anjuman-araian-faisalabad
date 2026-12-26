@@ -1,3 +1,4 @@
+import { heightText } from "./rishtaText";
 import { wrapPdfText } from "./pdfText";
 type ReferenceRecord = {
   name?: string;
@@ -52,13 +53,13 @@ function prefText(value: any) {
 
 
 // GOV-03/14: width-measured wrapping shared with the other PDFs.
-function rowLines(value: unknown) { const v = String(value ?? "").trim(); return v ? wrapPdfText(v, 9.2, 553 - 180, "bold", 20) : ["-"]; }
-function noteLines(value: unknown) { const v = String(value ?? "").trim(); return v ? wrapPdfText(v, 8.5, 553 - 58, "regular", 30) : ["-"]; }
+function rowLines(value: unknown) { const v = String(value ?? "").trim(); return v ? wrapPdfText(v, 12.5, 553 - 190, "bold", 20) : ["-"]; }
+function noteLines(value: unknown) { const v = String(value ?? "").trim(); return v ? wrapPdfText(v, 12.5, 553 - 58, "regular", 30) : ["-"]; }
 // text() escapes each printed line; lines are wrapped from raw text so an escape is never split.
 function itemHeight(item: { kind?: string; value?: unknown }) {
-  if (item.kind === "section") return 27;
-  if (item.kind === "row") return Math.max(22, 12 + (rowLines(item.value).length - 1) * 11);
-  return 13 + noteLines(item.value).length * 11 + 7;
+  if (item.kind === "section") return 36;
+  if (item.kind === "row") return 22 + (rowLines(item.value).length - 1) * 16;
+  return 18 + noteLines(item.value).length * 16 + 8;
 }
 
 function text(font: "F1" | "F2", size: number, x: number, y: number, value: unknown, color = "0.16 0.16 0.16") {
@@ -84,7 +85,7 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   row("Gender", profile.gender);
   row("Age", profile.age);
   row("Date of Birth", profile.dateOfBirth);
-  row("Height", profile.heightCm ? `${profile.heightCm} cm` : "");
+  row("Height", profile.heightCm ? heightText(Number(profile.heightCm)) : "");
   row("Marital Status", profile.maritalStatus);
   row("Candidate Consent", profile.candidateConsent ? "Recorded" : "Not recorded");
 
@@ -131,7 +132,7 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   row("Income", prefText(pref.income));
   note("Other Expectations", pref.notes || profile.requirements);
 
-  section("References / Verification");
+  section("References");
   refs.forEach((r, index) => {
     row(`Reference ${index + 1}`, `${r.name || "-"}${r.isMember ? ` | Anjuman Member${r.memberNo ? ` ${r.memberNo}` : ""}` : " | Non-member"}`);
     row("Profession", r.profession);
@@ -140,10 +141,10 @@ export function buildRows(profile: MatrimonialPdfProfile) {
   });
   if (!refs.length) row("References", "Not recorded");
 
-  section("Privacy, Verification & Workflow");
+  section("Office record");
   row("Profile Status", profile.status);
   row("Payment Status", profile.paymentStatus);
-  row("Verification", profile.verificationStatus);
+  row("CNIC compared", ["identity_checked", "committee_verified"].includes(String(profile.verificationStatus)) ? "Yes" : "No");
   row("Profile & Match Readiness", `${profile.profileCompleteness || 0}%`);
   row("Private Matching", profile.showOnPortal ? "Enabled" : "Disabled");
   row("Photo Privacy", privacy.photoVisibility);
@@ -159,40 +160,40 @@ function pageContent(profile: MatrimonialPdfProfile, pageRows: ReturnType<typeof
   commands.push(`${GREEN} rg 0 758 595 84 re f`);
   commands.push(`${GOLD} rg 0 754 595 4 re f`);
   commands.push(text("F2", 19, 42, 807, "ANJUMAN-E-ARAIAN FAISALABAD", "1 1 1"));
-  commands.push(text("F2", 11, 42, 787, statement?"MATRIMONIAL HELP DESK | FEE STATEMENT":"CONFIDENTIAL MATRIMONIAL CANDIDATE FILE", "0.90 0.76 0.38"));
-  commands.push(text("F1", 8, 42, 770, `${profile.profileCode || profileCode(profile.id)} | ${statement?"Private applicant copy":"Authorized internal record"}`, "0.88 0.92 0.89"));
-  commands.push(text("F1", 8, 485, 770, `Page ${pageNo}/${totalPages}`, "0.88 0.92 0.89"));
+  commands.push(text("F2", 12, 42, 788, statement?"MATRIMONIAL HELP DESK | FEE STATEMENT":"CONFIDENTIAL MATRIMONIAL CANDIDATE FILE", "0.90 0.76 0.38"));
+  commands.push(text("F1", 10.5, 42, 769, `${profile.profileCode || profileCode(profile.id)} | ${statement?"Private applicant copy":"Authorized internal record"}`, "0.88 0.92 0.89"));
+  commands.push(text("F1", 10.5, 490, 769, `Page ${pageNo}/${totalPages}`, "0.88 0.92 0.89"));
 
   let y = 725;
   for (const item of pageRows) {
     if (item.kind === "section") {
-      y -= 4;
+      y -= 8;
       commands.push(`${GOLD} RG 1.2 w 42 ${y - 5} m 553 ${y - 5} l S`);
-      commands.push(text("F2", 11.5, 42, y + 7, item.value || "" , GREEN));
-      y -= 23;
+      commands.push(text("F2", 15, 42, y + 5, item.value || "" , GREEN));
+      y -= 28;
       continue;
     }
     if (item.kind === "row") {
       // GOV-03/14: every line of a long answer is printed (width-measured), never cut at 3 lines.
       const lines = rowLines(item.value);
-      commands.push(text("F1", 8.5, 48, y, item.label || "", "0.38 0.38 0.38"));
-      commands.push(text("F2", 9.2, 180, y, lines[0] || "-", GREEN));
-      let yy = y - 12;
-      for (const extra of lines.slice(1)) { commands.push(text("F1", 8.7, 180, yy, extra)); yy -= 11; }
+      commands.push(text("F1", 11.5, 44, y, item.label || "", "0.30 0.34 0.31"));
+      commands.push(text("F2", 12.5, 190, y, lines[0] || "-", GREEN));
+      let yy = y - 16;
+      for (const extra of lines.slice(1)) { commands.push(text("F2", 12.5, 190, yy, extra, GREEN)); yy -= 16; }
       y -= itemHeight(item);
       continue;
     }
     const lines = noteLines(item.value);
-    commands.push(text("F2", 8.5, 48, y, item.label || "", GREEN));
-    y -= 13;
-    for (const line of lines) { commands.push(text("F1", 8.5, 58, y, line)); y -= 11; }
-    y -= 7;
+    commands.push(text("F2", 12.5, 44, y, item.label || "", GREEN));
+    y -= 18;
+    for (const line of lines) { commands.push(text("F1", 12.5, 58, y, line)); y -= 16; }
+    y -= 8;
   }
 
   commands.push("0.92 0.94 0.92 rg 42 54 511 45 re f");
-  commands.push(text("F2", 8.5, 52, 82, "CONFIDENTIAL - HANDLE ONLY WITHIN AUTHORIZED MATRIMONIAL PROCESS", GREEN));
-  commands.push(text("F1", 7.5, 52, 67, "Candidate information, references and contact details are not for public distribution.", "0.38 0.42 0.39"));
-  commands.push(text("F1", 7.5, 42, 35, `Generated ${new Date().toLocaleString("en-PK")} | Anjuman-e-Araian Faisalabad`, "0.45 0.45 0.45"));
+  commands.push(text("F2", 11.5, 52, 81, "PRIVATE - FOR THE FAMILY AND THE MATRIMONIAL OFFICE ONLY", GREEN));
+  commands.push(text("F1", 11, 52, 64, "Name, numbers and references are not for public use.", "0.38 0.42 0.39"));
+  commands.push(text("F1", 10, 42, 36, `Generated ${new Date().toLocaleString("en-PK")} | Anjuman-e-Araian Faisalabad`, "0.45 0.45 0.45"));
   return Buffer.from(commands.join("\n"), "latin1");
 }
 
@@ -205,7 +206,7 @@ export function feeStatementPdf(code:string,totals:{fee:number;paid:number;due:n
   const rows:ReturnType<typeof buildRows>=[
     {kind:"section",value:"Profile approved"},
     {kind:"row",label:"Service charge",value:"PKR "+totals.fee},
-    {kind:"row",label:"Verified receipts",value:"PKR "+totals.paid},
+    {kind:"row",label:"Received",value:"PKR "+totals.paid},
     {kind:"row",label:"Balance due",value:"PKR "+totals.due},
     {kind:"section",value:"Payment instructions"},
     {kind:"row",label:"Next step",value:totals.due?"Sign in at anjumanearaian.org/matrimonial to review payment options. Settle the balance before normal case closure.":"No outstanding balance."},

@@ -136,7 +136,7 @@ export function DataHealthPanel({ onOpenMember }: { onOpenMember?: (memberNo: st
             const a = document.createElement("a"); a.href = url; a.download = `Anjuman-Complete-Member-Data-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
           } catch (e: any) { setError(e?.message || "Download failed (Super Admin only)."); }
-        }}>Download complete data file (Excel)</button>
+        }}>Download the member file (CSV)</button>
       </div>
     </div>
     <p style={{ color: "#555", fontSize: 14, lineHeight: 1.6 }}>Every member has one record. These checks list records that disagree, with the fix for each. Nothing is changed here; open the member to correct it, and the change shows on the card, directory, exports and Finance.</p>

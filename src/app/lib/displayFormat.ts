@@ -1,3 +1,4 @@
+import { COUNTRIES } from "./countries";
 const PERSON_TITLES: Record<string, string> = {
   dr: "Dr.", doctor: "Dr.", prof: "Prof.", professor: "Prof.", mr: "Mr.", mrs: "Mrs.", ms: "Ms.", miss: "Miss",
   engr: "Engr.", engineer: "Engr.", adv: "Adv.", advocate: "Adv.", ch: "Ch.", chd: "Ch.", chaudhry: "Chaudhry", choudhary: "Choudhary",
@@ -25,7 +26,7 @@ const PLACE_ALIASES: Record<string, string> = {
   "azad kashmir": "Azad Kashmir", "gilgit baltistan": "Gilgit-Baltistan", federal: "Federal",
   pakistan: "Pakistan", "united arab emirates": "United Arab Emirates", uae: "UAE", "saudi arabia": "Saudi Arabia",
   qatar: "Qatar", oman: "Oman", bahrain: "Bahrain", kuwait: "Kuwait", "united kingdom": "United Kingdom", uk: "UK",
-  "united states": "United States", usa: "USA", canada: "Canada", australia: "Australia", germany: "Germany",
+  "united states": "United States of America", "united states of america": "United States of America", usa: "USA", canada: "Canada", australia: "Australia", germany: "Germany",
 };
 
 const SMALL_WORDS = new Set(["a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"]);
@@ -99,6 +100,8 @@ export function formatPlaceName(value: unknown) {
   if (!raw) return "";
   const alias = PLACE_ALIASES[raw.toLowerCase().replace(/[._]+/g, " ").replace(/\s+/g, " ").trim()];
   if (alias) return alias;
+  const country = COUNTRIES.find(([, name]) => name.toLowerCase() === raw.toLowerCase()); // "Bosnia and Herzegovina" keeps its spelling
+  if (country) return country[1];
   return formatWords(raw, { smallWords: false });
 }
 

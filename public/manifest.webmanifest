@@ -11,5 +11,5 @@
     { "src": "/icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "shortcuts": [{ "name": "Rishta Profiles", "url": "/rishtas" }, { "name": "My matrimonial file", "url": "/matrimonial" }]
+  "shortcuts": [{ "name": "Matrimonial Profiles", "url": "/matrimonial#profiles" }, { "name": "My matrimonial file", "url": "/matrimonial" }]
 }

@@ -1,13 +1,12 @@
-// GOV-02: the same four places on every matrimonial page. Bottom bar on phones, a row on wide screens.
+// GOV-02: the same three places on every matrimonial page. Bottom bar on phones, a row on wide screens.
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
-import { ClipboardList, HeartHandshake, Search, UserRound } from "lucide-react";
+import { ClipboardList, HeartHandshake, Search } from "lucide-react";
 
 const TABS = [
-  { to: "/rishtas", label: "Explore", ur: "رشتے", Icon: Search },
+  { to: "/matrimonial", label: "Matrimonial", ur: "رشتے اور میری فائل", Icon: Search },
   { to: "/matrimonial/matches", label: "Matches", ur: "میچ", Icon: HeartHandshake },
   { to: "/matrimonial/requests", label: "Requests", ur: "درخواستیں", Icon: ClipboardList },
-  { to: "/matrimonial", label: "My file", ur: "میری فائل", Icon: UserRound },
 ];
 export function useBottomBar() {
   useEffect(() => { document.body.classList.add("has-bottom-bar"); return () => document.body.classList.remove("has-bottom-bar"); }, []);
@@ -16,7 +15,7 @@ export function MatrimonialTabs() {
   const { pathname } = useLocation();
   useBottomBar();
   return <nav aria-label="Matrimonial sections" className="mat-tabs">
-    {TABS.map(({ to, label, ur, Icon }) => <Link key={to} to={to} aria-current={pathname === to ? "page" : undefined}><Icon size={22} aria-hidden="true"/><span>{label}</span><span lang="ur" className="mat-tabs-ur">{ur}</span></Link>)}
+    {TABS.map(({ to, label, ur, Icon }) => <Link key={to} to={to} aria-current={pathname === to || (to === "/matrimonial" && /^\/(rishta|matrimonial\/biodata)\//.test(pathname)) ? "page" : undefined}><Icon size={22} aria-hidden="true"/><span>{label}</span><span lang="ur" className="mat-tabs-ur">{ur}</span></Link>)}
     <style>{`
       .mat-tabs{display:flex;gap:8px;max-width:1120px;margin:18px auto 0;padding:0 16px;box-sizing:border-box}
       .mat-tabs a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;border-radius:10px;border:1px solid #b9cfc1;background:white;color:#1a4d2e;text-decoration:none;font-size:16px;font-weight:700}

@@ -99,7 +99,7 @@ const registryPage=fs.readFileSync("src/app/pages/AdminMemberCenterPage.tsx","ut
 assert.match(registryPage,/member-registry-table th\{position:sticky;top:0/);
 assert.match(registryPage,/member-registry-table td:nth-child\(3\)/);
 assert.match(registryPage,/registryScroll.current\?\.scrollBy/);
-assert.match(registryPage,/View all/);
+assert.match(registryPage,/<CardsToday /); // birthdays and their cards
 console.log("PASS: birthday validation, synthetic send and claim suppression, archived/SMTP guards, registry scrolling wiring. Real database, concurrency and browser tests remain separate.");
 
 // GOV-10/11: no-draft reminders use the same scheduler and claim ledger.

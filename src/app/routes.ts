@@ -2,6 +2,8 @@ import { createElement, type ComponentType } from "react";
 import { createBrowserRouter, redirect } from "react-router";
 import { Layout } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
+import type { AreaKey } from "../../backend/lib/officeAreas";
+import { withArea } from "./components/admin/AreaGuard";
 
 const CHUNK_RELOAD_KEY = "araian_chunk_reload_once";
 
@@ -43,11 +45,11 @@ function ChunkLoadRecoveryPage() {
   );
 }
 
-const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, exportName: keyof T) => async () => {
+const lazyPage = <T extends Record<string, any>>(loader: () => Promise<T>, exportName: keyof T, /** The office parts that open this page. */ areas?: AreaKey[]) => async () => {
   try {
     const mod = await loader();
     try { sessionStorage.removeItem(CHUNK_RELOAD_KEY); } catch {}
-    return { Component: mod[exportName] as ComponentType };
+    return { Component: areas ? withArea(mod[exportName] as ComponentType, areas) : (mod[exportName] as ComponentType) };
   } catch (error) {
     if (typeof window !== "undefined" && isChunkLoadError(error)) {
       const now = Date.now();
@@ -74,17 +76,17 @@ export const router = createBrowserRouter([
   { path: "admin/settings", lazy: lazyPage(() => import("./pages/AdminPage"), "AdminPage") },
   { path: "admin/messages", lazy: lazyPage(() => import("./pages/AdminPage"), "AdminPage") },
   { path: "admin/users", lazy: lazyPage(() => import("./pages/AdminPage"), "AdminPage") },
-  { path: "admin/members", lazy: lazyPage(() => import("./pages/AdminMemberCenterPage"), "AdminMemberCenterPage") },
-  { path: "admin/matrimonial", lazy: lazyPage(() => import("./pages/AdminMatrimonialPage"), "AdminMatrimonialPage") },
-  { path: "admin/matrimonial/new", lazy: lazyPage(() => import("./pages/AdminMatrimonialProfilePage"), "AdminMatrimonialProfilePage") },
-  { path: "admin/matrimonial/edit/:id", lazy: lazyPage(() => import("./pages/AdminMatrimonialProfilePage"), "AdminMatrimonialProfilePage") },
-  { path: "admin/matrimonial/print/:id", lazy: lazyPage(() => import("./pages/AdminMatrimonialPrintPage"), "AdminMatrimonialPrintPage") },
-  { path: "admin/matrimonial/matching", lazy: lazyPage(() => import("./pages/AdminMatrimonialManualMatchPage"), "AdminMatrimonialManualMatchPage") },
-  { path: "admin/businesses", lazy: lazyPage(() => import("./pages/AdminBusinessCenterPage"), "AdminBusinessCenterPage") },
-  { path: "admin/businesses/add", lazy: lazyPage(() => import("./pages/AdminBusinessCreatePage"), "AdminBusinessCreatePage") },
-  { path: "admin/bazaar", lazy: lazyPage(() => import("./pages/AdminBazaarPage"), "AdminBazaarPage") },
+  { path: "admin/members", lazy: lazyPage(() => import("./pages/AdminMemberCenterPage"), "AdminMemberCenterPage", ["members"]) },
+  { path: "admin/matrimonial", lazy: lazyPage(() => import("./pages/AdminMatrimonialPage"), "AdminMatrimonialPage", ["matrimonial"]) },
+  { path: "admin/matrimonial/new", lazy: lazyPage(() => import("./pages/AdminMatrimonialProfilePage"), "AdminMatrimonialProfilePage", ["matrimonial"]) },
+  { path: "admin/matrimonial/edit/:id", lazy: lazyPage(() => import("./pages/AdminMatrimonialProfilePage"), "AdminMatrimonialProfilePage", ["matrimonial"]) },
+  { path: "admin/matrimonial/print/:id", lazy: lazyPage(() => import("./pages/AdminMatrimonialPrintPage"), "AdminMatrimonialPrintPage", ["matrimonial"]) },
+  { path: "admin/matrimonial/matching", lazy: lazyPage(() => import("./pages/AdminMatrimonialManualMatchPage"), "AdminMatrimonialManualMatchPage", ["matrimonial"]) },
+  { path: "admin/businesses", lazy: lazyPage(() => import("./pages/AdminBusinessCenterPage"), "AdminBusinessCenterPage", ["business"]) },
+  { path: "admin/businesses/add", lazy: lazyPage(() => import("./pages/AdminBusinessCreatePage"), "AdminBusinessCreatePage", ["business"]) },
+  { path: "admin/bazaar", lazy: lazyPage(() => import("./pages/AdminBazaarPage"), "AdminBazaarPage", ["bazaar"]) },
   { path: "admin/operations", lazy: lazyPage(() => import("./pages/AdminOperationsShellPage"), "AdminOperationsShellPage") },
-  { path: "admin/finance", lazy: lazyPage(() => import("./pages/AdminFinancePage"), "AdminFinancePage") },
+  { path: "admin/finance", lazy: lazyPage(() => import("./pages/AdminFinancePage"), "AdminFinancePage", ["finance"]) },
   {
     Component: Layout,
     children: [
@@ -121,7 +123,11 @@ export const router = createBrowserRouter([
       { path: "matrimonial/new", lazy: lazyPage(() => import("./pages/MatrimonialPage"), "MatrimonialPage") },
       { path: "matrimonial/matches", lazy: lazyPage(() => import("./pages/MatrimonialMatchesPage"), "MatrimonialMatchesPage") },
       { path: "matrimonial/requests", lazy: lazyPage(() => import("./pages/MatrimonialRequestsPage"), "MatrimonialRequestsPage") },
-      { path: "rishtas", lazy: lazyPage(() => import("./pages/RishtaListPage"), "RishtaListPage") },
+      { path: "matrimonial/requests/:requestId", lazy: lazyPage(() => import("./pages/MatrimonialBiodataPage"), "MatrimonialBiodataPage") },
+      { path: "matrimonial/biodata/:id", lazy: lazyPage(() => import("./pages/MatrimonialBiodataPage"), "MatrimonialBiodataPage") },
+      // Everything about rishtas is one service, Matrimonial. Files and profiles are on one page; the old addresses open that page.
+      { path: "matrimonial/profiles", loader: () => redirect("/matrimonial#profiles") },
+      { path: "rishtas", loader: () => redirect("/matrimonial#profiles") },
       { path: "rishta/:code", lazy: lazyPage(() => import("./pages/RishtaCardPage"), "RishtaCardPage") },
       { path: "services", lazy: lazyPage(() => import("./pages/ServicesDirectoryPage"), "ServicesDirectoryPage") },
       { path: "business", lazy: lazyPage(() => import("./pages/BusinessPage"), "BusinessPage") },

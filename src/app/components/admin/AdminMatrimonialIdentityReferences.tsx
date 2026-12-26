@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAdmin } from "../../context/AdminContext";
-import { fetchAllMatrimonials, MatrimonialProfile, MatrimonialReference, syncMatrimonialProfileLifecycle } from "../../lib/matrimonialStore";
+import { fetchEveryMatrimonial, MatrimonialProfile, MatrimonialReference, syncMatrimonialProfileLifecycle } from "../../lib/matrimonialStore";
 
 const GREEN = "#1a4d2e";
 const blankRef = (): MatrimonialReference => ({ name: "", profession: "", phone: "", city: "", address: "" });
@@ -57,7 +57,7 @@ export function AdminMatrimonialIdentityReferences() {
     if (!match) { setEmail(""); setReferences([blankRef(), blankRef()]); return; }
     (async () => {
       try {
-        const all = await fetchAllMatrimonials(1, 100);
+        const all = await fetchEveryMatrimonial();
         const profile = all.data.find((p) => p.id === match[1]);
         if (!profile) return;
         setEmail(profile.email || "");

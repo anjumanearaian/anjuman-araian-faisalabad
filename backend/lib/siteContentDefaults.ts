@@ -1031,9 +1031,9 @@ export const CONTENT_PAGES: ContentPage[] = [
       },
       {
         "key": "join_email",
-        "label": "Invitation email",
+        "label": "Invitation email (empty: the main email of the Anjuman)",
         "type": "text",
-        "value": "overseas@anjumanearaian.org"
+        "value": ""
       }
     ],
     "note": "Chapters are in Site Settings, Overseas chapters."
@@ -1227,18 +1227,18 @@ export const CONTENT_PAGES: ContentPage[] = [
         "key": "matrimonial_subtitle",
         "label": "Matrimonial, line",
         "type": "text",
-        "value": "Private application status, official review and consent-controlled access"
+        "value": "Your file, matches and requests in one place"
       },
       {
         "key": "rishtas_title",
-        "label": "Rishta Profiles, title",
+        "label": "Matrimonial profiles, title",
         "type": "text",
-        "value": "Rishta Profiles",
+        "value": "Matrimonial Profiles",
         "required": true
       },
       {
         "key": "rishtas_subtitle",
-        "label": "Rishta Profiles, line",
+        "label": "Matrimonial profiles, line",
         "type": "text",
         "value": "رشتوں کی مختصر پروفائلیں"
       },

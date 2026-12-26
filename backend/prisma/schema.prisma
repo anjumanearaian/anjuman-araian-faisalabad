@@ -67,6 +67,7 @@ model Member {
   city             String
   district         String
   province         String
+  country          String    @default("Pakistan")
   occupation       String
   education        String
   membershipType   String
@@ -164,6 +165,7 @@ model MemberChild {
   fullName  String
   dob       String?
   education String?
+  gender    String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

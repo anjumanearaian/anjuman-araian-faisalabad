@@ -1,3 +1,4 @@
+import {serverSheetPdf,type ServerSheet} from "../../lib/sheetPdf";
 import { AddedCategoryOptions } from "../AddedCategoryOptions";
 import {useEffect,useRef,useState} from "react";
 import {apiClient} from "../../lib/apiClient";
@@ -41,9 +42,10 @@ export function ProtectedSummaryActions({endpoint,allowShare=true,autoPrepare=fa
  const revision=useRef(0);
  async function prepare(){
    const generation=++revision.current;setBusy(true);setFile(null);setMessage("");
-   try{const x=await apiClient<{filename:string;pdfBase64:string}>(endpoint,{cache:"no-store"});
+   try{const x=await apiClient<{filename:string;pdfBase64?:string;sheet?:ServerSheet}>(endpoint,{cache:"no-store"});
      if(generation!==revision.current)return;
-     setFile(new File([Uint8Array.from(atob(x.pdfBase64),c=>c.charCodeAt(0))],x.filename,{type:"application/pdf"}));setMessage("PDF ready. Choose View, Download or Share.");
+     const local=x.sheet?await serverSheetPdf(x.filename,x.sheet):null;if(generation!==revision.current)return;
+     setFile(local||new File([Uint8Array.from(atob(x.pdfBase64||""),c=>c.charCodeAt(0))],x.filename,{type:"application/pdf"}));setMessage("PDF ready. Choose View, Download or Share.");
    }catch(e:any){if(generation===revision.current)setMessage(e.message||"PDF unavailable");}
    finally{if(generation===revision.current)setBusy(false)}
  }

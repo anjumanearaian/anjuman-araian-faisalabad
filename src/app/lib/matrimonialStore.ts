@@ -98,6 +98,9 @@ export interface MatchRequestView {
   targetRespondedAt?: string | null;
   contactReleasedAt?: string | null;
   photoReleasedAt?: string | null;
+  /** What happened earlier; the file of the other family is not open now. */ past?: boolean;
+  openedAt?: string | null;
+  photoState?: { hasPhoto: boolean; mine: boolean; theirs: boolean; officeOnly: boolean };
 }
 
 export interface MatrimonialPublicStats {
@@ -105,6 +108,7 @@ export interface MatrimonialPublicStats {
   pakistan: number;
   overseas: number;
   verified: number;
+  fees?: { member: number; nonMember: number } | null;
   privacy: string;
 }
 
@@ -144,6 +148,13 @@ export async function fetchAllMatrimonials(page: number = 1, limit: number = 10)
     `/matrimonial?page=${page}&limit=${limit}`
   );
   return { data: (res.profiles || []).map((profile: MatrimonialProfile) => normalizeProfile(profile)), total: res.pagination?.total || 0, totalPages: res.pagination?.totalPages || 0 };
+}
+
+/** The whole register, page by page, so no file is missing from the office lists when there are more than 100. */
+export async function fetchEveryMatrimonial() {
+  const first = await fetchAllMatrimonials(1, 100), rest = [];
+  for (let page = 2; page <= Math.min(first.totalPages, 100); page++) rest.push(...(await fetchAllMatrimonials(page, 100)).data);
+  return { ...first, data: [...new Map([...first.data, ...rest].map((p) => [p.id, p])).values()] };
 }
 
 // GOV-02/03/09: authorized direct lookup, never scan or expose unrelated candidates.

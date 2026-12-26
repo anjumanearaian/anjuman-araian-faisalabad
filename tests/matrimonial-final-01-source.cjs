@@ -51,7 +51,7 @@ console.log("MAT-APP-01 source assertions passed; browser/API acceptance remains
 
 // GOV-03/09/11: registry access and review navigation, source assertions only.
 const registry=fs.readFileSync("src/app/pages/AdminMatrimonialPage.tsx","utf8");
-assert.ok(registry.includes("Promise.allSettled([fetchAllMatrimonials"));
+assert.ok(registry.includes("Promise.allSettled([fetchEveryMatrimonial"));
 assert.ok(registry.includes('if(p.status==="fulfilled")setProfiles(p.value.data)'));
 assert.ok(registry.includes("Open case · فائل کھولیں"));
 assert.ok(!registry.includes('target="_blank"'));
@@ -124,7 +124,7 @@ assert.ok(!centralFinanceRoute.includes("financeCustodian.upsert("));
 assert.ok(financePage.includes('accountAction==="archive"&&'));
 assert.ok(financePage.includes('Save account details'));
 assert.ok(editor.includes("Legacy office/family case: consent reconciliation required"));
-assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes("Do not create a duplicate application."));
+assert.ok(fs.readFileSync("src/app/pages/MatrimonialMemberOnlyPage.tsx","utf8").includes("Do not send a second form."));
 assert.ok(fs.readFileSync("src/app/pages/MatrimonialPage.tsx","utf8").includes('aria-label="Registration progress"'));
 
 // GOV-03/04/09/11: evidence-only legacy consent and immutable origin on office edits.
@@ -160,7 +160,7 @@ const businessChoiceRoute=fs.readFileSync("backend/routes/businesses.ts","utf8")
 // GOV-03/09/11: focused admin workspaces and visible document actions.
 assert.ok(editor.includes('hidden={editing&&(caseTab==="review"||caseTab==="documents")}'));
 assert.ok(editor.includes('id="case-documents"'));
-assert.ok(page.includes('<ProtectedSummaryActions autoPrepare'));
+assert.ok(page.includes('"/matrimonial/biodata/"+submitted.id'));
 const documentActions=fs.readFileSync("src/app/components/admin/ProtectedSummaryActions.tsx","utf8");
 assert.ok(documentActions.includes('disabled={!file||busy}'));
 assert.ok(documentActions.includes('if(!file||!allowShare)return'));

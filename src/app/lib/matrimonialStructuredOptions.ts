@@ -1,3 +1,4 @@
+import { COUNTRY_CHOICES } from "./countries";
 import { pakistanCitiesByProvince } from "./pakistanLocations";
 import {
   EDUCATION_OPTIONS,
@@ -8,35 +9,7 @@ import {
   SECT_OPTIONS,
 } from "./matrimonialOptions";
 
-export const MATRIMONIAL_COUNTRY_OPTIONS = [
-  "Pakistan",
-  "United Arab Emirates",
-  "Saudi Arabia",
-  "Qatar",
-  "Oman",
-  "Bahrain",
-  "Kuwait",
-  "United Kingdom",
-  "United States",
-  "Canada",
-  "Australia",
-  "Germany",
-  "France",
-  "Italy",
-  "Spain",
-  "Netherlands",
-  "Norway",
-  "Sweden",
-  "Denmark",
-  "Switzerland",
-  "Turkey",
-  "Malaysia",
-  "Singapore",
-  "China",
-  "Japan",
-  "South Korea",
-  "Other",
-];
+export const MATRIMONIAL_COUNTRY_OPTIONS = [...COUNTRY_CHOICES, "Other"];
 
 export const MATRIMONIAL_NATIONALITY_OPTIONS = [
   "Pakistani",

@@ -1,9 +1,10 @@
 // GOV-03/04/09: plain-language pop-ups and fee table for the candidate form.
-import { useEffect, useRef, useState } from "react";
-import { LEGAL_CALL_TIMES, LEGAL_NOTICE_VERSION, LEGAL_TOPICS, type LegalRequest } from "../../lib/matrimonialLegalRequest";
+import { useEffect, useRef } from "react";
+import { LawyerList } from "./LawyerList";
+import { LEGAL_NOTICE_VERSION, type LegalRequest } from "../../lib/matrimonialLegalRequest";
 
 const GREEN = "#1a4d2e";
-export const SHARING_NOTICE_VERSION = "2026-12-24-v4";
+export const SHARING_NOTICE_VERSION = "2026-12-25-v5";
 
 export function FormDialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -28,58 +29,30 @@ export function FormDialog({ title, onClose, children }: { title: string; onClos
   </div>;
 }
 
-/** The candidate answers Yes or No. Nothing is chosen for them; closing the pop-up saves no permission. */
-export function SharingDialog({ onAnswer, onClose }: { onAnswer: (yes: boolean) => void; onClose: () => void }) {
-  return <FormDialog title="May we share a short introduction?" onClose={onClose}>
-    <p style={text}>Sharing helps you find a match faster. If you say yes, a short introduction opens as soon as you submit: on the Anjuman website, in Anjuman WhatsApp groups and with trusted partner organisations. It says “not verified yet” until the office checks your file.</p>
-    <p lang="ur" dir="rtl" style={urdu}>آپ کی اجازت سے مختصر تعارف فارم جمع ہوتے ہی انجمن کی ویب سائٹ، واٹس ایپ گروپس اور قابلِ اعتماد اداروں میں دکھایا جائے گا۔ دفتر کی جانچ تک اس پر “ابھی تصدیق نہیں ہوئی” لکھا ہوگا۔</p>
-    <div style={{ ...panelBox, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ ...text, color: GREEN }}>✓ We will share · یہ بتایا جائے گا</strong>
-      <ul style={list}><li>File number, boy or girl, age, height and weight</li><li>City and country</li><li>Education and work</li><li>Marital status and family type</li><li>The age, education, work and city you want in a partner</li><li>Whether you allow the photo to be shown when both families agree</li></ul></div>
-    <div style={{ ...panelBox, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ ...text, color: "#8f1d12" }}>✕ We will never share here · یہ کبھی نہیں بتایا جائے گا</strong>
-      <ul style={list}><li>Name, photo or phone number</li><li>Home address or CNIC</li><li>Income, papers or references</li></ul></div>
-    <p style={text}>You can say no and still use the service. You can change your answer later. Messages already sent to a group cannot be taken back.</p>
-    <p lang="ur" dir="rtl" style={urdu}>آپ انکار کریں تب بھی سروس ملے گی۔ جواب بعد میں بدلا جا سکتا ہے، مگر گروپ میں بھیجا گیا پیغام واپس نہیں ہو سکتا۔</p>
-    <div style={{ display: "grid", gap: 10, marginTop: 14 }}>
-      <button type="button" style={{ ...big, background: GREEN, color: "white" }} onClick={() => onAnswer(true)}>Yes, share my introduction · جی ہاں</button>
-      <button type="button" style={{ ...big, background: "white", color: GREEN, border: `2px solid ${GREEN}` }} onClick={() => onAnswer(false)}>No, keep it private · جی نہیں</button>
+/** Told, not asked: the signed declaration authorises the Anjuman to publish the basic facts (owner decision, 25 Dec 2026). */
+export function SharingNotice() {
+  return <section aria-label="What the Anjuman publishes" style={{ ...panelBox, background: "#f6faf7" }}>
+    <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>What the Anjuman publishes · انجمن کیا شائع کرے گی</h3>
+    <p style={text}>The Anjuman is authorised to show the basic facts of every file on its website, dashboard, WhatsApp, groups and social media.</p>
+    <p lang="ur" dir="rtl" style={urdu}>انجمن ہر فائل کی بنیادی معلومات اپنی ویب سائٹ، ڈیش بورڈ، واٹس ایپ، گروپس اور سوشل میڈیا پر دینے کی مجاز ہے۔</p>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(230px,1fr))", gap: 12, marginTop: 12 }}>
+      <div style={{ ...panelBox, margin: 0, background: "#eef7f1", borderColor: "#9cc7ac" }}><strong style={{ fontSize: 17, color: GREEN }}>✓ Shown · دکھایا جائے گا</strong><ul style={list}><li>File number, boy or girl</li><li>Age, height, city</li><li>Education and work</li><li>Marital status, family type</li><li>What you are looking for</li></ul></div>
+      <div style={{ ...panelBox, margin: 0, background: "#fff4f2", borderColor: "#e3aaa0" }}><strong style={{ fontSize: 17, color: "#8f1d12" }}>✕ Never public · کبھی عام نہیں</strong><ul style={list}><li>Name and photo</li><li>Phone number and address</li><li>CNIC, CV and papers</li><li>Income and references</li></ul></div>
     </div>
-  </FormDialog>;
-}
-
-export function LegalHelpRequest({ requested, value, onChange }: { requested: boolean; value?: LegalRequest; onChange: (requested: boolean, value?: LegalRequest) => void }) {
-  const [open, setOpen] = useState(false);
-  const topic = LEGAL_TOPICS.find(t => t.value === value?.topic);
-  return <section style={{ ...panelBox, background: "#fbfdfb", marginTop: 16 }}>
-    <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Do you need a lawyer? (optional)</h3>
-    <p style={text}>The Anjuman does not investigate families. If you want more checks, a lawyer can do them. The office only gives you a lawyer's contact. After that, the fee, forms and checks are between you and the lawyer, and the Anjuman has no part in them.</p>
-    <p lang="ur" dir="rtl" style={urdu}>انجمن خاندانوں کی چھان بین نہیں کرتی۔ مزید تصدیق چاہیے تو وکیل سے کروائی جا سکتی ہے۔ دفتر صرف وکیل کا رابطہ دے گا۔ اس کے بعد فیس، فارم اور جانچ آپ کے اور وکیل کے درمیان ہوگی، انجمن اس میں شامل نہیں ہوگی۔</p>
-    {requested && <p role="status" style={{ ...text, background: "#eef7f1", padding: 12, borderRadius: 8 }}><strong>Request added{topic ? `: ${topic.label}` : ""}.</strong> It goes to the office when you submit the form.</p>}
-    <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
-      <button type="button" style={{ ...small, background: GREEN, color: "white" }} onClick={() => setOpen(true)}>{requested ? "Change my request" : "Ask for a lawyer · درخواست کریں"}</button>
-      {requested && <button type="button" style={{ ...small, color: "#8f1d12" }} onClick={() => onChange(false, undefined)}>Remove request</button>}
-    </div>
-    {open && <LegalDialog value={value} onClose={() => setOpen(false)} onSave={v => { onChange(true, v); setOpen(false); }}/>}
+    <p style={text}>You can hide or close your file at any time. · آپ جب چاہیں فائل چھپا یا بند کر سکتے ہیں۔</p>
   </section>;
 }
 
-function LegalDialog({ value, onSave, onClose }: { value?: LegalRequest; onSave: (v: LegalRequest) => void; onClose: () => void }) {
-  const [topic, setTopic] = useState(value?.topic || ""), [callTime, setCallTime] = useState(value?.callTime || "any"), [note, setNote] = useState(value?.note || ""), [agreed, setAgreed] = useState(false);
-  return <FormDialog title="Request for a lawyer · وکیل کی درخواست" onClose={onClose}>
-    <label style={lab}>What do you need? · کیا مدد چاہیے؟<select style={field} value={topic} onChange={e => setTopic(e.target.value)}><option value="">Select · منتخب کریں</option>{LEGAL_TOPICS.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
-    {topic && <p lang="ur" dir="rtl" style={urdu}>{LEGAL_TOPICS.find(t => t.value === topic)?.ur}</p>}
-    <label style={lab}>Best time to call · فون کا بہتر وقت<select style={field} value={callTime} onChange={e => setCallTime(e.target.value)}>{LEGAL_CALL_TIMES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
-    <label style={lab}>{topic === "recommend" ? "Lawyer's name and city · وکیل کا نام اور شہر" : "Short note (optional) · مختصر بات"}<textarea rows={3} maxLength={500} style={{ ...field, resize: "vertical" }} value={note} onChange={e => setNote(e.target.value)}/></label>
-    <label style={{ display: "flex", gap: 12, alignItems: "flex-start", marginTop: 14, fontSize: 16, lineHeight: 1.6, color: "#1f2b24", cursor: "pointer" }}>
-      <input type="checkbox" style={{ width: 24, height: 24, flexShrink: 0, marginTop: 2 }} checked={agreed} onChange={e => setAgreed(e.target.checked)}/>
-      <span>I ask the office to contact me about a lawyer. I will pay the lawyer's fee myself. My file will not be given to a lawyer unless I agree separately.
-        <span lang="ur" dir="rtl" style={{ ...urdu, display: "block" }}>میں دفتر سے وکیل کے بارے میں رابطے کی درخواست کرتا / کرتی ہوں۔ وکیل کی فیس میں خود دوں گا / گی۔ میری الگ اجازت کے بغیر میری فائل وکیل کو نہیں دی جائے گی۔</span></span>
+/** The Anjuman only gives the list of its lawyers. Asking for it is one press; nothing about the file goes to a lawyer. */
+export function LegalHelpRequest({ requested, value, onChange }: { requested: boolean; value?: LegalRequest; onChange: (requested: boolean, value?: LegalRequest) => void }) {
+  return <section style={{ ...panelBox, background: "#fbfdfb", marginTop: 16 }}>
+    <h3 style={{ margin: "0 0 4px", color: GREEN, fontSize: 19 }}>Do you want a lawyer? (optional) · وکیل چاہیے؟</h3>
+    <label style={{ display: "flex", gap: 12, alignItems: "flex-start", margin: "10px 0", fontSize: 17, lineHeight: 1.6, color: "#1f2b24", cursor: "pointer" }}>
+      <input type="checkbox" style={{ width: 24, height: 24, flexShrink: 0, marginTop: 2 }} checked={requested} onChange={e => onChange(e.target.checked, e.target.checked ? value || { topic: "advice", callTime: "any", note: "", agreed: true, noticeVersion: LEGAL_NOTICE_VERSION } : undefined)}/>
+      <span>Yes, give me the list of lawyers. · جی ہاں، وکلا کی فہرست دیں۔</span>
     </label>
-    <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 16 }}>
-      <button type="button" style={small} onClick={onClose}>Cancel</button>
-      <button type="button" disabled={!topic || !agreed || (topic === "recommend" && note.trim().length < 3)} style={{ ...small, background: GREEN, color: "white", opacity: !topic || !agreed || (topic === "recommend" && note.trim().length < 3) ? .5 : 1 }}
-        onClick={() => onSave({ topic, callTime, note: note.trim(), agreed: true, noticeVersion: LEGAL_NOTICE_VERSION })}>Add request · شامل کریں</button>
-    </div>
-  </FormDialog>;
+    {requested && <LawyerList/>}
+  </section>;
 }
 
 export type FeeQuote = { fee: number; paid: number; due: number; basis?: string; freeUntil?: string | null; isMember?: boolean; schedule?: { member: number; nonMember: number; freeUntil: string | null; freeOpen?: boolean; freeScope: "members" | "non_members" | "all" } };
@@ -94,12 +67,13 @@ export function FeeSummary({ quote, failed, onRetry }: { quote: FeeQuote | null;
   return <section aria-label="Service fee" style={{ ...panelBox, background: "white" }}>
     <h3 style={{ margin: 0, color: GREEN, fontSize: 19 }}>Your fee · آپ کی فیس</h3>
     <p style={{ fontSize: 26, fontWeight: 800, color: GREEN, margin: "6px 0" }}>{money(quote.fee)}</p>
+    {member && quote.fee === 0 && <p style={{ ...text, fontSize: 18, fontWeight: 700, color: GREEN }}>This service is free for members for now. · ممبران کے لیے یہ سروس فی الحال مفت ہے۔</p>}
     {s && <table style={{ width: "100%", borderCollapse: "collapse", margin: "8px 0" }}><caption style={{ ...text, textAlign: "left", marginBottom: 6 }}>Fee for one candidate file · ایک امیدوار کی فیس</caption><tbody>{row("Anjuman member · انجمن کا رکن", s.member, member === true)}{row("Not a member · غیر رکن", s.nonMember, member === false)}</tbody></table>}
     {active && <p style={text}><strong>Free period:</strong> {s!.freeScope === "members" ? "Anjuman members" : s!.freeScope === "non_members" ? "people who are not members" : "everyone"} {s!.freeOpen ? "until further orders" : `until ${day(s!.freeUntil!)}`}.</p>}
     {quote.paid > 0 && <p style={text}>Paid: {money(quote.paid)} · Remaining: <strong>PKR {quote.due.toLocaleString("en-PK")}</strong></p>}
     {quote.fee > 0 && <p style={text}>You can submit now and pay later. Nothing has to be paid today. The fee must be paid before the case is closed.</p>}
     {quote.fee > 0 && <p lang="ur" dir="rtl" style={urdu}>آپ فارم ابھی جمع کر کے فیس بعد میں دے سکتے ہیں۔ آج کوئی رقم دینا ضروری نہیں۔ فیس کیس مکمل ہونے سے پہلے دینی ہوگی۔</p>}
-    {member === false && s && s.member !== s.nonMember && <p style={text}>Already a member? Your member record must have the same email you signed in with. Ask the office to correct it before you submit. Not a member yet? <a href="/member/portal" target="_blank" rel="noreferrer" style={{ color: GREEN, fontWeight: 700 }}>Become a member (optional) · رکن بنیں</a></p>}
+    {member === false && s && s.member !== s.nonMember && <div style={{ ...panelBox, background: "#fff8e6", borderColor: "#e0c476" }}><p style={{ ...text, margin: 0 }}><strong>{s.member === 0 ? "Members use this service free for now." : `Members pay ${money(s.member)}.`}</strong> Become a member first, then fill this form. · پہلے ممبر بنیں، پھر یہ فارم بھریں۔</p><a href="/member/register" target="_blank" rel="noreferrer" style={{ ...small, display: "inline-flex", alignItems: "center", background: GREEN, color: "white", textDecoration: "none", marginTop: 10 }}>Become a member · ممبر بنیں</a><p style={text}>Already a member? Sign in with the email that is in your member record.</p></div>}
     <p style={text}>This fee is saved in this candidate's file. You can see it on your Matrimonial page.</p>
   </section>;
 }
@@ -108,8 +82,5 @@ const text: React.CSSProperties = { fontSize: 16, lineHeight: 1.6, color: "#2f3d
 const urdu: React.CSSProperties = { fontSize: 18, lineHeight: 1.9, color: "#2f3d35", margin: "6px 0 0" };
 const panelBox: React.CSSProperties = { border: "1px solid #b9cfc1", borderRadius: 11, padding: 14, margin: "12px 0" };
 const list: React.CSSProperties = { margin: "6px 0 0", paddingInlineStart: 22, fontSize: 16, lineHeight: 1.7, color: "#1f2b24", listStyle: "disc" };
-const big: React.CSSProperties = { border: 0, borderRadius: 10, padding: "14px 16px", minHeight: 54, fontSize: 18, fontWeight: 800, cursor: "pointer" };
 const small: React.CSSProperties = { border: "1px solid #8fa698", background: "white", color: GREEN, borderRadius: 8, padding: "10px 16px", minHeight: 46, fontSize: 16, fontWeight: 700, cursor: "pointer" };
-const lab: React.CSSProperties = { display: "block", fontSize: 16, fontWeight: 700, color: GREEN, marginTop: 12 };
-const field: React.CSSProperties = { display: "block", width: "100%", boxSizing: "border-box", marginTop: 5, border: "1px solid #8fa698", borderRadius: 9, padding: "11px 12px", minHeight: 48, fontSize: 17, background: "white", color: "#1f2b24", fontWeight: 400 };
 const cell: React.CSSProperties = { border: "1px solid #c9d8ce", padding: "10px 12px", fontSize: 16, color: "#1f2b24" };

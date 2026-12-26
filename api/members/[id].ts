@@ -9,6 +9,7 @@ const jwt = require("jsonwebtoken");
 const { officeCategory } = require("../../backend/dist/lib/membershipFeeSchedule.js");
 const { queueOfficeProof } = require("../../backend/dist/lib/membershipReceiptReconciliation.js");
 const { hasCurrentRole } = require("../../backend/dist/middleware/auth.js");
+const { officeRefusal } = require("../../backend/dist/lib/officeAccess.js");
 
 function readBody(req: any) {
   if (!req.body) return {};
@@ -41,12 +42,14 @@ function verifyToken(req: any) {
   return jwt.verify(authHeader.slice(7), process.env.JWT_SECRET) as any;
 }
 
-async function requireAdminUser(user: any) {
+async function requireAdminUser(user: any, req: any, id: string) {
   if (!["admin", "super_admin", "welfare_manager"].includes(String(user?.role || "")) || !(await hasCurrentRole(user))) {
     const error: any = new Error("Admin access required");
     error.statusCode = 403;
     throw error;
   }
+  const refused = await officeRefusal(user, String(req.method || "GET"), "members/" + encodeURIComponent(id), readBody(req));
+  if (refused) { const error: any = new Error(refused); error.statusCode = 403; throw error; }
 }
 
 async function nextMemberNo() {
@@ -69,7 +72,7 @@ export default async function handler(req: any, res: any) {
   if (method === "GET" && id === "admin-center") {
     try {
       const user = verifyToken(req);
-      await requireAdminUser(user);
+      await requireAdminUser(user, req, id);
       const members = await prisma.member.findMany({
         orderBy: { createdAt: "desc" },
         take: 2000,
@@ -94,7 +97,7 @@ export default async function handler(req: any, res: any) {
   if (method === "POST" && id === "admin-create") {
     try {
       const user = verifyToken(req);
-      await requireAdminUser(user);
+      await requireAdminUser(user, req, id);
       const body = readBody(req);
       const fullName = String(body.fullName || "").trim();
       const fatherName = String(body.fatherName || "").trim();
@@ -128,6 +131,8 @@ export default async function handler(req: any, res: any) {
         return res.status(400).json({ error: "Verify or record payment before creating an approved member." });
       }
 
+      const country = require("../../backend/dist/lib/countries.js").countryName(body.country || "Pakistan");
+      if (!country) return res.status(400).json({ error: "Choose a country from the list." });
       const membershipType = await officeCategory(prisma, body.membershipType);
       if (!membershipType) return res.status(400).json({ error: "Choose an active membership category from the list." });
 
@@ -137,7 +142,7 @@ export default async function handler(req: any, res: any) {
           dob: String(body.dob || ""), gender: String(body.gender || "male"), bloodGroup: String(body.bloodGroup || ""),
           email, phone, whatsapp: String(body.whatsapp || phone), whatsappPublic: Boolean(body.whatsappPublic),
           address: String(body.address || "Not provided"), localArea: String(body.localArea || "") || null,
-          city: String(body.city || "Faisalabad"), district: String(body.district || "Faisalabad"), province: String(body.province || "Punjab"),
+          city: String(body.city || "Faisalabad"), district: String(body.district || "Faisalabad"), province: String(body.province || (country === "Pakistan" ? "Punjab" : "")), country,
           occupation: String(body.occupation || "Other"), education: String(body.education || "Other"), membershipType,
           password: null, designation: String(body.designation || "") || null, institutionName: String(body.institutionName || "") || null,
           businessName: String(body.businessName || "") || null, memberCell: String(body.memberCell || (String(body.gender) === "female" ? "women" : "male")),
@@ -149,7 +154,7 @@ export default async function handler(req: any, res: any) {
           referrerMemberId: String(body.referrerMemberId || "") || null,
           referralStatus: String(body.referralStatus || (body.referrerMemberId ? "pending" : "not_provided")),
           ...(familyInfo ? { familyInfo: { create: familyInfo } } : {}),
-          ...(children.length ? { children: { create: children.map((c: any) => ({ fullName: String(c.fullName).trim(), dob: String(c.dob || ""), education: String(c.education || "") })) } } : {}),
+          ...(children.length ? { children: { create: children.map((c: any) => ({ fullName: String(c.fullName).trim(), dob: String(c.dob || ""), education: String(c.education || ""), gender: ["male", "female"].includes(c.gender) ? c.gender : null })) } } : {}),
         },
         include: { familyInfo: true, children: true, referrerMember: { select: { id: true, memberNo: true, fullName: true, city: true } } },
       }); await queueOfficeProof(tx, saved); return saved; });

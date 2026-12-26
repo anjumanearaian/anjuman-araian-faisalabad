@@ -23,7 +23,7 @@ export function extraProfileData(f: ExtraFields & { employmentType: string; mari
   };
 }
 
-const CURRENCIES: Record<string, string> = { Pakistan: "PKR", "United Arab Emirates": "AED", "Saudi Arabia": "SAR", Qatar: "QAR", Oman: "OMR", Bahrain: "BHD", Kuwait: "KWD", "United Kingdom": "GBP", "United States": "USD", Canada: "CAD", Australia: "AUD", Germany: "EUR", France: "EUR", Italy: "EUR", Spain: "EUR", Netherlands: "EUR" };
+const CURRENCIES: Record<string, string> = { Pakistan: "PKR", "United Arab Emirates": "AED", "Saudi Arabia": "SAR", Qatar: "QAR", Oman: "OMR", Bahrain: "BHD", Kuwait: "KWD", "United Kingdom": "GBP", "United States": "USD", "United States of America": "USD", Canada: "CAD", Australia: "AUD", Germany: "EUR", France: "EUR", Italy: "EUR", Spain: "EUR", Netherlands: "EUR" };
 export const CURRENCY_OPTIONS = ["PKR", "AED", "SAR", "QAR", "OMR", "BHD", "KWD", "GBP", "USD", "CAD", "AUD", "EUR"];
 /** Income abroad without its own currency in the list is written in US dollars. */
 export const currencyFor = (country: string) => CURRENCIES[country] || (country ? "USD" : "PKR");

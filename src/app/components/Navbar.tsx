@@ -45,7 +45,6 @@ const NAV_LINKS = [
     to: "/matrimonial",
     children: [
       { label: "Matrimonial", to: "/matrimonial" },
-      { label: "Rishta Profiles", to: "/rishtas" },
       { label: "Business Community", to: "/business" },
       { label: "Araian Bazaar", to: "/bazaar" },
       { label: "Services Directory", to: "/services" },

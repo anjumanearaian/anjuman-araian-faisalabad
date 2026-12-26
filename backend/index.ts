@@ -1,3 +1,7 @@
+import { believable, dollarRate, rateOn, setDollarRate } from "./lib/dollarRate";
+import { writeFinanceAudit } from "./lib/feeAudit";
+import { karachiToday } from "./lib/matrimonialBaselinePolicy";
+import { googleClientId, googlePerson } from "./lib/googleSignIn";
 import { buildPreview, previewHtml } from "./lib/sharePreview";
 import { stampImage, stampKindFor } from "./lib/watermark";
 import { privateDocument, mayRead, mayUpload, storageCategory } from "./lib/documentAccess";
@@ -20,6 +24,7 @@ import feesRouter from "./routes/fees";
 import siteContentRouter from "./routes/siteContent";
 import { shortTarget } from "./lib/shortLinks";
 import { submissionGuard } from "./middleware/submissionGuard";
+import { heardAbout } from "./middleware/heardAbout";
 import visitsRouter from "./routes/visits";
 import {readMatrimonialRates} from "./lib/matrimonialFeePolicy";
 import authRouter from "./routes/auth";
@@ -32,7 +37,7 @@ import matrimonialRouter from "./routes/matrimonial";
 import formDraftsRouter from "./routes/formDrafts";
 import contentRouter from "./routes/content";
 import { loginLimiter, apiLimiter, publicReadLimiter, uploadLimiter } from "./middleware/rateLimiter";
-import { requireSuperAdmin, requireAdmin, requireMember, ADMIN_ROLE_OPTIONS, adminAuthorityOverview } from "./middleware/auth";
+import { requireSuperAdmin, requireFinanceAdmin, requireAdmin, requireMember, currentOfficer, adminAuthorityOverview } from "./middleware/auth";
 
 
 const app = express();
@@ -70,7 +75,7 @@ app.use(
       }
     },
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Heard-About"],
     credentials: true,
   })
 );
@@ -95,6 +100,7 @@ app.use("/api/auth", (_req, res, next) => {
 // ─── Global Rate Limiter ─────────────────────────────────────────────────────
 app.use("/api/", publicReadLimiter, apiLimiter);
 app.use("/api/", submissionGuard);
+app.use("/api/", heardAbout);
 
 // ─── File Upload — Vercel-safe Config ─────────────────────────────────────────
 // Vercel Functions do not provide persistent local-disk storage.
@@ -150,14 +156,18 @@ import homepageRouter from "./routes/homepage";
 import servicesRouter from "./routes/services";
 import shopRouter from "./routes/shop";
 import couponsRouter from "./routes/coupons";
+import officeAccountsRouter from "./routes/officeAccounts";
+import { officeGate, officeRow } from "./lib/officeAccess";
 import { partGate, savedParts, savePart } from "./lib/siteParts";
 import { SITE_PARTS } from "./lib/sitePartList";
 import serviceListingsRouter from "./routes/serviceListings";
 import memberChangesRouter from "./routes/memberChanges";
 
 // ─── Routes ──────────────────────────────────────────────────────────────────
+app.use("/api", officeGate(currentOfficer)); // GOV-01/09: an account with chosen parts stays inside them
 app.use("/api", partGate); // GOV-02: a closed part answers here, before its own routes
 app.use("/api/auth", authRouter);
+app.use("/api/office-accounts", officeAccountsRouter);
 app.use("/api/members", membersRouter);
 app.use("/api/online-backup", onlineBackupRouter);
 app.use("/api/direct-backup", directBackupRouter);
@@ -173,6 +183,23 @@ app.use("/api/governance", governanceRouter);
 app.use("/api/data-hub", dataHubRouter);
 app.use("/api/finance", financeRouter);
 app.use("/api/fees", feesRouter);
+// GOV-04/14: today's dollar rate, or the rate of an earlier day for its payment.
+app.get("/api/dollar-rate", async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const day = String(req.query.day || "");
+    if (day && !/^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(day)) return void res.status(400).json({ error: "Choose a day." });
+    res.set("Cache-Control", "no-store").json({ rate: day ? await rateOn(day) : await dollarRate() });
+  } catch (err) { next(err); }
+});
+app.put("/api/dollar-rate", requireFinanceAdmin, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rate = Number(req.body?.rate);
+    if (!believable(rate)) return void res.status(400).json({ error: "Write the rupees for one dollar, between 50 and 5,000." });
+    const id = (req as any).user?.id ? String((req as any).user.id) : null, who = id ? await prisma.admin.findUnique({ where: { id }, select: { username: true } }) : null, before = await rateOn(karachiToday());
+    await prisma.$transaction(async (tx) => { await setDollarRate(tx, rate, who?.username || "Officer"); await writeFinanceAudit(tx, { id: who ? id : null, name: who?.username || "Officer" }, "dollar_rate_set", before, { rate }); });
+    res.json({ rate: await rateOn(karachiToday()) });
+  } catch (err) { next(err); }
+});
 app.use("/api/site-content", siteContentRouter);
 app.use("/api/visits", visitsRouter);
 app.use("/api/activities", activitiesRouter);
@@ -230,7 +257,7 @@ app.get("/api/health", async (req, res) => {
     authentication: authConfigured ? "configured" : "not_configured",
     storage: storageConfigured ? "vercel_blob" : (databaseConfigured ? "database_fallback" : "not_configured"),
     passwordlessEmail: emailConfigured() ? "configured" : "not_configured",
-    googleSignIn: process.env.GOOGLE_CLIENT_ID ? "configured" : "not_configured",
+    googleSignIn: googleClientId() ? "configured" : "not_configured",
     timestamp: new Date().toISOString(),
   });
 });
@@ -263,94 +290,36 @@ app.post("/api/auth/admin/login", loginLimiter, async (req: Request, res: Respon
       return;
     }
 
-    const token = jwt.sign(
-      { id: admin.id, role: admin.role },
-      process.env.JWT_SECRET as string,
-      { expiresIn: "1d" }
-    );
+    // Said only after the right password, so nobody learns which accounts exist.
+    if ((await officeRow(admin.id))?.active === false) return void res.status(403).json({ error: "This account is switched off. Please ask the Super Admin." });
 
-    res.json({ token, user: { id: admin.id, username: admin.username, role: admin.role } });
+    res.json(officeSession(admin));
   } catch (err) {
     next(err);
   }
+});
+
+const officeSession = (admin: { id: string; username: string; role: string }) => ({
+  token: jwt.sign({ id: admin.id, role: admin.role }, process.env.JWT_SECRET as string, { expiresIn: "1d" }),
+  user: { id: admin.id, username: admin.username, role: admin.role },
+});
+
+// GOV-01/09: office sign-in with Google. It opens only an account that the Super Admin already made for exactly this address; it never makes one.
+app.post("/api/auth/admin/google", loginLimiter, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!process.env.JWT_SECRET) return void res.status(503).json({ error: "Sign-in is not set up yet." });
+    const person = await googlePerson(req.body?.credential);
+    const admin = person.ownsAddress ? await prisma.admin.findFirst({ where: { username: person.email } }) : null;
+    if (!admin) return void res.status(403).json({ error: `${person.email} has no office account. Please ask the Super Admin.` });
+    if ((await officeRow(admin.id))?.active === false) return void res.status(403).json({ error: "This account is switched off. Please ask the Super Admin." });
+    res.json(officeSession(admin));
+  } catch (err) { next(err); }
 });
 
 // Report current server gate policy; never grants permissions by displaying a chart.
 app.get("/api/auth/admin/authority-matrix", requireSuperAdmin, (_req, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   res.json(adminAuthorityOverview());
-});
-
-// ─── Create Admin User (Super Admin Only) ─────────────────────────────────────
-app.post("/api/auth/admin", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const username = String(req.body?.username || "").trim().toLowerCase();
-    const password = String(req.body?.password || "");
-    const role = String(req.body?.role || "admin");
-    if (!username || !username.includes("@") || username.length > 254) return void res.status(400).json({ error: "A valid admin email/username is required" });
-    if (password.length < 12 || password.length > 128) return void res.status(400).json({ error: "Admin password must be 12 to 128 characters" });
-    if (!ADMIN_ROLE_OPTIONS.includes(role as any)) return void res.status(400).json({ error: "Invalid admin role" });
-    const exists = await prisma.admin.findUnique({ where: { username } });
-    if (exists) return void res.status(409).json({ error: "An admin account with this email already exists" });
-    const hashedPassword = await bcrypt.hash(password, 12);
-    const created = await prisma.admin.create({ data: { username, password: hashedPassword, role }, select: { id: true, username: true, role: true, createdAt: true } });
-    res.status(201).json(created);
-  } catch (err) { next(err); }
-});
-
-// ─── Change Admin Role (Super Admin Only) ─────────────────────────────────────
-app.patch("/api/auth/admin/:id/role", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const id = String(req.params.id);
-    const role = String(req.body?.role || "");
-    if (!ADMIN_ROLE_OPTIONS.includes(role as any)) return void res.status(400).json({ error: "Invalid admin role" });
-    const current = await prisma.admin.findUnique({ where: { id }, select: { id: true, role: true } });
-    if (!current) return void res.status(404).json({ error: "Admin account not found" });
-    if (current.role === "super_admin" && role !== "super_admin") {
-      const superCount = await prisma.admin.count({ where: { role: "super_admin" } });
-      if (superCount <= 1) return void res.status(400).json({ error: "The last super admin cannot be demoted" });
-    }
-    const updated = await prisma.admin.update({ where: { id }, data: { role }, select: { id: true, username: true, role: true, createdAt: true } });
-    res.json(updated);
-  } catch (err: any) {
-    if (err?.code === "P2025") return void res.status(404).json({ error: "Admin account not found" });
-    next(err);
-  }
-});
-
-// ─── List Admins (Super Admin Only) ───────────────────────────────────────────
-app.get("/api/auth/admin/list", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const admins = await prisma.admin.findMany({
-      select: { id: true, username: true, role: true, createdAt: true },
-      orderBy: { createdAt: "asc" }
-    });
-    res.json(admins);
-  } catch (err) {
-    next(err);
-  }
-});
-
-// ─── Reset Admin Password (Super Admin Only) ──────────────────────────────────
-app.put("/api/auth/admin/reset-password", requireSuperAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const targetAdminId = String(req.body?.targetAdminId || "");
-    const newPassword = String(req.body?.newPassword || "");
-    if (!targetAdminId) return void res.status(400).json({ error: "targetAdminId is required" });
-    if (newPassword.length < 12 || newPassword.length > 128) return void res.status(400).json({ error: "New admin password must be 12 to 128 characters" });
-
-    const salt = await bcrypt.genSalt(12);
-    const hashedPassword = await bcrypt.hash(newPassword, salt);
-
-    await prisma.admin.update({
-      where: { id: targetAdminId },
-      data: { password: hashedPassword }
-    });
-
-    res.json({ message: "Password updated successfully" });
-  } catch (err) {
-    next(err);
-  }
 });
 
 // GOV-02/04: the public price list always comes from the approved fee records, for readers and after a settings save.
@@ -576,23 +545,6 @@ app.get("/api/share-preview", async (req: Request, res: Response) => {
 // GOV-14: the short address behind every scan code. Unknown or unpublished codes go to the updates page.
 app.get("/api/go", async (req: Request, res: Response, next: NextFunction) => {
   try { const found = await shortTarget(req.query.code); res.set("Cache-Control", "no-store").redirect(302, found?.path || "/updates"); } catch (error) { next(error); }
-});
-
-// Daily birthday automation. Vercel sends CRON_SECRET as a bearer token.
-app.get("/api/automation/birthdays", async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const expected = process.env.CRON_SECRET;
-    if (!expected || req.headers.authorization !== `Bearer ${expected}`) return void res.status(401).json({ error: "Unauthorized" });
-    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Karachi", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
-    const today = `${parts.find(p => p.type === "month")?.value}-${parts.find(p => p.type === "day")?.value}`;
-    const members = await prisma.member.findMany({ where: { status: "approved", email: { not: "" } }, select: { fullName: true, email: true, dob: true } });
-    const birthdays = members.filter((m) => {
-      const match = String(m.dob || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
-      return match ? `${match[2]}-${match[3]}` === today : false;
-    }).slice(0, 100);
-    const results = await Promise.allSettled(birthdays.map((member) => sendEmail(member.email, "Happy Birthday from Anjuman-e-Araian Faisalabad", emailFrame("Happy Birthday!", `<p>Dear ${member.fullName},</p><p>Anjuman-e-Araian Faisalabad wishes you a very happy birthday. May the coming year bring health, happiness and success to you and your family.</p>`))));
-    res.json({ matched: birthdays.length, sent: results.filter((r) => r.status === "fulfilled" && r.value.sent).length });
-  } catch (error) { next(error); }
 });
 
 // ─── 404 Handler ──────────────────────────────────────────────────────────────

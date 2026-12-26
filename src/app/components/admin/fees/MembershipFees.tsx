@@ -1,4 +1,5 @@
 // GOV-03/04/14: membership categories and fees. Edits stay on this page until they are sent for approval.
+import { DollarRatePanel } from "./DollarRatePanel";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { bazaarProblem, feeText, type BazaarTerms, isBaseType, type FeeCurrency, type FeeFrequency } from "../../../../../backend/lib/membershipFees";
@@ -71,6 +72,7 @@ export function MembershipFees({ view, busy, act, canEdit, part }: { view: FeesV
           {canEdit && <td role="cell" data-label="Change"><span className="fin-row"><button type="button" className="fin-btn" aria-label={`Edit ${r.name}`} onClick={() => setOpen(r.id)}>Edit</button>
             {r.fresh ? <button type="button" className="fin-btn" onClick={() => setDraft(rows.filter((x) => x.id !== r.id))}>Remove</button> : <button type="button" className="fin-btn" aria-label={`${r.active ? "Archive" : "Restore"} ${r.name}`} onClick={() => put({ ...r, active: !r.active })}>{r.active ? "Archive" : "Restore"}</button>}</span></td>}
         </tr>)}</tbody></table></div>
+      {rows.some((r) => r.currency === "USD" && r.active) && <DollarRatePanel canEdit={canEdit} />}
       {open && open !== "new" && rows.some((r) => r.id === open) && <CategoryForm key={open} row={rows.find((r) => r.id === open)!} onSave={put} onCancel={() => setOpen("")} />}
       <div className="fin-between" style={{ background: "#F7F8F5", borderRadius: 10, padding: 14 }}>
         <div style={{ flex: "1 1 280px" }}><strong>Executive Member contribution</strong><p className="fin-muted">Paid every year from January to December, in addition to the member's own Annual or Lifetime fee.</p></div>

@@ -40,7 +40,7 @@ router.get("/", requireAdmin, async (req, res, next) => {
       prisma.$queryRaw<any[]>`SELECT COALESCE(SUM(views), 0)::int AS views, COALESCE(SUM(visitors), 0)::int AS visitors, to_char(MIN(day), 'YYYY-MM-DD') AS since FROM "SiteVisitDaily" WHERE kind = 'total'`,
     ]);
     const top = (kind: string) => groups.filter((g) => g.kind === kind).slice(0, 10).map(({ name, views, visitors }) => ({ name, views, visitors }));
-    res.json({ ready: true, days, daily, all, pages: top("page"), sources: top("source"), countries: top("country"), devices: top("device") });
+    res.json({ ready: true, days, daily, all, pages: top("page"), sources: top("source"), countries: top("country"), devices: top("device"), heard: groups.filter((g) => g.kind === "heard").map((g) => { const [form, answer] = String(g.name).split("|"); return { form, answer, people: g.views }; }) });
   } catch (error) { next(error); }
 });
 export default router;

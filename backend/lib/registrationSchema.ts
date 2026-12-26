@@ -9,6 +9,7 @@ export const ChildSchema = z.object({
   fullName: z.string().min(1).max(120),
   dob: z.string().max(30).optional().default(""),
   education: z.string().max(150).optional().default(""),
+  gender: z.enum(["male", "female", ""]).optional(),
 });
 
 export const RegisterSchema = z.object({
@@ -26,7 +27,8 @@ export const RegisterSchema = z.object({
   localArea: z.string().max(150).optional().default(""),
   city: z.string().min(2).max(100),
   district: z.string().max(100).optional().or(z.literal("")),
-  province: z.string().min(2).max(100),
+  province: z.string().max(100),
+  country: z.string().max(100).optional().default("Pakistan"),
   occupation: z.string().min(2).max(150),
   education: z.string().min(2).max(150),
   designation: z.string().max(150).optional().default(""),

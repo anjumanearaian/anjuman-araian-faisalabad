@@ -30,15 +30,15 @@ export function tools(canvas: HTMLCanvasElement, W: number, H: number) {
   const metal = (colors: readonly string[], x: number, y: number, w: number, h: number) => { const f = g.createLinearGradient(x, y, x + w, y + h); f.addColorStop(0, colors[0]); f.addColorStop(0.5, colors[1]); f.addColorStop(1, colors[0]); return f; };
   const box = (x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
   /** Writes one line and makes it smaller until it fits. */
-  const line = (text: string, x: number, y: number, size: number, max: number, color: string | CanvasGradient, o: { serif?: boolean; bold?: boolean; align?: CanvasTextAlign; space?: number } = {}) => {
+  const line = (text: string, x: number, y: number, size: number, max: number, color: string | CanvasGradient, o: { serif?: boolean; font?: string; bold?: boolean; align?: CanvasTextAlign; space?: number } = {}) => {
     let s = size; g.textAlign = o.align || "left"; g.fillStyle = color; g.direction = /[\u0600-\u06ff]/.test(text) ? "rtl" : "ltr";
     (g as any).letterSpacing = `${o.space || 0}px`;
-    do g.font = `${o.bold === false ? 400 : 700} ${s}px ${o.serif ? SERIF : SANS}`; while (g.measureText(text).width > max && --s > 14);
+    do g.font = `${o.bold === false ? 400 : 700} ${s}px ${o.font || (o.serif ? SERIF : SANS)}`; while (g.measureText(text).width > max && --s > 14);
     g.fillText(text, x, y, max); (g as any).letterSpacing = "0px"; return s;
   };
   /** Up to `rows` lines; the last one ends with dots when the text is longer. */
-  const lines = (text: string, x: number, y: number, size: number, max: number, rows: number, color: string | CanvasGradient, o: { serif?: boolean; align?: CanvasTextAlign; /** Space between lines. */ tall?: number } = {}) => {
-    const step = size * (o.tall || 1.22); g.font = `700 ${size}px ${o.serif ? SERIF : SANS}`; const out: string[] = [];
+  const lines = (text: string, x: number, y: number, size: number, max: number, rows: number, color: string | CanvasGradient, o: { serif?: boolean; font?: string; align?: CanvasTextAlign; /** Space between lines. */ tall?: number } = {}) => {
+    const step = size * (o.tall || 1.22); g.font = `700 ${size}px ${o.font || (o.serif ? SERIF : SANS)}`; const out: string[] = [];
     for (const word of text.split(/\s+/)) { const last = out[out.length - 1]; if (last !== undefined && g.measureText(`${last} ${word}`).width <= max) out[out.length - 1] = `${last} ${word}`; else out.push(word); }
     if (out.length > rows) { out.length = rows; out[rows - 1] += "…"; }
     out.forEach((t, i) => line(t, x, y + i * step, size, max, color, o)); return y + out.length * step;

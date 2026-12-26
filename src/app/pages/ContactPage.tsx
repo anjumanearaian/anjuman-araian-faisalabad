@@ -1,4 +1,10 @@
-import { useState } from "react";
+import { HeardAbout } from "../components/HeardAbout";
+import { useEffect, useState } from "react";
+import { Link } from "react-router";
+import { Flag } from "../components/Flag";
+import { ChapterContact } from "./OverseasPage";
+import { fetchOverseasCountries, type OverseasCountry } from "../lib/overseasStore";
+import { useSiteSettings } from "../lib/useSiteSettings";
 import { PageHeader } from "../components/PageHeader";
 import { Clock, ExternalLink, Mail, MapPin, MessageCircle, Phone, Send, CheckCircle } from "lucide-react";
 import { useOffices, usePageText } from "../lib/siteContentStore";
@@ -16,9 +22,10 @@ const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, "")}`;
 
 export function ContactPage() {
   const t = usePageText("contact");
-  const offices = useOffices();
+  const offices = useOffices(), { settings } = useSiteSettings(), [abroad, setAbroad] = useState<OverseasCountry[]>([]);
+  useEffect(() => { let live = true; fetchOverseasCountries().then((r) => { if (live) setAbroad(r.filter((row) => row.chapters.some((c) => c.coordinator || c.phone || c.email))); }).catch(() => { /* the offices above still show */ }); return () => { live = false; }; }, []);
   const people = t.people as Person[];
-  const [form, setForm] = useState(blank);
+  const [form, setForm] = useState(() => ({ ...blank, email: localStorage.getItem("araian_verified_email") || "" }));
   const [sent, setSent] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -64,6 +71,16 @@ export function ContactPage() {
           })}
         </div>
       </section>
+
+      {abroad.length > 0 && <section id="overseas" style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px 0", scrollMarginTop: 110 }}>
+        <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 26, fontWeight: 700, margin: "0 0 6px" }}>Overseas chapters</h2>
+        <div style={{ width: 48, height: 3, backgroundColor: GOLD, borderRadius: 2, marginBottom: 22 }} />
+        <div className="office-grid">{abroad.map((row) => <article key={row.country} className="office-card">
+          <h3 style={{ display: "flex", alignItems: "center", gap: 12 }}><Flag country={row.country} width={40} />{row.country}</h3>
+          <div style={{ display: "grid", gap: 16 }}>{row.chapters.map((c) => <ChapterContact key={c.id} chapter={c} email={settings.contactEmail || ""} />)}</div>
+        </article>)}</div>
+        <Link to="/overseas" style={{ display: "inline-flex", alignItems: "center", minHeight: 44, marginTop: 14, color: GREEN, fontSize: 16, fontWeight: 700 }}>See all countries and members</Link>
+      </section>}
 
       <section style={{ maxWidth: 1100, margin: "0 auto", padding: "48px 24px 56px" }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 48 }} className="contact-layout">
@@ -117,6 +134,7 @@ export function ContactPage() {
                     <textarea required rows={5} placeholder="How can we help you?" value={form.message} onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
                       style={{ width: "100%", padding: "10px 14px", border: `1px solid rgba(26,77,46,0.2)`, borderRadius: 7, fontSize: 14, resize: "vertical", boxSizing: "border-box" }} />
                   </div>
+                  <HeardAbout/>
                   <button type="submit" style={{ display: "flex", alignItems: "center", gap: 10, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "13px 28px", fontWeight: 700, fontSize: 14, cursor: "pointer", letterSpacing: "0.06em", textTransform: "uppercase" }}>
                     <Send size={16} /> Send Message
                   </button>

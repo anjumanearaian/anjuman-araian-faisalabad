@@ -13,6 +13,7 @@ import {
   structuredOptionForEdit,
   joinStructuredOption,
   splitStructuredOption,
+  childGender,
 } from "../lib/memberStore";
 import { getSiteSettings } from "../lib/settingsStore";
 import { apiClient } from "../lib/apiClient";
@@ -69,7 +70,7 @@ export function MemberPortalPage() {
     return (
       <div style={{ minHeight: "60vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center" }}>
         <div>
-          <h2 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, marginBottom: 12 }}>Access Restricted</h2>
+          <h1 style={{ color: GREEN, fontFamily: "'Playfair Display', serif", fontSize: 24, fontWeight: 700, marginBottom: 12 }}>Access Restricted</h1>
           <p style={{ color: "#666", marginBottom: 24 }}>Please log in to view your member portal.</p>
           <Link to="/member/login" style={{ backgroundColor: GREEN, color: "white", padding: "12px 28px", borderRadius: 8, fontWeight: 700, textDecoration: "none", fontSize: 14 }}>Login</Link>
         </div>
@@ -245,7 +246,7 @@ export function MemberPortalPage() {
               </div>
             )}
             <div>
-              <h2 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>{member.fullName}</h2>
+              <h1 style={{ color: "white", fontFamily: "'Playfair Display', serif", fontSize: 20, fontWeight: 700, margin: 0 }}>{member.fullName}</h1>
               <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, flexWrap: "wrap" }}>
                 {member.formNo && <span style={{ backgroundColor: "rgba(255,255,255,.12)", color: "white", fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 20 }}>Form {member.formNo}</span>}
                 {isApproved && member.memberNo && <span style={{ backgroundColor: GOLD, color: "#1a1a1a", fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 20 }}>{member.memberNo}</span>}
@@ -451,13 +452,13 @@ export function MemberPortalPage() {
                 {!familyEdit && <button type="button" onClick={() => { setFamilySaved(false); setFamilyEdit(true); }} style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 44, backgroundColor: GREEN, color: "white", border: "none", borderRadius: 8, padding: "8px 16px", fontWeight: 700, fontSize: 14, cursor: "pointer" }}><Edit2 size={14} /> {family?.spouseName || family?.familyCity || family?.familyContactName || member.children?.length ? "Edit" : "Add"} family information</button>}
               </div>
               {familySaved && <Notice type="success" text="Family information saved." />}
-              <div style={{ backgroundColor: "#fef9c3", border: "1px solid #fde047", borderRadius: 8, padding: "12px 16px", marginBottom: 24 }}><p style={{ color: "#854d0e", fontSize: 13, margin: 0, lineHeight: 1.7 }}>🔒 <strong>Private:</strong> This information is visible only to you and authorized Anjuman administrators. It is not published in the public directory.</p></div>
+              <div style={{ backgroundColor: "#fef9c3", border: "1px solid #fde047", borderRadius: 8, padding: "12px 16px", marginBottom: 24 }}><p style={{ color: "#854d0e", fontSize: 13, margin: 0, lineHeight: 1.7 }}>🔒 <strong>Private:</strong> Only you and the Anjuman office can see this. It is not shown in the public directory.</p></div>
               {familyEdit ? (
                 <FamilyEditor member={member} onCancel={() => setFamilyEdit(false)} onSaved={async () => { await refresh(); setFamilyEdit(false); setFamilySaved(true); }} />
               ) : (family && Object.entries(family).some(([key, value]) => value && !["id", "memberId"].includes(key))) || member.children?.length ? (
                 <div>
                   <Subsection title="Spouse and Children" items={[["Spouse Name", family?.spouseName], ["Number of Children", family?.childrenCount], ["Children Details", family?.childrenDetails]]} />
-                  {!!member.children?.length && <Subsection title="Children" items={member.children.map((child, i) => [`Child ${i + 1}`, [child.fullName, child.dob && new Date(child.dob).toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" }), child.education].filter(Boolean).join(", ")])} />}
+                  {!!member.children?.length && <Subsection title="Children" items={member.children.map((child, i) => [`Child ${i + 1}`, [child.fullName, childGender(child.gender), child.dob && new Date(child.dob).toLocaleDateString("en-PK", { day: "numeric", month: "long", year: "numeric" }), child.education].filter(Boolean).join(", ")])} />}
                   <Subsection title="Family / Branch" items={[["Family Branch", family?.familyBranch], ["Family City / Area", family?.familyCity], ["Family Contact Person", family?.familyContactName], ["Family Contact Number", family?.familyContactNumber]]} />
                   <Subsection title="Emergency Contact" items={[["Emergency Contact Name", family?.emergencyContactName], ["Emergency Contact Number", family?.emergencyContactNumber], ["Relationship", family?.emergencyRelationship]]} />
                 </div>
