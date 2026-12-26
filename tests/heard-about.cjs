@@ -14,6 +14,8 @@ for (const [, form] of [["", "Membership"], ["", "Matrimonial"]]) for (const o o
 for (const page of ["src/app/pages/MemberRegisterPage.tsx", "src/app/pages/MatrimonialPage.tsx", "src/app/pages/BusinessSubmitVerifiedPage.tsx", "src/app/pages/ContactPage.tsx", "src/app/components/member/MemberServices.tsx"]) assert.match(fs.readFileSync(page, "utf8"), /<HeardAbout\/>/, page);
 for (const page of ["src/app/pages/MemberRegisterPage.tsx", "src/app/pages/AdminMemberCenterPage.tsx", "src/app/components/member/FamilyEditor.tsx"]) assert.match(fs.readFileSync(page, "utf8"), /<ChildGender /, page);
 const mail = fs.readFileSync("backend/serverless/memberAutomation.ts", "utf8");
+// Vercel does not open /api/a/b by itself, so the daily job has to be called on its flat address. The nested one answered 404 and no email ever left.
+assert.deepEqual(JSON.parse(fs.readFileSync("vercel.json", "utf8")).crons.map((c) => c.path), ["/api/__proxy__automation__daily-membership"]);
 assert.equal((mail.match(/await birthdayAdminReport\(/g) || []).length, 1, "one office email a day, not one for each birthday");
 assert.match(mail, /"birthday_office_" \+ date/);
 assert.ok(!/~ '\^\\d/.test(fs.readFileSync("backend/routes/dataHub.ts", "utf8")), "a single backslash is lost inside a query, and then no birthday is ever found");

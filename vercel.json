@@ -10,7 +10,7 @@
   },
   "crons": [
     {
-      "path": "/api/automation/daily-membership",
+      "path": "/api/__proxy__automation__daily-membership",
       "schedule": "0 4 * * *"
     }
   ],
